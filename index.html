@@ -165,13 +165,13 @@
             <span class="hidden xl:inline">Share</span>
         </button>
         <button id="audioToggleBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Toggle Musical Collision Chimes">
-            <i id="audioIcon" data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
+            <i id="audioIcon" data-lucide="volume-x" class="w-4 h-4 text-zinc-500"></i>
         </button>
         <input id="importFileInput" type="file" accept=".json,application/json" class="hidden">
     </header>
 
     <!-- Left Floating Toolbar: Brushes & Tools -->
-    <aside id="leftToolbar" class="fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] overflow-x-auto no-scrollbar">
+    <aside id="leftToolbar" class="fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-7rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
         <button data-tool="freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
             <i data-lucide="pen-tool" class="w-5 h-5"></i>
         </button>
@@ -210,6 +210,22 @@
 
         <button data-tool="thruster" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Attach Rocket Thruster (Hold W / Up Arrow to fire)">
             <i data-lucide="flame" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="bomb" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bomb (Click to blast everything nearby)">
+            <i data-lucide="bomb" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="blackhole" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Black Hole / White Hole (Shift-click for the opposite kind)">
+            <i data-lucide="circle-dot" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
+            <i data-lucide="aperture" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="note" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Note Block (Drag to place a bar that plays a note)">
+            <i data-lucide="music" class="w-5 h-5"></i>
         </button>
 
         <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
@@ -301,7 +317,10 @@
                 <div class="grid grid-cols-2 gap-1.5">
                     <button data-fluidtype="water" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">💧 Water Flow</button>
                     <button data-fluidtype="sand" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">⏳ Heavy Sand</button>
+                    <button data-fluidtype="acid" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Runny, and dissolves whatever it touches">🧪 Acid</button>
+                    <button data-fluidtype="lava" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Thick, heavy, and melts things fast">🌋 Lava</button>
                 </div>
+                <p class="text-[10px] text-zinc-400 leading-snug">Acid and lava melt anything that moves (walls and jelly are safe). Bigger things take longer.</p>
             </div>
 
             <!-- Joint / Connector Sub-options -->
@@ -346,6 +365,59 @@
                     <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
                 </label>
                 <p class="text-[10px] text-zinc-400 leading-snug">Click on any object and drag in the direction you want it pushed. Hold <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> or <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">↑</kbd> to boost manual thrusters!</p>
+            </div>
+
+            <!-- Bomb Sub-options -->
+            <div id="bombOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Bomb</label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Blast Power</span>
+                    <span id="bombPowerVal" class="text-xs font-mono-code text-orange-400">1.0x</span>
+                </div>
+                <input id="bombPowerSlider" type="range" min="0.4" max="3" step="0.1" value="1.0">
+                <p class="text-[10px] text-zinc-400 leading-snug">Click to detonate. The Brush Size slider sets the blast radius, and breakable joints snap.</p>
+            </div>
+
+            <!-- Gravity Well Sub-options -->
+            <div id="blackholeOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Gravity Well</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-wellmode="pull" class="well-mode-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">🕳️ Black Hole</button>
+                    <button data-wellmode="push" class="well-mode-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">✨ White Hole</button>
+                </div>
+                <div class="flex justify-between items-center pt-1">
+                    <span class="text-xs text-zinc-300">Strength</span>
+                    <span id="wellStrengthVal" class="text-xs font-mono-code text-purple-300">1.0x</span>
+                </div>
+                <input id="wellStrengthSlider" type="range" min="0.3" max="3" step="0.1" value="1.0">
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Swallow What Falls In</span>
+                    <input id="wellSwallowToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-purple-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Click to place, Shift-click for the opposite kind. Wells start pulling once gravity is on.</p>
+            </div>
+
+            <!-- Portal Sub-options -->
+            <div id="portalOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Portal Pair</label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Click once for the <span class="text-orange-400 font-semibold">orange</span> portal and again for the <span class="text-sky-400 font-semibold">blue</span> one. Anything that falls in comes out the other side at the same speed. Brush Size sets the portal size.</p>
+            </div>
+
+            <!-- Note Block Sub-options -->
+            <div id="noteOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Note Pitch</label>
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button data-note="auto" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer" title="Higher on screen = higher note">Auto</button>
+                    <button data-note="C4" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">C</button>
+                    <button data-note="D4" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">D</button>
+                    <button data-note="E4" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">E</button>
+                    <button data-note="G4" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">G</button>
+                    <button data-note="A4" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">A</button>
+                    <button data-note="C5" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">C'</button>
+                    <button data-note="E5" class="note-pitch-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">E'</button>
+                </div>
+                <p class="text-[10px] text-zinc-400 leading-snug">Drag to place a bar (click for a short one). Roll balls down a staircase of them to play a tune.</p>
             </div>
 
             <!-- Brush Size Slider -->
@@ -421,20 +493,55 @@
         <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel text-xs font-medium text-zinc-300 shrink-0">
             <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i>
             <select id="presetSelect" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
-                <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
-                <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
-                <option value="cradle" class="bg-zinc-900 text-zinc-200">Preset: Musical Newton's Cradle</option>
-                <option value="catapult" class="bg-zinc-900 text-zinc-200">Preset: Trebuchet Catapult</option>
+                <optgroup label="Sandbox" class="bg-zinc-900 text-zinc-400">
+                    <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
+                    <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
+                    <option value="cradle" class="bg-zinc-900 text-zinc-200">Preset: Musical Newton's Cradle</option>
+                    <option value="catapult" class="bg-zinc-900 text-zinc-200">Preset: Trebuchet Catapult</option>
+                </optgroup>
+                <optgroup id="challengeOptgroup" label="Challenges" class="bg-zinc-900 text-zinc-400"></optgroup>
             </select>
             <button id="demoSceneBtn" class="ml-1 px-2 py-0.5 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/50 text-indigo-200 text-[11px] font-semibold transition-all cursor-pointer">Load</button>
         </div>
         <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] text-zinc-400 shrink-0">
-            <span>Draw in 0G, right-click drag to move, hold <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> for thrusters, or <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">Space</kbd> for Gravity!</span>
+            <span>Draw in 0G, right-click drag to move, hold <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> for thrusters, <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">R</kbd> to rewind, or <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">Space</kbd> for Gravity!</span>
         </div>
     </div>
 
+    <!-- Challenge Mode HUD -->
+    <div id="challengeHud" class="hidden fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-20 items-center gap-3 px-4 py-2 rounded-2xl glass-panel max-w-[92vw]">
+        <i data-lucide="flag" class="w-4 h-4 text-amber-400 shrink-0"></i>
+        <div class="flex flex-col min-w-0">
+            <span id="challengeTitle" class="text-xs font-semibold text-white truncate">Challenge</span>
+            <span id="challengeHint" class="text-[11px] text-zinc-400 truncate"></span>
+        </div>
+        <div id="challengePieces" class="flex items-center gap-1 shrink-0" title="Pieces left"></div>
+        <span id="challengeStatus" class="hidden text-xs font-bold text-emerald-300 shrink-0">Solved!</span>
+        <button id="challengeRetryBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Snap everything back and keep your pieces">Retry</button>
+        <button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces">Restart</button>
+        <button id="challengeNextBtn" class="px-2 py-1 rounded-lg bg-indigo-500/40 hover:bg-indigo-500/60 text-[11px] font-semibold text-indigo-100 cursor-pointer shrink-0" title="Next level">Next</button>
+        <button id="challengeExitBtn" class="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0" title="Leave challenge mode">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+    </div>
+
+    <!-- Rewind Time Bar (shows while physics runs) -->
+    <div id="rewindBar" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-2 rounded-2xl glass-panel w-[min(560px,92vw)]">
+        <button id="rewindHoldBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (or hold R)">
+            <i data-lucide="rewind" class="w-4 h-4"></i>
+        </button>
+        <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="flex-1" title="Scrub through the last 10 seconds">
+        <span id="rewindLabel" class="text-[11px] font-mono-code text-sky-300 w-12 text-right shrink-0">live</span>
+        <button id="rewindReplayBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
+            <i data-lucide="turtle" class="w-4 h-4"></i>
+        </button>
+        <button id="rewindResumeBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
+            <i data-lucide="play" class="w-4 h-4"></i>
+        </button>
+    </div>
+
     <!-- Toast Notification Banner -->
-    <div id="toastBanner" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+    <div id="toastBanner" class="fixed bottom-32 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
         <div class="px-4 py-2 rounded-full glass-panel text-xs font-medium text-white shadow-xl flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
             <span id="toastMessage">Gravity Activated!</span>
@@ -618,7 +725,7 @@
             gravityEnabled: false,
             gravityDir: 'down', // 'down', 'zero', 'up'
             timeScale: 1.0,
-            audioEnabled: true,
+            audioEnabled: false, // muted until the user turns sound on
             activeTool: 'freehand',
             brushSize: 14,
             palette: 'rainbow',
@@ -664,7 +771,31 @@
             thrusters: [], // { body, localPos, localDir, power, autoFire, color }
             trails: new Map(), // body.id -> Array<{x, y}>
             particles: [],
-            nextCollisionGroup: -1
+            nextCollisionGroup: -1,
+            // Bombs, gravity wells, portals & note blocks
+            bombPower: 1.0,
+            wellMode: 'pull',
+            wellStrength: 1.0,
+            wellSwallow: true,
+            notePitch: 'auto',
+            noteStart: null,
+            attractors: [], // { x, y, mode: 'pull' | 'push', strength, swallow }
+            portals: [], // { id, a: {x, y}, b: {x, y}, r }
+            portalPending: null,
+            shockwaves: [], // { x, y, maxR, life }
+            shake: 0,
+            pointerInCanvas: false,
+            pendingDissolve: new Set(),
+            // Rewind
+            history: [], // { bodies, data: Float32Array(6 per body) }
+            timePaused: false,
+            rewindHeld: false,
+            replaying: false,
+            rewindCursor: 0,
+            stepCounter: 0,
+            // Challenge mode
+            challenge: null,
+            challengeStroke: null
         };
 
         const TOOL_META = {
@@ -723,9 +854,29 @@
                 desc: 'Drag objects anywhere in 0G, or toss and fling them when gravity is active.',
                 cursor: 'grab'
             },
+            bomb: {
+                title: 'Bomb',
+                desc: 'Click to blast everything nearby outward. Brush Size sets the radius.',
+                cursor: 'crosshair'
+            },
+            blackhole: {
+                title: 'Black Hole / White Hole',
+                desc: 'Click to place a gravity well that pulls (or pushes) everything around it. Shift-click for the opposite kind.',
+                cursor: 'crosshair'
+            },
+            portal: {
+                title: 'Portal Pair',
+                desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
+                cursor: 'crosshair'
+            },
+            note: {
+                title: 'Note Block',
+                desc: 'Drag to place a static bar that plays its note whenever something hits it.',
+                cursor: 'crosshair'
+            },
             eraser: {
                 title: 'Eraser',
-                desc: 'Click or drag across objects, joints, or thrusters to remove them.',
+                desc: 'Click or drag across objects, joints, thrusters, wells or portals to remove them.',
                 cursor: 'cell'
             }
         };
@@ -777,6 +928,73 @@
                 marimbaSynth.triggerAttackRelease(PENTATONIC_NOTES[idx], '16n', undefined, vel);
             } catch (err) {
                 // Ignore browser autoplay restrictions until next user interaction
+            }
+        }
+
+        let boomSynth = null;
+        let hissSynth = null;
+        let lastHissTime = 0;
+        let lastFxNoteTime = 0;
+
+        function audioReady() {
+            if (!state.audioEnabled || typeof Tone === 'undefined') return false;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+            } catch (e) {
+                return false;
+            }
+            return true;
+        }
+
+        function playToneNote(note, velocity = 0.6, duration = '8n') {
+            if (!audioReady()) return;
+            try {
+                initAudioSynth();
+                if (marimbaSynth) marimbaSynth.triggerAttackRelease(note, duration, undefined, velocity);
+            } catch (e) {
+                // Ignore audio hiccups
+            }
+        }
+
+        function playFxNote(note, velocity, minGapMs = 80) {
+            const now = performance.now();
+            if (now - lastFxNoteTime < minGapMs) return;
+            lastFxNoteTime = now;
+            playToneNote(note, velocity, '16n');
+        }
+
+        function playBoom(power) {
+            if (!audioReady()) return;
+            try {
+                if (!boomSynth) {
+                    boomSynth = new Tone.MembraneSynth({
+                        pitchDecay: 0.09,
+                        octaves: 7,
+                        envelope: { attack: 0.001, decay: 0.55, sustain: 0, release: 0.3 }
+                    }).toDestination();
+                    boomSynth.volume.value = -3;
+                }
+                boomSynth.triggerAttackRelease('C1', '8n', undefined, Math.min(1, 0.55 + power * 0.18));
+            } catch (e) {
+                // Ignore audio hiccups
+            }
+        }
+
+        function playHiss() {
+            const now = performance.now();
+            if (now - lastHissTime < 140 || !audioReady()) return;
+            lastHissTime = now;
+            try {
+                if (!hissSynth) {
+                    hissSynth = new Tone.NoiseSynth({
+                        noise: { type: 'pink' },
+                        envelope: { attack: 0.005, decay: 0.16, sustain: 0 }
+                    }).toDestination();
+                    hissSynth.volume.value = -24;
+                }
+                hissSynth.triggerAttackRelease('16n');
+            } catch (e) {
+                // Ignore audio hiccups
             }
         }
 
@@ -1298,30 +1516,38 @@
         }
 
         // Liquid or Sand particle emitter
+        // Particle materials. radius is a share of the Brush / Shape Size slider (14px -> 4.2px water drops).
+        // alwaysAwake keeps corrosive drops from falling asleep in a puddle and losing their bite.
+        const FLUID_TYPES = {
+            water: { color: '#38bdf8', count: 3, radius: 0.3, restitution: 0.15, friction: 0.002, frictionStatic: 0, density: 0.7, frictionAir: 0.008 },
+            sand: { color: '#fbbf24', count: 4, radius: 0.26, restitution: 0.05, friction: 0.75, frictionStatic: 0.9, density: 1.6, frictionAir: 0.008 },
+            acid: { color: '#a3e635', count: 3, radius: 0.3, restitution: 0.1, friction: 0.002, frictionStatic: 0, density: 0.8, frictionAir: 0.008, alwaysAwake: true, corrosion: 1 },
+            lava: { color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7 }
+        };
+
         function spawnFluidParticles(x, y) {
-            const isWater = state.fluidType === 'water';
-            const count = isWater ? 3 : 4;
-            // Particle radius follows the Brush / Shape Size slider (14px -> the original 4.2 / 3.6)
-            const r = Math.max(2, state.brushSize * (isWater ? 0.3 : 0.26));
+            const kind = FLUID_TYPES[state.fluidType] ? state.fluidType : 'water';
+            const type = FLUID_TYPES[kind];
+            const r = Math.max(2, state.brushSize * type.radius);
             const spread = Math.max(state.brushSize * 1.1, r * 4);
             const spawned = [];
-            for (let i = 0; i < count; i++) {
+            for (let i = 0; i < type.count; i++) {
                 const ox = x + (Math.random() - 0.5) * spread;
                 const oy = y + (Math.random() - 0.5) * spread;
-                const color = isWater ? '#38bdf8' : '#fbbf24';
                 const p = Bodies.circle(ox, oy, r, {
-                    restitution: isWater ? 0.15 : 0.05,
-                    friction: isWater ? 0.002 : 0.75,
-                    frictionStatic: isWater ? 0 : 0.9,
-                    density: isWater ? REALISTIC_DENSITY * 0.7 : REALISTIC_DENSITY * 1.6,
-                    frictionAir: state.gravityEnabled ? 0.008 : 0.12,
+                    restitution: type.restitution,
+                    friction: type.friction,
+                    frictionStatic: type.frictionStatic,
+                    density: REALISTIC_DENSITY * type.density,
+                    frictionAir: state.gravityEnabled ? type.frictionAir : 0.12,
                     customMeta: {
-                        color,
+                        color: type.color,
                         isFluid: true,
-                        fluidKind: state.fluidType,
+                        fluidKind: kind,
                         radius: r
                     }
                 });
+                if (type.alwaysAwake) p.sleepThreshold = Infinity;
                 recordPoseSnapshot(p);
                 spawned.push(p);
             }
@@ -1411,6 +1637,7 @@
          */
         function setGravityState(enabled) {
             state.gravityEnabled = enabled;
+            clearRewindHistory();
             const btn = document.getElementById('gravityToggleBtn');
             const btnText = document.getElementById('gravityBtnText');
             const badge = document.getElementById('modeStatusBadge');
@@ -1419,7 +1646,7 @@
             const allBodies = Composite.allBodies(world);
             allBodies.forEach(b => {
                 if (b.isStatic) return;
-                b.frictionAir = enabled ? REALISTIC_AIR_FRICTION : 0.14;
+                b.frictionAir = enabled ? ((b.customMeta && b.customMeta.airFriction) || REALISTIC_AIR_FRICTION) : 0.14;
                 if (!enabled) {
                     Body.setVelocity(b, { x: 0, y: 0 });
                     Body.setAngularVelocity(b, 0);
@@ -1477,6 +1704,7 @@
         }
 
         function triggerPulseImpulse() {
+            if (state.timePaused) resumeFromRewind();
             if (!state.gravityEnabled) {
                 setGravityState(true);
             }
@@ -1544,6 +1772,9 @@
             while (state.actionHistory.length > 0) {
                 const entry = state.actionHistory.pop();
                 removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
+                if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
+                if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
+                refundChallengePiece(entry);
                 showToast('Undid last action');
                 autoSaveScene();
                 return;
@@ -1563,6 +1794,14 @@
             state.grabbedBody = null;
             state.jointStart = null;
             state.thrusterStart = null;
+            state.attractors = [];
+            state.portals = [];
+            state.portalPending = null;
+            state.shockwaves = [];
+            state.pendingDissolve.clear();
+            state.noteStart = null;
+            clearRewindHistory();
+            if (state.challenge) exitChallenge();
             rebuildArenaBoundaries();
             if (!silent) {
                 showToast('Canvas Cleared');
@@ -1572,6 +1811,28 @@
 
         function eraseAtPoint(pt) {
             const radius = Math.max(14, state.brushSize);
+
+            // 0. Gravity wells and portals near the pointer
+            for (let i = state.attractors.length - 1; i >= 0; i--) {
+                const well = state.attractors[i];
+                if (Math.hypot(well.x - pt.x, well.y - pt.y) <= radius + 18) {
+                    state.attractors.splice(i, 1);
+                    autoSaveScene();
+                    return;
+                }
+            }
+            for (let i = state.portals.length - 1; i >= 0; i--) {
+                const pair = state.portals[i];
+                if (Math.hypot(pair.a.x - pt.x, pair.a.y - pt.y) <= pair.r || Math.hypot(pair.b.x - pt.x, pair.b.y - pt.y) <= pair.r) {
+                    state.portals.splice(i, 1);
+                    autoSaveScene();
+                    return;
+                }
+            }
+            if (state.portalPending && Math.hypot(state.portalPending.x - pt.x, state.portalPending.y - pt.y) <= state.portalPending.r) {
+                state.portalPending = null;
+                return;
+            }
 
             // 1. Check thrusters near pointer
             for (let i = state.thrusters.length - 1; i >= 0; i--) {
@@ -1610,7 +1871,7 @@
 
             // 3. Check user bodies near pointer
             const hitBody = getUserBodyAtPoint(pt, true);
-            if (hitBody) {
+            if (hitBody && !isLockedInChallenge(hitBody)) {
                 const jg = state.jellyGroups.find(g => g.nodes.includes(hitBody));
                 if (jg) {
                     removeEntities(jg.nodes, [], jg, null);
@@ -1640,13 +1901,14 @@
             if (e.button === 2 || e.button === 1) {
                 e.preventDefault();
             }
+            audioReady(); // browsers only allow sound to start from a click
             const pt = getCanvasCoords(e);
             state.pointerPos = pt;
 
             // Right-click or middle-click quick-grab in ANY tool
             if (e.button === 2 || e.button === 1) {
                 const target = getUserBodyAtPoint(pt, false);
-                if (target) {
+                if (target && !isLockedInChallenge(target)) {
                     wakeBody(target);
                     state.isQuickGrabbing = true;
                     state.grabbedBody = target;
@@ -1662,7 +1924,7 @@
 
             if (tool === 'grab') {
                 const target = getUserBodyAtPoint(pt, false);
-                if (target) {
+                if (target && !isLockedInChallenge(target)) {
                     wakeBody(target);
                     state.grabbedBody = target;
                     state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
@@ -1676,6 +1938,25 @@
             if (tool === 'eraser') {
                 state.isDrawing = true;
                 eraseAtPoint(pt);
+                return;
+            }
+
+            // Everything below creates something: in challenge mode that costs a piece
+            if (!challengeAllowsNewPiece()) return;
+            if (state.challenge) {
+                state.challengeStroke = { histLen: state.actionHistory.length, id: ++challengeStrokeCounter };
+            }
+
+            if (tool === 'bomb') {
+                detonateBomb(pt);
+                return;
+            }
+            if (tool === 'blackhole') {
+                placeAttractor(pt, state.shiftHeld || e.shiftKey);
+                return;
+            }
+            if (tool === 'portal') {
+                handlePortalClick(pt);
                 return;
             }
 
@@ -1723,6 +2004,8 @@
                 state.wallStart = pt;
             } else if (tool === 'shape') {
                 state.shapeStart = pt;
+            } else if (tool === 'note') {
+                state.noteStart = pt;
             } else if (tool === 'chain') {
                 const node = Bodies.circle(pt.x, pt.y, Math.max(5, state.brushSize * 0.42), {
                     ...getCommonBodyOptions(state.activeStrokeColor, false),
@@ -1755,6 +2038,7 @@
         function handlePointerMove(e) {
             const pt = getCanvasCoords(e);
             state.pointerPos = pt;
+            state.pointerInCanvas = e.target === canvas;
 
             // Active object grabbing (either Grab tool or right-click quick-grab)
             if (state.grabbedBody) {
@@ -1844,6 +2128,11 @@
         }
 
         function handlePointerUp(e) {
+            handlePointerUpInner(e);
+            finishChallengeStroke();
+        }
+
+        function handlePointerUpInner(e) {
             const pt = e ? getCanvasCoords(e) : state.pointerPos;
 
             // Release grabbed object (with throw velocity if gravity is live!)
@@ -1971,6 +2260,14 @@
                     }
                 }
                 state.shapeStart = null;
+            } else if (tool === 'note' && state.noteStart) {
+                const noteBlock = createNoteBlock(state.noteStart, pt);
+                if (noteBlock) {
+                    Composite.add(world, noteBlock);
+                    state.actionHistory.push({ bodies: [noteBlock], constraints: [] });
+                    ringNoteBlock(noteBlock, 5);
+                }
+                state.noteStart = null;
             } else if (tool === 'chain') {
                 if (state.chainNodes.length > 0) {
                     const chainConstraints = Composite.allConstraints(world).filter(c =>
@@ -2137,6 +2434,753 @@
             showToast(state.thrusterAuto ? 'Auto-Firing Thruster Mounted!' : 'Manual Thruster Mounted (Hold W / ↑)!');
         }
 
+
+        /**
+         * ============================================================================
+         * 6B. BOMBS, GRAVITY WELLS, PORTALS, NOTE BLOCKS, ACID & LAVA
+         * ============================================================================
+         */
+        const TAU = Math.PI * 2;
+        const NOTE_SCALE = PENTATONIC_NOTES; // C3 .. C6
+        const WELL_REACH = 650;
+        let nextPortalId = 1;
+
+        function noteHue(note) {
+            const idx = Math.max(0, NOTE_SCALE.indexOf(note));
+            return Math.round((idx / (NOTE_SCALE.length - 1)) * 300);
+        }
+
+        function noteForHeight(y) {
+            const t = 1 - Math.max(0, Math.min(1, y / window.innerHeight));
+            return NOTE_SCALE[Math.round(t * (NOTE_SCALE.length - 1))];
+        }
+
+        function collectConstrainedBodies() {
+            const set = new Set();
+            const constraints = Composite.allConstraints(world);
+            for (let i = 0; i < constraints.length; i++) {
+                const c = constraints[i];
+                if (c.bodyA) set.add(c.bodyA);
+                if (c.bodyB) set.add(c.bodyB);
+            }
+            return set;
+        }
+
+        // Remove bodies that were eaten, melted or used up. They stay revivable by Rewind.
+        function consumeBodies(list, wakeNeighbours) {
+            const unique = [...new Set(list)];
+            if (unique.length === 0) return;
+            const set = new Set(unique);
+            unique.forEach(b => {
+                b.customMeta = b.customMeta || {};
+                b.customMeta.consumed = true;
+                b.customMeta.wasConsumed = true;
+                state.trails.delete(b.id);
+            });
+            const orphans = Composite.allConstraints(world).filter(c =>
+                (c.bodyA && set.has(c.bodyA)) || (c.bodyB && set.has(c.bodyB))
+            );
+            if (orphans.length > 0) Composite.remove(world, orphans);
+            state.thrusters = state.thrusters.filter(t => !set.has(t.body));
+            Composite.remove(world, unique);
+            if (wakeNeighbours) unique.forEach(b => wakeBodiesAround(b, 24));
+        }
+
+        function burstSparks(x, y, count, colors, speed = 4) {
+            for (let i = 0; i < count && state.particles.length < MAX_SPARKS; i++) {
+                const ang = Math.random() * TAU;
+                const spd = 1 + Math.random() * speed;
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    life: 1,
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                });
+            }
+        }
+
+        // ---- Bomb ------------------------------------------------------------
+        function detonateBomb(pt) {
+            if (state.timePaused) resumeFromRewind();
+            if (!state.gravityEnabled) setGravityState(true);
+            const radius = 110 + state.brushSize * 6;
+            const power = state.bombPower;
+            const bodies = Composite.allBodies(world);
+            for (let i = 0; i < bodies.length; i++) {
+                const b = bodies[i];
+                if (b.isStatic) continue;
+                const dx = b.position.x - pt.x;
+                const dy = b.position.y - pt.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > radius) continue;
+                const falloff = 1 - dist / radius;
+                const nx = dist > 0.001 ? dx / dist : 0;
+                const ny = dist > 0.001 ? dy / dist : -1;
+                // Heavy things budge less than light ones
+                const kick = (power * 16 * falloff) / Math.pow(Math.max(0.5, b.mass), 0.25);
+                wakeBody(b);
+                Body.setVelocity(b, {
+                    x: b.velocity.x + nx * kick,
+                    y: b.velocity.y + ny * kick - power * 2 * falloff
+                });
+                Body.setAngularVelocity(b, b.angularVelocity + (Math.random() - 0.5) * 0.4 * falloff * power);
+            }
+            state.shockwaves.push({ x: pt.x, y: pt.y, maxR: radius, life: 1 });
+            state.shake = Math.min(18, 6 + power * 5);
+            burstSparks(pt.x, pt.y, 36, ['#fb923c', '#fde047', '#f43f5e'], 3 + power * 4);
+            playBoom(power);
+            if (state.challenge) {
+                state.challenge.used++;
+                updateChallengeHud();
+            }
+        }
+
+        // ---- Black holes & white holes --------------------------------------
+        function placeAttractor(pt, invert) {
+            let mode = state.wellMode;
+            if (invert) mode = mode === 'pull' ? 'push' : 'pull';
+            const well = { x: pt.x, y: pt.y, mode, strength: state.wellStrength, swallow: state.wellSwallow };
+            state.attractors.push(well);
+            state.actionHistory.push({ bodies: [], constraints: [], attractor: well });
+            const live = state.gravityEnabled ? '' : ' Turn on gravity to set it loose.';
+            showToast((mode === 'pull' ? 'Black Hole placed!' : 'White Hole placed!') + live);
+            autoSaveScene();
+        }
+
+        function applyGravityWells(bodies) {
+            if (state.attractors.length === 0) return;
+            const worldG = REALISTIC_GRAVITY_Y * REALISTIC_GRAVITY_SCALE; // forces below are in "world gravity" units
+            for (let w = 0; w < state.attractors.length; w++) {
+                const well = state.attractors[w];
+                const sign = well.mode === 'push' ? -1 : 1;
+                const swirl = well.mode === 'pull' ? 0.15 : 0; // a sideways tug makes matter spiral in
+                for (let i = 0; i < bodies.length; i++) {
+                    const b = bodies[i];
+                    if (b.isStatic) continue;
+                    const dx = well.x - b.position.x;
+                    const dy = well.y - b.position.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > WELL_REACH || dist < 0.001) continue;
+                    // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
+                    const accel = (worldG * well.strength * 4) / (Math.max(dist, 25) / 100);
+                    const f = accel * b.mass;
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    wakeBody(b);
+                    b.force.x += (nx * sign - ny * swirl) * f;
+                    b.force.y += (ny * sign + nx * swirl) * f;
+                    // Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever
+                    if (sign > 0 && dist < 220) {
+                        const keep = 1 - 0.05 * well.strength * (1 - dist / 220);
+                        Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
+                    }
+                }
+            }
+        }
+
+        function swallowIntoWells(bodies, constrained) {
+            let eaten = null;
+            for (let w = 0; w < state.attractors.length; w++) {
+                const well = state.attractors[w];
+                if (well.mode !== 'pull' || !well.swallow) continue;
+                const horizon = 10 + well.strength * 6;
+                const h2 = horizon * horizon;
+                for (let i = 0; i < bodies.length; i++) {
+                    const b = bodies[i];
+                    if (b.isStatic || constrained.has(b)) continue;
+                    const meta = b.customMeta;
+                    if (meta && (meta.isJellyNode || meta.consumed)) continue;
+                    // Closest point of this step's path, so fast bodies can't skip over the core
+                    const px = b.positionPrev.x;
+                    const py = b.positionPrev.y;
+                    const sx = b.position.x - px;
+                    const sy = b.position.y - py;
+                    const len2 = sx * sx + sy * sy;
+                    const t = len2 > 0 ? Math.max(0, Math.min(1, ((well.x - px) * sx + (well.y - py) * sy) / len2)) : 1;
+                    const dx = well.x - (px + sx * t);
+                    const dy = well.y - (py + sy * t);
+                    if (dx * dx + dy * dy < h2) {
+                        (eaten || (eaten = [])).push(b);
+                    }
+                }
+            }
+            if (eaten) {
+                consumeBodies(eaten, false);
+                const big = eaten.find(b => !(b.customMeta && b.customMeta.isFluid));
+                if (big) {
+                    burstSparks(big.position.x, big.position.y, 14, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
+                    playFxNote('C3', 0.5, 120);
+                }
+            }
+        }
+
+        // ---- Portals ----------------------------------------------------------
+        function handlePortalClick(pt) {
+            const r = 22 + state.brushSize;
+            if (!state.portalPending) {
+                state.portalPending = { x: pt.x, y: pt.y, r };
+                showToast('Orange portal placed — click again for the blue one');
+                return;
+            }
+            const first = state.portalPending;
+            if (Math.hypot(pt.x - first.x, pt.y - first.y) < first.r + r) {
+                showToast('Put the blue portal a bit further away');
+                return;
+            }
+            const pair = {
+                id: nextPortalId++,
+                a: { x: first.x, y: first.y },
+                b: { x: pt.x, y: pt.y },
+                r: Math.max(first.r, r)
+            };
+            state.portals.push(pair);
+            state.portalPending = null;
+            state.actionHistory.push({ bodies: [], constraints: [], portal: pair });
+            showToast('Portals linked!');
+            autoSaveScene();
+        }
+
+        function stepPortals(bodies, constrained) {
+            let teleported = false;
+            for (let i = 0; i < bodies.length; i++) {
+                const b = bodies[i];
+                if (b.isStatic || constrained.has(b)) continue;
+                if (b.customMeta && b.customMeta.isJellyNode) continue;
+
+                // After a jump, ignore the exit portal until the body has left it
+                const lock = b._portalLock;
+                if (lock) {
+                    const end = lock.pair[lock.end];
+                    if (state.portals.includes(lock.pair) && Math.hypot(b.position.x - end.x, b.position.y - end.y) <= lock.pair.r * 1.1) {
+                        continue;
+                    }
+                    b._portalLock = null;
+                }
+
+                for (let k = 0; k < state.portals.length; k++) {
+                    const pair = state.portals[k];
+                    const r2 = pair.r * pair.r;
+                    let from = null;
+                    let to = null;
+                    let toKey = null;
+                    const dax = b.position.x - pair.a.x;
+                    const day = b.position.y - pair.a.y;
+                    if (dax * dax + day * day < r2) {
+                        from = pair.a; to = pair.b; toKey = 'b';
+                    } else {
+                        const dbx = b.position.x - pair.b.x;
+                        const dby = b.position.y - pair.b.y;
+                        if (dbx * dbx + dby * dby < r2) {
+                            from = pair.b; to = pair.a; toKey = 'a';
+                        }
+                    }
+                    if (!from) continue;
+                    wakeBody(b);
+                    // setPosition keeps the velocity, so things fly out as fast as they went in
+                    Body.setPosition(b, { x: to.x + (b.position.x - from.x), y: to.y + (b.position.y - from.y) });
+                    b._portalLock = { pair, end: toKey };
+                    state.trails.delete(b.id);
+                    teleported = true;
+                    break;
+                }
+            }
+            if (teleported) playFxNote('A5', 0.22, 90);
+        }
+
+        // ---- Note blocks -----------------------------------------------------
+        function createNoteBlock(start, end) {
+            let a = start;
+            let b = end;
+            if (Math.hypot(b.x - a.x, b.y - a.y) < 12) {
+                a = { x: start.x - 36, y: start.y };
+                b = { x: start.x + 36, y: start.y };
+            }
+            const note = state.notePitch === 'auto' ? noteForHeight((a.y + b.y) / 2) : state.notePitch;
+            const body = createStrokeRigidBody([a, b], Math.max(12, state.brushSize), `hsl(${noteHue(note)}, 85%, 60%)`, true);
+            if (!body) return null;
+            body.customMeta.note = note;
+            return body;
+        }
+
+        function ringNoteBlock(block, impactSpeed) {
+            const meta = block.customMeta;
+            const now = performance.now();
+            if (meta._lastRing && now - meta._lastRing < 70) return;
+            meta._lastRing = now;
+            meta.flash = 1;
+            playToneNote(meta.note, Math.max(0.15, Math.min(0.9, (impactSpeed - 0.5) / 8)), '8n');
+        }
+
+        // ---- Acid & lava -----------------------------------------------------
+        function corrode(victim, drop, collision) {
+            const meta = victim.customMeta || (victim.customMeta = {});
+            if (victim.isStatic || meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
+            const type = FLUID_TYPES[drop.customMeta.fluidKind];
+            // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35
+            meta.melt = (meta.melt || 0) + type.corrosion / (5 + victim.area / 140);
+            const pt = collision && collision.supports && collision.supports[0] ? collision.supports[0] : victim.position;
+            burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
+            playHiss();
+            if (meta.melt >= 1) state.pendingDissolve.add(victim);
+            // Each splash uses up some of the liquid
+            if (Math.random() < (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
+        }
+
+        function processDissolves() {
+            const list = [...state.pendingDissolve];
+            state.pendingDissolve.clear();
+            const melted = list.filter(b => !(b.customMeta && b.customMeta.isFluid));
+            melted.forEach(b => {
+                burstSparks(b.position.x, b.position.y, 18, ['#d9f99d', '#a3e635', '#fde047', '#71717a'], 3);
+            });
+            if (melted.length > 0) playFxNote('G3', 0.35, 100);
+            consumeBodies(list, true);
+        }
+
+        /**
+         * ============================================================================
+         * 6C. REWIND TIME
+         * ============================================================================
+         */
+        const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
+        const REWIND_MAX = 300; // 10 seconds
+        const REPLAY_RATE = 0.125; // snapshots per frame: 0.25x speed at 60 fps
+        let worldVersion = 0;
+        let snapshotBodies = null;
+        let snapshotVersion = -1;
+        let lastRewindUiKey = '';
+        Events.on(world, 'afterAdd', () => { worldVersion++; });
+        Events.on(world, 'afterRemove', () => { worldVersion++; });
+
+        function recordRewindSnapshot() {
+            if (!snapshotBodies || snapshotVersion !== worldVersion) {
+                // Snapshots share one body list until something is added or removed
+                snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic);
+                snapshotVersion = worldVersion;
+            }
+            const bodies = snapshotBodies;
+            const data = new Float32Array(bodies.length * 6);
+            for (let i = 0, o = 0; i < bodies.length; i++, o += 6) {
+                const b = bodies[i];
+                data[o] = b.position.x;
+                data[o + 1] = b.position.y;
+                data[o + 2] = b.angle;
+                data[o + 3] = b.velocity.x;
+                data[o + 4] = b.velocity.y;
+                data[o + 5] = b.angularVelocity;
+            }
+            state.history.push({ bodies, data });
+            if (state.history.length > REWIND_MAX) state.history.shift();
+        }
+
+        // index may be fractional: positions are blended between neighbouring snapshots for smooth slow-mo
+        function restoreRewindSnapshot(index) {
+            const len = state.history.length;
+            if (len === 0) return;
+            index = Math.max(0, Math.min(len - 1, index));
+            const i0 = Math.floor(index);
+            const i1 = Math.min(len - 1, i0 + 1);
+            const snap = state.history[i0];
+            const next = state.history[i1];
+            const t = index - i0;
+            const blend = t > 0.001 && next.bodies === snap.bodies;
+
+            const inWorld = new Set(Composite.allBodies(world));
+            const inSnap = new Set(snap.bodies);
+            const revive = [];
+            const banish = [];
+            // Eaten/melted things that hadn't been eaten yet at this moment come back...
+            for (let i = 0, o = 0; i < snap.bodies.length; i++, o += 6) {
+                const b = snap.bodies[i];
+                if (!inWorld.has(b)) {
+                    if (!(b.customMeta && b.customMeta.consumed)) continue; // erased or undone: stays gone
+                    b.customMeta.consumed = false;
+                    b.customMeta.melt = 0;
+                    revive.push(b);
+                }
+                const d = snap.data;
+                const n = next.data;
+                const lerp = k => (blend ? d[o + k] + (n[o + k] - d[o + k]) * t : d[o + k]);
+                Body.setPosition(b, { x: lerp(0), y: lerp(1) });
+                Body.setAngle(b, lerp(2));
+                Body.setVelocity(b, { x: d[o + 3], y: d[o + 4] });
+                Body.setAngularVelocity(b, d[o + 5]);
+                if (b.isSleeping) Sleeping.set(b, false);
+                b._portalLock = null;
+            }
+            // ...and ones that were already gone by then disappear again
+            inWorld.forEach(b => {
+                if (!b.isStatic && b.customMeta && b.customMeta.wasConsumed && !inSnap.has(b)) banish.push(b);
+            });
+            if (revive.length > 0) Composite.add(world, revive);
+            if (banish.length > 0) {
+                banish.forEach(b => { b.customMeta.consumed = true; });
+                Composite.remove(world, banish);
+            }
+            snapshotBodies = null;
+            state.trails.clear();
+            state.rewindCursor = index;
+        }
+
+        function clearRewindHistory() {
+            state.history = [];
+            state.timePaused = false;
+            state.rewindHeld = false;
+            state.replaying = false;
+            snapshotBodies = null;
+            updateRewindUi(true);
+        }
+
+        function pauseForRewind() {
+            if (state.timePaused || state.history.length < 2) return false;
+            state.timePaused = true;
+            state.rewindCursor = state.history.length - 1;
+            return true;
+        }
+
+        function resumeFromRewind() {
+            if (!state.timePaused) return;
+            // The future after this point is dropped, like in a time-travel game
+            state.history.length = Math.max(1, Math.min(state.history.length, Math.round(state.rewindCursor) + 1));
+            restoreRewindSnapshot(state.history.length - 1);
+            state.timePaused = false;
+            state.replaying = false;
+            state.rewindHeld = false;
+            accumulator = 0;
+            updateRewindUi(true);
+        }
+
+        function startRewindHold() {
+            if (!state.gravityEnabled) return;
+            if (!state.timePaused && !pauseForRewind()) return;
+            state.replaying = false;
+            state.rewindHeld = true;
+        }
+
+        function endRewindHold() {
+            if (!state.rewindHeld) return;
+            state.rewindHeld = false;
+            resumeFromRewind();
+        }
+
+        function startReplay() {
+            if (!state.timePaused && !pauseForRewind()) return;
+            if (state.rewindCursor >= state.history.length - 1) state.rewindCursor = 0;
+            state.replaying = true;
+            state.rewindHeld = false;
+        }
+
+        function stepRewindPlayback() {
+            if (state.rewindHeld) {
+                restoreRewindSnapshot(Math.max(0, Math.floor(state.rewindCursor) - 1)); // 2x speed backwards
+            } else if (state.replaying) {
+                const target = state.rewindCursor + REPLAY_RATE;
+                if (target >= state.history.length - 1) {
+                    resumeFromRewind();
+                } else {
+                    restoreRewindSnapshot(target);
+                }
+            }
+        }
+
+        function updateRewindUi(force) {
+            const bar = document.getElementById('rewindBar');
+            if (!bar) return;
+            const len = state.history.length;
+            const show = state.gravityEnabled && len > 15;
+            const cursor = state.timePaused ? Math.round(state.rewindCursor) : len - 1;
+            const key = `${show}|${len}|${cursor}|${state.timePaused}|${state.replaying}`;
+            if (!force && key === lastRewindUiKey) return;
+            lastRewindUiKey = key;
+            bar.classList.toggle('hidden', !show);
+            bar.classList.toggle('flex', show);
+            if (!show) return;
+            const slider = document.getElementById('rewindSlider');
+            slider.max = String(Math.max(0, len - 1));
+            slider.value = String(cursor);
+            const secondsBack = ((len - 1 - cursor) * REWIND_EVERY_STEPS) / 60;
+            document.getElementById('rewindLabel').textContent = state.timePaused ? `-${secondsBack.toFixed(1)}s` : 'live';
+            const resume = document.getElementById('rewindResumeBtn');
+            resume.classList.toggle('bg-emerald-500/30', state.timePaused);
+            resume.classList.toggle('bg-white/5', !state.timePaused);
+        }
+
+        /**
+         * ============================================================================
+         * 6D. CHALLENGE MODE
+         * ============================================================================
+         */
+        const SOLVED_KEY = 'gravity_sketch_solved_v1';
+        let challengeStrokeCounter = 0;
+
+        // Offsets are in a ~700 x 480 box around the open middle of the screen (between the toolbars)
+        function challengePlayArea() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const left = 80;
+            const right = w > 900 ? w - 310 : w - 20;
+            const top = 90;
+            const k = Math.max(0.55, Math.min(1, (right - left) / 720, (h - top - 20) / 500));
+            return { X: (left + right) / 2, Y: (top + h) / 2, k };
+        }
+
+        const HERO_AIR_FRICTION = 0.004;
+
+        function makeHero(x, y) {
+            const hero = Bodies.circle(x, y, 15, {
+                restitution: 0.25,
+                friction: 0.25,
+                frictionAir: state.gravityEnabled ? HERO_AIR_FRICTION : 0.14,
+                density: REALISTIC_DENSITY,
+                customMeta: { color: '#facc15', isHero: true, acidProof: true, airFriction: HERO_AIR_FRICTION }
+            });
+            // Roll like a real ball: the normal air drag and Matter's 4x spin inertia make balls crawl down slopes
+            Body.setInertia(hero, (hero.mass * 15 * 15) / 2);
+            hero.sleepThreshold = Infinity; // a slow start on a gentle slope must not put it to sleep
+            recordPoseSnapshot(hero);
+            return hero;
+        }
+
+        const LEVEL_COLOR = '#818cf8';
+        const CUP_COLOR = '#a78bfa';
+
+        const CHALLENGES = [
+            {
+                title: 'Bridge the Gap',
+                hint: 'Roll the golden ball into the cup.',
+                pieces: 2,
+                build(P) {
+                    const leftLedge = createStrokeRigidBody([P(-330, -80), P(-120, -10)], 16, LEVEL_COLOR, true);
+                    const rightSide = createStrokeRigidBody([P(110, 80), P(205, 104), P(205, 144), P(275, 144), P(275, 84)], 14, CUP_COLOR, true);
+                    const hero = makeHero(P(-300, -98).x, P(-300, -98).y);
+                    return { bodies: [leftLedge, rightSide, hero], hero, goal: { x: 209, y: 98, w: 62, h: 42 } };
+                }
+            },
+            {
+                title: 'Over the Wall',
+                hint: 'The wall is too tall to climb. Find another way in.',
+                pieces: 2,
+                build(P) {
+                    const slope = createStrokeRigidBody([P(-330, 80), P(-62, 110)], 16, LEVEL_COLOR, true);
+                    const wall = createStrokeRigidBody([P(-50, -110), P(-50, 132)], 18, LEVEL_COLOR, true);
+                    const cup = createStrokeRigidBody([P(60, 60), P(60, 120), P(150, 120), P(150, 60)], 14, CUP_COLOR, true);
+                    const hero = makeHero(P(-300, 58).x, P(-300, 58).y);
+                    return { bodies: [slope, wall, cup, hero], hero, goal: { x: 66, y: 66, w: 78, h: 48 } };
+                }
+            },
+            {
+                title: 'The Vault',
+                hint: 'The cup is sealed shut. One piece. Think with portals.',
+                pieces: 1,
+                build(P) {
+                    const slope = createStrokeRigidBody([P(-330, -120), P(-130, -60)], 16, LEVEL_COLOR, true);
+                    const vault = createStrokeRigidBody([P(80, 20), P(80, 140), P(260, 140), P(260, 20), P(80, 20)], 14, CUP_COLOR, true);
+                    const hero = makeHero(P(-305, -143).x, P(-305, -143).y);
+                    return { bodies: [slope, vault, hero], hero, goal: { x: 90, y: 86, w: 160, h: 48 } };
+                }
+            },
+            {
+                title: 'Push Off',
+                hint: 'The ball will not move on its own. Give it a path and a push.',
+                pieces: 2,
+                build(P) {
+                    const shelf = createStrokeRigidBody([P(-330, 0), P(-170, 0)], 16, LEVEL_COLOR, true);
+                    const rightSide = createStrokeRigidBody([P(150, 0), P(230, 0), P(230, 50), P(300, 50), P(300, -10)], 14, CUP_COLOR, true);
+                    const hero = makeHero(P(-290, -23).x, P(-290, -23).y);
+                    return { bodies: [shelf, rightSide, hero], hero, goal: { x: 234, y: 4, w: 62, h: 42 } };
+                }
+            },
+            {
+                title: 'Melt the Gate',
+                hint: 'A wooden gate blocks the funnel. The golden ball is acid-proof.',
+                pieces: 2,
+                build(P) {
+                    const leftWall = createStrokeRigidBody([P(-200, -120), P(-35, 10)], 16, LEVEL_COLOR, true);
+                    const rightWall = createStrokeRigidBody([P(200, -120), P(35, 10)], 16, LEVEL_COLOR, true);
+                    const gatePos = P(0, -14);
+                    const gate = createPrimitiveShape('rectangle', gatePos.x, gatePos.y, 120, 18, '#b45309', false);
+                    gate.customMeta.isGate = true;
+                    const cup = createStrokeRigidBody([P(-60, 90), P(-60, 150), P(60, 150), P(60, 90)], 14, CUP_COLOR, true);
+                    const hero = makeHero(P(0, -48).x, P(0, -48).y);
+                    return { bodies: [leftWall, rightWall, gate, cup, hero], hero, goal: { x: -52, y: 98, w: 104, h: 46 } };
+                }
+            }
+        ];
+
+        function loadSolvedSet() {
+            try {
+                return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY) || '[]'));
+            } catch (e) {
+                return new Set();
+            }
+        }
+
+        function refreshChallengeOptions() {
+            const group = document.getElementById('challengeOptgroup');
+            if (!group) return;
+            const solved = loadSolvedSet();
+            group.innerHTML = '';
+            CHALLENGES.forEach((level, i) => {
+                const opt = document.createElement('option');
+                opt.value = `challenge-${i + 1}`;
+                opt.className = 'bg-zinc-900 text-zinc-200';
+                opt.textContent = `Challenge ${i + 1}: ${level.title}${solved.has(i) ? ' ✓' : ''}`;
+                group.appendChild(opt);
+            });
+        }
+
+        function isLockedInChallenge(body) {
+            return !!(state.challenge && body && body.customMeta && body.customMeta.levelLocked);
+        }
+
+        function loadChallenge(index) {
+            const level = CHALLENGES[index];
+            if (!level) return;
+            clearCanvas(true);
+            setGravityState(false);
+            const area = challengePlayArea();
+            const P = (dx, dy) => ({ x: area.X + dx * area.k, y: area.Y + dy * area.k });
+            const built = level.build(P);
+            const bodies = built.bodies.filter(Boolean);
+            bodies.forEach(b => { b.customMeta.levelLocked = true; });
+            Composite.add(world, bodies);
+            const g = P(built.goal.x, built.goal.y);
+            state.actionHistory = [];
+            state.challenge = {
+                index,
+                level,
+                maxPieces: level.pieces,
+                used: 0,
+                goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
+                hero: built.hero,
+                levelBodies: bodies.filter(b => !b.isStatic),
+                solved: false,
+                insideSteps: 0
+            };
+            const select = document.getElementById('presetSelect');
+            if (select) select.value = `challenge-${index + 1}`;
+            const hud = document.getElementById('challengeHud');
+            hud.classList.remove('hidden');
+            hud.classList.add('flex');
+            updateChallengeHud();
+            showToast(`Challenge ${index + 1}: ${level.title} — draw, then turn on gravity!`);
+        }
+
+        function exitChallenge() {
+            state.challenge = null;
+            state.challengeStroke = null;
+            const hud = document.getElementById('challengeHud');
+            if (hud) {
+                hud.classList.add('hidden');
+                hud.classList.remove('flex');
+            }
+        }
+
+        function retryChallenge() {
+            const c = state.challenge;
+            if (!c) return;
+            // Bring back level pieces that were eaten or melted, then snap everything back
+            const inWorld = new Set(Composite.allBodies(world));
+            const missing = c.levelBodies.filter(b => !inWorld.has(b));
+            c.levelBodies.forEach(b => {
+                b.customMeta.consumed = false;
+                b.customMeta.melt = 0;
+            });
+            if (missing.length > 0) Composite.add(world, missing);
+            resetAllPoses();
+            c.solved = false;
+            c.insideSteps = 0;
+            updateChallengeHud();
+        }
+
+        function challengeAllowsNewPiece() {
+            const c = state.challenge;
+            if (!c || c.used < c.maxPieces) return true;
+            showToast('No pieces left — Undo one (Ctrl+Z) or press Retry');
+            return false;
+        }
+
+        function finishChallengeStroke() {
+            const stroke = state.challengeStroke;
+            state.challengeStroke = null;
+            const c = state.challenge;
+            if (!stroke || !c) return;
+            const hist = state.actionHistory;
+            if (hist.length > stroke.histLen) {
+                for (let i = stroke.histLen; i < hist.length; i++) hist[i].challengeStroke = stroke.id;
+                c.used++;
+                updateChallengeHud();
+            }
+        }
+
+        function refundChallengePiece(entry) {
+            const c = state.challenge;
+            if (!c || !entry.challengeStroke) return;
+            if (state.actionHistory.some(e => e.challengeStroke === entry.challengeStroke)) return;
+            c.used = Math.max(0, c.used - 1);
+            updateChallengeHud();
+        }
+
+        function checkChallengeGoal() {
+            const c = state.challenge;
+            if (!c || c.solved) return;
+            const hero = c.hero;
+            if (!hero || (hero.customMeta && hero.customMeta.consumed)) {
+                c.insideSteps = 0;
+                return;
+            }
+            const p = hero.position;
+            const g = c.goal;
+            const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h;
+            c.insideSteps = inside ? c.insideSteps + 1 : 0;
+            if (c.insideSteps > 45) challengeSolved();
+        }
+
+        function challengeSolved() {
+            const c = state.challenge;
+            c.solved = true;
+            const hero = c.hero.position;
+            burstSparks(hero.x, hero.y, 70, ['#f43f5e', '#facc15', '#22d3ee', '#a3e635', '#c084fc'], 7);
+            ['C5', 'E5', 'G5', 'C6'].forEach((note, i) => setTimeout(() => playToneNote(note, 0.7, '8n'), i * 110));
+            const solved = loadSolvedSet();
+            solved.add(c.index);
+            try {
+                localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
+            } catch (e) {
+                // Ignore storage quota issues
+            }
+            refreshChallengeOptions();
+            const select = document.getElementById('presetSelect');
+            if (select) select.value = `challenge-${c.index + 1}`;
+            showToast(`🎉 Solved with ${c.used} piece${c.used === 1 ? '' : 's'}!` + (c.index + 1 < CHALLENGES.length ? ' Press Next for the next level.' : ' That was the last one!'));
+            updateChallengeHud();
+        }
+
+        function updateChallengeHud() {
+            const c = state.challenge;
+            if (!c) return;
+            document.getElementById('challengeTitle').textContent = `Challenge ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}`;
+            document.getElementById('challengeHint').textContent = c.level.hint;
+            const pieces = document.getElementById('challengePieces');
+            pieces.innerHTML = '';
+            const left = c.maxPieces - c.used;
+            for (let i = 0; i < c.maxPieces; i++) {
+                const dot = document.createElement('span');
+                dot.className = i < left
+                    ? 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow shadow-amber-400/50'
+                    : 'w-2.5 h-2.5 rounded-full border border-zinc-500';
+                pieces.appendChild(dot);
+            }
+            pieces.title = `${left} of ${c.maxPieces} pieces left`;
+            const status = document.getElementById('challengeStatus');
+            status.classList.toggle('hidden', !c.solved);
+            const next = document.getElementById('challengeNextBtn');
+            next.classList.toggle('animate-pulse', c.solved);
+            next.disabled = c.index + 1 >= CHALLENGES.length;
+            next.classList.toggle('opacity-40', next.disabled);
+        }
+
         canvas.addEventListener('pointerdown', handlePointerDown);
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
@@ -2156,8 +3200,26 @@
                 const relVx = bodyA.velocity.x - bodyB.velocity.x;
                 const relVy = bodyA.velocity.y - bodyB.velocity.y;
                 const impactSpeed = Math.hypot(relVx, relVy);
+                const parentA = bodyA.parent;
+                const parentB = bodyB.parent;
+                const metaA = parentA.customMeta;
+                const metaB = parentB.customMeta;
 
-                if (impactSpeed > 2.6) {
+                // Acid & lava eat whatever they touch
+                const corrosiveA = !!(metaA && metaA.fluidKind && FLUID_TYPES[metaA.fluidKind] && FLUID_TYPES[metaA.fluidKind].corrosion);
+                const corrosiveB = !!(metaB && metaB.fluidKind && FLUID_TYPES[metaB.fluidKind] && FLUID_TYPES[metaB.fluidKind].corrosion);
+                if (corrosiveA !== corrosiveB) {
+                    corrode(corrosiveA ? parentB : parentA, corrosiveA ? parentA : parentB, collision);
+                }
+
+                // Note blocks sing instead of the usual chime
+                const noteBlock = metaA && metaA.note ? parentA : (metaB && metaB.note ? parentB : null);
+                if (noteBlock) {
+                    const hitter = noteBlock === parentA ? parentB : parentA;
+                    const hitSpeed = Math.hypot(hitter.velocity.x, hitter.velocity.y);
+                    const minSpeed = hitter.customMeta && hitter.customMeta.isFluid ? 3 : 0.8;
+                    if (hitSpeed > minSpeed) ringNoteBlock(noteBlock, hitSpeed);
+                } else if (impactSpeed > 2.6) {
                     const effectiveMass = bodyA.isStatic ? bodyB.mass : (bodyB.isStatic ? bodyA.mass : Math.min(bodyA.mass, bodyB.mass));
                     playCollisionNote(impactSpeed, effectiveMass);
                 }
@@ -2431,7 +3493,7 @@
 
             // Deep studio backdrop
             ctx.fillStyle = '#09090b';
-            ctx.fillRect(0, 0, w, h);
+            ctx.fillRect(-30, -30, w + 60, h + 60); // margin for screen shake
 
             // Subtle drafting dot matrix
             const spacing = 36;
@@ -2586,10 +3648,12 @@
                 }
 
                 const color = meta.color || '#818cf8';
+                const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
                 ctx.save();
 
                 // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)
                 if (meta.isStroke && meta.localPoints && meta.localPoints.length >= 2) {
+                    ctx.globalAlpha = meltFade;
                     ctx.translate(b.position.x, b.position.y);
                     ctx.rotate(b.angle);
                     ctx.lineCap = 'round';
@@ -2610,11 +3674,26 @@
                     ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
                     ctx.stroke();
 
-                    if (b.isStatic) {
+                    if (b.isStatic && !meta.note) {
                         ctx.setLineDash([4, 6]);
                         ctx.lineWidth = 1.5;
                         ctx.strokeStyle = 'rgba(0,0,0,0.45)';
                         ctx.stroke();
+                    }
+
+                    if (meta.note) {
+                        const flash = meta.flash || 0;
+                        if (flash > 0) {
+                            ctx.lineWidth = meta.thickness + 12 * flash;
+                            ctx.strokeStyle = `rgba(255,255,255,${0.45 * flash})`;
+                            ctx.stroke();
+                            meta.flash = Math.max(0, flash - 0.06);
+                        }
+                        ctx.fillStyle = 'rgba(9,9,11,0.8)';
+                        ctx.font = '600 10px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(meta.note, 0, 0.5);
                     }
 
                     ctx.restore();
@@ -2626,8 +3705,21 @@
                     ctx.beginPath();
                     ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
                     ctx.fillStyle = color;
-                    ctx.globalAlpha = meta.isFluid ? 0.85 : 0.92;
+                    ctx.globalAlpha = (meta.isFluid ? 0.85 : 0.92) * meltFade;
                     ctx.fill();
+
+                    if (meta.isHero) {
+                        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.arc(b.position.x, b.position.y, b.circleRadius + 5 + pulse * 3, 0, Math.PI * 2);
+                        ctx.strokeStyle = `rgba(250,204,21,${0.35 + pulse * 0.3})`;
+                        ctx.lineWidth = 2.5;
+                        ctx.stroke();
+                        ctx.restore();
+                        ctx.beginPath();
+                        ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
+                    }
 
                     if (!meta.isFluid) {
                         ctx.lineWidth = 1.8;
@@ -2662,7 +3754,7 @@
                     }
                     ctx.closePath();
                     ctx.fillStyle = color;
-                    ctx.globalAlpha = 0.88;
+                    ctx.globalAlpha = 0.88 * meltFade;
                     ctx.fill();
                     ctx.lineWidth = 2;
                     ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.3)';
@@ -2676,6 +3768,19 @@
                 ctx.save();
                 ctx.globalAlpha = 0.85;
                 fluidBatches.forEach((list, color) => {
+                    const kind = list[0].customMeta.fluidKind;
+                    if (kind === 'acid' || kind === 'lava') {
+                        // Soft glow under corrosive liquids
+                        ctx.globalAlpha = 0.14;
+                        ctx.fillStyle = color;
+                        for (let k = 0; k < list.length; k++) {
+                            const fb = list[k];
+                            ctx.beginPath();
+                            ctx.arc(fb.position.x, fb.position.y, fb.circleRadius * 2, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.globalAlpha = 0.85;
+                    }
                     ctx.fillStyle = color;
                     for (let k = 0; k < list.length; k++) {
                         const fb = list[k];
@@ -2851,6 +3956,17 @@
                     ctx.strokeStyle = state.activeStrokeColor;
                     ctx.globalAlpha = 0.7;
                     ctx.stroke();
+                } else if (state.activeTool === 'note' && state.noteStart) {
+                    const note = state.notePitch === 'auto'
+                        ? noteForHeight((state.noteStart.y + state.pointerPos.y) / 2)
+                        : state.notePitch;
+                    ctx.beginPath();
+                    ctx.moveTo(state.noteStart.x, state.noteStart.y);
+                    ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+                    ctx.lineWidth = Math.max(12, state.brushSize);
+                    ctx.strokeStyle = `hsl(${noteHue(note)}, 85%, 60%)`;
+                    ctx.globalAlpha = 0.7;
+                    ctx.stroke();
                 } else if (state.activeTool === 'shape' && state.shapeStart) {
                     let dx = state.pointerPos.x - state.shapeStart.x;
                     let dy = state.pointerPos.y - state.shapeStart.y;
@@ -2863,6 +3979,32 @@
                     ctx.lineWidth = 2;
                     ctx.setLineDash([5, 5]);
                     ctx.strokeRect(state.shapeStart.x, state.shapeStart.y, dx, dy);
+                }
+                ctx.restore();
+            }
+
+            // 1b. Ghost of what a click would place
+            if (!state.isDrawing && !state.grabbedBody && state.pointerInCanvas) {
+                const gp = state.pointerPos;
+                ctx.save();
+                ctx.setLineDash([5, 6]);
+                ctx.lineWidth = 1.5;
+                if (state.activeTool === 'bomb') {
+                    ctx.strokeStyle = 'rgba(251,146,60,0.55)';
+                    ctx.beginPath();
+                    ctx.arc(gp.x, gp.y, 110 + state.brushSize * 6, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (state.activeTool === 'portal') {
+                    ctx.strokeStyle = state.portalPending ? 'rgba(56,189,248,0.7)' : 'rgba(251,146,60,0.7)';
+                    ctx.beginPath();
+                    ctx.arc(gp.x, gp.y, 22 + state.brushSize, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (state.activeTool === 'blackhole') {
+                    const pull = (state.wellMode === 'pull') !== state.shiftHeld;
+                    ctx.strokeStyle = pull ? 'rgba(192,132,252,0.7)' : 'rgba(165,243,252,0.7)';
+                    ctx.beginPath();
+                    ctx.arc(gp.x, gp.y, 26 + state.wellStrength * 12, 0, Math.PI * 2);
+                    ctx.stroke();
                 }
                 ctx.restore();
             }
@@ -2931,6 +4073,175 @@
         let frameCounter = 0;
         let lastBodyCount = -1;
 
+
+        function drawWellsAndPortals() {
+            const t = performance.now() / 1000;
+            for (let i = 0; i < state.attractors.length; i++) {
+                const well = state.attractors[i];
+                const size = 26 + well.strength * 12;
+                ctx.save();
+                if (well.mode === 'pull') {
+                    const g = ctx.createRadialGradient(well.x, well.y, size * 0.2, well.x, well.y, size * 2.4);
+                    g.addColorStop(0, 'rgba(0,0,0,1)');
+                    g.addColorStop(0.3, 'rgba(10,0,24,0.95)');
+                    g.addColorStop(0.42, 'rgba(168,85,247,0.5)');
+                    g.addColorStop(0.62, 'rgba(99,102,241,0.16)');
+                    g.addColorStop(1, 'rgba(99,102,241,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(well.x, well.y, size * 2.4, 0, TAU);
+                    ctx.fill();
+                    // Spinning accretion arcs
+                    ctx.lineCap = 'round';
+                    ctx.lineWidth = 2;
+                    for (let k = 0; k < 3; k++) {
+                        ctx.strokeStyle = k % 2 ? 'rgba(244,114,182,0.6)' : 'rgba(196,181,253,0.75)';
+                        const start = t * (2.4 - k * 0.6) + k * 2.1;
+                        ctx.beginPath();
+                        ctx.arc(well.x, well.y, size * (0.9 + k * 0.28), start, start + 1.3);
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(well.x, well.y, 10 + well.strength * 6, 0, TAU);
+                    ctx.fill();
+                } else {
+                    const g = ctx.createRadialGradient(well.x, well.y, 2, well.x, well.y, size * 1.6);
+                    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+                    g.addColorStop(0.35, 'rgba(165,243,252,0.45)');
+                    g.addColorStop(1, 'rgba(165,243,252,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(well.x, well.y, size * 1.6, 0, TAU);
+                    ctx.fill();
+                    // Outward ripples
+                    ctx.lineWidth = 2;
+                    for (let k = 0; k < 3; k++) {
+                        const phase = (t * 0.8 + k / 3) % 1;
+                        ctx.strokeStyle = `rgba(165,243,252,${(1 - phase) * 0.5})`;
+                        ctx.beginPath();
+                        ctx.arc(well.x, well.y, size * (0.5 + phase * 2), 0, TAU);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            }
+
+            const drawPortal = (pos, r, rgb, label) => {
+                ctx.save();
+                const g = ctx.createRadialGradient(pos.x, pos.y, r * 0.1, pos.x, pos.y, r * 1.3);
+                g.addColorStop(0, 'rgba(0,0,0,0.92)');
+                g.addColorStop(0.72, `rgba(${rgb},0.28)`);
+                g.addColorStop(1, `rgba(${rgb},0)`);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, r * 1.3, 0, TAU);
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = `rgb(${rgb})`;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, r, 0, TAU);
+                ctx.stroke();
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = `rgba(${rgb},0.6)`;
+                for (let k = 0; k < 2; k++) {
+                    const start = t * 3 + k * Math.PI;
+                    ctx.beginPath();
+                    ctx.arc(pos.x, pos.y, r * 0.66, start, start + 1.6);
+                    ctx.stroke();
+                }
+                if (label) {
+                    ctx.fillStyle = `rgba(${rgb},0.9)`;
+                    ctx.font = '600 10px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(label, pos.x, pos.y - r - 7);
+                }
+                ctx.restore();
+            };
+            const many = state.portals.length > 1;
+            state.portals.forEach((pair, i) => {
+                drawPortal(pair.a, pair.r, '251,146,60', many ? String(i + 1) : '');
+                drawPortal(pair.b, pair.r, '56,189,248', many ? String(i + 1) : '');
+            });
+            if (state.portalPending) {
+                const pp = state.portalPending;
+                ctx.save();
+                ctx.setLineDash([6, 5]);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(251,146,60,0.85)';
+                ctx.beginPath();
+                ctx.arc(pp.x, pp.y, pp.r, 0, TAU);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawChallengeGoal() {
+            const c = state.challenge;
+            if (!c) return;
+            const g = c.goal;
+            const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
+            ctx.save();
+            ctx.fillStyle = c.solved ? 'rgba(52,211,153,0.18)' : `rgba(250,204,21,${0.06 + pulse * 0.06})`;
+            ctx.strokeStyle = c.solved ? 'rgba(52,211,153,0.9)' : 'rgba(250,204,21,0.75)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.roundRect(g.x, g.y, g.w, g.h, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = c.solved ? 'rgba(52,211,153,0.95)' : 'rgba(250,204,21,0.9)';
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(c.solved ? 'SOLVED' : 'GOAL', g.x + g.w / 2, g.y - 6);
+            ctx.restore();
+        }
+
+        function drawShockwaves() {
+            const list = state.shockwaves;
+            let keep = 0;
+            for (let i = 0; i < list.length; i++) {
+                const s = list[i];
+                s.life -= 0.045;
+                if (s.life <= 0) continue;
+                list[keep++] = s;
+                const r = s.maxR * (1 - s.life * s.life);
+                ctx.save();
+                if (s.life > 0.75) {
+                    ctx.fillStyle = `rgba(255,247,237,${(s.life - 0.75) * 2.4})`;
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, Math.max(8, r * 0.7), 0, TAU);
+                    ctx.fill();
+                }
+                ctx.strokeStyle = `rgba(253,186,116,${s.life * 0.8})`;
+                ctx.lineWidth = 3 + 7 * s.life;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, r, 0, TAU);
+                ctx.stroke();
+                ctx.restore();
+            }
+            list.length = keep;
+        }
+
+        // One simulation step plus everything the new toys do around it
+        function physicsStep() {
+            applyGravityWells(Composite.allBodies(world));
+            stepMotorsThrustersAndBreakables();
+            stepSoftBodies();
+            Engine.update(engine, FIXED_DT);
+            if (state.portals.length > 0 || state.attractors.length > 0) {
+                const bodies = Composite.allBodies(world);
+                const constrained = collectConstrainedBodies();
+                if (state.portals.length > 0) stepPortals(bodies, constrained);
+                if (state.attractors.length > 0) swallowIntoWells(bodies, constrained);
+            }
+            if (state.pendingDissolve.size > 0) processDissolves();
+            if (state.challenge) checkChallengeGoal();
+            if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();
+        }
+
         function renderLoop(now) {
             const rawDelta = now - lastFrameTime;
             lastFrameTime = now;
@@ -2938,7 +4249,7 @@
 
             const allBodiesNow = Composite.allBodies(world);
 
-            if (state.gravityEnabled) {
+            if (state.gravityEnabled && !state.timePaused) {
                 const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
                 engine.positionIterations = solver.position;
                 engine.velocityIterations = solver.velocity;
@@ -2947,9 +4258,7 @@
                 const physicsStart = performance.now();
                 let steps = 0;
                 while (accumulator >= FIXED_DT) {
-                    stepMotorsThrustersAndBreakables();
-                    stepSoftBodies();
-                    Engine.update(engine, FIXED_DT);
+                    physicsStep();
                     accumulator -= FIXED_DT;
                     steps++;
                     if (steps >= MAX_STEPS_PER_FRAME || performance.now() - physicsStart > PHYSICS_BUDGET_MS) {
@@ -2961,12 +4270,37 @@
             } else {
                 accumulator = 0;
             }
+            if (state.timePaused) stepRewindPlayback();
 
+            // Screen shake after a bomb
+            let shakeX = 0;
+            let shakeY = 0;
+            if (state.shake > 0.3) {
+                shakeX = (Math.random() - 0.5) * state.shake;
+                shakeY = (Math.random() - 0.5) * state.shake;
+                state.shake *= 0.86;
+            } else {
+                state.shake = 0;
+            }
+
+            ctx.save();
+            ctx.translate(shakeX, shakeY);
             drawBackgroundGrid();
+            drawWellsAndPortals();
+            drawChallengeGoal();
             drawSoftBodyJellies();
             drawPhysicsBodies();
             drawConstraintsAndThrusters();
             drawInteractivePreviewsAndParticles();
+            drawShockwaves();
+            ctx.restore();
+
+            if (state.timePaused) {
+                // Cool tint while time is stopped
+                ctx.fillStyle = 'rgba(56,189,248,0.06)';
+                ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+            }
+            if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
 
             // Update live body counter periodically
             if (frameCounter++ % 15 === 0) {
@@ -3038,12 +4372,14 @@
                 .filter(t => t.bodyIdx !== undefined);
 
             return {
-                version: 2,
+                version: 3,
                 floorEnabled: state.floorEnabled,
                 bodies: serializedBodies,
                 constraints: serializedConstraints,
                 jellies: serializedJellies,
-                thrusters: serializedThrusters
+                thrusters: serializedThrusters,
+                attractors: state.attractors.map(w => ({ x: w.x, y: w.y, mode: w.mode, strength: w.strength, swallow: w.swallow })),
+                portals: state.portals.map(pp => ({ a: pp.a, b: pp.b, r: pp.r }))
             };
         }
 
@@ -3092,6 +4428,13 @@
                 }
 
                 if (body) {
+                    // Factories rebuild customMeta: carry over the flags the new toys rely on
+                    ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof'].forEach(key => {
+                        if (meta[key] !== undefined) body.customMeta[key] = meta[key];
+                    });
+                    if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
+                        body.sleepThreshold = Infinity;
+                    }
                     Body.setPosition(body, { x: sb.x, y: sb.y });
                     Body.setAngle(body, sb.angle || 0);
                     if (sb.group && sb.group < 0) {
@@ -3147,6 +4490,25 @@
                 });
             }
 
+            if (Array.isArray(data.attractors)) {
+                data.attractors.forEach(w => {
+                    if (typeof w.x === 'number' && typeof w.y === 'number') {
+                        state.attractors.push({
+                            x: w.x,
+                            y: w.y,
+                            mode: w.mode === 'push' ? 'push' : 'pull',
+                            strength: w.strength || 1,
+                            swallow: w.swallow !== false
+                        });
+                    }
+                });
+            }
+            if (Array.isArray(data.portals)) {
+                data.portals.forEach(pp => {
+                    if (pp.a && pp.b) state.portals.push({ id: nextPortalId++, a: pp.a, b: pp.b, r: pp.r || 36 });
+                });
+            }
+
             if (Array.isArray(data.thrusters)) {
                 data.thrusters.forEach(st => {
                     const body = createdBodies[st.bodyIdx];
@@ -3167,6 +4529,7 @@
         }
 
         function autoSaveScene() {
+            if (state.challenge) return; // a level is not your sandbox: keep the saved sandbox as it was
             try {
                 const json = JSON.stringify(serializeScene());
                 localStorage.setItem(AUTOSAVE_KEY, json);
@@ -3176,6 +4539,10 @@
         }
 
         function loadPresetContraption(presetName) {
+            if (presetName && presetName.startsWith('challenge-')) {
+                loadChallenge(parseInt(presetName.slice(10), 10) - 1);
+                return;
+            }
             clearCanvas(true);
             setGravityState(false);
             const w = window.innerWidth;
@@ -3353,6 +4720,10 @@
             togglePanel('fluidOptions', toolName === 'fluid');
             togglePanel('jointOptions', toolName === 'joint');
             togglePanel('thrusterOptions', toolName === 'thruster');
+            togglePanel('bombOptions', toolName === 'bomb');
+            togglePanel('blackholeOptions', toolName === 'blackhole');
+            togglePanel('portalOptions', toolName === 'portal');
+            togglePanel('noteOptions', toolName === 'note');
         }
 
         document.querySelectorAll('.tool-btn').forEach(btn => {
@@ -3378,6 +4749,7 @@
             icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
             icon.className = state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500';
             lucide.createIcons();
+            if (state.audioEnabled) audioReady(); // this click is the gesture browsers need to start sound
             showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
         });
 
@@ -3540,6 +4912,69 @@
             state.thrusterAuto = e.target.checked;
         });
 
+        // Bomb, gravity well & note block options
+        const OPTION_ON = 'py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';
+        const OPTION_OFF = 'py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+        document.getElementById('bombPowerSlider').addEventListener('input', e => {
+            state.bombPower = parseFloat(e.target.value);
+            document.getElementById('bombPowerVal').textContent = `${state.bombPower.toFixed(1)}x`;
+        });
+        document.querySelectorAll('.well-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.wellMode = btn.dataset.wellmode;
+                document.querySelectorAll('.well-mode-btn').forEach(b => {
+                    b.className = `well-mode-btn ${b === btn ? OPTION_ON : OPTION_OFF}`;
+                });
+            });
+        });
+        document.getElementById('wellStrengthSlider').addEventListener('input', e => {
+            state.wellStrength = parseFloat(e.target.value);
+            document.getElementById('wellStrengthVal').textContent = `${state.wellStrength.toFixed(1)}x`;
+        });
+        document.getElementById('wellSwallowToggle').addEventListener('change', e => {
+            state.wellSwallow = e.target.checked;
+        });
+        document.querySelectorAll('.note-pitch-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.notePitch = btn.dataset.note;
+                document.querySelectorAll('.note-pitch-btn').forEach(b => {
+                    b.className = `note-pitch-btn ${b === btn ? OPTION_ON : OPTION_OFF}`;
+                });
+                if (state.notePitch !== 'auto') playToneNote(state.notePitch, 0.5, '16n');
+            });
+        });
+
+        // Challenge HUD
+        document.getElementById('challengeRetryBtn').addEventListener('click', retryChallenge);
+        document.getElementById('challengeRestartBtn').addEventListener('click', () => {
+            if (state.challenge) loadChallenge(state.challenge.index);
+        });
+        document.getElementById('challengeNextBtn').addEventListener('click', () => {
+            if (state.challenge && state.challenge.index + 1 < CHALLENGES.length) loadChallenge(state.challenge.index + 1);
+        });
+        document.getElementById('challengeExitBtn').addEventListener('click', () => {
+            exitChallenge();
+            showToast('Left challenge mode — the level is yours to play with');
+        });
+
+        // Rewind bar
+        const rewindHoldBtn = document.getElementById('rewindHoldBtn');
+        rewindHoldBtn.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            startRewindHold();
+        });
+        rewindHoldBtn.addEventListener('pointerup', endRewindHold);
+        rewindHoldBtn.addEventListener('pointerleave', endRewindHold);
+        document.getElementById('rewindSlider').addEventListener('input', e => {
+            if (!state.timePaused && !pauseForRewind()) return;
+            state.replaying = false;
+            state.rewindHeld = false;
+            restoreRewindSnapshot(parseInt(e.target.value, 10));
+            updateRewindUi(true);
+        });
+        document.getElementById('rewindReplayBtn').addEventListener('click', startReplay);
+        document.getElementById('rewindResumeBtn').addEventListener('click', resumeFromRewind);
+
         // Brush size, palette & physics sliders
         document.getElementById('brushSizeSlider').addEventListener('input', e => {
             state.brushSize = parseInt(e.target.value, 10);
@@ -3609,10 +5044,15 @@
                 e.preventDefault();
                 undoLastAction();
             }
+            if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey
+                && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+                startRewindHold();
+            }
         });
 
         window.addEventListener('keyup', e => {
             if (e.key === 'Shift') state.shiftHeld = false;
+            if (e.key === 'r' || e.key === 'R') endRewindHold();
             if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
                 state.boostKeyHeld = false;
             }
@@ -3624,6 +5064,7 @@
          * ============================================================================
          */
         window.onload = function () {
+            refreshChallengeOptions();
             lucide.createIcons();
             selectTool('freehand');
 
