@@ -1,7 +1,7 @@
 // Pointer handling: what each tool does on press, drag and release.
 import { audioReady } from '../audio/audio.js';
 import {
-    challengeAllowsNewPiece, finishChallengeStroke, isLockedInChallenge, nextChallengeStrokeId
+    challengeAllowsNewPiece, challengeAllowsTool, finishChallengeStroke, isLockedInChallenge, nextChallengeStrokeId
 } from '../challenges/challenge.js';
 import { canvas } from '../core/canvas.js';
 import { Bodies, Body, Composite, Constraint, world } from '../core/engine.js';
@@ -78,7 +78,7 @@ function handlePointerDown(e) {
     }
 
     // Everything below creates something: in challenge mode that costs a piece
-    if (!challengeAllowsNewPiece()) return;
+    if (!challengeAllowsTool(tool) || !challengeAllowsNewPiece()) return;
     if (state.challenge) {
         state.challengeStroke = { histLen: state.actionHistory.length, id: nextChallengeStrokeId() };
     }

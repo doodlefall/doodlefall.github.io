@@ -47,5 +47,12 @@ Modules only declare things when imported; anything with side effects lives in a
 
 ## Challenges
 
-The preset menu has five puzzles: get the golden ball into the goal with a limited number of pieces.
+The preset menu has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
 Undo gives a piece back, Retry snaps everything back without losing your pieces, and solved levels get a tick.
+
+- Stars (★ to ★★★★★) show how hard a level is; they get harder as you go.
+- Many levels allow only some tools: the others are dimmed on the toolbar, and the hint lists the allowed ones.
+  Grab and the eraser are always allowed.
+- Red spikes pop the ball. Press Retry to try again.
+- Some levels place their own black holes, white holes and portals; the eraser leaves those alone.
+- The ball is too dense for a black hole to swallow, so a black hole only pulls it.

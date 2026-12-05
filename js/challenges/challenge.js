@@ -3,10 +3,16 @@ import { playToneNote } from '../audio/audio.js';
 import { CHALLENGES, challengePlayArea } from './levels.js';
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { clearCanvas } from '../scene/editing.js';
 import { resetAllPoses, setGravityState } from '../scene/simulation.js';
-import { burstSparks } from '../toys/common.js';
+import { burstSparks, consumeBodies } from '../toys/common.js';
+import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
+import { TOOL_META } from '../ui/tools.js';
+
+// Tools that never cost a piece and are always allowed
+const FREE_TOOLS = ['grab', 'eraser'];
 
 const SOLVED_KEY = 'gravity_sketch_solved_v1';
 let challengeStrokeCounter = 0;
@@ -32,9 +38,14 @@ export function refreshChallengeOptions() {
         const opt = document.createElement('option');
         opt.value = `challenge-${i + 1}`;
         opt.className = 'bg-zinc-900 text-zinc-200';
-        opt.textContent = `Challenge ${i + 1}: ${level.title}${solved.has(i) ? ' ✓' : ''}`;
+        opt.textContent = `Challenge ${i + 1}: ${level.title} ${difficultyStars(level)}${solved.has(i) ? ' ✓' : ''}`;
         group.appendChild(opt);
     });
+}
+
+function difficultyStars(level) {
+    const d = level.difficulty || 1;
+    return '★'.repeat(d) + '☆'.repeat(5 - d);
 }
 
 export function isLockedInChallenge(body) {
@@ -50,8 +61,25 @@ export function loadChallenge(index) {
     const P = (dx, dy) => ({ x: area.X + dx * area.k, y: area.Y + dy * area.k });
     const built = level.build(P);
     const bodies = built.bodies.filter(Boolean);
-    bodies.forEach(b => { b.customMeta.levelLocked = true; });
+    bodies.forEach(b => {
+        b.customMeta.levelLocked = true;
+        recordPoseSnapshot(b);
+    });
+    const constraints = built.constraints || [];
     Composite.add(world, bodies);
+    if (constraints.length > 0) Composite.add(world, constraints);
+    // Wells and portals that belong to the level: the eraser leaves them alone
+    (built.wells || []).forEach(w => {
+        const at = P(w.x, w.y);
+        state.attractors.push({
+            x: at.x, y: at.y, mode: w.mode || 'pull', strength: w.strength || 1, swallow: true, levelLocked: true
+        });
+    });
+    (built.portals || []).forEach(pp => {
+        state.portals.push({
+            id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k, levelLocked: true
+        });
+    });
     const g = P(built.goal.x, built.goal.y);
     state.actionHistory = [];
     state.challenge = {
@@ -62,6 +90,8 @@ export function loadChallenge(index) {
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
         hero: built.hero,
         levelBodies: bodies.filter(b => !b.isStatic),
+        levelConstraints: constraints,
+        tools: level.tools || null,
         solved: false,
         insideSteps: 0
     };
@@ -70,6 +100,7 @@ export function loadChallenge(index) {
     const hud = document.getElementById('challengeHud');
     hud.classList.remove('hidden');
     hud.classList.add('flex');
+    dimDisallowedTools();
     updateChallengeHud();
     showToast(`Challenge ${index + 1}: ${level.title} — draw, then turn on gravity!`);
 }
@@ -77,6 +108,7 @@ export function loadChallenge(index) {
 export function exitChallenge() {
     state.challenge = null;
     state.challengeStroke = null;
+    dimDisallowedTools();
     const hud = document.getElementById('challengeHud');
     if (hud) {
         hud.classList.add('hidden');
@@ -95,10 +127,44 @@ export function retryChallenge() {
         b.customMeta.melt = 0;
     });
     if (missing.length > 0) Composite.add(world, missing);
+    const inWorldConstraints = new Set(Composite.allConstraints(world));
+    const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
+    if (lostConstraints.length > 0) Composite.add(world, lostConstraints);
     resetAllPoses();
     c.solved = false;
     c.insideSteps = 0;
     updateChallengeHud();
+}
+
+function toolLabel(tool) {
+    return TOOL_META[tool] ? TOOL_META[tool].title : tool;
+}
+
+// Some levels only allow certain tools; dim the rest on the toolbar
+function dimDisallowedTools() {
+    const tools = state.challenge && state.challenge.tools;
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        const off = !!tools && !FREE_TOOLS.includes(btn.dataset.tool) && !tools.includes(btn.dataset.tool);
+        btn.style.opacity = off ? '0.25' : '';
+    });
+}
+
+export function challengeAllowsTool(tool) {
+    const c = state.challenge;
+    if (!c || !c.tools || FREE_TOOLS.includes(tool) || c.tools.includes(tool)) return true;
+    showToast(`This level only allows: ${c.tools.map(toolLabel).join(', ')}`);
+    return false;
+}
+
+// The golden ball touched a hazard
+export function popHero(hero) {
+    const c = state.challenge;
+    if (!c || c.solved || hero.customMeta.consumed) return;
+    burstSparks(hero.position.x, hero.position.y, 40, ['#facc15', '#ef4444', '#fde047'], 5);
+    playToneNote('C2', 0.6, '8n');
+    consumeBodies([hero], false);
+    c.insideSteps = 0;
+    showToast('💥 Popped by the spikes! Press Retry to try again');
 }
 
 export function challengeAllowsNewPiece() {
@@ -167,8 +233,12 @@ function challengeSolved() {
 export function updateChallengeHud() {
     const c = state.challenge;
     if (!c) return;
-    document.getElementById('challengeTitle').textContent = `Challenge ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}`;
-    document.getElementById('challengeHint').textContent = c.level.hint;
+    document.getElementById('challengeTitle').textContent =
+        `Challenge ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
+    const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
+    const hint = document.getElementById('challengeHint');
+    hint.textContent = c.level.hint + tools;
+    hint.title = c.level.hint + tools;
     const pieces = document.getElementById('challengePieces');
     pieces.innerHTML = '';
     const left = c.maxPieces - c.used;

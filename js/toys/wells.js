@@ -62,7 +62,7 @@ export function swallowIntoWells(bodies, constrained) {
             const b = bodies[i];
             if (b.isStatic || constrained.has(b)) continue;
             const meta = b.customMeta;
-            if (meta && (meta.isJellyNode || meta.consumed)) continue;
+            if (meta && (meta.isJellyNode || meta.consumed || meta.isHero)) continue; // the golden ball is too dense to eat
             // Closest point of this step's path, so fast bodies can't skip over the core
             const px = b.positionPrev.x;
             const py = b.positionPrev.y;

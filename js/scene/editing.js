@@ -88,6 +88,7 @@ export function eraseAtPoint(pt) {
     // 0. Gravity wells and portals near the pointer
     for (let i = state.attractors.length - 1; i >= 0; i--) {
         const well = state.attractors[i];
+        if (well.levelLocked && state.challenge) continue;
         if (Math.hypot(well.x - pt.x, well.y - pt.y) <= radius + 18) {
             state.attractors.splice(i, 1);
             autoSaveScene();
@@ -96,6 +97,7 @@ export function eraseAtPoint(pt) {
     }
     for (let i = state.portals.length - 1; i >= 0; i--) {
         const pair = state.portals[i];
+        if (pair.levelLocked && state.challenge) continue;
         if (Math.hypot(pair.a.x - pt.x, pair.a.y - pt.y) <= pair.r || Math.hypot(pair.b.x - pt.x, pair.b.y - pt.y) <= pair.r) {
             state.portals.splice(i, 1);
             autoSaveScene();

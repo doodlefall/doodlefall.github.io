@@ -1,4 +1,5 @@
-// What happens on impact: sparks, chimes, note blocks and corrosion.
+// What happens on impact: sparks, chimes, note blocks, corrosion and challenge spikes.
+import { popHero } from '../challenges/challenge.js';
 import { playCollisionNote } from '../audio/audio.js';
 import { Events, engine } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -25,6 +26,11 @@ export function initCollisions() {
             const corrosiveB = !!(metaB && metaB.fluidKind && FLUID_TYPES[metaB.fluidKind] && FLUID_TYPES[metaB.fluidKind].corrosion);
             if (corrosiveA !== corrosiveB) {
                 corrode(corrosiveA ? parentB : parentA, corrosiveA ? parentA : parentB, collision);
+            }
+
+            // Challenge spikes pop the golden ball
+            if (metaA && metaB && ((metaA.isHero && metaB.hazard) || (metaB.isHero && metaA.hazard))) {
+                popHero(metaA.isHero ? parentA : parentB);
             }
 
             // Note blocks sing instead of the usual chime

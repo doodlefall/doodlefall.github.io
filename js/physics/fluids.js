@@ -52,8 +52,8 @@ export function corrode(victim, drop, collision) {
     const meta = victim.customMeta || (victim.customMeta = {});
     if (victim.isStatic || meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
     const type = FLUID_TYPES[drop.customMeta.fluidKind];
-    // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35
-    meta.melt = (meta.melt || 0) + type.corrosion / (5 + victim.area / 140);
+    // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35. Fragile things melt faster.
+    meta.melt = (meta.melt || 0) + (meta.fragile || 1) * type.corrosion / (5 + victim.area / 140);
     const pt = collision && collision.supports && collision.supports[0] ? collision.supports[0] : victim.position;
     burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
     playHiss();

@@ -85,7 +85,14 @@ export function drawPhysicsBodies() {
             ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
             ctx.stroke();
 
-            if (b.isStatic && !meta.note) {
+            if (meta.hazard) {
+                // Spikes: a bright dashed core along the red stroke
+                ctx.lineWidth = Math.max(2, meta.thickness * 0.3);
+                ctx.strokeStyle = 'rgba(254,202,202,0.95)';
+                ctx.setLineDash([3, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            } else if (b.isStatic && !meta.note) {
                 ctx.setLineDash([4, 6]);
                 ctx.lineWidth = 1.5;
                 ctx.strokeStyle = 'rgba(0,0,0,0.45)';
