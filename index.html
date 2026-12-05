@@ -1,0 +1,3666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gravity Sketch — 2D Physics Drawing Sandbox</title>
+    <meta name="description" content="Draw shapes, machines, soft-body jelly, water, motors, and rocket thrusters in 0G, then turn on 2D physics gravity.">
+    <!-- Inline SVG Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='24' cy='24' r='8' fill='%23ffffff'/%3E%3Cpolygon points='44,18 52,34 36,34' fill='%23fde047'/%3E%3Cpath d='M16 44 Q32 54 48 42' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Matter.js 2D Physics Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <!-- Tone.js for Procedural Musical Collisions -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #09090b;
+            font-family: 'Inter', sans-serif;
+            color: #f4f4f5;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .glass-panel {
+            background: rgba(24, 24, 27, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #818cf8;
+            cursor: pointer;
+            border: 2px solid #18181b;
+            box-shadow: 0 0 10px rgba(129, 140, 248, 0.6);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 18px rgba(16, 185, 129, 0.45); }
+            50% { box-shadow: 0 0 28px rgba(16, 185, 129, 0.85); }
+        }
+        .gravity-active-glow {
+            animation: pulseGlow 2.2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- Full-Viewport Physics & Drawing Canvas -->
+    <canvas id="worldCanvas"></canvas>
+
+    <!-- Top Floating Header: Gravity Control & Scene Actions -->
+    <header class="fixed top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl glass-panel max-w-[96vw] overflow-x-auto no-scrollbar">
+        <!-- Brand Badge -->
+        <div class="hidden md:flex items-center gap-2 pr-2 border-r border-white/10 shrink-0">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+                <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+            </div>
+            <span class="font-bold text-sm tracking-tight text-white">Gravity Sketch</span>
+        </div>
+
+        <!-- Primary Gravity Toggle Button -->
+        <button id="gravityToggleBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 active:scale-95 shrink-0 cursor-pointer">
+            <i id="gravityIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+            <span id="gravityBtnText">Turn On Gravity</span>
+        </button>
+
+        <!-- Gravity Direction Quick Selector -->
+        <div id="gravityDirGroup" class="flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0">
+            <button data-dir="down" class="grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer" title="Normal Downward Gravity">
+                <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+            </button>
+            <button data-dir="zero" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Zero-G Float (Collisions On, No Gravity)">
+                <i data-lucide="orbit" class="w-3.5 h-3.5"></i>
+            </button>
+            <button data-dir="up" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Inverted Ceiling Gravity">
+                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+
+        <!-- Fun Impulse / Shake Button -->
+        <button id="pulseBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span class="hidden lg:inline">Pulse</span>
+        </button>
+
+        <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
+
+        <!-- Reset Pose (Rewind to drawn positions) -->
+        <button id="resetPoseBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Reset Pose</span>
+        </button>
+
+        <!-- Undo Last Stroke/Object -->
+        <button id="undoBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Undo Last Drawn Item (Ctrl+Z)">
+            <i data-lucide="undo-2" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Clear Canvas -->
+        <button id="clearBtn" class="p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+
+        <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
+
+        <!-- Save, Load, Share & Audio -->
+        <button id="exportBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden xl:inline">Save</span>
+        </button>
+        <button id="importBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span class="hidden xl:inline">Load</span>
+        </button>
+        <button id="shareLinkBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden xl:inline">Share</span>
+        </button>
+        <button id="audioToggleBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Toggle Musical Collision Chimes">
+            <i id="audioIcon" data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
+        </button>
+        <input id="importFileInput" type="file" accept=".json,application/json" class="hidden">
+    </header>
+
+    <!-- Left Floating Toolbar: Brushes & Tools -->
+    <aside id="leftToolbar" class="fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] overflow-x-auto no-scrollbar">
+        <button data-tool="freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
+            <i data-lucide="pen-tool" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="shape" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Single Shape Tool (Click & Drag like MS Paint)">
+            <i data-lucide="square" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="spray" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Multi-Shape Spray">
+            <i data-lucide="shapes" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="symmetry" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope Symmetry Brush">
+            <i data-lucide="snowflake" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="jelly" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Soft-Body Jelly Brush">
+            <i data-lucide="box" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="fluid" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Particle Brush">
+            <i data-lucide="droplets" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="chain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Rope / Chain Links">
+            <i data-lucide="link" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="wall" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Static Platform / Ramp">
+            <i data-lucide="minus" class="w-5 h-5 stroke-[3]"></i>
+        </button>
+
+        <button data-tool="joint" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Connect Objects with Joint / Spring / Motor Pin">
+            <i data-lucide="git-commit-horizontal" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="thruster" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Attach Rocket Thruster (Hold W / Up Arrow to fire)">
+            <i data-lucide="flame" class="w-5 h-5"></i>
+        </button>
+
+        <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
+
+        <button data-tool="grab" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Grab & Move/Fling Objects (Works in 0G & Gravity!)">
+            <i data-lucide="hand" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="eraser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Eraser (Click or drag over items)">
+            <i data-lucide="eraser" class="w-5 h-5"></i>
+        </button>
+    </aside>
+
+    <!-- Right Floating Inspector Drawer: Brush & Physics Properties -->
+    <aside id="inspectorPanel" class="fixed right-4 bottom-4 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
+        <!-- Drawer Header -->
+        <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div class="flex items-center gap-2">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-400"></i>
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Brush & Physics</span>
+            </div>
+            <button id="toggleInspectorBtn" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer" title="Collapse/Expand Panel">
+                <i id="inspectorChevron" data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <div id="inspectorContent" class="flex flex-col gap-3.5">
+            <!-- Active Tool Description Banner -->
+            <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+                <div id="activeToolTitle" class="text-xs font-semibold text-white">Freehand Rigid Ink</div>
+                <div id="activeToolDesc" class="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                    Draws solid custom strokes that fall and collide as rigid bodies.
+                </div>
+            </div>
+
+            <!-- Single Shape Sub-options -->
+            <div id="shapeOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Single Shape (Drag to Size)</label>
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button data-sshape="rectangle" class="single-shape-btn py-1.5 rounded-lg text-xs bg-indigo-500 text-white cursor-pointer" title="Rectangle (Hold Shift for Square)">▭</button>
+                    <button data-sshape="circle" class="single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Circle / Ellipse">●</button>
+                    <button data-sshape="triangle" class="single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Triangle">▲</button>
+                    <button data-sshape="pentagon" class="single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Pentagon">⬟</button>
+                    <button data-sshape="star" class="single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Star">★</button>
+                </div>
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Make Static (Fixed Wall)</span>
+                    <input id="singleShapeStaticToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-indigo-500"></div>
+                </label>
+            </div>
+
+            <!-- Spray Sub-options -->
+            <div id="sprayOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Spray Shape Mix</label>
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button data-shape="mixed" class="spray-shape-btn py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white cursor-pointer" title="All Shapes">Mix</button>
+                    <button data-shape="circle" class="spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Circles">●</button>
+                    <button data-shape="square" class="spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Squares">■</button>
+                    <button data-shape="triangle" class="spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Triangles">▲</button>
+                    <button data-shape="star" class="spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Stars">★</button>
+                </div>
+            </div>
+
+            <!-- Symmetry Sub-options -->
+            <div id="symmetryOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Kaleidoscope Mirrors</label>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-axes="2" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">2x Mirror</button>
+                    <button data-axes="4" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">4x Radial</button>
+                    <button data-axes="6" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">6x Mandala</button>
+                </div>
+            </div>
+
+            <!-- Soft-Body Jelly Sub-options -->
+            <div id="jellyOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Jelly Firmness</label>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-jfirm="jiggly" class="jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">Jiggly</button>
+                    <button data-jfirm="classic" class="jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">Classic</button>
+                    <button data-jfirm="firm" class="jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">Gummy</button>
+                </div>
+                <p class="text-[10px] text-zinc-400 leading-snug">Click to drop a chunky 4×4 Jell-O block, or drag to paint a squishy wobbling ribbon!</p>
+            </div>
+
+            <!-- Fluid / Sand Sub-options -->
+            <div id="fluidOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Particle Material</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-fluidtype="water" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">💧 Water Flow</button>
+                    <button data-fluidtype="sand" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">⏳ Heavy Sand</button>
+                </div>
+            </div>
+
+            <!-- Joint / Connector Sub-options -->
+            <div id="jointOptions" class="hidden flex-col gap-2.5 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Joint Connector Type</label>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-jtype="rod" class="joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer" title="Solid distance rod between two points">Rigid Rod</button>
+                    <button data-jtype="spring" class="joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Bouncy elastic spring tether">Spring</button>
+                    <button data-jtype="pin" class="joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Pin two overlapping shapes or anchor to background">Pin / Motor</button>
+                </div>
+                <div id="motorControls" class="hidden flex-col gap-1.5 pt-1 border-t border-white/10">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs text-zinc-300">Motorized Axle Spin</span>
+                        <input id="motorEnabledToggle" type="checkbox" class="sr-only peer">
+                        <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-emerald-500"></div>
+                    </label>
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] text-zinc-400">Motor RPM / Direction</span>
+                        <span id="motorSpeedVal" class="text-[11px] font-mono-code text-emerald-400">+3.0</span>
+                    </div>
+                    <input id="motorSpeedSlider" type="range" min="-8" max="8" step="0.5" value="3.0">
+                </div>
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Breakable Under High Force</span>
+                    <input id="breakableJointToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-rose-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Pinned/jointed parts automatically pass through each other so wheels & limbs spin freely!</p>
+            </div>
+
+            <!-- Thruster Sub-options -->
+            <div id="thrusterOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Rocket Thruster</label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Thrust Power</span>
+                    <span id="thrustPowerVal" class="text-xs font-mono-code text-amber-400">1.0x</span>
+                </div>
+                <input id="thrustPowerSlider" type="range" min="0.4" max="2.5" step="0.1" value="1.0">
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Always On (Auto-Fire)</span>
+                    <input id="thrusterAutoToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Click on any object and drag in the direction you want it pushed. Hold <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> or <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">↑</kbd> to boost manual thrusters!</p>
+            </div>
+
+            <!-- Brush Size Slider -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Brush / Shape Size</span>
+                    <span id="brushSizeVal" class="text-xs font-mono-code text-indigo-300">14px</span>
+                </div>
+                <input id="brushSizeSlider" type="range" min="6" max="36" value="14">
+            </div>
+
+            <!-- Color Mode & Palette -->
+            <div class="flex flex-col gap-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Color Palette</span>
+                    <input id="customColorPicker" type="color" value="#38bdf8" class="w-6 h-6 rounded-md bg-transparent border-0 cursor-pointer" title="Pick Custom Color">
+                </div>
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button data-palette="rainbow" class="palette-btn h-7 rounded-lg ring-2 ring-white bg-gradient-to-r from-pink-500 via-amber-400 to-cyan-400 cursor-pointer" title="Auto Rainbow Cycle"></button>
+                    <button data-palette="neon" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-fuchsia-500 to-cyan-400 opacity-75 hover:opacity-100 cursor-pointer" title="Cyber Neon"></button>
+                    <button data-palette="pastel" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-rose-300 via-amber-200 to-teal-200 opacity-75 hover:opacity-100 cursor-pointer" title="Soft Pastel"></button>
+                    <button data-palette="earthy" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-amber-500 via-emerald-500 to-teal-600 opacity-75 hover:opacity-100 cursor-pointer" title="Organic Earth"></button>
+                    <button data-palette="custom" id="customPaletteSwatch" class="palette-btn h-7 rounded-lg bg-sky-400 opacity-75 hover:opacity-100 flex items-center justify-center text-[10px] font-bold text-zinc-950 cursor-pointer" title="Solid Custom Color">1x</button>
+                </div>
+            </div>
+
+            <div class="h-[1px] bg-white/10"></div>
+
+            <!-- Physics Material Sliders -->
+            <div class="flex flex-col gap-2.5">
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Simulation Speed</span>
+                        <span id="timeScaleVal" class="text-xs font-mono-code text-sky-300">1.00x</span>
+                    </div>
+                    <input id="timeScaleSlider" type="range" min="0.25" max="1.5" step="0.05" value="1.0">
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Bounciness</span>
+                        <span id="restitutionVal" class="text-xs font-mono-code text-emerald-300">0.65</span>
+                    </div>
+                    <input id="restitutionSlider" type="range" min="0" max="1.05" step="0.05" value="0.65">
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Surface Friction</span>
+                        <span id="frictionVal" class="text-xs font-mono-code text-amber-300">0.15</span>
+                    </div>
+                    <input id="frictionSlider" type="range" min="0" max="0.9" step="0.05" value="0.15">
+                </div>
+
+                <!-- Arena Floor Toggle -->
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Arena Floor & Walls</span>
+                    <input id="floorToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-9 h-5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-indigo-500"></div>
+                </label>
+            </div>
+
+            <!-- Live Simulation Status Footer -->
+            <div class="flex items-center justify-between pt-2 border-t border-white/10 text-[11px] font-mono-code text-zinc-400">
+                <span>Bodies: <strong id="bodyCountVal" class="text-zinc-200">0</strong></span>
+                <span id="modeStatusBadge" class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">0G DRAWING</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom Left Helper Hint & Preset Contraption Gallery -->
+    <div class="fixed bottom-4 left-4 z-20 flex items-center gap-2 max-w-[90vw] overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel text-xs font-medium text-zinc-300 shrink-0">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i>
+            <select id="presetSelect" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
+                <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
+                <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
+                <option value="cradle" class="bg-zinc-900 text-zinc-200">Preset: Musical Newton's Cradle</option>
+                <option value="catapult" class="bg-zinc-900 text-zinc-200">Preset: Trebuchet Catapult</option>
+            </select>
+            <button id="demoSceneBtn" class="ml-1 px-2 py-0.5 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/50 text-indigo-200 text-[11px] font-semibold transition-all cursor-pointer">Load</button>
+        </div>
+        <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] text-zinc-400 shrink-0">
+            <span>Draw in 0G, right-click drag to move, hold <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> for thrusters, or <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">Space</kbd> for Gravity!</span>
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastBanner" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+        <div class="px-4 py-2 rounded-full glass-panel text-xs font-medium text-white shadow-xl flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="toastMessage">Gravity Activated!</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ENGINE & STATE INITIALIZATION
+         * ============================================================================
+         */
+        const { Engine, Bodies, Body, Composite, Constraint, Events, Mouse, MouseConstraint, Vector, Sleeping } = Matter;
+
+        const canvas = document.getElementById('worldCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Calibrated realistic gravity & solver precision
+        const REALISTIC_GRAVITY_Y = 0.95;
+        const REALISTIC_GRAVITY_SCALE = 0.00045;
+        const REALISTIC_AIR_FRICTION = 0.015;
+        const REALISTIC_DENSITY = 0.0022;
+
+        // Solver passes: full precision for normal scenes, Matter's defaults once the scene gets crowded
+        const SOLVER_PRECISE = { position: 10, velocity: 8 };
+        const SOLVER_CROWDED = { position: 6, velocity: 4 };
+        const CROWDED_BODY_COUNT = 900;
+
+        const engine = Engine.create({
+            positionIterations: SOLVER_PRECISE.position,
+            velocityIterations: SOLVER_PRECISE.velocity,
+            constraintIterations: 4,
+            // Resting bodies go to sleep and drop out of collision checks: the big win for piles of sand/water
+            enableSleeping: true
+        });
+        const world = engine.world;
+        installCircleCollisionFastPath();
+        installLinearPairsUpdate();
+        engine.gravity.scale = REALISTIC_GRAVITY_SCALE;
+        engine.gravity.y = 0;
+
+        // Matter tests every pair as polygons (a droplet is a 10-sided polygon), which is the most expensive part
+        // of a step once there are thousands of droplets. Two plain circles only need a distance check; the
+        // result is filled in exactly like Matter's own (normal from bodyB toward bodyA, polygon corners as
+        // contact points), so the solver can't tell the difference.
+        function installCircleCollisionFastPath() {
+            const Collision = Matter.Collision;
+            const Pair = Matter.Pair;
+            const Vertices = Matter.Vertices;
+            if (!Collision || typeof Collision._findSupports !== 'function' || !Pair || typeof Pair.id !== 'function') {
+                return; // different Matter version: keep its own detector
+            }
+            const polygonCollides = Collision.collides;
+
+            Collision.collides = function (bodyA, bodyB, pairs) {
+                const rA = bodyA.circleRadius;
+                const rB = bodyB.circleRadius;
+                if (!rA || !rB || bodyA.parent !== bodyA || bodyB.parent !== bodyB) {
+                    return polygonCollides(bodyA, bodyB, pairs);
+                }
+
+                const dx = bodyB.position.x - bodyA.position.x;
+                const dy = bodyB.position.y - bodyA.position.y;
+                const rSum = rA + rB;
+                const distSq = dx * dx + dy * dy;
+                if (distSq >= rSum * rSum) return null;
+
+                const pair = pairs && pairs.table[Pair.id(bodyA, bodyB)];
+                let collision;
+                if (pair) {
+                    collision = pair.collision;
+                } else {
+                    collision = Collision.create(bodyA, bodyB);
+                    collision.collided = true;
+                    collision.bodyA = bodyA.id < bodyB.id ? bodyA : bodyB;
+                    collision.bodyB = bodyA.id < bodyB.id ? bodyB : bodyA;
+                    collision.parentA = collision.bodyA.parent;
+                    collision.parentB = collision.bodyB.parent;
+                }
+                const a = collision.bodyA;
+                const b = collision.bodyB;
+
+                const dist = Math.sqrt(distSq);
+                const normal = collision.normal;
+                if (dist > 1e-6) {
+                    normal.x = (a.position.x - b.position.x) / dist;
+                    normal.y = (a.position.y - b.position.y) / dist;
+                } else {
+                    normal.x = 0;
+                    normal.y = 1;
+                }
+                collision.tangent.x = -normal.y;
+                collision.tangent.y = normal.x;
+                collision.depth = rSum - dist;
+                collision.penetration.x = normal.x * collision.depth;
+                collision.penetration.y = normal.y * collision.depth;
+
+                // Contact points, picked the same way Matter does
+                const supports = collision.supports;
+                const supportsB = Collision._findSupports(a, b, normal, 1);
+                let count = 0;
+                if (Vertices.contains(a.vertices, supportsB[0])) supports[count++] = supportsB[0];
+                if (Vertices.contains(a.vertices, supportsB[1])) supports[count++] = supportsB[1];
+                if (count < 2) {
+                    const supportsA = Collision._findSupports(b, a, normal, -1);
+                    if (Vertices.contains(b.vertices, supportsA[0])) supports[count++] = supportsA[0];
+                    if (count < 2 && Vertices.contains(b.vertices, supportsA[1])) supports[count++] = supportsA[1];
+                }
+                if (count === 0) supports[count++] = supportsB[0];
+                supports.length = count;
+                return collision;
+            };
+        }
+
+        // Matter 0.19 drops every finished contact with its own splice(), which is quadratic when water keeps
+        // making and breaking thousands of contacts. Same bookkeeping, in one pass.
+        function installLinearPairsUpdate() {
+            const Pairs = Matter.Pairs;
+            const Pair = Matter.Pair;
+            if (!Pairs || !Pair || typeof Pair.create !== 'function' || typeof Pair.setActive !== 'function') return;
+
+            Pairs.update = function (pairs, collisions, timestamp) {
+                const list = pairs.list;
+                const table = pairs.table;
+                const collisionStart = pairs.collisionStart;
+                const collisionEnd = pairs.collisionEnd;
+                const collisionActive = pairs.collisionActive;
+                collisionStart.length = 0;
+                collisionEnd.length = 0;
+                collisionActive.length = 0;
+
+                for (let i = 0; i < list.length; i++) {
+                    list[i].confirmedActive = false;
+                }
+
+                for (let i = 0; i < collisions.length; i++) {
+                    const collision = collisions[i];
+                    let pair = collision.pair;
+                    if (pair) {
+                        if (pair.isActive) collisionActive.push(pair);
+                        else collisionStart.push(pair);
+                        Pair.update(pair, collision, timestamp);
+                        pair.confirmedActive = true;
+                    } else {
+                        pair = Pair.create(collision, timestamp);
+                        table[pair.id] = pair;
+                        collisionStart.push(pair);
+                        list.push(pair);
+                    }
+                }
+
+                // Deactivate pairs that stopped touching; forget them unless a sleeping body keeps them around
+                let keep = 0;
+                for (let i = 0; i < list.length; i++) {
+                    const pair = list[i];
+                    if (!pair.confirmedActive) {
+                        Pair.setActive(pair, false, timestamp);
+                        collisionEnd.push(pair);
+                        if (!pair.collision.bodyA.isSleeping && !pair.collision.bodyB.isSleeping) {
+                            delete table[pair.id];
+                            continue;
+                        }
+                    }
+                    list[keep++] = pair;
+                }
+                list.length = keep;
+            };
+        }
+
+        // MouseConstraint placeholder (we use our custom pointer drag handler for smooth 0G & active control)
+        const mouse = Mouse.create(canvas);
+        const mouseConstraint = MouseConstraint.create(engine, {
+            mouse: mouse,
+            constraint: { stiffness: 0.2, render: { visible: false } }
+        });
+        mouseConstraint.collisionFilter.mask = 0;
+        Composite.add(world, mouseConstraint);
+
+        // Application State
+        const state = {
+            gravityEnabled: false,
+            gravityDir: 'down', // 'down', 'zero', 'up'
+            timeScale: 1.0,
+            audioEnabled: true,
+            activeTool: 'freehand',
+            brushSize: 14,
+            palette: 'rainbow',
+            customColor: '#38bdf8',
+            hueCounter: 0,
+            restitution: 0.65,
+            friction: 0.15,
+            floorEnabled: true,
+            symmetryAxes: 4,
+            singleShapeType: 'rectangle',
+            singleShapeStatic: false,
+            sprayShape: 'mixed',
+            jellyFirmness: 'classic', // 'jiggly', 'classic', 'firm'
+            fluidType: 'water',
+            jointType: 'rod', // 'rod', 'spring', 'pin'
+            motorEnabled: false,
+            motorSpeed: 3.0,
+            breakableJoint: false,
+            thrustPower: 1.0,
+            thrusterAuto: true,
+            boostKeyHeld: false,
+            // Drawing & interaction tracking
+            isDrawing: false,
+            isQuickGrabbing: false,
+            shiftHeld: false,
+            activeStrokeColor: '#38bdf8',
+            currentPoints: [],
+            symmetryPoints: [],
+            chainNodes: [],
+            wallStart: null,
+            shapeStart: null,
+            jointStart: null,
+            thrusterStart: null,
+            grabbedBody: null,
+            grabOffset: { x: 0, y: 0 },
+            grabPrevPos: { x: 0, y: 0 },
+            grabVelocity: { x: 0, y: 0 },
+            pointerPos: { x: 0, y: 0 },
+            // History & Entity registries
+            actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }
+            initialSnapshots: new Map(), // body.id -> { x, y, angle }
+            jellyGroups: [], // { nodes: [...], perimeter: [...], nodeRadius, color }
+            thrusters: [], // { body, localPos, localDir, power, autoFire, color }
+            trails: new Map(), // body.id -> Array<{x, y}>
+            particles: [],
+            nextCollisionGroup: -1
+        };
+
+        const TOOL_META = {
+            freehand: {
+                title: 'Freehand Rigid Ink',
+                desc: 'Draws solid custom strokes that fall and collide as rigid bodies.',
+                cursor: 'crosshair'
+            },
+            shape: {
+                title: 'Single Shape (MS Paint)',
+                desc: 'Click and drag to draw a clean rectangle, circle, triangle, pentagon, or star.',
+                cursor: 'crosshair'
+            },
+            spray: {
+                title: 'Multi-Shape Spray',
+                desc: 'Scatters bouncy stars, triangles, squares & circles as you drag.',
+                cursor: 'crosshair'
+            },
+            symmetry: {
+                title: 'Kaleidoscope Symmetry',
+                desc: 'Mirrors your strokes radially around the center into geometric art.',
+                cursor: 'crosshair'
+            },
+            jelly: {
+                title: 'Soft-Body Jelly Brush',
+                desc: 'Click for a bouncy 4×4 Jell-O cube or drag to draw a squishy gelatin ribbon that wobbles on impact.',
+                cursor: 'crosshair'
+            },
+            fluid: {
+                title: 'Liquid / Sand Particles',
+                desc: 'Pours flowing water droplets or heavy sand grains through funnels and cups.',
+                cursor: 'crosshair'
+            },
+            chain: {
+                title: 'Rope / Chain Links',
+                desc: 'Draws flexible linked beads that swing, drape, and tangle.',
+                cursor: 'crosshair'
+            },
+            wall: {
+                title: 'Static Platform / Ramp',
+                desc: 'Click and drag a straight line to build immovable ramps and obstacles.',
+                cursor: 'crosshair'
+            },
+            joint: {
+                title: 'Joint / Spring / Motor Pin',
+                desc: 'Drag between two objects to attach a rod or spring, or click to pin/motorize an axle.',
+                cursor: 'crosshair'
+            },
+            thruster: {
+                title: 'Rocket Thruster Attachment',
+                desc: 'Click on a dynamic shape and drag in the thrust direction to mount a rocket.',
+                cursor: 'crosshair'
+            },
+            grab: {
+                title: 'Grab & Move / Fling',
+                desc: 'Drag objects anywhere in 0G, or toss and fling them when gravity is active.',
+                cursor: 'grab'
+            },
+            eraser: {
+                title: 'Eraser',
+                desc: 'Click or drag across objects, joints, or thrusters to remove them.',
+                cursor: 'cell'
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 1B. PROCEDURAL MUSICAL COLLISIONS (TONE.JS PENTATONIC MARIMBA)
+         * ============================================================================
+         */
+        let marimbaSynth = null;
+        let lastNoteTime = 0;
+        const PENTATONIC_NOTES = [
+            'C3', 'D3', 'E3', 'G3', 'A3',
+            'C4', 'D4', 'E4', 'G4', 'A4',
+            'C5', 'D5', 'E5', 'G5', 'A5', 'C6'
+        ];
+
+        function initAudioSynth() {
+            if (marimbaSynth || typeof Tone === 'undefined') return;
+            try {
+                marimbaSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.006, decay: 0.22, sustain: 0.0, release: 0.25 }
+                }).toDestination();
+                marimbaSynth.volume.value = -10;
+            } catch (e) {
+                marimbaSynth = null;
+            }
+        }
+
+        function playCollisionNote(impactSpeed, bodyMass) {
+            if (!state.audioEnabled) return;
+            const now = performance.now();
+            if (now - lastNoteTime < 55) return; // Rate-limit polyphony
+            lastNoteTime = now;
+
+            try {
+                if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                initAudioSynth();
+                if (!marimbaSynth) return;
+
+                // Smaller mass -> higher pitch, larger mass -> deeper bass marimba note
+                const clampedMass = Math.max(0.4, Math.min(18, bodyMass || 2));
+                const norm = 1 - (Math.log(clampedMass) - Math.log(0.4)) / (Math.log(18) - Math.log(0.4));
+                const idx = Math.max(0, Math.min(PENTATONIC_NOTES.length - 1, Math.round(norm * (PENTATONIC_NOTES.length - 1))));
+                const vel = Math.max(0.15, Math.min(0.95, (impactSpeed - 2.2) / 14));
+                marimbaSynth.triggerAttackRelease(PENTATONIC_NOTES[idx], '16n', undefined, vel);
+            } catch (err) {
+                // Ignore browser autoplay restrictions until next user interaction
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. CANVAS RESIZING & ARENA BOUNDARIES
+         * ============================================================================
+         */
+        let arenaBounds = [];
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            rebuildArenaBoundaries();
+        }
+
+        function rebuildArenaBoundaries() {
+            if (arenaBounds.length > 0) {
+                Composite.remove(world, arenaBounds);
+                arenaBounds = [];
+            }
+            if (!state.floorEnabled) return;
+
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const thickness = 80;
+
+            const floor = Bodies.rectangle(w / 2, h + thickness / 2 - 6, w + 200, thickness, {
+                isStatic: true,
+                friction: 0.5,
+                restitution: 0.6,
+                label: 'arenaBound',
+                customMeta: { isArenaBound: true }
+            });
+            const leftWall = Bodies.rectangle(-thickness / 2, h / 2, thickness, h * 2, {
+                isStatic: true,
+                friction: 0.2,
+                restitution: 0.7,
+                label: 'arenaBound',
+                customMeta: { isArenaBound: true }
+            });
+            const rightWall = Bodies.rectangle(w + thickness / 2, h / 2, thickness, h * 2, {
+                isStatic: true,
+                friction: 0.2,
+                restitution: 0.7,
+                label: 'arenaBound',
+                customMeta: { isArenaBound: true }
+            });
+
+            arenaBounds = [floor, leftWall, rightWall];
+            Composite.add(world, arenaBounds);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * ============================================================================
+         * 3. COLOR PALETTES & TOAST HELPERS
+         * ============================================================================
+         */
+        function getNextColor() {
+            const palettes = {
+                neon: ['#f43f5e', '#d946ef', '#8b5cf6', '#06b6d4', '#10b981', '#eab308'],
+                pastel: ['#fda4af', '#f0abfc', '#c4b5fd', '#bae6fd', '#a7f3d0', '#fde68a'],
+                earthy: ['#f59e0b', '#10b981', '#14b8a6', '#84cc16', '#eab308', '#fb923c']
+            };
+
+            if (state.palette === 'custom') {
+                return state.customColor;
+            }
+            if (state.palette === 'rainbow') {
+                state.hueCounter = (state.hueCounter + 14) % 360;
+                return `hsl(${state.hueCounter}, 88%, 62%)`;
+            }
+            const list = palettes[state.palette] || palettes.neon;
+            state.hueCounter = (state.hueCounter + 1) % list.length;
+            return list[state.hueCounter];
+        }
+
+        let toastTimeout = null;
+        function showToast(msg) {
+            const banner = document.getElementById('toastBanner');
+            const label = document.getElementById('toastMessage');
+            label.textContent = msg;
+            banner.classList.remove('opacity-0', 'translate-y-2');
+            banner.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.remove('opacity-100', 'translate-y-0');
+                banner.classList.add('opacity-0', 'translate-y-2');
+            }, 2200);
+        }
+
+        // Sleeping bodies ignore direct position/velocity changes and act like walls, so anything the app
+        // moves by hand (erasing a support, grabbing, pulses, gravity changes) has to wake them first.
+        function wakeBody(b) {
+            if (b && b.isSleeping) Sleeping.set(b, false);
+        }
+
+        function wakeAllBodies() {
+            const all = Composite.allBodies(world);
+            for (let i = 0; i < all.length; i++) {
+                if (all[i].isSleeping) Sleeping.set(all[i], false);
+            }
+        }
+
+        function wakeBodiesAround(body, pad = 30) {
+            const b = body.bounds;
+            const all = Composite.allBodies(world);
+            for (let i = 0; i < all.length; i++) {
+                const o = all[i];
+                if (!o.isSleeping) continue;
+                const ob = o.bounds;
+                if (ob.max.x < b.min.x - pad || ob.min.x > b.max.x + pad || ob.max.y < b.min.y - pad || ob.min.y > b.max.y + pad) continue;
+                Sleeping.set(o, false);
+            }
+        }
+
+        function recordPoseSnapshot(body) {
+            if (!body || body.isStatic) return;
+            state.initialSnapshots.set(body.id, {
+                x: body.position.x,
+                y: body.position.y,
+                angle: body.angle
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 4. PHYSICS SHAPE, STROKE, JELLY & CONTRAPTION FACTORIES
+         * ============================================================================
+         */
+        function getCommonBodyOptions(color, isStatic = false) {
+            return {
+                isStatic,
+                restitution: state.restitution,
+                friction: state.friction,
+                frictionAir: state.gravityEnabled ? REALISTIC_AIR_FRICTION : 0.14,
+                density: REALISTIC_DENSITY,
+                slop: 0.06,
+                customMeta: { color }
+            };
+        }
+
+        // Ramer-Douglas-Peucker simplification so long strokes don't over-segment or jitter
+        function simplifyPolyline(points, epsilon) {
+            if (points.length <= 2) return points.slice();
+            let maxDist = 0;
+            let index = 0;
+            const end = points.length - 1;
+            const p1 = points[0];
+            const p2 = points[end];
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const lineLenSq = dx * dx + dy * dy;
+
+            for (let i = 1; i < end; i++) {
+                const p = points[i];
+                let dist = 0;
+                if (lineLenSq === 0) {
+                    dist = Math.hypot(p.x - p1.x, p.y - p1.y);
+                } else {
+                    const t = Math.max(0, Math.min(1, ((p.x - p1.x) * dx + (p.y - p1.y) * dy) / lineLenSq));
+                    const projX = p1.x + t * dx;
+                    const projY = p1.y + t * dy;
+                    dist = Math.hypot(p.x - projX, p.y - projY);
+                }
+                if (dist > maxDist) {
+                    maxDist = dist;
+                    index = i;
+                }
+            }
+
+            if (maxDist > epsilon) {
+                const left = simplifyPolyline(points.slice(0, index + 1), epsilon);
+                const right = simplifyPolyline(points.slice(index), epsilon);
+                return left.slice(0, -1).concat(right);
+            }
+            return [p1, p2];
+        }
+
+        // Creates a smooth compound rigid body from a drawn polyline
+        function createStrokeRigidBody(rawPoints, thickness, color, isStatic = false) {
+            if (rawPoints.length < 2) return null;
+
+            const epsilon = Math.max(3.5, thickness * 0.35);
+            let pts = simplifyPolyline(rawPoints, epsilon);
+            // Cap segments to prevent solver jitter on ultra-long strokes
+            if (pts.length > 29) {
+                const stride = (pts.length - 1) / 28;
+                const capped = [];
+                for (let i = 0; i <= 28; i++) {
+                    capped.push(pts[Math.round(i * stride)]);
+                }
+                pts = capped;
+            }
+
+            const parts = [];
+            for (let i = 0; i < pts.length - 1; i++) {
+                const a = pts[i];
+                const b = pts[i + 1];
+                const segDx = b.x - a.x;
+                const segDy = b.y - a.y;
+                const len = Math.hypot(segDx, segDy);
+                if (len < 1.5) continue;
+
+                const midX = (a.x + b.x) / 2;
+                const midY = (a.y + b.y) / 2;
+                const angle = Math.atan2(segDy, segDx);
+                const part = Bodies.rectangle(midX, midY, len + thickness * 0.15, thickness, {
+                    angle,
+                    restitution: state.restitution,
+                    friction: state.friction,
+                    density: REALISTIC_DENSITY,
+                    slop: 0.08
+                });
+                parts.push(part);
+            }
+
+            if (parts.length === 0) return null;
+
+            const compound = Body.create({
+                parts,
+                isStatic,
+                restitution: state.restitution,
+                friction: state.friction,
+                frictionAir: state.gravityEnabled ? REALISTIC_AIR_FRICTION : 0.14,
+                slop: 0.08,
+                customMeta: {
+                    color,
+                    isStroke: true,
+                    thickness,
+                    localPoints: [] // Filled after creation relative to center of mass
+                }
+            });
+
+            // Stabilize rotational inertia on long slender compound bodies
+            if (!isStatic && parts.length > 4) {
+                Body.setInertia(compound, compound.inertia * 1.45);
+            }
+
+            // Store stroke vertices in local body space for seamless capsule rendering
+            const cos = Math.cos(-compound.angle);
+            const sin = Math.sin(-compound.angle);
+            compound.customMeta.localPoints = pts.map(p => {
+                const rx = p.x - compound.position.x;
+                const ry = p.y - compound.position.y;
+                return {
+                    x: rx * cos - ry * sin,
+                    y: rx * sin + ry * cos
+                };
+            });
+
+            recordPoseSnapshot(compound);
+            return compound;
+        }
+
+        // Creates a 5-pointed star polygon body
+        function createStarBody(x, y, radius, color, isStatic = false) {
+            const verts = [];
+            const spikes = 5;
+            const innerR = radius * 0.46;
+            for (let i = 0; i < spikes * 2; i++) {
+                const r = i % 2 === 0 ? radius : innerR;
+                const angle = (i * Math.PI) / spikes - Math.PI / 2;
+                verts.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+            }
+            const body = Bodies.fromVertices(x, y, [verts], {
+                ...getCommonBodyOptions(color, isStatic),
+                customMeta: { color, shapeKind: 'star', radius }
+            }, true);
+            if (body) recordPoseSnapshot(body);
+            return body;
+        }
+
+        // Creates a single geometric shape (for Spray or MS Paint Single Shape tool)
+        function createPrimitiveShape(kind, x, y, w, h, color, isStatic = false) {
+            const opts = {
+                ...getCommonBodyOptions(color, isStatic),
+                customMeta: { color, shapeKind: kind, width: w, height: h }
+            };
+            let body = null;
+
+            if (kind === 'circle') {
+                const r = Math.max(8, Math.min(w, h) / 2);
+                body = Bodies.circle(x, y, r, {
+                    ...opts,
+                    customMeta: { color, shapeKind: 'circle', radius: r }
+                });
+            } else if (kind === 'rectangle' || kind === 'square') {
+                body = Bodies.rectangle(x, y, Math.max(12, w), Math.max(12, h), {
+                    ...opts,
+                    chamfer: { radius: 4 }
+                });
+            } else if (kind === 'triangle') {
+                const r = Math.max(12, Math.max(w, h) * 0.58);
+                body = Bodies.polygon(x, y, 3, r, opts);
+            } else if (kind === 'pentagon') {
+                const r = Math.max(12, Math.max(w, h) * 0.54);
+                body = Bodies.polygon(x, y, 5, r, opts);
+            } else if (kind === 'star') {
+                const r = Math.max(14, Math.max(w, h) * 0.56);
+                body = createStarBody(x, y, r, color, isStatic);
+                return body;
+            }
+
+            if (body) recordPoseSnapshot(body);
+            return body;
+        }
+
+        // Soft-body spring-mass 4x4 Jell-O block & ribbon factories
+        function getJellySpringParams() {
+            if (state.jellyFirmness === 'jiggly') {
+                return { edge: 0.10, diag: 0.08, bend: 0.05, damping: 0.02 };
+            }
+            if (state.jellyFirmness === 'firm') {
+                return { edge: 0.30, diag: 0.24, bend: 0.18, damping: 0.045 };
+            }
+            return { edge: 0.18, diag: 0.14, bend: 0.09, damping: 0.028 };
+        }
+
+        // Signed polygon area (positive = clockwise in screen coordinates)
+        function computePolygonSignedArea(perimeter) {
+            let area = 0;
+            const n = perimeter.length;
+            for (let i = 0; i < n; i++) {
+                const p1 = perimeter[i].position;
+                const p2 = perimeter[(i + 1) % n].position;
+                area += (p1.x * p2.y - p2.x * p1.y);
+            }
+            return area * 0.5;
+        }
+
+        // Ensure clockwise winding so outward edge normals are consistently (dy/len, -dx/len)
+        function normalizeJellyPerimeter(perimeter) {
+            let area = computePolygonSignedArea(perimeter);
+            if (area < 0) {
+                perimeter.reverse();
+                area = -area;
+            }
+            return Math.max(100, area);
+        }
+
+        function createSoftBodyJelly(cx, cy, size, color) {
+            const cols = 4;
+            const rows = 4;
+            const spacing = Math.max(16, size * 1.15);
+            // Overlapping perimeter circles eliminate gaps so nodes cannot mesh like gear teeth
+            const nodeRadius = Math.max(8, spacing * 0.54);
+            const group = state.nextCollisionGroup--;
+            const sp = getJellySpringParams();
+            const grid = [];
+            const nodes = [];
+            const constraints = [];
+
+            for (let r = 0; r < rows; r++) {
+                const rowArr = [];
+                for (let c = 0; c < cols; c++) {
+                    const x = cx + (c - (cols - 1) / 2) * spacing;
+                    const y = cy + (r - (rows - 1) / 2) * spacing;
+                    const node = Bodies.circle(x, y, nodeRadius, {
+                        restitution: 0.78,
+                        friction: 0.04,
+                        frictionStatic: 0.05,
+                        slop: 0.02,
+                        density: REALISTIC_DENSITY * 0.85,
+                        frictionAir: state.gravityEnabled ? REALISTIC_AIR_FRICTION : 0.08,
+                        collisionFilter: { group },
+                        customMeta: { color, isJellyNode: true }
+                    });
+                    recordPoseSnapshot(node);
+                    rowArr.push(node);
+                    nodes.push(node);
+                }
+                grid.push(rowArr);
+            }
+
+            const linkNodes = (a, b, stiff) => {
+                const len = Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+                constraints.push(Constraint.create({
+                    bodyA: a,
+                    bodyB: b,
+                    length: len,
+                    stiffness: stiff,
+                    damping: sp.damping,
+                    customMeta: { color, jointType: 'jelly' }
+                }));
+            };
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (c + 1 < cols) linkNodes(grid[r][c], grid[r][c + 1], sp.edge);
+                    if (r + 1 < rows) linkNodes(grid[r][c], grid[r + 1][c], sp.edge);
+                    if (r + 1 < rows && c + 1 < cols) linkNodes(grid[r][c], grid[r + 1][c + 1], sp.diag);
+                    if (r + 1 < rows && c - 1 >= 0) linkNodes(grid[r][c], grid[r + 1][c - 1], sp.diag);
+                    if (c + 2 < cols) linkNodes(grid[r][c], grid[r][c + 2], sp.bend);
+                    if (r + 2 < rows) linkNodes(grid[r][c], grid[r + 2][c], sp.bend);
+                }
+            }
+
+            const perimeter = [
+                grid[0][0], grid[0][1], grid[0][2], grid[0][3],
+                grid[1][3], grid[2][3], grid[3][3],
+                grid[3][2], grid[3][1], grid[3][0],
+                grid[2][0], grid[1][0]
+            ];
+            const restArea = normalizeJellyPerimeter(perimeter);
+
+            const jellyGroup = { nodes, perimeter, nodeRadius, color, restArea };
+            state.jellyGroups.push(jellyGroup);
+            return { bodies: nodes, constraints, jellyGroup };
+        }
+
+        function resamplePolyline(points, step) {
+            if (points.length < 2) return points.slice();
+            const out = [points[0]];
+            let accum = 0;
+            for (let i = 1; i < points.length; i++) {
+                let p0 = points[i - 1];
+                const p1 = points[i];
+                let segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+                while (accum + segLen >= step && segLen > 0.001) {
+                    const t = (step - accum) / segLen;
+                    const nx = p0.x + (p1.x - p0.x) * t;
+                    const ny = p0.y + (p1.y - p0.y) * t;
+                    const np = { x: nx, y: ny };
+                    out.push(np);
+                    p0 = np;
+                    segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+                    accum = 0;
+                }
+                accum += segLen;
+            }
+            if (out.length < 2) out.push(points[points.length - 1]);
+            return out.slice(0, 26);
+        }
+
+        function createSoftBodyJellyStroke(rawPoints, thickness, color) {
+            const step = Math.max(16, thickness * 0.95);
+            const pts = resamplePolyline(rawPoints, step);
+            if (pts.length < 2) return null;
+
+            const halfW = Math.max(10, thickness * 0.55);
+            // Overlap adjacent nodes along the ribbon so external shapes slide cleanly off the skin
+            const nodeRadius = Math.max(7, Math.max(step, halfW * 2) * 0.52);
+            const group = state.nextCollisionGroup--;
+            const sp = getJellySpringParams();
+            const topNodes = [];
+            const botNodes = [];
+            const constraints = [];
+
+            for (let i = 0; i < pts.length; i++) {
+                const prev = pts[Math.max(0, i - 1)];
+                const next = pts[Math.min(pts.length - 1, i + 1)];
+                const tx = next.x - prev.x;
+                const ty = next.y - prev.y;
+                const tLen = Math.hypot(tx, ty) || 1;
+                const nx = -ty / tLen;
+                const ny = tx / tLen;
+
+                const topPt = { x: pts[i].x + nx * halfW, y: pts[i].y + ny * halfW };
+                const botPt = { x: pts[i].x - nx * halfW, y: pts[i].y - ny * halfW };
+
+                const commonOpts = {
+                    restitution: 0.78,
+                    friction: 0.04,
+                    frictionStatic: 0.05,
+                    slop: 0.02,
+                    density: REALISTIC_DENSITY * 0.85,
+                    frictionAir: state.gravityEnabled ? REALISTIC_AIR_FRICTION : 0.08,
+                    collisionFilter: { group },
+                    customMeta: { color, isJellyNode: true }
+                };
+
+                const tNode = Bodies.circle(topPt.x, topPt.y, nodeRadius, commonOpts);
+                const bNode = Bodies.circle(botPt.x, botPt.y, nodeRadius, commonOpts);
+                recordPoseSnapshot(tNode);
+                recordPoseSnapshot(bNode);
+                topNodes.push(tNode);
+                botNodes.push(bNode);
+            }
+
+            const linkNodes = (a, b, stiff) => {
+                const len = Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+                constraints.push(Constraint.create({
+                    bodyA: a,
+                    bodyB: b,
+                    length: len,
+                    stiffness: stiff,
+                    damping: sp.damping,
+                    customMeta: { color, jointType: 'jelly' }
+                }));
+            };
+
+            for (let i = 0; i < pts.length; i++) {
+                linkNodes(topNodes[i], botNodes[i], sp.edge);
+                if (i + 1 < pts.length) {
+                    linkNodes(topNodes[i], topNodes[i + 1], sp.edge);
+                    linkNodes(botNodes[i], botNodes[i + 1], sp.edge);
+                    linkNodes(topNodes[i], botNodes[i + 1], sp.diag);
+                    linkNodes(botNodes[i], topNodes[i + 1], sp.diag);
+                }
+                if (i + 2 < pts.length) {
+                    linkNodes(topNodes[i], topNodes[i + 2], sp.bend);
+                    linkNodes(botNodes[i], botNodes[i + 2], sp.bend);
+                }
+            }
+
+            const nodes = [...topNodes, ...botNodes];
+            const perimeter = [...topNodes, ...botNodes.slice().reverse()];
+            const restArea = normalizeJellyPerimeter(perimeter);
+
+            const jellyGroup = { nodes, perimeter, nodeRadius, color, restArea };
+            state.jellyGroups.push(jellyGroup);
+            return { bodies: nodes, constraints, jellyGroup };
+        }
+
+        // Liquid or Sand particle emitter
+        function spawnFluidParticles(x, y) {
+            const isWater = state.fluidType === 'water';
+            const count = isWater ? 3 : 4;
+            // Particle radius follows the Brush / Shape Size slider (14px -> the original 4.2 / 3.6)
+            const r = Math.max(2, state.brushSize * (isWater ? 0.3 : 0.26));
+            const spread = Math.max(state.brushSize * 1.1, r * 4);
+            const spawned = [];
+            for (let i = 0; i < count; i++) {
+                const ox = x + (Math.random() - 0.5) * spread;
+                const oy = y + (Math.random() - 0.5) * spread;
+                const color = isWater ? '#38bdf8' : '#fbbf24';
+                const p = Bodies.circle(ox, oy, r, {
+                    restitution: isWater ? 0.15 : 0.05,
+                    friction: isWater ? 0.002 : 0.75,
+                    frictionStatic: isWater ? 0 : 0.9,
+                    density: isWater ? REALISTIC_DENSITY * 0.7 : REALISTIC_DENSITY * 1.6,
+                    frictionAir: state.gravityEnabled ? 0.008 : 0.12,
+                    customMeta: {
+                        color,
+                        isFluid: true,
+                        fluidKind: state.fluidType,
+                        radius: r
+                    }
+                });
+                recordPoseSnapshot(p);
+                spawned.push(p);
+            }
+            if (spawned.length > 0) {
+                Composite.add(world, spawned);
+                state.actionHistory.push({ bodies: spawned, constraints: [] });
+            }
+        }
+
+        // Kaleidoscope radial symmetry helper
+        function computeSymmetryPoints(pt, axes) {
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            const dx = pt.x - cx;
+            const dy = pt.y - cy;
+            const results = [];
+            for (let i = 0; i < axes; i++) {
+                const theta = (i * 2 * Math.PI) / axes;
+                const cos = Math.cos(theta);
+                const sin = Math.sin(theta);
+                results.push({
+                    x: cx + dx * cos - dy * sin,
+                    y: cy + dx * sin + dy * cos
+                });
+            }
+            return results;
+        }
+
+        // Assign shared negative collision group so joined/pinned parts don't collide with each other
+        function linkCollisionGroups(bodyA, bodyB) {
+            if (!bodyA || !bodyB || bodyA.isStatic || bodyB.isStatic) return;
+            const gA = bodyA.collisionFilter.group;
+            const gB = bodyB.collisionFilter.group;
+            let sharedGroup = gA < 0 ? gA : (gB < 0 ? gB : state.nextCollisionGroup--);
+            const setGroup = (b, grp) => {
+                b.collisionFilter.group = grp;
+                if (b.parts && b.parts.length > 1) {
+                    b.parts.forEach(part => { part.collisionFilter.group = grp; });
+                }
+            };
+            setGroup(bodyA, sharedGroup);
+            setGroup(bodyB, sharedGroup);
+        }
+
+        // Find topmost user body under screen coordinates
+        function getUserBodyAtPoint(pt, includeStatic = true) {
+            const allBodies = Composite.allBodies(world);
+            for (let i = allBodies.length - 1; i >= 0; i--) {
+                const b = allBodies[i];
+                if (b.customMeta && b.customMeta.isArenaBound) continue;
+                if (!includeStatic && b.isStatic) continue;
+                if (Matter.Bounds.contains(b.bounds, pt)) {
+                    if (Matter.Query.point([b], pt).length > 0) {
+                        return b;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // Convert world point to body-local coordinates
+        function worldToLocal(body, worldPt) {
+            const dx = worldPt.x - body.position.x;
+            const dy = worldPt.y - body.position.y;
+            const cos = Math.cos(-body.angle);
+            const sin = Math.sin(-body.angle);
+            return {
+                x: dx * cos - dy * sin,
+                y: dx * sin + dy * cos
+            };
+        }
+
+        // Convert body-local point to world coordinates
+        function localToWorld(body, localPt) {
+            const cos = Math.cos(body.angle);
+            const sin = Math.sin(body.angle);
+            return {
+                x: body.position.x + (localPt.x * cos - localPt.y * sin),
+                y: body.position.y + (localPt.x * sin + localPt.y * cos)
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 5. GRAVITY, SIMULATION MODE & MATERIAL CONTROLS
+         * ============================================================================
+         */
+        function setGravityState(enabled) {
+            state.gravityEnabled = enabled;
+            const btn = document.getElementById('gravityToggleBtn');
+            const btnText = document.getElementById('gravityBtnText');
+            const badge = document.getElementById('modeStatusBadge');
+
+            wakeAllBodies();
+            const allBodies = Composite.allBodies(world);
+            allBodies.forEach(b => {
+                if (b.isStatic) return;
+                b.frictionAir = enabled ? REALISTIC_AIR_FRICTION : 0.14;
+                if (!enabled) {
+                    Body.setVelocity(b, { x: 0, y: 0 });
+                    Body.setAngularVelocity(b, 0);
+                }
+            });
+
+            if (enabled) {
+                applyGravityDirection(state.gravityDir, false);
+                btn.classList.remove('bg-indigo-500', 'hover:bg-indigo-400', 'shadow-indigo-500/30');
+                btn.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'shadow-emerald-500/30', 'gravity-active-glow');
+                btnText.textContent = 'Gravity Active';
+                badge.textContent = 'PHYSICS LIVE';
+                badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+                showToast('Gravity Activated! Watch your creation come alive.');
+            } else {
+                engine.gravity.x = 0;
+                engine.gravity.y = 0;
+                btn.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'shadow-emerald-500/30', 'gravity-active-glow');
+                btn.classList.add('bg-indigo-500', 'hover:bg-indigo-400', 'shadow-indigo-500/30');
+                btnText.textContent = 'Turn On Gravity';
+                badge.textContent = '0G DRAWING';
+                badge.className = 'px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300';
+                showToast('0G Drawing Mode — Objects frozen in mid-air.');
+            }
+        }
+
+        function applyGravityDirection(dir, autoActivate = true) {
+            state.gravityDir = dir;
+            document.querySelectorAll('.grav-dir-btn').forEach(btn => {
+                const active = btn.dataset.dir === dir;
+                btn.className = active
+                    ? 'grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer'
+                    : 'grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer';
+            });
+
+            if (autoActivate && !state.gravityEnabled) {
+                setGravityState(true);
+                return;
+            }
+            if (!state.gravityEnabled) return;
+            wakeAllBodies();
+
+            if (dir === 'down') {
+                engine.gravity.x = 0;
+                engine.gravity.y = REALISTIC_GRAVITY_Y;
+            } else if (dir === 'zero') {
+                engine.gravity.x = 0;
+                engine.gravity.y = 0;
+                showToast('Zero-G Float Mode — Collisions active without gravity!');
+            } else if (dir === 'up') {
+                engine.gravity.x = 0;
+                engine.gravity.y = -REALISTIC_GRAVITY_Y;
+                showToast('Inverted Ceiling Gravity!');
+            }
+        }
+
+        function triggerPulseImpulse() {
+            if (!state.gravityEnabled) {
+                setGravityState(true);
+            }
+            wakeAllBodies();
+            const bodies = Composite.allBodies(world).filter(b => !b.isStatic);
+            bodies.forEach(b => {
+                const vx = (Math.random() - 0.5) * 9;
+                const vy = -(4.5 + Math.random() * 6.5);
+                Body.setVelocity(b, { x: b.velocity.x + vx, y: b.velocity.y + vy });
+                Body.setAngularVelocity(b, (Math.random() - 0.5) * 0.14);
+            });
+            showToast('Upward Pulse Applied!');
+        }
+
+        function resetAllPoses() {
+            setGravityState(false);
+            state.trails.clear();
+            const bodies = Composite.allBodies(world);
+            bodies.forEach(b => {
+                if (b.isStatic) return;
+                const snap = state.initialSnapshots.get(b.id);
+                if (snap) {
+                    Body.setPosition(b, { x: snap.x, y: snap.y });
+                    Body.setAngle(b, snap.angle);
+                }
+                Body.setVelocity(b, { x: 0, y: 0 });
+                Body.setAngularVelocity(b, 0);
+            });
+            showToast('Pose Reset — Snapped back to drawn coordinates!');
+        }
+
+        function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
+            if (constraintsToRemove.length > 0) {
+                Composite.remove(world, constraintsToRemove);
+            }
+            if (bodiesToRemove.length > 0) {
+                const bodySet = new Set(bodiesToRemove);
+                // Remove any constraints attached to deleted bodies
+                const orphanConstraints = Composite.allConstraints(world).filter(c =>
+                    (c.bodyA && bodySet.has(c.bodyA)) || (c.bodyB && bodySet.has(c.bodyB))
+                );
+                if (orphanConstraints.length > 0) {
+                    Composite.remove(world, orphanConstraints);
+                }
+                bodiesToRemove.forEach(b => {
+                    state.initialSnapshots.delete(b.id);
+                    state.trails.delete(b.id);
+                });
+                state.thrusters = state.thrusters.filter(t => !bodySet.has(t.body));
+                Composite.remove(world, bodiesToRemove);
+            }
+            if (jellyGroupToRemove) {
+                state.jellyGroups = state.jellyGroups.filter(g => g !== jellyGroupToRemove);
+            }
+            if (thrusterToRemove) {
+                state.thrusters = state.thrusters.filter(t => t !== thrusterToRemove);
+            }
+            // Whatever rested on (or hung from) the removed things must fall again
+            if (bodiesToRemove.length > 0 || constraintsToRemove.length > 0) {
+                wakeAllBodies();
+            }
+        }
+
+        function undoLastAction() {
+            while (state.actionHistory.length > 0) {
+                const entry = state.actionHistory.pop();
+                removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
+                showToast('Undid last action');
+                autoSaveScene();
+                return;
+            }
+            showToast('Nothing left to undo');
+        }
+
+        function clearCanvas(silent = false) {
+            Composite.clear(world, false);
+            Composite.add(world, mouseConstraint);
+            state.actionHistory = [];
+            state.initialSnapshots.clear();
+            state.jellyGroups = [];
+            state.thrusters = [];
+            state.trails.clear();
+            state.particles = [];
+            state.grabbedBody = null;
+            state.jointStart = null;
+            state.thrusterStart = null;
+            rebuildArenaBoundaries();
+            if (!silent) {
+                showToast('Canvas Cleared');
+                autoSaveScene();
+            }
+        }
+
+        function eraseAtPoint(pt) {
+            const radius = Math.max(14, state.brushSize);
+
+            // 1. Check thrusters near pointer
+            for (let i = state.thrusters.length - 1; i >= 0; i--) {
+                const t = state.thrusters[i];
+                const wp = localToWorld(t.body, t.localPos);
+                if (Math.hypot(wp.x - pt.x, wp.y - pt.y) <= radius + 8) {
+                    state.thrusters.splice(i, 1);
+                    autoSaveScene();
+                    return;
+                }
+            }
+
+            // 2. Check constraints near pointer
+            const constraints = Composite.allConstraints(world);
+            for (let i = constraints.length - 1; i >= 0; i--) {
+                const c = constraints[i];
+                if (c === mouseConstraint.constraint) continue;
+                const pA = Constraint.pointAWorld(c);
+                const pB = Constraint.pointBWorld(c);
+                const midX = (pA.x + pB.x) / 2;
+                const midY = (pA.y + pB.y) / 2;
+                if (Math.hypot(midX - pt.x, midY - pt.y) <= radius || Math.hypot(pA.x - pt.x, pA.y - pt.y) <= radius) {
+                    // If part of a jelly group, remove the entire jelly group cleanly
+                    const jg = state.jellyGroups.find(g => g.nodes.includes(c.bodyA) || g.nodes.includes(c.bodyB));
+                    if (jg) {
+                        removeEntities(jg.nodes, [], jg, null);
+                    } else {
+                        Composite.remove(world, c);
+                        wakeBody(c.bodyA);
+                        wakeBody(c.bodyB);
+                    }
+                    autoSaveScene();
+                    return;
+                }
+            }
+
+            // 3. Check user bodies near pointer
+            const hitBody = getUserBodyAtPoint(pt, true);
+            if (hitBody) {
+                const jg = state.jellyGroups.find(g => g.nodes.includes(hitBody));
+                if (jg) {
+                    removeEntities(jg.nodes, [], jg, null);
+                } else {
+                    removeEntities([hitBody], [], null, null);
+                }
+                autoSaveScene();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. POINTER INTERACTION & TOOL WORKFLOWS
+         * ============================================================================
+         */
+        function getCanvasCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handlePointerDown(e) {
+            if (e.button === 2 || e.button === 1) {
+                e.preventDefault();
+            }
+            const pt = getCanvasCoords(e);
+            state.pointerPos = pt;
+
+            // Right-click or middle-click quick-grab in ANY tool
+            if (e.button === 2 || e.button === 1) {
+                const target = getUserBodyAtPoint(pt, false);
+                if (target) {
+                    wakeBody(target);
+                    state.isQuickGrabbing = true;
+                    state.grabbedBody = target;
+                    state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
+                    state.grabPrevPos = { x: target.position.x, y: target.position.y };
+                    state.grabVelocity = { x: 0, y: 0 };
+                    canvas.style.cursor = 'grabbing';
+                }
+                return;
+            }
+
+            const tool = state.activeTool;
+
+            if (tool === 'grab') {
+                const target = getUserBodyAtPoint(pt, false);
+                if (target) {
+                    wakeBody(target);
+                    state.grabbedBody = target;
+                    state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
+                    state.grabPrevPos = { x: target.position.x, y: target.position.y };
+                    state.grabVelocity = { x: 0, y: 0 };
+                    canvas.style.cursor = 'grabbing';
+                }
+                return;
+            }
+
+            if (tool === 'eraser') {
+                state.isDrawing = true;
+                eraseAtPoint(pt);
+                return;
+            }
+
+            if (tool === 'joint') {
+                const hit = getUserBodyAtPoint(pt, true);
+                state.jointStart = {
+                    x: pt.x,
+                    y: pt.y,
+                    body: hit,
+                    localPt: hit ? worldToLocal(hit, pt) : null
+                };
+                return;
+            }
+
+            if (tool === 'thruster') {
+                const hit = getUserBodyAtPoint(pt, false);
+                if (!hit) {
+                    showToast('Click directly on a dynamic shape to mount a rocket thruster!');
+                    return;
+                }
+                state.thrusterStart = {
+                    x: pt.x,
+                    y: pt.y,
+                    body: hit,
+                    localPos: worldToLocal(hit, pt)
+                };
+                return;
+            }
+
+            state.isDrawing = true;
+            state.activeStrokeColor = getNextColor();
+
+            if (tool === 'freehand') {
+                state.currentPoints = [pt];
+            } else if (tool === 'symmetry') {
+                state.symmetryPoints = computeSymmetryPoints(pt, state.symmetryAxes).map(p => [p]);
+            } else if (tool === 'jelly') {
+                state.currentPoints = [pt];
+            } else if (tool === 'fluid') {
+                state.currentPoints = [pt];
+                spawnFluidParticles(pt.x, pt.y);
+            } else if (tool === 'spray') {
+                spawnSprayItem(pt);
+            } else if (tool === 'wall') {
+                state.wallStart = pt;
+            } else if (tool === 'shape') {
+                state.shapeStart = pt;
+            } else if (tool === 'chain') {
+                const node = Bodies.circle(pt.x, pt.y, Math.max(5, state.brushSize * 0.42), {
+                    ...getCommonBodyOptions(state.activeStrokeColor, false),
+                    customMeta: { color: state.activeStrokeColor, isChainNode: true }
+                });
+                recordPoseSnapshot(node);
+                state.chainNodes = [node];
+                Composite.add(world, node);
+            }
+        }
+
+        function spawnSprayItem(pt) {
+            const mix = ['circle', 'square', 'triangle', 'star'];
+            const kind = state.sprayShape === 'mixed'
+                ? mix[Math.floor(Math.random() * mix.length)]
+                : state.sprayShape;
+            const color = getNextColor();
+            const sz = state.brushSize * (1.2 + Math.random() * 0.7);
+            const ox = pt.x + (Math.random() - 0.5) * 18;
+            const oy = pt.y + (Math.random() - 0.5) * 18;
+            const body = createPrimitiveShape(kind, ox, oy, sz, sz, color, false);
+            if (body) {
+                Body.setAngle(body, Math.random() * Math.PI * 2);
+                recordPoseSnapshot(body);
+                Composite.add(world, body);
+                state.actionHistory.push({ bodies: [body], constraints: [] });
+            }
+        }
+
+        function handlePointerMove(e) {
+            const pt = getCanvasCoords(e);
+            state.pointerPos = pt;
+
+            // Active object grabbing (either Grab tool or right-click quick-grab)
+            if (state.grabbedBody) {
+                const targetX = pt.x - state.grabOffset.x;
+                const targetY = pt.y - state.grabOffset.y;
+                state.grabVelocity = {
+                    x: (targetX - state.grabPrevPos.x) * 0.65,
+                    y: (targetY - state.grabPrevPos.y) * 0.65
+                };
+                state.grabPrevPos = { x: targetX, y: targetY };
+
+                wakeBody(state.grabbedBody);
+                Body.setPosition(state.grabbedBody, { x: targetX, y: targetY });
+                Body.setVelocity(state.grabbedBody, { x: 0, y: 0 });
+                Body.setAngularVelocity(state.grabbedBody, 0);
+                // A dragged body has zero velocity, so Matter wouldn't wake what it shoves into
+                wakeBodiesAround(state.grabbedBody);
+
+                if (!state.gravityEnabled) {
+                    recordPoseSnapshot(state.grabbedBody);
+                }
+                return;
+            }
+
+            if (!state.isDrawing) return;
+            const tool = state.activeTool;
+
+            if (tool === 'eraser') {
+                eraseAtPoint(pt);
+                return;
+            }
+
+            if (tool === 'freehand') {
+                const last = state.currentPoints[state.currentPoints.length - 1];
+                if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 5) {
+                    state.currentPoints.push(pt);
+                }
+            } else if (tool === 'symmetry') {
+                const mirrored = computeSymmetryPoints(pt, state.symmetryAxes);
+                for (let i = 0; i < state.symmetryAxes; i++) {
+                    const branch = state.symmetryPoints[i];
+                    const last = branch[branch.length - 1];
+                    if (!last || Math.hypot(mirrored[i].x - last.x, mirrored[i].y - last.y) >= 5) {
+                        branch.push(mirrored[i]);
+                    }
+                }
+            } else if (tool === 'jelly') {
+                const last = state.currentPoints[state.currentPoints.length - 1];
+                if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+                    state.currentPoints.push(pt);
+                }
+            } else if (tool === 'fluid') {
+                // Space pours by particle size so big particles don't stack on every pointer move
+                const last = state.currentPoints[0];
+                const minGap = Math.max(4, state.brushSize * 0.45);
+                if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= minGap) {
+                    state.currentPoints = [pt];
+                    spawnFluidParticles(pt.x, pt.y);
+                }
+            } else if (tool === 'spray') {
+                const last = state.currentPoints[0];
+                if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 24) {
+                    state.currentPoints = [pt];
+                    spawnSprayItem(pt);
+                }
+            } else if (tool === 'chain') {
+                const prevNode = state.chainNodes[state.chainNodes.length - 1];
+                const step = Math.max(14, state.brushSize * 1.15);
+                if (prevNode && Math.hypot(pt.x - prevNode.position.x, pt.y - prevNode.position.y) >= step) {
+                    const newNode = Bodies.circle(pt.x, pt.y, Math.max(5, state.brushSize * 0.42), {
+                        ...getCommonBodyOptions(state.activeStrokeColor, false),
+                        customMeta: { color: state.activeStrokeColor, isChainNode: true }
+                    });
+                    recordPoseSnapshot(newNode);
+                    const link = Constraint.create({
+                        bodyA: prevNode,
+                        bodyB: newNode,
+                        length: step,
+                        stiffness: 0.85,
+                        damping: 0.05,
+                        customMeta: { color: state.activeStrokeColor, jointType: 'chain' }
+                    });
+                    Composite.add(world, [newNode, link]);
+                    state.chainNodes.push(newNode);
+                }
+            }
+        }
+
+        function handlePointerUp(e) {
+            const pt = e ? getCanvasCoords(e) : state.pointerPos;
+
+            // Release grabbed object (with throw velocity if gravity is live!)
+            if (state.grabbedBody) {
+                wakeBody(state.grabbedBody);
+                if (state.gravityEnabled) {
+                    const maxThrow = 22;
+                    const vx = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.x));
+                    const vy = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.y));
+                    Body.setVelocity(state.grabbedBody, { x: vx, y: vy });
+                } else {
+                    recordPoseSnapshot(state.grabbedBody);
+                }
+                state.grabbedBody = null;
+                state.isQuickGrabbing = false;
+                canvas.style.cursor = TOOL_META[state.activeTool].cursor;
+                autoSaveScene();
+                return;
+            }
+
+            // Finalize Joint / Spring / Pin connector
+            if (state.jointStart) {
+                finalizeJointCreation(state.jointStart, pt);
+                state.jointStart = null;
+                autoSaveScene();
+                return;
+            }
+
+            // Finalize Rocket Thruster attachment
+            if (state.thrusterStart) {
+                finalizeThrusterCreation(state.thrusterStart, pt);
+                state.thrusterStart = null;
+                autoSaveScene();
+                return;
+            }
+
+            if (!state.isDrawing) return;
+            state.isDrawing = false;
+            const tool = state.activeTool;
+
+            if (tool === 'freehand') {
+                if (state.currentPoints.length >= 2) {
+                    const body = createStrokeRigidBody(state.currentPoints, state.brushSize, state.activeStrokeColor, false);
+                    if (body) {
+                        Composite.add(world, body);
+                        state.actionHistory.push({ bodies: [body], constraints: [] });
+                    }
+                } else if (state.currentPoints.length === 1) {
+                    const dot = createPrimitiveShape('circle', pt.x, pt.y, state.brushSize, state.brushSize, state.activeStrokeColor, false);
+                    if (dot) {
+                        Composite.add(world, dot);
+                        state.actionHistory.push({ bodies: [dot], constraints: [] });
+                    }
+                }
+                state.currentPoints = [];
+            } else if (tool === 'symmetry') {
+                const created = [];
+                state.symmetryPoints.forEach(branch => {
+                    if (branch.length >= 2) {
+                        const body = createStrokeRigidBody(branch, Math.max(8, state.brushSize * 0.75), state.activeStrokeColor, false);
+                        if (body) created.push(body);
+                    }
+                });
+                if (created.length > 0) {
+                    Composite.add(world, created);
+                    state.actionHistory.push({ bodies: created, constraints: [] });
+                }
+                state.symmetryPoints = [];
+            } else if (tool === 'jelly') {
+                const pts = state.currentPoints;
+                const totalDist = pts.length >= 2
+                    ? Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y)
+                    : 0;
+                let res = null;
+                if (pts.length >= 3 && totalDist > 26) {
+                    res = createSoftBodyJellyStroke(pts, state.brushSize * 1.35, state.activeStrokeColor);
+                } else {
+                    const origin = pts[0] || pt;
+                    res = createSoftBodyJelly(origin.x, origin.y, state.brushSize * 1.15, state.activeStrokeColor);
+                }
+                if (res) {
+                    Composite.add(world, [...res.bodies, ...res.constraints]);
+                    state.actionHistory.push({
+                        bodies: res.bodies,
+                        constraints: res.constraints,
+                        jellyGroup: res.jellyGroup
+                    });
+                }
+                state.currentPoints = [];
+            } else if (tool === 'wall' && state.wallStart) {
+                const dist = Math.hypot(pt.x - state.wallStart.x, pt.y - state.wallStart.y);
+                if (dist >= 12) {
+                    const wallBody = createStrokeRigidBody([state.wallStart, pt], Math.max(10, state.brushSize), state.activeStrokeColor, true);
+                    if (wallBody) {
+                        Composite.add(world, wallBody);
+                        state.actionHistory.push({ bodies: [wallBody], constraints: [] });
+                    }
+                }
+                state.wallStart = null;
+            } else if (tool === 'shape' && state.shapeStart) {
+                let dx = pt.x - state.shapeStart.x;
+                let dy = pt.y - state.shapeStart.y;
+                if (state.shiftHeld) {
+                    const side = Math.max(Math.abs(dx), Math.abs(dy));
+                    dx = Math.sign(dx || 1) * side;
+                    dy = Math.sign(dy || 1) * side;
+                }
+                const w = Math.abs(dx);
+                const h = Math.abs(dy);
+                const cx = state.shapeStart.x + dx / 2;
+                const cy = state.shapeStart.y + dy / 2;
+                if (w >= 10 || h >= 10) {
+                    const shapeBody = createPrimitiveShape(
+                        state.singleShapeType,
+                        cx,
+                        cy,
+                        Math.max(14, w),
+                        Math.max(14, h),
+                        state.activeStrokeColor,
+                        state.singleShapeStatic
+                    );
+                    if (shapeBody) {
+                        Composite.add(world, shapeBody);
+                        state.actionHistory.push({ bodies: [shapeBody], constraints: [] });
+                    }
+                }
+                state.shapeStart = null;
+            } else if (tool === 'chain') {
+                if (state.chainNodes.length > 0) {
+                    const chainConstraints = Composite.allConstraints(world).filter(c =>
+                        state.chainNodes.includes(c.bodyA) && state.chainNodes.includes(c.bodyB)
+                    );
+                    state.actionHistory.push({
+                        bodies: [...state.chainNodes],
+                        constraints: chainConstraints
+                    });
+                }
+                state.chainNodes = [];
+            }
+
+            autoSaveScene();
+        }
+
+        function finalizeJointCreation(start, endPt) {
+            const jType = state.jointType;
+            const color = getNextColor();
+            const breakStress = state.breakableJoint ? 18 : null;
+
+            // Pin / Axle Motor mode (single click or short drag on overlapping shapes or world anchor)
+            if (jType === 'pin') {
+                const allBodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
+                const hits = [];
+                for (let i = allBodies.length - 1; i >= 0; i--) {
+                    const b = allBodies[i];
+                    if (Matter.Bounds.contains(b.bounds, endPt) && Matter.Query.point([b], endPt).length > 0) {
+                        hits.push(b);
+                        if (hits.length === 2) break;
+                    }
+                }
+
+                if (hits.length === 2) {
+                    const [bodyA, bodyB] = hits;
+                    linkCollisionGroups(bodyA, bodyB);
+                    const c = Constraint.create({
+                        bodyA,
+                        pointA: worldToLocal(bodyA, endPt),
+                        bodyB,
+                        pointB: worldToLocal(bodyB, endPt),
+                        length: 0,
+                        stiffness: 0.95,
+                        damping: 0.05,
+                        customMeta: {
+                            color,
+                            jointType: 'pin',
+                            motorEnabled: state.motorEnabled,
+                            motorSpeed: state.motorSpeed,
+                            breakStress
+                        }
+                    });
+                    Composite.add(world, c);
+                    state.actionHistory.push({ bodies: [], constraints: [c] });
+                    showToast(state.motorEnabled ? 'Motorized Axle Pin Attached!' : 'Pivot Pin Attached!');
+                } else if (hits.length === 1) {
+                    const bodyA = hits[0];
+                    if (bodyA.isStatic) {
+                        showToast('Cannot pin a static wall to empty space');
+                        return;
+                    }
+                    const c = Constraint.create({
+                        bodyA,
+                        pointA: worldToLocal(bodyA, endPt),
+                        pointB: { x: endPt.x, y: endPt.y },
+                        length: 0,
+                        stiffness: 0.95,
+                        damping: 0.05,
+                        customMeta: {
+                            color,
+                            jointType: 'pin',
+                            motorEnabled: state.motorEnabled,
+                            motorSpeed: state.motorSpeed,
+                            breakStress
+                        }
+                    });
+                    Composite.add(world, c);
+                    state.actionHistory.push({ bodies: [], constraints: [c] });
+                    showToast(state.motorEnabled ? 'Motorized World Anchor Created!' : 'Pinned to World Pivot!');
+                } else {
+                    showToast('Click on an object (or two overlapping objects) to place a Pin!');
+                }
+                return;
+            }
+
+            // Rigid Rod or Elastic Spring between start & endPt
+            const endBody = getUserBodyAtPoint(endPt, true);
+            const bodyA = start.body;
+            const bodyB = endBody;
+
+            if (!bodyA && !bodyB) {
+                showToast('Start or end a joint on an object!');
+                return;
+            }
+            if (bodyA && bodyB && bodyA === bodyB) {
+                showToast('Drag between two different objects or to a world anchor!');
+                return;
+            }
+
+            const dist = Math.hypot(endPt.x - start.x, endPt.y - start.y);
+            if (dist < 10) return;
+
+            if (bodyA && bodyB) {
+                linkCollisionGroups(bodyA, bodyB);
+            }
+
+            const cOpts = {
+                length: dist,
+                stiffness: jType === 'spring' ? 0.035 : 0.95,
+                damping: jType === 'spring' ? 0.03 : 0.05,
+                customMeta: {
+                    color,
+                    jointType: jType,
+                    breakStress
+                }
+            };
+
+            if (bodyA) {
+                cOpts.bodyA = bodyA;
+                cOpts.pointA = start.localPt;
+            } else {
+                cOpts.pointA = { x: start.x, y: start.y };
+            }
+
+            if (bodyB) {
+                cOpts.bodyB = bodyB;
+                cOpts.pointB = worldToLocal(bodyB, endPt);
+            } else {
+                cOpts.pointB = { x: endPt.x, y: endPt.y };
+            }
+
+            const constraint = Constraint.create(cOpts);
+            Composite.add(world, constraint);
+            state.actionHistory.push({ bodies: [], constraints: [constraint] });
+            showToast(jType === 'spring' ? 'Elastic Spring Attached!' : 'Rigid Rod Connected!');
+        }
+
+        function finalizeThrusterCreation(start, endPt) {
+            const dx = endPt.x - start.x;
+            const dy = endPt.y - start.y;
+            const len = Math.hypot(dx, dy);
+            // Default upward thrust if clicked without dragging
+            const worldDir = len > 8
+                ? { x: dx / len, y: dy / len }
+                : { x: 0, y: -1 };
+
+            const cos = Math.cos(-start.body.angle);
+            const sin = Math.sin(-start.body.angle);
+            const localDir = {
+                x: worldDir.x * cos - worldDir.y * sin,
+                y: worldDir.x * sin + worldDir.y * cos
+            };
+
+            const thruster = {
+                body: start.body,
+                localPos: start.localPos,
+                localDir,
+                power: state.thrustPower,
+                autoFire: state.thrusterAuto,
+                color: '#f97316'
+            };
+            state.thrusters.push(thruster);
+            state.actionHistory.push({ bodies: [], constraints: [], thruster });
+            showToast(state.thrusterAuto ? 'Auto-Firing Thruster Mounted!' : 'Manual Thruster Mounted (Hold W / ↑)!');
+        }
+
+        canvas.addEventListener('pointerdown', handlePointerDown);
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        /**
+         * ============================================================================
+         * 7. COLLISION SPARKS, MUSICAL CHIMES, MOTORS, THRUSTERS & BREAKABLE JOINTS
+         * ============================================================================
+         */
+        const MAX_SPARKS = 400;
+
+        Events.on(engine, 'collisionStart', event => {
+            const pairs = event.pairs;
+            for (let i = 0; i < pairs.length; i++) {
+                const { bodyA, bodyB, collision } = pairs[i];
+                const relVx = bodyA.velocity.x - bodyB.velocity.x;
+                const relVy = bodyA.velocity.y - bodyB.velocity.y;
+                const impactSpeed = Math.hypot(relVx, relVy);
+
+                if (impactSpeed > 2.6) {
+                    const effectiveMass = bodyA.isStatic ? bodyB.mass : (bodyB.isStatic ? bodyA.mass : Math.min(bodyA.mass, bodyB.mass));
+                    playCollisionNote(impactSpeed, effectiveMass);
+                }
+
+                const fluidOnFluid = bodyA.parent.customMeta && bodyA.parent.customMeta.isFluid
+                    && bodyB.parent.customMeta && bodyB.parent.customMeta.isFluid;
+                if (!fluidOnFluid && impactSpeed > 5.2 && state.particles.length < MAX_SPARKS
+                    && collision && collision.supports && collision.supports.length > 0) {
+                    const pt = collision.supports[0];
+                    const sparkColor = (bodyA.customMeta && bodyA.customMeta.color) || (bodyB.customMeta && bodyB.customMeta.color) || '#fde047';
+                    const count = Math.min(8, Math.floor(impactSpeed * 0.7));
+                    for (let s = 0; s < count; s++) {
+                        const ang = Math.random() * Math.PI * 2;
+                        const spd = 1.5 + Math.random() * 4.5;
+                        state.particles.push({
+                            x: pt.x,
+                            y: pt.y,
+                            vx: Math.cos(ang) * spd,
+                            vy: Math.sin(ang) * spd,
+                            life: 1.0,
+                            color: sparkColor
+                        });
+                    }
+                }
+            }
+        });
+
+        function stepMotorsThrustersAndBreakables() {
+            const constraints = Composite.allConstraints(world);
+            const broken = [];
+
+            for (let i = 0; i < constraints.length; i++) {
+                const c = constraints[i];
+
+                // Matter doesn't wake bodies through joints: wake a sleeping end when the other end moves
+                const cA = c.bodyA;
+                const cB = c.bodyB;
+                if (cA && cB && cA.isSleeping !== cB.isSleeping) {
+                    const awake = cA.isSleeping ? cB : cA;
+                    if (!awake.isStatic && awake.motion > Sleeping._motionSleepThreshold) {
+                        wakeBody(cA);
+                        wakeBody(cB);
+                    }
+                }
+
+                const meta = c.customMeta;
+                if (!meta) continue;
+
+                // Motorized pin axle spin
+                if (meta.jointType === 'pin' && meta.motorEnabled) {
+                    const targetAngVel = meta.motorSpeed * 0.045;
+                    wakeBody(c.bodyA);
+                    wakeBody(c.bodyB);
+                    if (c.bodyA && !c.bodyA.isStatic) {
+                        Body.setAngularVelocity(c.bodyA, targetAngVel);
+                    }
+                    if (c.bodyB && !c.bodyB.isStatic && !c.bodyA) {
+                        Body.setAngularVelocity(c.bodyB, targetAngVel);
+                    }
+                }
+
+                // Breakable stress check
+                if (meta.breakStress) {
+                    const pA = Constraint.pointAWorld(c);
+                    const pB = Constraint.pointBWorld(c);
+                    const stretch = Math.abs(Math.hypot(pB.x - pA.x, pB.y - pA.y) - c.length);
+                    if (stretch > meta.breakStress) {
+                        broken.push(c);
+                        for (let s = 0; s < 6; s++) {
+                            const ang = Math.random() * Math.PI * 2;
+                            state.particles.push({
+                                x: (pA.x + pB.x) / 2,
+                                y: (pA.y + pB.y) / 2,
+                                vx: Math.cos(ang) * 3.5,
+                                vy: Math.sin(ang) * 3.5,
+                                life: 1.0,
+                                color: '#fb7185'
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (broken.length > 0) {
+                Composite.remove(world, broken);
+                broken.forEach(c => { wakeBody(c.bodyA); wakeBody(c.bodyB); });
+            }
+
+            // Apply Rocket Thruster forces
+            for (let i = 0; i < state.thrusters.length; i++) {
+                const t = state.thrusters[i];
+                if (!t.body || t.body.isStatic) continue;
+                const firing = t.autoFire || state.boostKeyHeld;
+                if (!firing) continue;
+                wakeBody(t.body);
+
+                const cos = Math.cos(t.body.angle);
+                const sin = Math.sin(t.body.angle);
+                const worldDir = {
+                    x: t.localDir.x * cos - t.localDir.y * sin,
+                    y: t.localDir.x * sin + t.localDir.y * cos
+                };
+                const worldPos = localToWorld(t.body, t.localPos);
+                const forceMag = 0.00075 * t.power * Math.max(0.6, t.body.mass);
+                Body.applyForce(t.body, worldPos, {
+                    x: worldDir.x * forceMag,
+                    y: worldDir.y * forceMag
+                });
+
+                // Exhaust flame particle
+                if (Math.random() < 0.65) {
+                    state.particles.push({
+                        x: worldPos.x - worldDir.x * 10,
+                        y: worldPos.y - worldDir.y * 10,
+                        vx: -worldDir.x * (3 + Math.random() * 2.5) + (Math.random() - 0.5),
+                        vy: -worldDir.y * (3 + Math.random() * 2.5) + (Math.random() - 0.5),
+                        life: 0.75,
+                        color: Math.random() < 0.5 ? '#f97316' : '#fde047'
+                    });
+                }
+            }
+        }
+
+        // Continuous perimeter edge repulsion & hydrostatic area pressure so soft bodies never interlock or fold inside-out
+        function stepSoftBodies() {
+            const groups = state.jellyGroups;
+            if (groups.length === 0) return;
+
+            const boundsList = [];
+
+            // 1. Hydrostatic internal area pressure & bounding-box calculation
+            for (let g = 0; g < groups.length; g++) {
+                const jg = groups[g];
+                const perim = jg.perimeter;
+                const n = perim.length;
+                if (n < 3) {
+                    boundsList.push(null);
+                    continue;
+                }
+
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                for (let i = 0; i < n; i++) {
+                    const p = perim[i].position;
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                }
+                const pad = jg.nodeRadius * 2.2;
+                boundsList.push({ minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad });
+
+                // Restore internal volume if compressed or starting to invert
+                if (jg.restArea > 0) {
+                    const currArea = computePolygonSignedArea(perim);
+                    if (currArea < jg.restArea * 0.96) {
+                        const compressionRatio = Math.min(1.5, (jg.restArea - currArea) / jg.restArea);
+                        const pressureMag = compressionRatio * 0.00055;
+                        for (let i = 0; i < n; i++) {
+                            const nodeA = perim[i];
+                            const nodeB = perim[(i + 1) % n];
+                            const dx = nodeB.position.x - nodeA.position.x;
+                            const dy = nodeB.position.y - nodeA.position.y;
+                            const len = Math.hypot(dx, dy) || 1;
+                            // Clockwise outward normal in screen coords
+                            const nx = dy / len;
+                            const ny = -dx / len;
+                            const fx = nx * pressureMag * len * 0.5;
+                            const fy = ny * pressureMag * len * 0.5;
+                            Body.applyForce(nodeA, nodeA.position, { x: fx, y: fy });
+                            Body.applyForce(nodeB, nodeB.position, { x: fx, y: fy });
+                        }
+                    }
+                }
+            }
+
+            // 2. Continuous perimeter edge-to-node separation between colliding soft bodies
+            const resolveEdgeVsNodes = (edgeGroup, nodeGroup) => {
+                const perimA = edgeGroup.perimeter;
+                const perimB = nodeGroup.perimeter;
+                const nA = perimA.length;
+                const nB = perimB.length;
+                const minDist = edgeGroup.nodeRadius + nodeGroup.nodeRadius - 1.0;
+                const minDistSq = minDist * minDist;
+
+                for (let i = 0; i < nA; i++) {
+                    const nodeA1 = perimA[i];
+                    const nodeA2 = perimA[(i + 1) % nA];
+                    const ax = nodeA1.position.x;
+                    const ay = nodeA1.position.y;
+                    const dx = nodeA2.position.x - ax;
+                    const dy = nodeA2.position.y - ay;
+                    const segLenSq = dx * dx + dy * dy;
+                    if (segLenSq < 0.001) continue;
+                    const segLen = Math.sqrt(segLenSq);
+                    const outNx = dy / segLen;
+                    const outNy = -dx / segLen;
+
+                    for (let j = 0; j < nB; j++) {
+                        const nodeP = perimB[j];
+                        const px = nodeP.position.x;
+                        const py = nodeP.position.y;
+
+                        let t = ((px - ax) * dx + (py - ay) * dy) / segLenSq;
+                        if (t < 0) t = 0;
+                        else if (t > 1) t = 1;
+
+                        const cx = ax + t * dx;
+                        const cy = ay + t * dy;
+                        const vx = px - cx;
+                        const vy = py - cy;
+                        const distSq = vx * vx + vy * vy;
+
+                        if (distSq < minDistSq) {
+                            const dist = Math.sqrt(distSq) || 0.001;
+                            // Prefer pushing along the outward edge normal if nodeP slipped slightly past the centerline
+                            const sideDot = vx * outNx + vy * outNy;
+                            const pushX = sideDot < 0 ? outNx : vx / dist;
+                            const pushY = sideDot < 0 ? outNy : vy / dist;
+                            const overlap = sideDot < 0 ? (minDist + Math.abs(sideDot)) : (minDist - dist);
+                            const correction = Math.min(overlap * 0.42, 6.0);
+
+                            const w1 = 1 - t;
+                            const w2 = t;
+                            Body.setPosition(nodeP, {
+                                x: px + pushX * correction * 0.6,
+                                y: py + pushY * correction * 0.6
+                            });
+                            Body.setPosition(nodeA1, {
+                                x: ax - pushX * correction * 0.4 * w1,
+                                y: ay - pushY * correction * 0.4 * w1
+                            });
+                            Body.setPosition(nodeA2, {
+                                x: nodeA2.position.x - pushX * correction * 0.4 * w2,
+                                y: nodeA2.position.y - pushY * correction * 0.4 * w2
+                            });
+
+                            // Dampen inward relative velocity along the surface normal so jellies glide cleanly
+                            const edgeVx = nodeA1.velocity.x * w1 + nodeA2.velocity.x * w2;
+                            const edgeVy = nodeA1.velocity.y * w1 + nodeA2.velocity.y * w2;
+                            const relVn = (nodeP.velocity.x - edgeVx) * pushX + (nodeP.velocity.y - edgeVy) * pushY;
+                            if (relVn < 0) {
+                                const impulse = -relVn * 0.55;
+                                Body.setVelocity(nodeP, {
+                                    x: nodeP.velocity.x + pushX * impulse,
+                                    y: nodeP.velocity.y + pushY * impulse
+                                });
+                            }
+                        }
+                    }
+                }
+            };
+
+            for (let a = 0; a < groups.length; a++) {
+                const bA = boundsList[a];
+                if (!bA) continue;
+                for (let b = a + 1; b < groups.length; b++) {
+                    const bB = boundsList[b];
+                    if (!bB) continue;
+                    if (bA.maxX < bB.minX || bA.minX > bB.maxX || bA.maxY < bB.minY || bA.minY > bB.maxY) {
+                        continue;
+                    }
+                    resolveEdgeVsNodes(groups[a], groups[b]);
+                    resolveEdgeVsNodes(groups[b], groups[a]);
+                }
+            }
+        }
+
+        function drawBackgroundGrid() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+
+            // Deep studio backdrop
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, w, h);
+
+            // Subtle drafting dot matrix
+            const spacing = 36;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+            for (let x = spacing / 2; x < w; x += spacing) {
+                for (let y = spacing / 2; y < h; y += spacing) {
+                    ctx.fillRect(x, y, 1.5, 1.5);
+                }
+            }
+
+            // Kaleidoscope symmetry axis guides when Symmetry brush is active
+            if (state.activeTool === 'symmetry') {
+                const cx = w / 2;
+                const cy = h / 2;
+                const radius = Math.hypot(w, h);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(129, 140, 248, 0.16)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([6, 6]);
+                for (let i = 0; i < state.symmetryAxes; i++) {
+                    const angle = (i * Math.PI) / state.symmetryAxes;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - Math.cos(angle) * radius, cy - Math.sin(angle) * radius);
+                    ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // Visual indicator for the solid arena floor
+            if (state.floorEnabled) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(99, 102, 241, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, h - 6);
+                ctx.lineTo(w, h - 6);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawSoftBodyJellies() {
+            for (let i = 0; i < state.jellyGroups.length; i++) {
+                const jg = state.jellyGroups[i];
+                const perim = jg.perimeter;
+                if (!perim || perim.length < 3) continue;
+
+                ctx.save();
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+
+                // Smooth closed quadratic curve around the perimeter nodes
+                ctx.beginPath();
+                const n = perim.length;
+                for (let k = 0; k < n; k++) {
+                    const curr = perim[k].position;
+                    const next = perim[(k + 1) % n].position;
+                    const midX = (curr.x + next.x) / 2;
+                    const midY = (curr.y + next.y) / 2;
+                    if (k === 0) {
+                        const prev = perim[(n - 1) % n].position;
+                        ctx.moveTo((prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
+                    }
+                    ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+                }
+                ctx.closePath();
+
+                // Outer translucent gelatin membrane (aligned with physical nodeRadius)
+                ctx.lineWidth = jg.nodeRadius * 1.92;
+                ctx.strokeStyle = jg.color;
+                ctx.globalAlpha = 0.42;
+                ctx.stroke();
+
+                ctx.fillStyle = jg.color;
+                ctx.globalAlpha = 0.36;
+                ctx.fill();
+
+                // Glossy inner rim highlight
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                ctx.globalAlpha = 0.75;
+                ctx.stroke();
+
+                // Subtle internal nodes
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#ffffff';
+                for (let k = 0; k < jg.nodes.length; k++) {
+                    const p = jg.nodes[k].position;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function drawPhysicsBodies() {
+            const bodies = Composite.allBodies(world);
+
+            // Update & draw motion trails for fast-moving objects
+            if (state.gravityEnabled) {
+                for (let i = 0; i < bodies.length; i++) {
+                    const b = bodies[i];
+                    if (b.isStatic || (b.customMeta && (b.customMeta.isJellyNode || b.customMeta.isFluid))) continue;
+                    const speed = Math.hypot(b.velocity.x, b.velocity.y);
+                    let trail = state.trails.get(b.id);
+                    if (speed > 4.2) {
+                        if (!trail) {
+                            trail = [];
+                            state.trails.set(b.id, trail);
+                        }
+                        trail.push({ x: b.position.x, y: b.position.y });
+                        if (trail.length > 10) trail.shift();
+                    } else if (trail && trail.length > 0) {
+                        trail.shift();
+                    }
+
+                    if (trail && trail.length > 1) {
+                        ctx.save();
+                        ctx.strokeStyle = (b.customMeta && b.customMeta.color) || '#818cf8';
+                        ctx.lineCap = 'round';
+                        for (let t = 1; t < trail.length; t++) {
+                            ctx.globalAlpha = (t / trail.length) * 0.24;
+                            ctx.lineWidth = (t / trail.length) * 6;
+                            ctx.beginPath();
+                            ctx.moveTo(trail[t - 1].x, trail[t - 1].y);
+                            ctx.lineTo(trail[t].x, trail[t].y);
+                            ctx.stroke();
+                        }
+                        ctx.restore();
+                    }
+                }
+            }
+
+            // Draw each rigid body (fluid droplets are grouped by colour and drawn together below)
+            const fluidBatches = new Map();
+            for (let i = 0; i < bodies.length; i++) {
+                const b = bodies[i];
+                const meta = b.customMeta || {};
+                if (meta.isArenaBound || meta.isJellyNode) continue;
+                if (meta.isFluid && b.circleRadius) {
+                    const key = meta.color || '#38bdf8';
+                    let list = fluidBatches.get(key);
+                    if (!list) {
+                        list = [];
+                        fluidBatches.set(key, list);
+                    }
+                    list.push(b);
+                    continue;
+                }
+
+                const color = meta.color || '#818cf8';
+                ctx.save();
+
+                // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)
+                if (meta.isStroke && meta.localPoints && meta.localPoints.length >= 2) {
+                    ctx.translate(b.position.x, b.position.y);
+                    ctx.rotate(b.angle);
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+
+                    ctx.beginPath();
+                    ctx.moveTo(meta.localPoints[0].x, meta.localPoints[0].y);
+                    for (let k = 1; k < meta.localPoints.length; k++) {
+                        ctx.lineTo(meta.localPoints[k].x, meta.localPoints[k].y);
+                    }
+
+                    ctx.lineWidth = meta.thickness;
+                    ctx.strokeStyle = color;
+                    ctx.stroke();
+
+                    // Inner highlight core
+                    ctx.lineWidth = Math.max(2, meta.thickness * 0.25);
+                    ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
+                    ctx.stroke();
+
+                    if (b.isStatic) {
+                        ctx.setLineDash([4, 6]);
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+                        ctx.stroke();
+                    }
+
+                    ctx.restore();
+                    continue;
+                }
+
+                // 2. Circle / Fluid / Chain Node
+                if (b.circleRadius) {
+                    ctx.beginPath();
+                    ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = meta.isFluid ? 0.85 : 0.92;
+                    ctx.fill();
+
+                    if (!meta.isFluid) {
+                        ctx.lineWidth = 1.8;
+                        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+                        ctx.stroke();
+
+                        // Orientation spoke so rolling/motor rotation is visible
+                        ctx.beginPath();
+                        ctx.moveTo(b.position.x, b.position.y);
+                        ctx.lineTo(
+                            b.position.x + Math.cos(b.angle) * (b.circleRadius * 0.78),
+                            b.position.y + Math.sin(b.angle) * (b.circleRadius * 0.78)
+                        );
+                        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                    continue;
+                }
+
+                // 3. Polygons / Stars / Rectangles
+                const partsToDraw = b.parts.length > 1 ? b.parts.slice(1) : [b];
+                for (let p = 0; p < partsToDraw.length; p++) {
+                    const part = partsToDraw[p];
+                    const verts = part.vertices;
+                    if (!verts || verts.length === 0) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(verts[0].x, verts[0].y);
+                    for (let v = 1; v < verts.length; v++) {
+                        ctx.lineTo(verts[v].x, verts[v].y);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = 0.88;
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.3)';
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+
+            if (fluidBatches.size > 0) {
+                ctx.save();
+                ctx.globalAlpha = 0.85;
+                fluidBatches.forEach((list, color) => {
+                    ctx.fillStyle = color;
+                    for (let k = 0; k < list.length; k++) {
+                        const fb = list[k];
+                        ctx.beginPath();
+                        ctx.arc(fb.position.x, fb.position.y, fb.circleRadius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                });
+                ctx.restore();
+            }
+        }
+
+        function drawConstraintsAndThrusters() {
+            const constraints = Composite.allConstraints(world);
+            for (let i = 0; i < constraints.length; i++) {
+                const c = constraints[i];
+                if (c === mouseConstraint.constraint) continue;
+                const meta = c.customMeta || {};
+                if (meta.jointType === 'jelly') continue;
+
+                const pA = Constraint.pointAWorld(c);
+                const pB = Constraint.pointBWorld(c);
+                const color = meta.breakStress ? '#fb7185' : (meta.color || '#cbd5e1');
+
+                ctx.save();
+                if (meta.jointType === 'pin') {
+                    // Draw pivot / motorized axle hub
+                    ctx.beginPath();
+                    ctx.arc(pA.x, pA.y, meta.motorEnabled ? 8 : 6, 0, Math.PI * 2);
+                    ctx.fillStyle = meta.motorEnabled ? '#10b981' : '#f43f5e';
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.stroke();
+
+                    if (meta.motorEnabled) {
+                        const spinAngle = (performance.now() * 0.004 * Math.sign(meta.motorSpeed || 1));
+                        ctx.beginPath();
+                        ctx.arc(pA.x, pA.y, 12, spinAngle, spinAngle + Math.PI * 1.35);
+                        ctx.strokeStyle = '#34d399';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+                } else if (meta.jointType === 'spring') {
+                    // Draw zig-zag coil spring
+                    const dx = pB.x - pA.x;
+                    const dy = pB.y - pA.y;
+                    const len = Math.hypot(dx, dy) || 1;
+                    const ux = dx / len;
+                    const uy = dy / len;
+                    const nx = -uy;
+                    const ny = ux;
+                    const coils = Math.max(6, Math.floor(len / 10));
+
+                    ctx.beginPath();
+                    ctx.moveTo(pA.x, pA.y);
+                    for (let k = 1; k < coils; k++) {
+                        const t = k / coils;
+                        const side = k % 2 === 0 ? 6 : -6;
+                        ctx.lineTo(pA.x + dx * t + nx * side, pA.y + dy * t + ny * side);
+                    }
+                    ctx.lineTo(pB.x, pB.y);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                } else {
+                    // Rigid rod or chain link
+                    ctx.beginPath();
+                    ctx.moveTo(pA.x, pA.y);
+                    ctx.lineTo(pB.x, pB.y);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = meta.jointType === 'chain' ? 2.5 : 3.5;
+                    ctx.stroke();
+
+                    if (meta.jointType !== 'chain') {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(pA.x, pA.y, 3.5, 0, Math.PI * 2);
+                        ctx.arc(pB.x, pB.y, 3.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // Draw mounted Rocket Thrusters
+            for (let i = 0; i < state.thrusters.length; i++) {
+                const t = state.thrusters[i];
+                if (!t.body) continue;
+                const pos = localToWorld(t.body, t.localPos);
+                const cos = Math.cos(t.body.angle);
+                const sin = Math.sin(t.body.angle);
+                const dir = {
+                    x: t.localDir.x * cos - t.localDir.y * sin,
+                    y: t.localDir.x * sin + t.localDir.y * cos
+                };
+                const angle = Math.atan2(dir.y, dir.x);
+                const firing = state.gravityEnabled && (t.autoFire || state.boostKeyHeld);
+
+                ctx.save();
+                ctx.translate(pos.x, pos.y);
+                ctx.rotate(angle);
+
+                // Exhaust flame cone when firing
+                if (firing) {
+                    const flameLen = (16 + Math.random() * 12) * t.power;
+                    ctx.beginPath();
+                    ctx.moveTo(-6, -5);
+                    ctx.lineTo(-6 - flameLen, 0);
+                    ctx.lineTo(-6, 5);
+                    ctx.closePath();
+                    ctx.fillStyle = '#f97316';
+                    ctx.fill();
+                }
+
+                // Nozzle body
+                ctx.fillStyle = '#3f3f46';
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.roundRect(-7, -6, 14, 12, 3);
+                ctx.fill();
+                ctx.stroke();
+
+                // Forward direction chevron
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath();
+                ctx.moveTo(4, -3);
+                ctx.lineTo(9, 0);
+                ctx.lineTo(4, 3);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function drawInteractivePreviewsAndParticles() {
+            // 1. Live stroke / jelly / symmetry preview while drawing
+            if (state.isDrawing) {
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                if ((state.activeTool === 'freehand' || state.activeTool === 'jelly') && state.currentPoints.length > 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(state.currentPoints[0].x, state.currentPoints[0].y);
+                    for (let i = 1; i < state.currentPoints.length; i++) {
+                        ctx.lineTo(state.currentPoints[i].x, state.currentPoints[i].y);
+                    }
+                    ctx.lineWidth = state.activeTool === 'jelly' ? state.brushSize * 1.35 : state.brushSize;
+                    ctx.strokeStyle = state.activeStrokeColor;
+                    ctx.globalAlpha = state.activeTool === 'jelly' ? 0.45 : 0.85;
+                    ctx.stroke();
+                } else if (state.activeTool === 'symmetry' && state.symmetryPoints.length > 0) {
+                    ctx.lineWidth = Math.max(8, state.brushSize * 0.75);
+                    ctx.strokeStyle = state.activeStrokeColor;
+                    ctx.globalAlpha = 0.85;
+                    state.symmetryPoints.forEach(branch => {
+                        if (branch.length < 2) return;
+                        ctx.beginPath();
+                        ctx.moveTo(branch[0].x, branch[0].y);
+                        for (let i = 1; i < branch.length; i++) {
+                            ctx.lineTo(branch[i].x, branch[i].y);
+                        }
+                        ctx.stroke();
+                    });
+                } else if (state.activeTool === 'wall' && state.wallStart) {
+                    ctx.beginPath();
+                    ctx.moveTo(state.wallStart.x, state.wallStart.y);
+                    ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+                    ctx.lineWidth = Math.max(10, state.brushSize);
+                    ctx.strokeStyle = state.activeStrokeColor;
+                    ctx.globalAlpha = 0.7;
+                    ctx.stroke();
+                } else if (state.activeTool === 'shape' && state.shapeStart) {
+                    let dx = state.pointerPos.x - state.shapeStart.x;
+                    let dy = state.pointerPos.y - state.shapeStart.y;
+                    if (state.shiftHeld) {
+                        const side = Math.max(Math.abs(dx), Math.abs(dy));
+                        dx = Math.sign(dx || 1) * side;
+                        dy = Math.sign(dy || 1) * side;
+                    }
+                    ctx.strokeStyle = state.activeStrokeColor;
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 5]);
+                    ctx.strokeRect(state.shapeStart.x, state.shapeStart.y, dx, dy);
+                }
+                ctx.restore();
+            }
+
+            // 2. Joint creation preview line
+            if (state.jointStart) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(state.jointStart.x, state.jointStart.y);
+                ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([6, 4]);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 3. Thruster aim direction preview arrow
+            if (state.thrusterStart) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(state.thrusterStart.x, state.thrusterStart.y);
+                ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(state.pointerPos.x, state.pointerPos.y, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#fb923c';
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 4. Collision sparks & thruster exhaust particles
+            const sparks = state.particles;
+            if (sparks.length > 0) {
+                ctx.save();
+                let keep = 0;
+                for (let i = 0; i < sparks.length; i++) {
+                    const p = sparks[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.035;
+                    if (p.life <= 0) continue;
+                    sparks[keep++] = p;
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 2.6 * p.life, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                sparks.length = keep;
+                ctx.restore();
+            }
+        }
+
+        // Refresh-rate independent fixed-timestep simulation loop
+        const FIXED_DT = 1000 / 60;
+        // Catch-up steps stop once a frame has spent this long on physics (one step always runs). A scene too
+        // heavy for real time then plays in slow motion at a usable frame rate, instead of piling up catch-up
+        // steps that make every frame slower still.
+        const MAX_STEPS_PER_FRAME = 3;
+        const PHYSICS_BUDGET_MS = 12;
+        let lastFrameTime = performance.now();
+        let accumulator = 0;
+        let frameCounter = 0;
+        let lastBodyCount = -1;
+
+        function renderLoop(now) {
+            const rawDelta = now - lastFrameTime;
+            lastFrameTime = now;
+            const clampedDelta = Math.min(rawDelta, 50);
+
+            const allBodiesNow = Composite.allBodies(world);
+
+            if (state.gravityEnabled) {
+                const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
+                engine.positionIterations = solver.position;
+                engine.velocityIterations = solver.velocity;
+
+                accumulator += clampedDelta * state.timeScale;
+                const physicsStart = performance.now();
+                let steps = 0;
+                while (accumulator >= FIXED_DT) {
+                    stepMotorsThrustersAndBreakables();
+                    stepSoftBodies();
+                    Engine.update(engine, FIXED_DT);
+                    accumulator -= FIXED_DT;
+                    steps++;
+                    if (steps >= MAX_STEPS_PER_FRAME || performance.now() - physicsStart > PHYSICS_BUDGET_MS) {
+                        // Drop the time we couldn't simulate rather than owing it to the next frame
+                        accumulator = Math.min(accumulator, FIXED_DT);
+                        break;
+                    }
+                }
+            } else {
+                accumulator = 0;
+            }
+
+            drawBackgroundGrid();
+            drawSoftBodyJellies();
+            drawPhysicsBodies();
+            drawConstraintsAndThrusters();
+            drawInteractivePreviewsAndParticles();
+
+            // Update live body counter periodically
+            if (frameCounter++ % 15 === 0) {
+                const totalUserBodies = allBodiesNow.length - arenaBounds.length;
+                if (totalUserBodies !== lastBodyCount) {
+                    lastBodyCount = totalUserBodies;
+                    document.getElementById('bodyCountVal').textContent = totalUserBodies;
+                }
+            }
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        /**
+         * ============================================================================
+         * 9. SERIALIZATION, URL HASH SHARING & PRESET CONTRAPTION GALLERY
+         * ============================================================================
+         */
+        const AUTOSAVE_KEY = 'gravity_sketch_autosave_v1';
+
+        function serializeScene() {
+            const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
+            const bodyIndexMap = new Map();
+            bodies.forEach((b, idx) => bodyIndexMap.set(b.id, idx));
+
+            const serializedBodies = bodies.map(b => {
+                const meta = b.customMeta || {};
+                return {
+                    x: Math.round(b.position.x * 10) / 10,
+                    y: Math.round(b.position.y * 10) / 10,
+                    angle: Math.round(b.angle * 1000) / 1000,
+                    isStatic: b.isStatic,
+                    restitution: b.restitution,
+                    friction: b.friction,
+                    group: b.collisionFilter.group,
+                    circleRadius: b.circleRadius || null,
+                    meta
+                };
+            });
+
+            const constraints = Composite.allConstraints(world).filter(c => c !== mouseConstraint.constraint);
+            const serializedConstraints = constraints.map(c => ({
+                idxA: c.bodyA ? bodyIndexMap.get(c.bodyA.id) : null,
+                pointA: c.pointA,
+                idxB: c.bodyB ? bodyIndexMap.get(c.bodyB.id) : null,
+                pointB: c.pointB,
+                length: c.length,
+                stiffness: c.stiffness,
+                damping: c.damping,
+                meta: c.customMeta || {}
+            }));
+
+            const serializedJellies = state.jellyGroups.map(jg => ({
+                nodeIndices: jg.nodes.map(n => bodyIndexMap.get(n.id)).filter(idx => idx !== undefined),
+                perimIndices: jg.perimeter.map(n => bodyIndexMap.get(n.id)).filter(idx => idx !== undefined),
+                nodeRadius: jg.nodeRadius,
+                color: jg.color
+            }));
+
+            const serializedThrusters = state.thrusters
+                .map(t => ({
+                    bodyIdx: bodyIndexMap.get(t.body.id),
+                    localPos: t.localPos,
+                    localDir: t.localDir,
+                    power: t.power,
+                    autoFire: t.autoFire,
+                    color: t.color
+                }))
+                .filter(t => t.bodyIdx !== undefined);
+
+            return {
+                version: 2,
+                floorEnabled: state.floorEnabled,
+                bodies: serializedBodies,
+                constraints: serializedConstraints,
+                jellies: serializedJellies,
+                thrusters: serializedThrusters
+            };
+        }
+
+        function deserializeScene(data) {
+            if (!data || !Array.isArray(data.bodies)) return false;
+            clearCanvas(true);
+            setGravityState(false);
+
+            if (typeof data.floorEnabled === 'boolean') {
+                state.floorEnabled = data.floorEnabled;
+                document.getElementById('floorToggle').checked = data.floorEnabled;
+                rebuildArenaBoundaries();
+            }
+
+            const createdBodies = data.bodies.map(sb => {
+                const meta = sb.meta || {};
+                const color = meta.color || '#818cf8';
+                let body = null;
+
+                if (meta.isStroke && Array.isArray(meta.localPoints) && meta.localPoints.length >= 2) {
+                    const cos = Math.cos(sb.angle);
+                    const sin = Math.sin(sb.angle);
+                    const worldPts = meta.localPoints.map(lp => ({
+                        x: sb.x + (lp.x * cos - lp.y * sin),
+                        y: sb.y + (lp.x * sin + lp.y * cos)
+                    }));
+                    body = createStrokeRigidBody(worldPts, meta.thickness || 14, color, sb.isStatic);
+                } else if (sb.circleRadius) {
+                    body = Bodies.circle(sb.x, sb.y, sb.circleRadius, {
+                        isStatic: sb.isStatic,
+                        restitution: sb.restitution ?? 0.65,
+                        friction: sb.friction ?? 0.15,
+                        frictionAir: 0.14,
+                        density: REALISTIC_DENSITY,
+                        customMeta: meta
+                    });
+                } else if (meta.shapeKind) {
+                    body = createPrimitiveShape(meta.shapeKind, sb.x, sb.y, meta.width || 32, meta.height || 32, color, sb.isStatic);
+                } else {
+                    body = Bodies.rectangle(sb.x, sb.y, 28, 28, {
+                        isStatic: sb.isStatic,
+                        restitution: sb.restitution ?? 0.65,
+                        friction: sb.friction ?? 0.15,
+                        customMeta: meta
+                    });
+                }
+
+                if (body) {
+                    Body.setPosition(body, { x: sb.x, y: sb.y });
+                    Body.setAngle(body, sb.angle || 0);
+                    if (sb.group && sb.group < 0) {
+                        body.collisionFilter.group = sb.group;
+                        if (body.parts) body.parts.forEach(p => { p.collisionFilter.group = sb.group; });
+                    }
+                    recordPoseSnapshot(body);
+                }
+                return body;
+            });
+
+            const validBodies = createdBodies.filter(Boolean);
+            if (validBodies.length > 0) {
+                Composite.add(world, validBodies);
+            }
+
+            if (Array.isArray(data.constraints)) {
+                const createdConstraints = [];
+                data.constraints.forEach(sc => {
+                    const bA = sc.idxA !== null && sc.idxA !== undefined ? createdBodies[sc.idxA] : null;
+                    const bB = sc.idxB !== null && sc.idxB !== undefined ? createdBodies[sc.idxB] : null;
+                    if ((sc.idxA !== null && !bA) || (sc.idxB !== null && !bB)) return;
+                    createdConstraints.push(Constraint.create({
+                        bodyA: bA || undefined,
+                        pointA: sc.pointA,
+                        bodyB: bB || undefined,
+                        pointB: sc.pointB,
+                        length: sc.length,
+                        stiffness: sc.stiffness,
+                        damping: sc.damping,
+                        customMeta: sc.meta || {}
+                    }));
+                });
+                if (createdConstraints.length > 0) {
+                    Composite.add(world, createdConstraints);
+                }
+            }
+
+            if (Array.isArray(data.jellies)) {
+                data.jellies.forEach(sj => {
+                    const nodes = sj.nodeIndices.map(i => createdBodies[i]).filter(Boolean);
+                    const perimeter = sj.perimIndices.map(i => createdBodies[i]).filter(Boolean);
+                    if (nodes.length > 0 && perimeter.length >= 3) {
+                        const restArea = normalizeJellyPerimeter(perimeter);
+                        state.jellyGroups.push({
+                            nodes,
+                            perimeter,
+                            nodeRadius: sj.nodeRadius || 8,
+                            color: sj.color || '#ec4899',
+                            restArea
+                        });
+                    }
+                });
+            }
+
+            if (Array.isArray(data.thrusters)) {
+                data.thrusters.forEach(st => {
+                    const body = createdBodies[st.bodyIdx];
+                    if (body) {
+                        state.thrusters.push({
+                            body,
+                            localPos: st.localPos,
+                            localDir: st.localDir,
+                            power: st.power || 1.0,
+                            autoFire: st.autoFire !== false,
+                            color: st.color || '#f97316'
+                        });
+                    }
+                });
+            }
+
+            return true;
+        }
+
+        function autoSaveScene() {
+            try {
+                const json = JSON.stringify(serializeScene());
+                localStorage.setItem(AUTOSAVE_KEY, json);
+            } catch (e) {
+                // Ignore storage quota issues
+            }
+        }
+
+        function loadPresetContraption(presetName) {
+            clearCanvas(true);
+            setGravityState(false);
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const cx = w / 2;
+            const cy = h / 2;
+
+            if (presetName === 'car') {
+                // Ramp & Landing
+                const ramp = createStrokeRigidBody([
+                    { x: cx - 320, y: cy + 80 },
+                    { x: cx + 40, y: cy + 175 },
+                    { x: cx + 340, y: cy + 175 }
+                ], 16, '#6366f1', true);
+
+                // Car Chassis & Motorized Wheels
+                const carX = cx - 220;
+                const carY = cy + 15;
+                const chassis = createPrimitiveShape('rectangle', carX, carY, 130, 26, '#38bdf8', false);
+                const wheelBack = createPrimitiveShape('circle', carX - 42, carY + 18, 36, 36, '#f43f5e', false);
+                const wheelFront = createPrimitiveShape('circle', carX + 42, carY + 18, 36, 36, '#f43f5e', false);
+
+                linkCollisionGroups(chassis, wheelBack);
+                linkCollisionGroups(chassis, wheelFront);
+                linkCollisionGroups(wheelBack, wheelFront);
+
+                const pinBack = Constraint.create({
+                    bodyA: chassis,
+                    pointA: { x: -42, y: 18 },
+                    bodyB: wheelBack,
+                    pointB: { x: 0, y: 0 },
+                    length: 0,
+                    stiffness: 0.95,
+                    customMeta: { jointType: 'pin', motorEnabled: true, motorSpeed: 4.5, color: '#10b981' }
+                });
+                const pinFront = Constraint.create({
+                    bodyA: chassis,
+                    pointA: { x: 42, y: 18 },
+                    bodyB: wheelFront,
+                    pointB: { x: 0, y: 0 },
+                    length: 0,
+                    stiffness: 0.95,
+                    customMeta: { jointType: 'pin', motorEnabled: true, motorSpeed: 4.5, color: '#10b981' }
+                });
+
+                // Stack of bouncy blocks at the end of the track
+                const blocks = [
+                    createPrimitiveShape('square', cx + 260, cy + 145, 34, 34, '#fbbf24', false),
+                    createPrimitiveShape('square', cx + 260, cy + 108, 34, 34, '#a855f7', false),
+                    createPrimitiveShape('star', cx + 260, cy + 70, 38, 38, '#10b981', false)
+                ].filter(Boolean);
+
+                Composite.add(world, [ramp, chassis, wheelBack, wheelFront, pinBack, pinFront, ...blocks].filter(Boolean));
+                showToast('Loaded Motorized Car & Ramp — Press Turn On Gravity!');
+            } else if (presetName === 'cradle') {
+                // Top crossbar
+                const bar = createStrokeRigidBody([
+                    { x: cx - 150, y: cy - 140 },
+                    { x: cx + 150, y: cy - 140 }
+                ], 14, '#818cf8', true);
+
+                const count = 5;
+                const radius = 21;
+                const spacing = radius * 2.02;
+                const ropeLen = 175;
+                const entities = [bar];
+
+                for (let i = 0; i < count; i++) {
+                    const anchorX = cx + (i - (count - 1) / 2) * spacing;
+                    const anchorY = cy - 140;
+                    const isPulled = i === 0;
+                    const ballX = isPulled ? anchorX - ropeLen : anchorX;
+                    const ballY = isPulled ? anchorY : anchorY + ropeLen;
+
+                    const ball = Bodies.circle(ballX, ballY, radius, {
+                        restitution: 0.99,
+                        friction: 0,
+                        frictionAir: 0.001,
+                        slop: 0.01,
+                        density: REALISTIC_DENSITY * 1.4,
+                        customMeta: { color: `hsl(${190 + i * 28}, 90%, 62%)` }
+                    });
+                    recordPoseSnapshot(ball);
+
+                    const rod = Constraint.create({
+                        bodyA: bar,
+                        pointA: { x: anchorX - bar.position.x, y: 0 },
+                        bodyB: ball,
+                        pointB: { x: 0, y: 0 },
+                        length: ropeLen,
+                        stiffness: 0.99,
+                        damping: 0,
+                        customMeta: { jointType: 'rod', color: '#cbd5e1' }
+                    });
+                    entities.push(ball, rod);
+                }
+                Composite.add(world, entities);
+                showToast("Loaded Musical Newton's Cradle — Press Turn On Gravity!");
+            } else if (presetName === 'catapult') {
+                const ground = createStrokeRigidBody([
+                    { x: cx - 340, y: cy + 160 },
+                    { x: cx + 340, y: cy + 160 }
+                ], 14, '#6366f1', true);
+
+                const fulcrum = createPrimitiveShape('triangle', cx - 80, cy + 125, 64, 64, '#a855f7', true);
+                const arm = createPrimitiveShape('rectangle', cx - 80, cy + 88, 260, 14, '#f59e0b', false);
+                const pivot = Constraint.create({
+                    bodyA: fulcrum,
+                    pointA: { x: 0, y: -24 },
+                    bodyB: arm,
+                    pointB: { x: 0, y: 0 },
+                    length: 0,
+                    stiffness: 0.98,
+                    customMeta: { jointType: 'pin', color: '#f43f5e' }
+                });
+
+                const projectile = createPrimitiveShape('star', cx - 190, cy + 62, 36, 36, '#38bdf8', false);
+                const counterweight = createPrimitiveShape('square', cx + 30, cy - 80, 56, 56, '#ec4899', false);
+                const target1 = createPrimitiveShape('rectangle', cx + 240, cy + 125, 28, 56, '#10b981', false);
+                const target2 = createPrimitiveShape('circle', cx + 240, cy + 80, 34, 34, '#fde047', false);
+
+                Composite.add(world, [ground, fulcrum, arm, pivot, projectile, counterweight, target1, target2].filter(Boolean));
+                showToast('Loaded Trebuchet Catapult — Press Turn On Gravity to Launch!');
+            } else {
+                // Default Fun Starter Bowl
+                const bowlPts = [];
+                const bowlR = Math.min(240, w * 0.34);
+                for (let a = Math.PI * 0.14; a <= Math.PI * 0.86; a += 0.12) {
+                    bowlPts.push({
+                        x: cx + Math.cos(a) * bowlR,
+                        y: cy + 30 + Math.sin(a) * (bowlR * 0.65)
+                    });
+                }
+                const bowl = createStrokeRigidBody(bowlPts, 16, '#818cf8', true);
+                const jelly = createSoftBodyJelly(cx, cy - 75, 16, '#ec4899');
+                const star = createPrimitiveShape('star', cx - 75, cy - 110, 42, 42, '#fbbf24', false);
+                const tri = createPrimitiveShape('triangle', cx + 75, cy - 110, 40, 40, '#34d399', false);
+                const ball = createPrimitiveShape('circle', cx - 35, cy - 150, 32, 32, '#38bdf8', false);
+
+                Composite.add(world, [bowl, ...jelly.bodies, ...jelly.constraints, star, tri, ball].filter(Boolean));
+                showToast('Loaded Starter Bowl — Draw more shapes or Turn On Gravity!');
+            }
+            autoSaveScene();
+        }
+
+        /**
+         * ============================================================================
+         * 10. UI EVENT BINDINGS & KEYBOARD SHORTCUTS
+         * ============================================================================
+         */
+        function selectTool(toolName) {
+            state.activeTool = toolName;
+            canvas.style.cursor = TOOL_META[toolName].cursor;
+
+            document.querySelectorAll('.tool-btn').forEach(btn => {
+                const isSelected = btn.dataset.tool === toolName;
+                btn.className = isSelected
+                    ? 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer'
+                    : 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer';
+            });
+
+            document.getElementById('activeToolTitle').textContent = TOOL_META[toolName].title;
+            document.getElementById('activeToolDesc').textContent = TOOL_META[toolName].desc;
+
+            // Toggle sub-option panels cleanly
+            const togglePanel = (id, show) => {
+                const el = document.getElementById(id);
+                el.classList.toggle('hidden', !show);
+                el.classList.toggle('flex', show);
+            };
+            togglePanel('shapeOptions', toolName === 'shape');
+            togglePanel('sprayOptions', toolName === 'spray');
+            togglePanel('symmetryOptions', toolName === 'symmetry');
+            togglePanel('jellyOptions', toolName === 'jelly');
+            togglePanel('fluidOptions', toolName === 'fluid');
+            togglePanel('jointOptions', toolName === 'joint');
+            togglePanel('thrusterOptions', toolName === 'thruster');
+        }
+
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+        });
+
+        // Top Bar Actions
+        document.getElementById('gravityToggleBtn').addEventListener('click', () => {
+            setGravityState(!state.gravityEnabled);
+        });
+        document.querySelectorAll('.grav-dir-btn').forEach(btn => {
+            btn.addEventListener('click', () => applyGravityDirection(btn.dataset.dir, true));
+        });
+        document.getElementById('pulseBtn').addEventListener('click', triggerPulseImpulse);
+        document.getElementById('resetPoseBtn').addEventListener('click', resetAllPoses);
+        document.getElementById('undoBtn').addEventListener('click', undoLastAction);
+        document.getElementById('clearBtn').addEventListener('click', () => clearCanvas(false));
+
+        // Audio toggle
+        document.getElementById('audioToggleBtn').addEventListener('click', () => {
+            state.audioEnabled = !state.audioEnabled;
+            const icon = document.getElementById('audioIcon');
+            icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
+            icon.className = state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500';
+            lucide.createIcons();
+            showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
+        });
+
+        // Save JSON
+        document.getElementById('exportBtn').addEventListener('click', () => {
+            const dataStr = JSON.stringify(serializeScene(), null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gravity-sketch-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Creation Downloaded as JSON!');
+        });
+
+        document.getElementById('importFileInput').addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (deserializeScene(parsed)) {
+                        showToast('Creation Loaded Successfully!');
+                        autoSaveScene();
+                    }
+                } catch (err) {
+                    showToast('Invalid JSON Scene File');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        });
+
+        // Shareable URL Hash
+        document.getElementById('shareLinkBtn').addEventListener('click', () => {
+            try {
+                const encoded = encodeURIComponent(JSON.stringify(serializeScene()));
+                window.location.hash = `scene=${encoded}`;
+                const tempInput = document.createElement('textarea');
+                tempInput.value = window.location.href;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+                showToast('Shareable Scene Link Copied to Clipboard!');
+            } catch (err) {
+                showToast('Could not generate share link');
+            }
+        });
+
+        // Preset Gallery
+        document.getElementById('demoSceneBtn').addEventListener('click', () => {
+            const preset = document.getElementById('presetSelect').value;
+            loadPresetContraption(preset);
+        });
+
+        // Inspector Collapse Toggle
+        let inspectorExpanded = true;
+        document.getElementById('toggleInspectorBtn').addEventListener('click', () => {
+            inspectorExpanded = !inspectorExpanded;
+            const content = document.getElementById('inspectorContent');
+            const chevron = document.getElementById('inspectorChevron');
+            content.classList.toggle('hidden', !inspectorExpanded);
+            chevron.setAttribute('data-lucide', inspectorExpanded ? 'chevron-down' : 'chevron-up');
+            lucide.createIcons();
+        });
+
+        // Sub-options listeners
+        document.querySelectorAll('.single-shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.singleShapeType = btn.dataset.sshape;
+                document.querySelectorAll('.single-shape-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'single-shape-btn py-1.5 rounded-lg text-xs bg-indigo-500 text-white cursor-pointer'
+                        : 'single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+            });
+        });
+        document.getElementById('singleShapeStaticToggle').addEventListener('change', e => {
+            state.singleShapeStatic = e.target.checked;
+        });
+
+        document.querySelectorAll('.spray-shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.sprayShape = btn.dataset.shape;
+                document.querySelectorAll('.spray-shape-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'spray-shape-btn py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white cursor-pointer'
+                        : 'spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+            });
+        });
+
+        document.querySelectorAll('.sym-axis-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.symmetryAxes = parseInt(btn.dataset.axes, 10);
+                document.querySelectorAll('.sym-axis-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                        : 'sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+            });
+        });
+
+        document.querySelectorAll('.jelly-firmness-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.jellyFirmness = btn.dataset.jfirm;
+                document.querySelectorAll('.jelly-firmness-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                        : 'jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+            });
+        });
+
+        document.querySelectorAll('.fluid-type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.fluidType = btn.dataset.fluidtype;
+                document.querySelectorAll('.fluid-type-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                        : 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+            });
+        });
+
+        document.querySelectorAll('.joint-type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.jointType = btn.dataset.jtype;
+                document.querySelectorAll('.joint-type-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                        : 'joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                });
+                const motorPanel = document.getElementById('motorControls');
+                motorPanel.classList.toggle('hidden', state.jointType !== 'pin');
+                motorPanel.classList.toggle('flex', state.jointType === 'pin');
+            });
+        });
+
+        document.getElementById('motorEnabledToggle').addEventListener('change', e => {
+            state.motorEnabled = e.target.checked;
+        });
+        document.getElementById('motorSpeedSlider').addEventListener('input', e => {
+            state.motorSpeed = parseFloat(e.target.value);
+            const sign = state.motorSpeed > 0 ? '+' : '';
+            document.getElementById('motorSpeedVal').textContent = `${sign}${state.motorSpeed.toFixed(1)}`;
+        });
+        document.getElementById('breakableJointToggle').addEventListener('change', e => {
+            state.breakableJoint = e.target.checked;
+        });
+
+        document.getElementById('thrustPowerSlider').addEventListener('input', e => {
+            state.thrustPower = parseFloat(e.target.value);
+            document.getElementById('thrustPowerVal').textContent = `${state.thrustPower.toFixed(1)}x`;
+        });
+        document.getElementById('thrusterAutoToggle').addEventListener('change', e => {
+            state.thrusterAuto = e.target.checked;
+        });
+
+        // Brush size, palette & physics sliders
+        document.getElementById('brushSizeSlider').addEventListener('input', e => {
+            state.brushSize = parseInt(e.target.value, 10);
+            document.getElementById('brushSizeVal').textContent = `${state.brushSize}px`;
+        });
+
+        document.querySelectorAll('.palette-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.palette = btn.dataset.palette;
+                document.querySelectorAll('.palette-btn').forEach(b => {
+                    b.classList.toggle('ring-2', b === btn);
+                    b.classList.toggle('ring-white', b === btn);
+                    b.classList.toggle('opacity-75', b !== btn);
+                });
+            });
+        });
+
+        document.getElementById('customColorPicker').addEventListener('input', e => {
+            state.customColor = e.target.value;
+            const swatch = document.getElementById('customPaletteSwatch');
+            swatch.style.backgroundColor = state.customColor;
+            swatch.click();
+        });
+
+        document.getElementById('timeScaleSlider').addEventListener('input', e => {
+            state.timeScale = parseFloat(e.target.value);
+            document.getElementById('timeScaleVal').textContent = `${state.timeScale.toFixed(2)}x`;
+        });
+
+        document.getElementById('restitutionSlider').addEventListener('input', e => {
+            state.restitution = parseFloat(e.target.value);
+            document.getElementById('restitutionVal').textContent = state.restitution.toFixed(2);
+            Composite.allBodies(world).forEach(b => {
+                if (!(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.isFluid))) {
+                    b.restitution = state.restitution;
+                }
+            });
+        });
+
+        document.getElementById('frictionSlider').addEventListener('input', e => {
+            state.friction = parseFloat(e.target.value);
+            document.getElementById('frictionVal').textContent = state.friction.toFixed(2);
+            Composite.allBodies(world).forEach(b => {
+                if (!(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.isFluid))) {
+                    b.friction = state.friction;
+                }
+            });
+        });
+
+        document.getElementById('floorToggle').addEventListener('change', e => {
+            state.floorEnabled = e.target.checked;
+            rebuildArenaBoundaries();
+            wakeAllBodies();
+        });
+
+        // Keyboard shortcuts
+        window.addEventListener('keydown', e => {
+            if (e.key === 'Shift') state.shiftHeld = true;
+            if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
+                state.boostKeyHeld = true;
+            }
+            if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+                e.preventDefault();
+                setGravityState(!state.gravityEnabled);
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                undoLastAction();
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            if (e.key === 'Shift') state.shiftHeld = false;
+            if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
+                state.boostKeyHeld = false;
+            }
+        });
+
+        /**
+         * ============================================================================
+         * 11. BOOTSTRAP & INITIAL SCENE LOAD
+         * ============================================================================
+         */
+        window.onload = function () {
+            lucide.createIcons();
+            selectTool('freehand');
+
+            // 1. Check URL hash for shared scene
+            let loadedInitial = false;
+            if (window.location.hash && window.location.hash.startsWith('#scene=')) {
+                try {
+                    const raw = decodeURIComponent(window.location.hash.slice(7));
+                    loadedInitial = deserializeScene(JSON.parse(raw));
+                    if (loadedInitial) showToast('Loaded Shared Scene from URL!');
+                } catch (err) {
+                    loadedInitial = false;
+                }
+            }
+
+            // 2. Otherwise check browser localStorage autosave
+            if (!loadedInitial) {
+                try {
+                    const saved = localStorage.getItem(AUTOSAVE_KEY);
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        if (parsed && Array.isArray(parsed.bodies) && parsed.bodies.length > 0) {
+                            loadedInitial = deserializeScene(parsed);
+                        }
+                    }
+                } catch (err) {
+                    loadedInitial = false;
+                }
+            }
+
+            // 3. Fallback to the Fun Starter Bowl preset
+            if (!loadedInitial) {
+                loadPresetContraption('starter');
+            }
+
+            requestAnimationFrame(renderLoop);
+        };
+    </script>
+</body>
+</html>
