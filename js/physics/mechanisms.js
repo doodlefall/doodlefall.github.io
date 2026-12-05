@@ -1,0 +1,101 @@
+// Motors, thrusters and breakable joints, stepped before each physics update.
+import { Body, Composite, Constraint, Sleeping, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { wakeBody } from './body-utils.js';
+import { localToWorld } from './queries.js';
+
+export function stepMotorsThrustersAndBreakables() {
+    const constraints = Composite.allConstraints(world);
+    const broken = [];
+
+    for (let i = 0; i < constraints.length; i++) {
+        const c = constraints[i];
+
+        // Matter doesn't wake bodies through joints: wake a sleeping end when the other end moves
+        const cA = c.bodyA;
+        const cB = c.bodyB;
+        if (cA && cB && cA.isSleeping !== cB.isSleeping) {
+            const awake = cA.isSleeping ? cB : cA;
+            if (!awake.isStatic && awake.motion > Sleeping._motionSleepThreshold) {
+                wakeBody(cA);
+                wakeBody(cB);
+            }
+        }
+
+        const meta = c.customMeta;
+        if (!meta) continue;
+
+        // Motorized pin axle spin
+        if (meta.jointType === 'pin' && meta.motorEnabled) {
+            const targetAngVel = meta.motorSpeed * 0.045;
+            wakeBody(c.bodyA);
+            wakeBody(c.bodyB);
+            if (c.bodyA && !c.bodyA.isStatic) {
+                Body.setAngularVelocity(c.bodyA, targetAngVel);
+            }
+            if (c.bodyB && !c.bodyB.isStatic && !c.bodyA) {
+                Body.setAngularVelocity(c.bodyB, targetAngVel);
+            }
+        }
+
+        // Breakable stress check
+        if (meta.breakStress) {
+            const pA = Constraint.pointAWorld(c);
+            const pB = Constraint.pointBWorld(c);
+            const stretch = Math.abs(Math.hypot(pB.x - pA.x, pB.y - pA.y) - c.length);
+            if (stretch > meta.breakStress) {
+                broken.push(c);
+                for (let s = 0; s < 6; s++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    state.particles.push({
+                        x: (pA.x + pB.x) / 2,
+                        y: (pA.y + pB.y) / 2,
+                        vx: Math.cos(ang) * 3.5,
+                        vy: Math.sin(ang) * 3.5,
+                        life: 1.0,
+                        color: '#fb7185'
+                    });
+                }
+            }
+        }
+    }
+
+    if (broken.length > 0) {
+        Composite.remove(world, broken);
+        broken.forEach(c => { wakeBody(c.bodyA); wakeBody(c.bodyB); });
+    }
+
+    // Apply Rocket Thruster forces
+    for (let i = 0; i < state.thrusters.length; i++) {
+        const t = state.thrusters[i];
+        if (!t.body || t.body.isStatic) continue;
+        const firing = t.autoFire || state.boostKeyHeld;
+        if (!firing) continue;
+        wakeBody(t.body);
+
+        const cos = Math.cos(t.body.angle);
+        const sin = Math.sin(t.body.angle);
+        const worldDir = {
+            x: t.localDir.x * cos - t.localDir.y * sin,
+            y: t.localDir.x * sin + t.localDir.y * cos
+        };
+        const worldPos = localToWorld(t.body, t.localPos);
+        const forceMag = 0.00075 * t.power * Math.max(0.6, t.body.mass);
+        Body.applyForce(t.body, worldPos, {
+            x: worldDir.x * forceMag,
+            y: worldDir.y * forceMag
+        });
+
+        // Exhaust flame particle
+        if (Math.random() < 0.65) {
+            state.particles.push({
+                x: worldPos.x - worldDir.x * 10,
+                y: worldPos.y - worldDir.y * 10,
+                vx: -worldDir.x * (3 + Math.random() * 2.5) + (Math.random() - 0.5),
+                vy: -worldDir.y * (3 + Math.random() * 2.5) + (Math.random() - 0.5),
+                life: 0.75,
+                color: Math.random() < 0.5 ? '#f97316' : '#fde047'
+            });
+        }
+    }
+}

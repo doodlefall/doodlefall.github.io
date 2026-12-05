@@ -1,10 +1,31 @@
 # Gravity Sketch — 2D Physics Drawing Sandbox
 
-A single-file physics toy: draw shapes, ramps, ropes, soft jelly, water and sand in zero-G, then turn on gravity and watch it all come alive. Built on [Matter.js](https://brm.io/matter-js/), with collision chimes from [Tone.js](https://tonejs.github.io/).
+A physics toy: draw shapes, ramps, ropes, soft jelly, water and sand in zero-G, then turn on gravity and watch it all come alive. Built on [Matter.js](https://brm.io/matter-js/), with collision chimes from [Tone.js](https://tonejs.github.io/).
 
 ## Run it
 
-Open `index.html` in a browser. Everything else (Matter.js, Tone.js, Tailwind, Lucide icons) loads from CDNs, so you need an internet connection.
+The code is split into ES modules, which browsers only load over HTTP, so serve the folder instead of opening the file:
+
+```
+python -m http.server 8000
+```
+
+then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tailwind and Lucide icons load from CDNs, so you need an internet connection.
+
+## Code layout
+
+- `index.html`: the page markup; `css/styles.css`: the few styles Tailwind doesn't cover.
+- `js/main.js`: the entry point. It runs each module's `init…()` in order, then loads the first scene.
+- `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups.
+- `js/physics/`: building bodies, jelly, fluids, collisions, motors and thrusters, the arena walls.
+- `js/scene/`: gravity and simulation controls, editing (undo, clear, eraser), save/load and presets.
+- `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
+- `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
+- `js/challenges/`: the levels and challenge mode.
+- `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop.
+- `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
+
+Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
 
 ## Controls
 

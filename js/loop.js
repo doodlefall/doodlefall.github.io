@@ -1,0 +1,124 @@
+// The fixed-timestep physics step and the render loop.
+import { checkChallengeGoal } from './challenges/challenge.js';
+import { ctx } from './core/canvas.js';
+import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
+import { state } from './core/state.js';
+import { arenaBounds } from './physics/arena.js';
+import { processDissolves } from './physics/fluids.js';
+import { stepSoftBodies } from './physics/jelly.js';
+import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
+import { drawBackgroundGrid } from './render/background.js';
+import { drawPhysicsBodies } from './render/bodies.js';
+import { drawConstraintsAndThrusters } from './render/constraints.js';
+import { drawChallengeGoal, drawShockwaves, drawWellsAndPortals } from './render/effects.js';
+import { drawSoftBodyJellies } from './render/jellies.js';
+import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
+import { collectConstrainedBodies } from './toys/common.js';
+import { stepPortals } from './toys/portals.js';
+import { REWIND_EVERY_STEPS, recordRewindSnapshot, stepRewindPlayback, updateRewindUi } from './toys/rewind.js';
+import { applyGravityWells, swallowIntoWells } from './toys/wells.js';
+
+// Refresh-rate independent fixed-timestep simulation loop
+const FIXED_DT = 1000 / 60;
+// Catch-up steps stop once a frame has spent this long on physics (one step always runs). A scene too
+// heavy for real time then plays in slow motion at a usable frame rate, instead of piling up catch-up
+// steps that make every frame slower still.
+const MAX_STEPS_PER_FRAME = 3;
+const PHYSICS_BUDGET_MS = 12;
+let lastFrameTime = performance.now();
+let accumulator = 0;
+
+export function resetAccumulator() {
+    accumulator = 0;
+}
+let frameCounter = 0;
+let lastBodyCount = -1;
+
+// One simulation step plus everything the new toys do around it
+export function physicsStep() {
+    applyGravityWells(Composite.allBodies(world));
+    stepMotorsThrustersAndBreakables();
+    stepSoftBodies();
+    Engine.update(engine, FIXED_DT);
+    if (state.portals.length > 0 || state.attractors.length > 0) {
+        const bodies = Composite.allBodies(world);
+        const constrained = collectConstrainedBodies();
+        if (state.portals.length > 0) stepPortals(bodies, constrained);
+        if (state.attractors.length > 0) swallowIntoWells(bodies, constrained);
+    }
+    if (state.pendingDissolve.size > 0) processDissolves();
+    if (state.challenge) checkChallengeGoal();
+    if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();
+}
+
+export function renderLoop(now) {
+    const rawDelta = now - lastFrameTime;
+    lastFrameTime = now;
+    const clampedDelta = Math.min(rawDelta, 50);
+
+    const allBodiesNow = Composite.allBodies(world);
+
+    if (state.gravityEnabled && !state.timePaused) {
+        const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
+        engine.positionIterations = solver.position;
+        engine.velocityIterations = solver.velocity;
+
+        accumulator += clampedDelta * state.timeScale;
+        const physicsStart = performance.now();
+        let steps = 0;
+        while (accumulator >= FIXED_DT) {
+            physicsStep();
+            accumulator -= FIXED_DT;
+            steps++;
+            if (steps >= MAX_STEPS_PER_FRAME || performance.now() - physicsStart > PHYSICS_BUDGET_MS) {
+                // Drop the time we couldn't simulate rather than owing it to the next frame
+                accumulator = Math.min(accumulator, FIXED_DT);
+                break;
+            }
+        }
+    } else {
+        accumulator = 0;
+    }
+    if (state.timePaused) stepRewindPlayback();
+
+    // Screen shake after a bomb
+    let shakeX = 0;
+    let shakeY = 0;
+    if (state.shake > 0.3) {
+        shakeX = (Math.random() - 0.5) * state.shake;
+        shakeY = (Math.random() - 0.5) * state.shake;
+        state.shake *= 0.86;
+    } else {
+        state.shake = 0;
+    }
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    drawBackgroundGrid();
+    drawWellsAndPortals();
+    drawChallengeGoal();
+    drawSoftBodyJellies();
+    drawPhysicsBodies();
+    drawConstraintsAndThrusters();
+    drawInteractivePreviewsAndParticles();
+    drawShockwaves();
+    ctx.restore();
+
+    if (state.timePaused) {
+        // Cool tint while time is stopped
+        ctx.fillStyle = 'rgba(56,189,248,0.06)';
+        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+    if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
+
+    // Update live body counter periodically
+    if (frameCounter++ % 15 === 0) {
+        const totalUserBodies = allBodiesNow.length - arenaBounds.length;
+        if (totalUserBodies !== lastBodyCount) {
+            lastBodyCount = totalUserBodies;
+            document.getElementById('bodyCountVal').textContent = totalUserBodies;
+        }
+    }
+
+    requestAnimationFrame(renderLoop);
+}

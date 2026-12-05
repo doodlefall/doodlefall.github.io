@@ -1,0 +1,119 @@
+// Tool descriptions and switching the active tool.
+import { canvas } from '../core/canvas.js';
+import { state } from '../core/state.js';
+
+export const TOOL_META = {
+    freehand: {
+        title: 'Freehand Rigid Ink',
+        desc: 'Draws solid custom strokes that fall and collide as rigid bodies.',
+        cursor: 'crosshair'
+    },
+    shape: {
+        title: 'Single Shape (MS Paint)',
+        desc: 'Click and drag to draw a clean rectangle, circle, triangle, pentagon, or star.',
+        cursor: 'crosshair'
+    },
+    spray: {
+        title: 'Multi-Shape Spray',
+        desc: 'Scatters bouncy stars, triangles, squares & circles as you drag.',
+        cursor: 'crosshair'
+    },
+    symmetry: {
+        title: 'Kaleidoscope Symmetry',
+        desc: 'Mirrors your strokes radially around the center into geometric art.',
+        cursor: 'crosshair'
+    },
+    jelly: {
+        title: 'Soft-Body Jelly Brush',
+        desc: 'Click for a bouncy 4×4 Jell-O cube or drag to draw a squishy gelatin ribbon that wobbles on impact.',
+        cursor: 'crosshair'
+    },
+    fluid: {
+        title: 'Liquid / Sand Particles',
+        desc: 'Pours flowing water droplets or heavy sand grains through funnels and cups.',
+        cursor: 'crosshair'
+    },
+    chain: {
+        title: 'Rope / Chain Links',
+        desc: 'Draws flexible linked beads that swing, drape, and tangle.',
+        cursor: 'crosshair'
+    },
+    wall: {
+        title: 'Static Platform / Ramp',
+        desc: 'Click and drag a straight line to build immovable ramps and obstacles.',
+        cursor: 'crosshair'
+    },
+    joint: {
+        title: 'Joint / Spring / Motor Pin',
+        desc: 'Drag between two objects to attach a rod or spring, or click to pin/motorize an axle.',
+        cursor: 'crosshair'
+    },
+    thruster: {
+        title: 'Rocket Thruster Attachment',
+        desc: 'Click on a dynamic shape and drag in the thrust direction to mount a rocket.',
+        cursor: 'crosshair'
+    },
+    grab: {
+        title: 'Grab & Move / Fling',
+        desc: 'Drag objects anywhere in 0G, or toss and fling them when gravity is active.',
+        cursor: 'grab'
+    },
+    bomb: {
+        title: 'Bomb',
+        desc: 'Click to blast everything nearby outward. Brush Size sets the radius.',
+        cursor: 'crosshair'
+    },
+    blackhole: {
+        title: 'Black Hole / White Hole',
+        desc: 'Click to place a gravity well that pulls (or pushes) everything around it. Shift-click for the opposite kind.',
+        cursor: 'crosshair'
+    },
+    portal: {
+        title: 'Portal Pair',
+        desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
+        cursor: 'crosshair'
+    },
+    note: {
+        title: 'Note Block',
+        desc: 'Drag to place a static bar that plays its note whenever something hits it.',
+        cursor: 'crosshair'
+    },
+    eraser: {
+        title: 'Eraser',
+        desc: 'Click or drag across objects, joints, thrusters, wells or portals to remove them.',
+        cursor: 'cell'
+    }
+};
+
+export function selectTool(toolName) {
+    state.activeTool = toolName;
+    canvas.style.cursor = TOOL_META[toolName].cursor;
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        const isSelected = btn.dataset.tool === toolName;
+        btn.className = isSelected
+            ? 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer'
+            : 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer';
+    });
+
+    document.getElementById('activeToolTitle').textContent = TOOL_META[toolName].title;
+    document.getElementById('activeToolDesc').textContent = TOOL_META[toolName].desc;
+
+    // Toggle sub-option panels cleanly
+    const togglePanel = (id, show) => {
+        const el = document.getElementById(id);
+        el.classList.toggle('hidden', !show);
+        el.classList.toggle('flex', show);
+    };
+    togglePanel('shapeOptions', toolName === 'shape');
+    togglePanel('sprayOptions', toolName === 'spray');
+    togglePanel('symmetryOptions', toolName === 'symmetry');
+    togglePanel('jellyOptions', toolName === 'jelly');
+    togglePanel('fluidOptions', toolName === 'fluid');
+    togglePanel('jointOptions', toolName === 'joint');
+    togglePanel('thrusterOptions', toolName === 'thruster');
+    togglePanel('bombOptions', toolName === 'bomb');
+    togglePanel('blackholeOptions', toolName === 'blackhole');
+    togglePanel('portalOptions', toolName === 'portal');
+    togglePanel('noteOptions', toolName === 'note');
+}

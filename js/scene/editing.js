@@ -1,0 +1,156 @@
+// Removing things: undo, clear and the eraser.
+import { exitChallenge, isLockedInChallenge, refundChallengePiece } from '../challenges/challenge.js';
+import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { rebuildArenaBoundaries } from '../physics/arena.js';
+import { wakeAllBodies, wakeBody } from '../physics/body-utils.js';
+import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
+import { autoSaveScene } from './serialize.js';
+import { clearRewindHistory } from '../toys/rewind.js';
+import { showToast } from '../ui/toast.js';
+
+function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
+    if (constraintsToRemove.length > 0) {
+        Composite.remove(world, constraintsToRemove);
+    }
+    if (bodiesToRemove.length > 0) {
+        const bodySet = new Set(bodiesToRemove);
+        // Remove any constraints attached to deleted bodies
+        const orphanConstraints = Composite.allConstraints(world).filter(c =>
+            (c.bodyA && bodySet.has(c.bodyA)) || (c.bodyB && bodySet.has(c.bodyB))
+        );
+        if (orphanConstraints.length > 0) {
+            Composite.remove(world, orphanConstraints);
+        }
+        bodiesToRemove.forEach(b => {
+            state.initialSnapshots.delete(b.id);
+            state.trails.delete(b.id);
+        });
+        state.thrusters = state.thrusters.filter(t => !bodySet.has(t.body));
+        Composite.remove(world, bodiesToRemove);
+    }
+    if (jellyGroupToRemove) {
+        state.jellyGroups = state.jellyGroups.filter(g => g !== jellyGroupToRemove);
+    }
+    if (thrusterToRemove) {
+        state.thrusters = state.thrusters.filter(t => t !== thrusterToRemove);
+    }
+    // Whatever rested on (or hung from) the removed things must fall again
+    if (bodiesToRemove.length > 0 || constraintsToRemove.length > 0) {
+        wakeAllBodies();
+    }
+}
+
+export function undoLastAction() {
+    while (state.actionHistory.length > 0) {
+        const entry = state.actionHistory.pop();
+        removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
+        if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
+        if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
+        refundChallengePiece(entry);
+        showToast('Undid last action');
+        autoSaveScene();
+        return;
+    }
+    showToast('Nothing left to undo');
+}
+
+export function clearCanvas(silent = false) {
+    Composite.clear(world, false);
+    Composite.add(world, mouseConstraint);
+    state.actionHistory = [];
+    state.initialSnapshots.clear();
+    state.jellyGroups = [];
+    state.thrusters = [];
+    state.trails.clear();
+    state.particles = [];
+    state.grabbedBody = null;
+    state.jointStart = null;
+    state.thrusterStart = null;
+    state.attractors = [];
+    state.portals = [];
+    state.portalPending = null;
+    state.shockwaves = [];
+    state.pendingDissolve.clear();
+    state.noteStart = null;
+    clearRewindHistory();
+    if (state.challenge) exitChallenge();
+    rebuildArenaBoundaries();
+    if (!silent) {
+        showToast('Canvas Cleared');
+        autoSaveScene();
+    }
+}
+
+export function eraseAtPoint(pt) {
+    const radius = Math.max(14, state.brushSize);
+
+    // 0. Gravity wells and portals near the pointer
+    for (let i = state.attractors.length - 1; i >= 0; i--) {
+        const well = state.attractors[i];
+        if (Math.hypot(well.x - pt.x, well.y - pt.y) <= radius + 18) {
+            state.attractors.splice(i, 1);
+            autoSaveScene();
+            return;
+        }
+    }
+    for (let i = state.portals.length - 1; i >= 0; i--) {
+        const pair = state.portals[i];
+        if (Math.hypot(pair.a.x - pt.x, pair.a.y - pt.y) <= pair.r || Math.hypot(pair.b.x - pt.x, pair.b.y - pt.y) <= pair.r) {
+            state.portals.splice(i, 1);
+            autoSaveScene();
+            return;
+        }
+    }
+    if (state.portalPending && Math.hypot(state.portalPending.x - pt.x, state.portalPending.y - pt.y) <= state.portalPending.r) {
+        state.portalPending = null;
+        return;
+    }
+
+    // 1. Check thrusters near pointer
+    for (let i = state.thrusters.length - 1; i >= 0; i--) {
+        const t = state.thrusters[i];
+        const wp = localToWorld(t.body, t.localPos);
+        if (Math.hypot(wp.x - pt.x, wp.y - pt.y) <= radius + 8) {
+            state.thrusters.splice(i, 1);
+            autoSaveScene();
+            return;
+        }
+    }
+
+    // 2. Check constraints near pointer
+    const constraints = Composite.allConstraints(world);
+    for (let i = constraints.length - 1; i >= 0; i--) {
+        const c = constraints[i];
+        if (c === mouseConstraint.constraint) continue;
+        const pA = Constraint.pointAWorld(c);
+        const pB = Constraint.pointBWorld(c);
+        const midX = (pA.x + pB.x) / 2;
+        const midY = (pA.y + pB.y) / 2;
+        if (Math.hypot(midX - pt.x, midY - pt.y) <= radius || Math.hypot(pA.x - pt.x, pA.y - pt.y) <= radius) {
+            // If part of a jelly group, remove the entire jelly group cleanly
+            const jg = state.jellyGroups.find(g => g.nodes.includes(c.bodyA) || g.nodes.includes(c.bodyB));
+            if (jg) {
+                removeEntities(jg.nodes, [], jg, null);
+            } else {
+                Composite.remove(world, c);
+                wakeBody(c.bodyA);
+                wakeBody(c.bodyB);
+            }
+            autoSaveScene();
+            return;
+        }
+    }
+
+    // 3. Check user bodies near pointer
+    const hitBody = getUserBodyAtPoint(pt, true);
+    if (hitBody && !isLockedInChallenge(hitBody)) {
+        const jg = state.jellyGroups.find(g => g.nodes.includes(hitBody));
+        if (jg) {
+            removeEntities(jg.nodes, [], jg, null);
+        } else {
+            removeEntities([hitBody], [], null, null);
+        }
+        autoSaveScene();
+    }
+}

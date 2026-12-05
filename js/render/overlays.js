@@ -1,0 +1,147 @@
+// Drawing tool previews, ghosts and sparks.
+import { ctx } from '../core/canvas.js';
+import { state } from '../core/state.js';
+import { noteForHeight, noteHue } from '../toys/notes.js';
+
+export function drawInteractivePreviewsAndParticles() {
+    // 1. Live stroke / jelly / symmetry preview while drawing
+    if (state.isDrawing) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if ((state.activeTool === 'freehand' || state.activeTool === 'jelly') && state.currentPoints.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(state.currentPoints[0].x, state.currentPoints[0].y);
+            for (let i = 1; i < state.currentPoints.length; i++) {
+                ctx.lineTo(state.currentPoints[i].x, state.currentPoints[i].y);
+            }
+            ctx.lineWidth = state.activeTool === 'jelly' ? state.brushSize * 1.35 : state.brushSize;
+            ctx.strokeStyle = state.activeStrokeColor;
+            ctx.globalAlpha = state.activeTool === 'jelly' ? 0.45 : 0.85;
+            ctx.stroke();
+        } else if (state.activeTool === 'symmetry' && state.symmetryPoints.length > 0) {
+            ctx.lineWidth = Math.max(8, state.brushSize * 0.75);
+            ctx.strokeStyle = state.activeStrokeColor;
+            ctx.globalAlpha = 0.85;
+            state.symmetryPoints.forEach(branch => {
+                if (branch.length < 2) return;
+                ctx.beginPath();
+                ctx.moveTo(branch[0].x, branch[0].y);
+                for (let i = 1; i < branch.length; i++) {
+                    ctx.lineTo(branch[i].x, branch[i].y);
+                }
+                ctx.stroke();
+            });
+        } else if (state.activeTool === 'wall' && state.wallStart) {
+            ctx.beginPath();
+            ctx.moveTo(state.wallStart.x, state.wallStart.y);
+            ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+            ctx.lineWidth = Math.max(10, state.brushSize);
+            ctx.strokeStyle = state.activeStrokeColor;
+            ctx.globalAlpha = 0.7;
+            ctx.stroke();
+        } else if (state.activeTool === 'note' && state.noteStart) {
+            const note = state.notePitch === 'auto'
+                ? noteForHeight((state.noteStart.y + state.pointerPos.y) / 2)
+                : state.notePitch;
+            ctx.beginPath();
+            ctx.moveTo(state.noteStart.x, state.noteStart.y);
+            ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+            ctx.lineWidth = Math.max(12, state.brushSize);
+            ctx.strokeStyle = `hsl(${noteHue(note)}, 85%, 60%)`;
+            ctx.globalAlpha = 0.7;
+            ctx.stroke();
+        } else if (state.activeTool === 'shape' && state.shapeStart) {
+            let dx = state.pointerPos.x - state.shapeStart.x;
+            let dy = state.pointerPos.y - state.shapeStart.y;
+            if (state.shiftHeld) {
+                const side = Math.max(Math.abs(dx), Math.abs(dy));
+                dx = Math.sign(dx || 1) * side;
+                dy = Math.sign(dy || 1) * side;
+            }
+            ctx.strokeStyle = state.activeStrokeColor;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.strokeRect(state.shapeStart.x, state.shapeStart.y, dx, dy);
+        }
+        ctx.restore();
+    }
+
+    // 1b. Ghost of what a click would place
+    if (!state.isDrawing && !state.grabbedBody && state.pointerInCanvas) {
+        const gp = state.pointerPos;
+        ctx.save();
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 1.5;
+        if (state.activeTool === 'bomb') {
+            ctx.strokeStyle = 'rgba(251,146,60,0.55)';
+            ctx.beginPath();
+            ctx.arc(gp.x, gp.y, 110 + state.brushSize * 6, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (state.activeTool === 'portal') {
+            ctx.strokeStyle = state.portalPending ? 'rgba(56,189,248,0.7)' : 'rgba(251,146,60,0.7)';
+            ctx.beginPath();
+            ctx.arc(gp.x, gp.y, 22 + state.brushSize, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (state.activeTool === 'blackhole') {
+            const pull = (state.wellMode === 'pull') !== state.shiftHeld;
+            ctx.strokeStyle = pull ? 'rgba(192,132,252,0.7)' : 'rgba(165,243,252,0.7)';
+            ctx.beginPath();
+            ctx.arc(gp.x, gp.y, 26 + state.wellStrength * 12, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // 2. Joint creation preview line
+    if (state.jointStart) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(state.jointStart.x, state.jointStart.y);
+        ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 3. Thruster aim direction preview arrow
+    if (state.thrusterStart) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(state.thrusterStart.x, state.thrusterStart.y);
+        ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(state.pointerPos.x, state.pointerPos.y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#fb923c';
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // 4. Collision sparks & thruster exhaust particles
+    const sparks = state.particles;
+    if (sparks.length > 0) {
+        ctx.save();
+        let keep = 0;
+        for (let i = 0; i < sparks.length; i++) {
+            const p = sparks[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.035;
+            if (p.life <= 0) continue;
+            sparks[keep++] = p;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.6 * p.life, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        sparks.length = keep;
+        ctx.restore();
+    }
+}

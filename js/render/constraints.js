@@ -1,0 +1,130 @@
+// Drawing joints, ropes, motors and thrusters.
+import { ctx } from '../core/canvas.js';
+import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { localToWorld } from '../physics/queries.js';
+
+export function drawConstraintsAndThrusters() {
+    const constraints = Composite.allConstraints(world);
+    for (let i = 0; i < constraints.length; i++) {
+        const c = constraints[i];
+        if (c === mouseConstraint.constraint) continue;
+        const meta = c.customMeta || {};
+        if (meta.jointType === 'jelly') continue;
+
+        const pA = Constraint.pointAWorld(c);
+        const pB = Constraint.pointBWorld(c);
+        const color = meta.breakStress ? '#fb7185' : (meta.color || '#cbd5e1');
+
+        ctx.save();
+        if (meta.jointType === 'pin') {
+            // Draw pivot / motorized axle hub
+            ctx.beginPath();
+            ctx.arc(pA.x, pA.y, meta.motorEnabled ? 8 : 6, 0, Math.PI * 2);
+            ctx.fillStyle = meta.motorEnabled ? '#10b981' : '#f43f5e';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            if (meta.motorEnabled) {
+                const spinAngle = (performance.now() * 0.004 * Math.sign(meta.motorSpeed || 1));
+                ctx.beginPath();
+                ctx.arc(pA.x, pA.y, 12, spinAngle, spinAngle + Math.PI * 1.35);
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        } else if (meta.jointType === 'spring') {
+            // Draw zig-zag coil spring
+            const dx = pB.x - pA.x;
+            const dy = pB.y - pA.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+            const nx = -uy;
+            const ny = ux;
+            const coils = Math.max(6, Math.floor(len / 10));
+
+            ctx.beginPath();
+            ctx.moveTo(pA.x, pA.y);
+            for (let k = 1; k < coils; k++) {
+                const t = k / coils;
+                const side = k % 2 === 0 ? 6 : -6;
+                ctx.lineTo(pA.x + dx * t + nx * side, pA.y + dy * t + ny * side);
+            }
+            ctx.lineTo(pB.x, pB.y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+        } else {
+            // Rigid rod or chain link
+            ctx.beginPath();
+            ctx.moveTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = meta.jointType === 'chain' ? 2.5 : 3.5;
+            ctx.stroke();
+
+            if (meta.jointType !== 'chain') {
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(pA.x, pA.y, 3.5, 0, Math.PI * 2);
+                ctx.arc(pB.x, pB.y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+
+    // Draw mounted Rocket Thrusters
+    for (let i = 0; i < state.thrusters.length; i++) {
+        const t = state.thrusters[i];
+        if (!t.body) continue;
+        const pos = localToWorld(t.body, t.localPos);
+        const cos = Math.cos(t.body.angle);
+        const sin = Math.sin(t.body.angle);
+        const dir = {
+            x: t.localDir.x * cos - t.localDir.y * sin,
+            y: t.localDir.x * sin + t.localDir.y * cos
+        };
+        const angle = Math.atan2(dir.y, dir.x);
+        const firing = state.gravityEnabled && (t.autoFire || state.boostKeyHeld);
+
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.rotate(angle);
+
+        // Exhaust flame cone when firing
+        if (firing) {
+            const flameLen = (16 + Math.random() * 12) * t.power;
+            ctx.beginPath();
+            ctx.moveTo(-6, -5);
+            ctx.lineTo(-6 - flameLen, 0);
+            ctx.lineTo(-6, 5);
+            ctx.closePath();
+            ctx.fillStyle = '#f97316';
+            ctx.fill();
+        }
+
+        // Nozzle body
+        ctx.fillStyle = '#3f3f46';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-7, -6, 14, 12, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Forward direction chevron
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(4, -3);
+        ctx.lineTo(9, 0);
+        ctx.lineTo(4, 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+    }
+}

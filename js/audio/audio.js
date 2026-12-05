@@ -1,0 +1,114 @@
+// Tone.js sound: collision chimes, notes, bomb boom and acid hiss.
+import { state } from '../core/state.js';
+
+let marimbaSynth = null;
+let lastNoteTime = 0;
+export const PENTATONIC_NOTES = [
+    'C3', 'D3', 'E3', 'G3', 'A3',
+    'C4', 'D4', 'E4', 'G4', 'A4',
+    'C5', 'D5', 'E5', 'G5', 'A5', 'C6'
+];
+
+function initAudioSynth() {
+    if (marimbaSynth || typeof Tone === 'undefined') return;
+    try {
+        marimbaSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.006, decay: 0.22, sustain: 0.0, release: 0.25 }
+        }).toDestination();
+        marimbaSynth.volume.value = -10;
+    } catch (e) {
+        marimbaSynth = null;
+    }
+}
+
+export function playCollisionNote(impactSpeed, bodyMass) {
+    if (!state.audioEnabled) return;
+    const now = performance.now();
+    if (now - lastNoteTime < 55) return; // Rate-limit polyphony
+    lastNoteTime = now;
+
+    try {
+        if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+            Tone.start();
+        }
+        initAudioSynth();
+        if (!marimbaSynth) return;
+
+        // Smaller mass -> higher pitch, larger mass -> deeper bass marimba note
+        const clampedMass = Math.max(0.4, Math.min(18, bodyMass || 2));
+        const norm = 1 - (Math.log(clampedMass) - Math.log(0.4)) / (Math.log(18) - Math.log(0.4));
+        const idx = Math.max(0, Math.min(PENTATONIC_NOTES.length - 1, Math.round(norm * (PENTATONIC_NOTES.length - 1))));
+        const vel = Math.max(0.15, Math.min(0.95, (impactSpeed - 2.2) / 14));
+        marimbaSynth.triggerAttackRelease(PENTATONIC_NOTES[idx], '16n', undefined, vel);
+    } catch (err) {
+        // Ignore browser autoplay restrictions until next user interaction
+    }
+}
+
+let boomSynth = null;
+let hissSynth = null;
+let lastHissTime = 0;
+let lastFxNoteTime = 0;
+
+export function audioReady() {
+    if (!state.audioEnabled || typeof Tone === 'undefined') return false;
+    try {
+        if (Tone.context.state !== 'running') Tone.start();
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+export function playToneNote(note, velocity = 0.6, duration = '8n') {
+    if (!audioReady()) return;
+    try {
+        initAudioSynth();
+        if (marimbaSynth) marimbaSynth.triggerAttackRelease(note, duration, undefined, velocity);
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
+export function playFxNote(note, velocity, minGapMs = 80) {
+    const now = performance.now();
+    if (now - lastFxNoteTime < minGapMs) return;
+    lastFxNoteTime = now;
+    playToneNote(note, velocity, '16n');
+}
+
+export function playBoom(power) {
+    if (!audioReady()) return;
+    try {
+        if (!boomSynth) {
+            boomSynth = new Tone.MembraneSynth({
+                pitchDecay: 0.09,
+                octaves: 7,
+                envelope: { attack: 0.001, decay: 0.55, sustain: 0, release: 0.3 }
+            }).toDestination();
+            boomSynth.volume.value = -3;
+        }
+        boomSynth.triggerAttackRelease('C1', '8n', undefined, Math.min(1, 0.55 + power * 0.18));
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
+export function playHiss() {
+    const now = performance.now();
+    if (now - lastHissTime < 140 || !audioReady()) return;
+    lastHissTime = now;
+    try {
+        if (!hissSynth) {
+            hissSynth = new Tone.NoiseSynth({
+                noise: { type: 'pink' },
+                envelope: { attack: 0.005, decay: 0.16, sustain: 0 }
+            }).toDestination();
+            hissSynth.volume.value = -24;
+        }
+        hissSynth.triggerAttackRelease('16n');
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}

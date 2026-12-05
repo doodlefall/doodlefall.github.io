@@ -1,0 +1,79 @@
+// The one mutable app state object shared by every module.
+
+// Application State
+export const state = {
+    gravityEnabled: false,
+    gravityDir: 'down', // 'down', 'zero', 'up'
+    timeScale: 1.0,
+    audioEnabled: false, // muted until the user turns sound on
+    activeTool: 'freehand',
+    brushSize: 14,
+    palette: 'rainbow',
+    customColor: '#38bdf8',
+    hueCounter: 0,
+    restitution: 0.65,
+    friction: 0.15,
+    floorEnabled: true,
+    symmetryAxes: 4,
+    singleShapeType: 'rectangle',
+    singleShapeStatic: false,
+    sprayShape: 'mixed',
+    jellyFirmness: 'classic', // 'jiggly', 'classic', 'firm'
+    fluidType: 'water',
+    jointType: 'rod', // 'rod', 'spring', 'pin'
+    motorEnabled: false,
+    motorSpeed: 3.0,
+    breakableJoint: false,
+    thrustPower: 1.0,
+    thrusterAuto: true,
+    boostKeyHeld: false,
+    // Drawing & interaction tracking
+    isDrawing: false,
+    isQuickGrabbing: false,
+    shiftHeld: false,
+    activeStrokeColor: '#38bdf8',
+    currentPoints: [],
+    symmetryPoints: [],
+    chainNodes: [],
+    wallStart: null,
+    shapeStart: null,
+    jointStart: null,
+    thrusterStart: null,
+    grabbedBody: null,
+    grabOffset: { x: 0, y: 0 },
+    grabPrevPos: { x: 0, y: 0 },
+    grabVelocity: { x: 0, y: 0 },
+    pointerPos: { x: 0, y: 0 },
+    // History & Entity registries
+    actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }
+    initialSnapshots: new Map(), // body.id -> { x, y, angle }
+    jellyGroups: [], // { nodes: [...], perimeter: [...], nodeRadius, color }
+    thrusters: [], // { body, localPos, localDir, power, autoFire, color }
+    trails: new Map(), // body.id -> Array<{x, y}>
+    particles: [],
+    nextCollisionGroup: -1,
+    // Bombs, gravity wells, portals & note blocks
+    bombPower: 1.0,
+    wellMode: 'pull',
+    wellStrength: 1.0,
+    wellSwallow: true,
+    notePitch: 'auto',
+    noteStart: null,
+    attractors: [], // { x, y, mode: 'pull' | 'push', strength, swallow }
+    portals: [], // { id, a: {x, y}, b: {x, y}, r }
+    portalPending: null,
+    shockwaves: [], // { x, y, maxR, life }
+    shake: 0,
+    pointerInCanvas: false,
+    pendingDissolve: new Set(),
+    // Rewind
+    history: [], // { bodies, data: Float32Array(6 per body) }
+    timePaused: false,
+    rewindHeld: false,
+    replaying: false,
+    rewindCursor: 0,
+    stepCounter: 0,
+    // Challenge mode
+    challenge: null,
+    challengeStroke: null
+};

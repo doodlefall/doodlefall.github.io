@@ -1,0 +1,170 @@
+// Recording the last 10 seconds and scrubbing, replaying or resuming from them.
+import { resetAccumulator } from '../loop.js';
+import { Body, Composite, Events, Sleeping, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+
+export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
+const REWIND_MAX = 300; // 10 seconds
+const REPLAY_RATE = 0.125; // snapshots per frame: 0.25x speed at 60 fps
+let worldVersion = 0;
+let snapshotBodies = null;
+let snapshotVersion = -1;
+let lastRewindUiKey = '';
+
+export function recordRewindSnapshot() {
+    if (!snapshotBodies || snapshotVersion !== worldVersion) {
+        // Snapshots share one body list until something is added or removed
+        snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic);
+        snapshotVersion = worldVersion;
+    }
+    const bodies = snapshotBodies;
+    const data = new Float32Array(bodies.length * 6);
+    for (let i = 0, o = 0; i < bodies.length; i++, o += 6) {
+        const b = bodies[i];
+        data[o] = b.position.x;
+        data[o + 1] = b.position.y;
+        data[o + 2] = b.angle;
+        data[o + 3] = b.velocity.x;
+        data[o + 4] = b.velocity.y;
+        data[o + 5] = b.angularVelocity;
+    }
+    state.history.push({ bodies, data });
+    if (state.history.length > REWIND_MAX) state.history.shift();
+}
+
+// index may be fractional: positions are blended between neighbouring snapshots for smooth slow-mo
+export function restoreRewindSnapshot(index) {
+    const len = state.history.length;
+    if (len === 0) return;
+    index = Math.max(0, Math.min(len - 1, index));
+    const i0 = Math.floor(index);
+    const i1 = Math.min(len - 1, i0 + 1);
+    const snap = state.history[i0];
+    const next = state.history[i1];
+    const t = index - i0;
+    const blend = t > 0.001 && next.bodies === snap.bodies;
+
+    const inWorld = new Set(Composite.allBodies(world));
+    const inSnap = new Set(snap.bodies);
+    const revive = [];
+    const banish = [];
+    // Eaten/melted things that hadn't been eaten yet at this moment come back...
+    for (let i = 0, o = 0; i < snap.bodies.length; i++, o += 6) {
+        const b = snap.bodies[i];
+        if (!inWorld.has(b)) {
+            if (!(b.customMeta && b.customMeta.consumed)) continue; // erased or undone: stays gone
+            b.customMeta.consumed = false;
+            b.customMeta.melt = 0;
+            revive.push(b);
+        }
+        const d = snap.data;
+        const n = next.data;
+        const lerp = k => (blend ? d[o + k] + (n[o + k] - d[o + k]) * t : d[o + k]);
+        Body.setPosition(b, { x: lerp(0), y: lerp(1) });
+        Body.setAngle(b, lerp(2));
+        Body.setVelocity(b, { x: d[o + 3], y: d[o + 4] });
+        Body.setAngularVelocity(b, d[o + 5]);
+        if (b.isSleeping) Sleeping.set(b, false);
+        b._portalLock = null;
+    }
+    // ...and ones that were already gone by then disappear again
+    inWorld.forEach(b => {
+        if (!b.isStatic && b.customMeta && b.customMeta.wasConsumed && !inSnap.has(b)) banish.push(b);
+    });
+    if (revive.length > 0) Composite.add(world, revive);
+    if (banish.length > 0) {
+        banish.forEach(b => { b.customMeta.consumed = true; });
+        Composite.remove(world, banish);
+    }
+    snapshotBodies = null;
+    state.trails.clear();
+    state.rewindCursor = index;
+}
+
+export function clearRewindHistory() {
+    state.history = [];
+    state.timePaused = false;
+    state.rewindHeld = false;
+    state.replaying = false;
+    snapshotBodies = null;
+    updateRewindUi(true);
+}
+
+export function pauseForRewind() {
+    if (state.timePaused || state.history.length < 2) return false;
+    state.timePaused = true;
+    state.rewindCursor = state.history.length - 1;
+    return true;
+}
+
+export function resumeFromRewind() {
+    if (!state.timePaused) return;
+    // The future after this point is dropped, like in a time-travel game
+    state.history.length = Math.max(1, Math.min(state.history.length, Math.round(state.rewindCursor) + 1));
+    restoreRewindSnapshot(state.history.length - 1);
+    state.timePaused = false;
+    state.replaying = false;
+    state.rewindHeld = false;
+    resetAccumulator();
+    updateRewindUi(true);
+}
+
+export function startRewindHold() {
+    if (!state.gravityEnabled) return;
+    if (!state.timePaused && !pauseForRewind()) return;
+    state.replaying = false;
+    state.rewindHeld = true;
+}
+
+export function endRewindHold() {
+    if (!state.rewindHeld) return;
+    state.rewindHeld = false;
+    resumeFromRewind();
+}
+
+export function startReplay() {
+    if (!state.timePaused && !pauseForRewind()) return;
+    if (state.rewindCursor >= state.history.length - 1) state.rewindCursor = 0;
+    state.replaying = true;
+    state.rewindHeld = false;
+}
+
+export function stepRewindPlayback() {
+    if (state.rewindHeld) {
+        restoreRewindSnapshot(Math.max(0, Math.floor(state.rewindCursor) - 1)); // 2x speed backwards
+    } else if (state.replaying) {
+        const target = state.rewindCursor + REPLAY_RATE;
+        if (target >= state.history.length - 1) {
+            resumeFromRewind();
+        } else {
+            restoreRewindSnapshot(target);
+        }
+    }
+}
+
+export function updateRewindUi(force) {
+    const bar = document.getElementById('rewindBar');
+    if (!bar) return;
+    const len = state.history.length;
+    const show = state.gravityEnabled && len > 15;
+    const cursor = state.timePaused ? Math.round(state.rewindCursor) : len - 1;
+    const key = `${show}|${len}|${cursor}|${state.timePaused}|${state.replaying}`;
+    if (!force && key === lastRewindUiKey) return;
+    lastRewindUiKey = key;
+    bar.classList.toggle('hidden', !show);
+    bar.classList.toggle('flex', show);
+    if (!show) return;
+    const slider = document.getElementById('rewindSlider');
+    slider.max = String(Math.max(0, len - 1));
+    slider.value = String(cursor);
+    const secondsBack = ((len - 1 - cursor) * REWIND_EVERY_STEPS) / 60;
+    document.getElementById('rewindLabel').textContent = state.timePaused ? `-${secondsBack.toFixed(1)}s` : 'live';
+    const resume = document.getElementById('rewindResumeBtn');
+    resume.classList.toggle('bg-emerald-500/30', state.timePaused);
+    resume.classList.toggle('bg-white/5', !state.timePaused);
+}
+
+export function initRewind() {
+    Events.on(world, 'afterAdd', () => { worldVersion++; });
+    Events.on(world, 'afterRemove', () => { worldVersion++; });
+}

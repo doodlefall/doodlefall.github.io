@@ -1,0 +1,352 @@
+// Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
+import { audioReady, playToneNote } from '../audio/audio.js';
+import { exitChallenge, loadChallenge, retryChallenge } from '../challenges/challenge.js';
+import { CHALLENGES } from '../challenges/levels.js';
+import { Composite, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { rebuildArenaBoundaries } from '../physics/arena.js';
+import { wakeAllBodies } from '../physics/body-utils.js';
+import { clearCanvas, undoLastAction } from '../scene/editing.js';
+import { loadPresetContraption } from '../scene/presets.js';
+import { autoSaveScene, deserializeScene, serializeScene } from '../scene/serialize.js';
+import { applyGravityDirection, resetAllPoses, setGravityState, triggerPulseImpulse } from '../scene/simulation.js';
+import {
+    endRewindHold, pauseForRewind, restoreRewindSnapshot, resumeFromRewind, startReplay, startRewindHold,
+    updateRewindUi
+} from '../toys/rewind.js';
+import { showToast } from './toast.js';
+import { selectTool } from './tools.js';
+
+export function initUiBindings() {
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+    });
+
+    // Top Bar Actions
+    document.getElementById('gravityToggleBtn').addEventListener('click', () => {
+        setGravityState(!state.gravityEnabled);
+    });
+    document.querySelectorAll('.grav-dir-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyGravityDirection(btn.dataset.dir, true));
+    });
+    document.getElementById('pulseBtn').addEventListener('click', triggerPulseImpulse);
+    document.getElementById('resetPoseBtn').addEventListener('click', resetAllPoses);
+    document.getElementById('undoBtn').addEventListener('click', undoLastAction);
+    document.getElementById('clearBtn').addEventListener('click', () => clearCanvas(false));
+
+    // Audio toggle
+    document.getElementById('audioToggleBtn').addEventListener('click', () => {
+        state.audioEnabled = !state.audioEnabled;
+        const icon = document.getElementById('audioIcon');
+        icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
+        icon.className = state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500';
+        lucide.createIcons();
+        if (state.audioEnabled) audioReady(); // this click is the gesture browsers need to start sound
+        showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
+    });
+
+    // Save JSON
+    document.getElementById('exportBtn').addEventListener('click', () => {
+        const dataStr = JSON.stringify(serializeScene(), null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gravity-sketch-${Date.now()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Creation Downloaded as JSON!');
+    });
+
+    document.getElementById('importFileInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+            try {
+                const parsed = JSON.parse(ev.target.result);
+                if (deserializeScene(parsed)) {
+                    showToast('Creation Loaded Successfully!');
+                    autoSaveScene();
+                }
+            } catch (err) {
+                showToast('Invalid JSON Scene File');
+            }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    });
+
+    // Shareable URL Hash
+    document.getElementById('shareLinkBtn').addEventListener('click', () => {
+        try {
+            const encoded = encodeURIComponent(JSON.stringify(serializeScene()));
+            window.location.hash = `scene=${encoded}`;
+            const tempInput = document.createElement('textarea');
+            tempInput.value = window.location.href;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('Shareable Scene Link Copied to Clipboard!');
+        } catch (err) {
+            showToast('Could not generate share link');
+        }
+    });
+
+    // Preset Gallery
+    document.getElementById('demoSceneBtn').addEventListener('click', () => {
+        const preset = document.getElementById('presetSelect').value;
+        loadPresetContraption(preset);
+    });
+
+    // Inspector Collapse Toggle
+    let inspectorExpanded = true;
+    document.getElementById('toggleInspectorBtn').addEventListener('click', () => {
+        inspectorExpanded = !inspectorExpanded;
+        const content = document.getElementById('inspectorContent');
+        const chevron = document.getElementById('inspectorChevron');
+        content.classList.toggle('hidden', !inspectorExpanded);
+        chevron.setAttribute('data-lucide', inspectorExpanded ? 'chevron-down' : 'chevron-up');
+        lucide.createIcons();
+    });
+
+    // Sub-options listeners
+    document.querySelectorAll('.single-shape-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.singleShapeType = btn.dataset.sshape;
+            document.querySelectorAll('.single-shape-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'single-shape-btn py-1.5 rounded-lg text-xs bg-indigo-500 text-white cursor-pointer'
+                    : 'single-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+        });
+    });
+    document.getElementById('singleShapeStaticToggle').addEventListener('change', e => {
+        state.singleShapeStatic = e.target.checked;
+    });
+
+    document.querySelectorAll('.spray-shape-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.sprayShape = btn.dataset.shape;
+            document.querySelectorAll('.spray-shape-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'spray-shape-btn py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white cursor-pointer'
+                    : 'spray-shape-btn py-1.5 rounded-lg text-xs bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+        });
+    });
+
+    document.querySelectorAll('.sym-axis-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.symmetryAxes = parseInt(btn.dataset.axes, 10);
+            document.querySelectorAll('.sym-axis-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                    : 'sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+        });
+    });
+
+    document.querySelectorAll('.jelly-firmness-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.jellyFirmness = btn.dataset.jfirm;
+            document.querySelectorAll('.jelly-firmness-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                    : 'jelly-firmness-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+        });
+    });
+
+    document.querySelectorAll('.fluid-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.fluidType = btn.dataset.fluidtype;
+            document.querySelectorAll('.fluid-type-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                    : 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+        });
+    });
+
+    document.querySelectorAll('.joint-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.jointType = btn.dataset.jtype;
+            document.querySelectorAll('.joint-type-btn').forEach(b => {
+                b.className = b === btn
+                    ? 'joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
+                    : 'joint-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+            });
+            const motorPanel = document.getElementById('motorControls');
+            motorPanel.classList.toggle('hidden', state.jointType !== 'pin');
+            motorPanel.classList.toggle('flex', state.jointType === 'pin');
+        });
+    });
+
+    document.getElementById('motorEnabledToggle').addEventListener('change', e => {
+        state.motorEnabled = e.target.checked;
+    });
+    document.getElementById('motorSpeedSlider').addEventListener('input', e => {
+        state.motorSpeed = parseFloat(e.target.value);
+        const sign = state.motorSpeed > 0 ? '+' : '';
+        document.getElementById('motorSpeedVal').textContent = `${sign}${state.motorSpeed.toFixed(1)}`;
+    });
+    document.getElementById('breakableJointToggle').addEventListener('change', e => {
+        state.breakableJoint = e.target.checked;
+    });
+
+    document.getElementById('thrustPowerSlider').addEventListener('input', e => {
+        state.thrustPower = parseFloat(e.target.value);
+        document.getElementById('thrustPowerVal').textContent = `${state.thrustPower.toFixed(1)}x`;
+    });
+    document.getElementById('thrusterAutoToggle').addEventListener('change', e => {
+        state.thrusterAuto = e.target.checked;
+    });
+
+    // Bomb, gravity well & note block options
+    const OPTION_ON = 'py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';
+    const OPTION_OFF = 'py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+    document.getElementById('bombPowerSlider').addEventListener('input', e => {
+        state.bombPower = parseFloat(e.target.value);
+        document.getElementById('bombPowerVal').textContent = `${state.bombPower.toFixed(1)}x`;
+    });
+    document.querySelectorAll('.well-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.wellMode = btn.dataset.wellmode;
+            document.querySelectorAll('.well-mode-btn').forEach(b => {
+                b.className = `well-mode-btn ${b === btn ? OPTION_ON : OPTION_OFF}`;
+            });
+        });
+    });
+    document.getElementById('wellStrengthSlider').addEventListener('input', e => {
+        state.wellStrength = parseFloat(e.target.value);
+        document.getElementById('wellStrengthVal').textContent = `${state.wellStrength.toFixed(1)}x`;
+    });
+    document.getElementById('wellSwallowToggle').addEventListener('change', e => {
+        state.wellSwallow = e.target.checked;
+    });
+    document.querySelectorAll('.note-pitch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.notePitch = btn.dataset.note;
+            document.querySelectorAll('.note-pitch-btn').forEach(b => {
+                b.className = `note-pitch-btn ${b === btn ? OPTION_ON : OPTION_OFF}`;
+            });
+            if (state.notePitch !== 'auto') playToneNote(state.notePitch, 0.5, '16n');
+        });
+    });
+
+    // Challenge HUD
+    document.getElementById('challengeRetryBtn').addEventListener('click', retryChallenge);
+    document.getElementById('challengeRestartBtn').addEventListener('click', () => {
+        if (state.challenge) loadChallenge(state.challenge.index);
+    });
+    document.getElementById('challengeNextBtn').addEventListener('click', () => {
+        if (state.challenge && state.challenge.index + 1 < CHALLENGES.length) loadChallenge(state.challenge.index + 1);
+    });
+    document.getElementById('challengeExitBtn').addEventListener('click', () => {
+        exitChallenge();
+        showToast('Left challenge mode — the level is yours to play with');
+    });
+
+    // Rewind bar
+    const rewindHoldBtn = document.getElementById('rewindHoldBtn');
+    rewindHoldBtn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        startRewindHold();
+    });
+    rewindHoldBtn.addEventListener('pointerup', endRewindHold);
+    rewindHoldBtn.addEventListener('pointerleave', endRewindHold);
+    document.getElementById('rewindSlider').addEventListener('input', e => {
+        if (!state.timePaused && !pauseForRewind()) return;
+        state.replaying = false;
+        state.rewindHeld = false;
+        restoreRewindSnapshot(parseInt(e.target.value, 10));
+        updateRewindUi(true);
+    });
+    document.getElementById('rewindReplayBtn').addEventListener('click', startReplay);
+    document.getElementById('rewindResumeBtn').addEventListener('click', resumeFromRewind);
+
+    // Brush size, palette & physics sliders
+    document.getElementById('brushSizeSlider').addEventListener('input', e => {
+        state.brushSize = parseInt(e.target.value, 10);
+        document.getElementById('brushSizeVal').textContent = `${state.brushSize}px`;
+    });
+
+    document.querySelectorAll('.palette-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.palette = btn.dataset.palette;
+            document.querySelectorAll('.palette-btn').forEach(b => {
+                b.classList.toggle('ring-2', b === btn);
+                b.classList.toggle('ring-white', b === btn);
+                b.classList.toggle('opacity-75', b !== btn);
+            });
+        });
+    });
+
+    document.getElementById('customColorPicker').addEventListener('input', e => {
+        state.customColor = e.target.value;
+        const swatch = document.getElementById('customPaletteSwatch');
+        swatch.style.backgroundColor = state.customColor;
+        swatch.click();
+    });
+
+    document.getElementById('timeScaleSlider').addEventListener('input', e => {
+        state.timeScale = parseFloat(e.target.value);
+        document.getElementById('timeScaleVal').textContent = `${state.timeScale.toFixed(2)}x`;
+    });
+
+    document.getElementById('restitutionSlider').addEventListener('input', e => {
+        state.restitution = parseFloat(e.target.value);
+        document.getElementById('restitutionVal').textContent = state.restitution.toFixed(2);
+        Composite.allBodies(world).forEach(b => {
+            if (!(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.isFluid))) {
+                b.restitution = state.restitution;
+            }
+        });
+    });
+
+    document.getElementById('frictionSlider').addEventListener('input', e => {
+        state.friction = parseFloat(e.target.value);
+        document.getElementById('frictionVal').textContent = state.friction.toFixed(2);
+        Composite.allBodies(world).forEach(b => {
+            if (!(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.isFluid))) {
+                b.friction = state.friction;
+            }
+        });
+    });
+
+    document.getElementById('floorToggle').addEventListener('change', e => {
+        state.floorEnabled = e.target.checked;
+        rebuildArenaBoundaries();
+        wakeAllBodies();
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+        if (e.key === 'Shift') state.shiftHeld = true;
+        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
+            state.boostKeyHeld = true;
+        }
+        if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+            e.preventDefault();
+            setGravityState(!state.gravityEnabled);
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            undoLastAction();
+        }
+        if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey
+            && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+            startRewindHold();
+        }
+    });
+
+    window.addEventListener('keyup', e => {
+        if (e.key === 'Shift') state.shiftHeld = false;
+        if (e.key === 'r' || e.key === 'R') endRewindHold();
+        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
+            state.boostKeyHeld = false;
+        }
+    });
+}
