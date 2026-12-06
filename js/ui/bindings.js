@@ -20,6 +20,9 @@ import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { selectTool, setKaleidoscope } from './tools.js';
 
+// Phones, and short windows: the panels fold up and move out of the way (css/styles.css matches this)
+const SMALL_SCREEN = '(max-height: 520px), (max-width: 640px)';
+
 // Sound on or off, with the toolbar icon to match
 export function setAudioEnabled(on) {
     state.audioEnabled = on;
@@ -149,13 +152,22 @@ export function initUiBindings() {
         e.target.blur(); // so Space toggles gravity again instead of reopening the menu
     });
 
-    // Inspector Collapse Toggle
-    let inspectorExpanded = true;
+    // Inspector Collapse Toggle: it starts folded on small screens, where it would cover the world
+    let inspectorExpanded = !window.matchMedia(SMALL_SCREEN).matches;
+    const showInspector = () => {
+        document.getElementById('inspectorContent').classList.toggle('hidden', !inspectorExpanded);
+        document.getElementById('inspectorPanel').classList.toggle('inspector-collapsed', !inspectorExpanded);
+        setIcon('inspectorChevron', inspectorExpanded ? 'chevron-down' : 'chevron-up', 'w-4 h-4');
+    };
+    showInspector();
     document.getElementById('toggleInspectorBtn').addEventListener('click', () => {
         inspectorExpanded = !inspectorExpanded;
-        const content = document.getElementById('inspectorContent');
-        content.classList.toggle('hidden', !inspectorExpanded);
-        setIcon('inspectorChevron', inspectorExpanded ? 'chevron-down' : 'chevron-up', 'w-4 h-4');
+        showInspector();
+    });
+
+    // A phone held upright shows the world as a thin strip: suggest turning it, or carry on anyway
+    document.getElementById('rotateAnywayBtn').addEventListener('click', () => {
+        document.body.dataset.portraitOk = '1';
     });
 
     // Sub-options listeners

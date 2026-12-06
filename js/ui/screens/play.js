@@ -3,6 +3,7 @@ import { loadChallenge } from '../../challenges/challenge.js';
 import { CHALLENGES } from '../../challenges/levels.js';
 import { levelUnlocked, packOf, packTitle, starsToOpen } from '../../challenges/packs.js';
 import { formatTime } from '../../challenges/scoring.js';
+import { playUiSound } from '../../audio/audio.js';
 import { state } from '../../core/state.js';
 import { clearCanvas } from '../../scene/editing.js';
 import { goTo } from '../screens.js';
@@ -38,7 +39,7 @@ export function resultsCard(detail, { kicker, title, actions }) {
     return `
     <div class="absolute inset-0 bg-black/45 backdrop-blur-[2px] pointer-events-auto" data-dismiss></div>
     <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
-        <div class="pointer-events-auto glass-panel rounded-3xl w-[min(400px,100%)] p-6 flex flex-col items-center gap-4 text-center screen-pop">
+        <div class="pointer-events-auto glass-panel rounded-3xl w-[min(400px,100%)] max-h-[94vh] overflow-y-auto no-scrollbar p-6 [@media(max-height:520px)]:p-4 flex flex-col items-center gap-4 [@media(max-height:520px)]:gap-2.5 text-center screen-pop">
             <div class="flex flex-col gap-1">
                 <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">${kicker}</span>
                 <h2 class="text-2xl font-bold text-white">${escapeHtml(title)}</h2>
@@ -87,6 +88,10 @@ export function showResultsOnSolve(layer, render, onAct) {
             if (!state.challenge || !state.challenge.solved) return; // retried in the meantime
             card.innerHTML = render(e.detail);
             card.classList.remove('hidden');
+            const stars = card.querySelectorAll('.star-pop').length;
+            ['C5', 'E5', 'G5'].slice(0, stars).forEach((note, i) => {
+                setTimeout(() => playUiSound('star', note), 250 + i * 280); // with each star's pop
+            });
             drawIcons();
             card.querySelectorAll('[data-dismiss]').forEach(el => el.addEventListener('click', hideResults));
             card.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {

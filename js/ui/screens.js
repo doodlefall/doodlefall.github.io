@@ -5,6 +5,7 @@
 // link), #editor (the level last edited), #editor/<id>, #editor/new, #test/<id>, #mylevels, #mine/<id>,
 // #level=<code> (a shared level's card) and #playlevel=<code>. An overlay sits on top of the base screen without replacing it: #options, #pause.
 // The physics world keeps running underneath every screen; overlays over a game pause it.
+import { playUiSound } from '../audio/audio.js';
 import { state } from '../core/state.js';
 
 // name -> {
@@ -76,11 +77,25 @@ function parseRoute(hash) {
     return slash < 0 ? { name: h, arg: null } : { name: h.slice(0, slash), arg: decodeURIComponent(h.slice(slash + 1)) };
 }
 
+const LEAVE_MS = 180;
+
+// Move what a layer shows into a copy that fades out on top, so leaving a screen isn't a hard cut.
+// It takes no clicks, and its screen has already cleaned up.
+function fadeOutChildren(layer, zClass) {
+    if (!layer.firstChild) return;
+    const ghost = document.createElement('div');
+    ghost.className = `screen-leave fixed inset-0 ${zClass} pointer-events-none`;
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.append(...layer.childNodes);
+    document.body.appendChild(ghost);
+    setTimeout(() => ghost.remove(), LEAVE_MS);
+}
+
 function closeOverlay() {
     if (!overlay) return;
     if (overlay.cleanup) overlay.cleanup();
     overlay = null;
-    overlayLayer.replaceChildren();
+    fadeOutChildren(overlayLayer, 'z-50');
     overlayLayer.classList.add('hidden');
 }
 
@@ -89,7 +104,7 @@ function mountBase(name, arg, route) {
     if (base) {
         if (base.cleanup) base.cleanup(screen);
         base = null;
-        baseLayer.replaceChildren();
+        fadeOutChildren(baseLayer, 'z-40');
     }
     setMode(screen.mode || name);
     document.body.dataset.screen = name;
@@ -137,6 +152,12 @@ export function initScreens() {
     overlayLayer.className = 'hidden fixed inset-0 z-50';
     document.body.append(baseLayer, overlayLayer);
     window.addEventListener('hashchange', showRoute);
+    // Interface sounds: a tick for every button, a softer one for switches
+    document.addEventListener('click', e => {
+        const el = e.target.closest('button, input[type="checkbox"]');
+        if (!el || el.disabled) return;
+        playUiSound(el.tagName === 'INPUT' ? 'toggle' : 'click');
+    }, true);
     window.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || e.repeat) return;
         if (overlay) {

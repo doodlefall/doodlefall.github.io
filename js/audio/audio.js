@@ -1,4 +1,5 @@
-// Tone.js sound: collision chimes, notes, bomb boom and acid hiss.
+// Tone.js sound: collision chimes, notes, bomb boom, acid hiss and the menus' clicks.
+import { settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 
 let marimbaSynth = null;
@@ -43,6 +44,39 @@ export function playCollisionNote(impactSpeed, bodyMass) {
         marimbaSynth.triggerAttackRelease(PENTATONIC_NOTES[idx], '16n', undefined, vel);
     } catch (err) {
         // Ignore browser autoplay restrictions until next user interaction
+    }
+}
+
+// ---- Interface sounds: a soft tick for buttons, chimes for the results card ----
+let uiSynth = null;
+let lastUiTime = 0;
+const UI_SOUNDS = {
+    click: [['E6', 0.12, '64n']],
+    toggle: [['A5', 0.12, '64n']],
+    open: [['C5', 0.16, '32n'], ['G5', 0.14, '32n']],
+    star: [['C6', 0.3, '16n']],
+    locked: [['C3', 0.25, '32n']]
+};
+
+export function playUiSound(kind, pitch = null) {
+    if (!settings.audio.ui || !audioReady()) return;
+    const now = performance.now();
+    if (kind === 'click' && now - lastUiTime < 40) return;
+    lastUiTime = now;
+    try {
+        if (!uiSynth) {
+            uiSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.08 }
+            }).toDestination();
+            uiSynth.volume.value = -14;
+        }
+        const t = Tone.now();
+        (UI_SOUNDS[kind] || UI_SOUNDS.click).forEach(([note, vel, dur], i) => {
+            uiSynth.triggerAttackRelease(pitch || note, dur, t + i * 0.07, vel);
+        });
+    } catch (e) {
+        // Ignore audio hiccups
     }
 }
 

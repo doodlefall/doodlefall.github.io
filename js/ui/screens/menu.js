@@ -13,17 +13,17 @@ export const menuScreen = {
         startMenuDemo();
         const stars = totalStars();
         const root = document.createElement('div');
-        root.className = 'absolute inset-0 flex items-center justify-center p-6 pointer-events-auto';
+        root.className = 'absolute inset-0 flex p-6 overflow-y-auto no-scrollbar pointer-events-auto';
         root.innerHTML = `
-        <div class="flex flex-col items-center gap-8 w-[min(340px,100%)] screen-enter">
-            <div class="flex flex-col items-center gap-3 text-center">
-                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-pink-500 shadow-xl shadow-fuchsia-500/30 flex items-center justify-center">
+        <div class="m-auto flex flex-col items-center gap-8 [@media(max-height:520px)]:gap-4 w-[min(340px,100%)] screen-enter">
+            <div class="flex flex-col items-center gap-3 [@media(max-height:520px)]:gap-1 text-center">
+                <div class="[@media(max-height:520px)]:hidden w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-pink-500 shadow-xl shadow-fuchsia-500/30 flex items-center justify-center">
                     ${icon('sparkles', 'w-8 h-8 text-white')}
                 </div>
-                <h1 class="text-4xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-white to-pink-200 bg-clip-text text-transparent">Gravity Sketch</h1>
+                <h1 class="text-4xl sm:text-5xl [@media(max-height:520px)]:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-white to-pink-200 bg-clip-text text-transparent">Gravity Sketch</h1>
                 <p class="text-sm text-zinc-400">Draw it. Drop it. Watch it go.</p>
             </div>
-            <nav class="flex flex-col gap-2.5 w-full">
+            <nav class="flex flex-col gap-2.5 [@media(max-height:520px)]:gap-1.5 w-full">
                 <button data-go="levels" class="${BTN_PRIMARY}">${icon('play', 'w-5 h-5')}Play</button>
                 <button data-go="sandbox" class="${BTN}">${icon('shapes', 'w-4 h-4 text-sky-300')}Sandbox</button>
                 <button data-go="editor" class="${BTN}">${icon('pencil-ruler', 'w-4 h-4 text-emerald-300')}Level Editor</button>

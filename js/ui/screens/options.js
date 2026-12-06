@@ -78,6 +78,10 @@ function render() {
                         ${toggle('optAudio', a.enabled)}
                     </label>
                     ${slider('optVolume', 'Master volume', 'text-emerald-300', 0, 1, 0.05, a.volume, percent(a.volume))}
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs text-zinc-300">Interface clicks</span>
+                        ${toggle('optUiSound', a.ui)}
+                    </label>
                 `)}
                 ${section('monitor', 'Graphics', `
                     <div class="flex items-center justify-between">
@@ -191,6 +195,10 @@ export const optionsScreen = {
             settings.audio.enabled = e.target.checked;
             saveSettings();
             setAudioEnabled(e.target.checked);
+        });
+        $('optUiSound').addEventListener('change', e => {
+            settings.audio.ui = e.target.checked;
+            saveSettings();
         });
         bindSlider('optVolume', percent, v => {
             settings.audio.volume = v;

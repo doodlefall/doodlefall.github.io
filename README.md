@@ -42,10 +42,19 @@ Modules only declare things when imported; anything with side effects lives in a
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** (or the rewind button) to run time backwards; the bar at the bottom scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
-- Sound starts muted; the speaker button in the top bar turns it on.
+- Sound starts muted; the speaker button in the top bar turns it on. With sound on, buttons tick softly and the
+  results card's stars chime; Options can turn the clicks off.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.
 - The world is a fixed 1600 x 900 frame, scaled to fit the window, so scenes, levels and share links look the same on every screen. Scenes saved before this are moved (and shrunk if needed) to fit.
-- Options (the gear button, or `#options`): sound on/off and master volume, the sandbox's starting physics, graphics quality, the controls, and exporting, importing or resetting saved data. Settings are kept in the browser.
+- Options (the gear button, or `#options`): sound on/off, master volume and interface clicks, the sandbox's starting physics, graphics quality, the controls, and exporting, importing or resetting saved data. Settings are kept in the browser.
+- Screens fade in and out; with the system's reduce-motion setting on, they switch without animation.
+
+## Phones
+
+Everything works by touch: draw with a finger, and use the Grab tool where a mouse would right-click drag.
+Held sideways, the panels move to the edges so the world stays clear: the brush panel starts folded (tap its
+arrow to open it), and the level bar moves to the bottom. Held upright, game screens suggest turning the phone,
+since the world is wide; "Play upright anyway" carries on. The menus work either way.
 
 ## Toys
 

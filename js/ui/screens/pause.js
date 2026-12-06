@@ -21,7 +21,7 @@ export const pauseScreen = {
         layer.innerHTML = `
         <div class="absolute inset-0 bg-black/55 backdrop-blur-sm" data-act="resume"></div>
         <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
-            <div class="pointer-events-auto glass-panel rounded-3xl w-[min(320px,100%)] p-6 flex flex-col gap-4 screen-pop">
+            <div class="pointer-events-auto glass-panel rounded-3xl w-[min(320px,100%)] max-h-[94vh] overflow-y-auto no-scrollbar p-6 [@media(max-height:520px)]:p-4 flex flex-col gap-4 [@media(max-height:520px)]:gap-3 screen-pop">
                 <div class="flex flex-col items-center gap-1 text-center">
                     <h2 class="text-2xl font-bold text-white">Paused</h2>
                     <p class="text-xs text-zinc-400">${subtitle}</p>
