@@ -72,8 +72,8 @@ export function loadChallenge(index) {
 }
 
 // A level made in the editor (scene format v4: a scene plus its level settings), under the same rules.
-// levelId: where it is kept in My Levels.
-export function loadCustomLevel(def, levelId) {
+// levelId: where it is kept in My Levels (null for a shared level); prefix: before the title in the bar.
+export function loadCustomLevel(def, levelId, prefix = '') {
     const meta = def && def.level;
     if (!meta || !deserializeScene(def)) return false; // also clears the canvas and turns gravity off
     const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
@@ -84,7 +84,7 @@ export function loadCustomLevel(def, levelId) {
         custom: true,
         levelId,
         def,
-        level: { title: meta.title || 'Untitled level', hint: meta.hint || '', difficulty: 0 },
+        level: { title: meta.title || 'Untitled level', hint: meta.hint || '', difficulty: 0, prefix },
         pieces: meta.pieces,
         par: meta.par,
         tools: meta.tools,
@@ -143,7 +143,7 @@ function beginChallenge(spec) {
 export function restartChallenge() {
     const c = state.challenge;
     if (!c) return;
-    if (c.custom) loadCustomLevel(c.def, c.levelId);
+    if (c.custom) loadCustomLevel(c.def, c.levelId, c.level.prefix);
     else loadChallenge(c.index);
 }
 
@@ -338,7 +338,7 @@ export function updateChallengeHud() {
     const c = state.challenge;
     if (!c) return;
     document.getElementById('challengeTitle').textContent = c.custom
-        ? `Play-test: ${c.level.title}`
+        ? `${c.level.prefix || ''}${c.level.title}`
         : `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
     const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
     const hint = document.getElementById('challengeHint');
@@ -370,5 +370,5 @@ export function updateChallengeHud() {
     next.classList.toggle('animate-pulse', c.solved);
     next.disabled = c.custom || !levelUnlocked(c.index + 1);
     next.classList.toggle('opacity-40', next.disabled);
-    document.getElementById('challengeExitBtn').title = c.custom ? 'Back to the editor' : 'Level select';
+    document.getElementById('challengeExitBtn').title = c.custom ? 'Leave the level' : 'Level select';
 }

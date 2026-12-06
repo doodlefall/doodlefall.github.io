@@ -2,7 +2,8 @@
 // level's own pieces, set its rules, and play-test it. Every change is kept in My Levels as you go.
 import { state } from '../../core/state.js';
 import {
-    EDITOR_TOOLS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, levelProblems, loadLevelIntoEditor, startNewLevel
+    EDITOR_TOOLS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, levelProblems, loadLevelIntoEditor, sanitizeLevelDef,
+    startNewLevel
 } from '../../editor/level.js';
 import {
     getLevel, isTested, lastEditedLevel, newLevelId, rememberLastEdited, saveLevel
@@ -10,6 +11,7 @@ import {
 import { clearCanvas } from '../../scene/editing.js';
 import { setEditorSaver } from '../../scene/serialize.js';
 import { goTo, renameBase } from '../screens.js';
+import { openLevelPlay } from './custom-play.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
 import { BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
@@ -34,14 +36,6 @@ const TOOL_CHOICES = {
 };
 
 const GRAVITY_CHOICES = [['down', 'arrow-down', 'Down'], ['zero', 'orbit', 'Zero-G'], ['up', 'arrow-up', 'Up']];
-
-// Set by the editor just before it opens a play-test, so Back to editor can go back in history
-let testOpenedFromEditor = null;
-export function takeTestOpenedFromEditor(id) {
-    const fromEditor = testOpenedFromEditor === id;
-    testOpenedFromEditor = null;
-    return fromEditor;
-}
 
 const FIELD = 'w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 focus:border-indigo-400/60 '
     + 'focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600';
@@ -118,6 +112,7 @@ function barHtml() {
     return `
     <div class="pointer-events-auto glass-panel rounded-2xl flex items-center gap-1.5 p-1.5 screen-enter">
         <button data-act="menu" class="${BTN_SMALL}" title="Main menu">${icon('house', 'w-4 h-4')}</button>
+        <button data-act="mylevels" class="${BTN_SMALL}" title="My Levels">${icon('folder-heart', 'w-4 h-4')}</button>
         <button data-act="settings" class="flex flex-col items-start min-w-0 max-w-[220px] px-2.5 py-1 rounded-xl hover:bg-white/10 cursor-pointer text-left" title="Level settings">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">Level editor</span>
             <span data-title class="text-sm font-semibold text-white truncate max-w-full"></span>
@@ -148,7 +143,7 @@ export const editorScreen = {
             startNewLevel();
         } else {
             const entry = getLevel(arg);
-            if (!entry || !loadLevelIntoEditor(entry.def)) {
+            if (!entry || !loadLevelIntoEditor(sanitizeLevelDef(entry.def))) {
                 showToast("That level isn't in My Levels");
                 goTo('editor/new', { replace: true });
                 return null;
@@ -294,6 +289,7 @@ export const editorScreen = {
         root.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {
             const act = btn.dataset.act;
             if (act === 'menu') goTo('menu');
+            else if (act === 'mylevels') goTo('mylevels');
             else if (act === 'settings') openSettings();
             else if (act === 'new') {
                 saveNow();
@@ -311,8 +307,7 @@ export const editorScreen = {
                     return;
                 }
                 if (!saveNow(true)) return;
-                testOpenedFromEditor = id;
-                goTo(`test/${id}`);
+                openLevelPlay(`test/${id}`);
             }
         }));
 

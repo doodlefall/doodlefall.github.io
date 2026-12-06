@@ -3,9 +3,7 @@ import { CHALLENGES } from '../../challenges/levels.js';
 import { totalStars } from '../../challenges/progress.js';
 import { startMenuDemo, stopMenuDemo } from '../../scene/demo.js';
 import { goTo } from '../screens.js';
-import { BTN, BTN_DISABLED, BTN_PRIMARY, drawIcons, icon } from './kit.js';
-
-const SOON = '<span class="absolute right-3 px-1.5 py-0.5 rounded-md bg-white/5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Soon</span>';
+import { BTN, BTN_PRIMARY, drawIcons, icon } from './kit.js';
 
 export const menuScreen = {
     mode: 'menu',
@@ -29,7 +27,7 @@ export const menuScreen = {
                 <button data-go="levels" class="${BTN_PRIMARY}">${icon('play', 'w-5 h-5')}Play</button>
                 <button data-go="sandbox" class="${BTN}">${icon('shapes', 'w-4 h-4 text-sky-300')}Sandbox</button>
                 <button data-go="editor" class="${BTN}">${icon('pencil-ruler', 'w-4 h-4 text-emerald-300')}Level Editor</button>
-                <button disabled class="${BTN_DISABLED}" title="Coming soon">${icon('folder-heart', 'w-4 h-4')}My Levels${SOON}</button>
+                <button data-go="mylevels" class="${BTN}">${icon('folder-heart', 'w-4 h-4 text-pink-300')}My Levels</button>
                 <button data-go="options" class="${BTN}">${icon('settings', 'w-4 h-4 text-zinc-300')}Options</button>
             </nav>
             <div class="flex items-center gap-2 px-3 py-1.5 rounded-full glass-panel text-xs text-zinc-300">

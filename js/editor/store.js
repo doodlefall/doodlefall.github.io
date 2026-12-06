@@ -1,7 +1,8 @@
 // My Levels: the levels made in the editor, kept in this browser.
-// gravity_sketch_levels_v1 = { [id]: { id, created, updated, tested, def } }
+// gravity_sketch_levels_v1 = { [id]: { id, created, updated, tested, best, def } }
 //   def: scene format v4 (a scene plus its level settings, see editor/level.js)
 //   tested: the `updated` stamp of the version that was last solved in a play-test
+//   best: { stars, points } of the best play from My Levels, since the level last changed
 export const LEVELS_KEY = 'gravity_sketch_levels_v1';
 const LAST_KEY = 'gravity_sketch_editor_last'; // the level the editor had open last
 
@@ -38,8 +39,30 @@ export function saveLevel(id, def) {
     const old = all[id];
     // Two saves in the same millisecond still count as different versions
     const updated = old && old.updated >= now ? old.updated + 1 : now;
-    all[id] = { id, created: old ? old.created : now, updated, tested: old ? old.tested : null, def };
+    all[id] = { id, created: old ? old.created : now, updated, tested: old ? old.tested : null, best: null, def };
     return writeLevels(all) ? all[id] : null;
+}
+
+// Every level, newest change first
+export function levelList() {
+    return Object.values(loadLevels())
+        .filter(e => e && e.def && e.def.level)
+        .sort((a, b) => b.updated - a.updated);
+}
+
+// A play from My Levels. Returns { record, newBest } like campaign progress does.
+export function recordLevelBest(id, { stars, points }) {
+    const all = loadLevels();
+    const entry = all[id];
+    if (!entry) return { record: null, newBest: false };
+    const old = entry.best;
+    const newBest = !old || points > old.points;
+    entry.best = {
+        stars: Math.max(stars, old ? old.stars : 0),
+        points: Math.max(points, old ? old.points : 0)
+    };
+    writeLevels(all);
+    return { record: { best: entry.best.points, stars: entry.best.stars }, newBest };
 }
 
 // The version open now passed a play-test

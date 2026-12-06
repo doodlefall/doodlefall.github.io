@@ -2,7 +2,8 @@
 // browser's Back button works and a reload lands in the same place.
 //
 // A base screen is a place: #menu (also no hash), #levels, #play/<n>, #sandbox (also a #scene= share
-// link), #editor (the level last edited), #editor/<id>, #editor/new, #test/<id>. An overlay sits on top of the base screen without replacing it: #options, #pause.
+// link), #editor (the level last edited), #editor/<id>, #editor/new, #test/<id>, #mylevels, #mine/<id>,
+// #level=<code> (a shared level's card) and #playlevel=<code>. An overlay sits on top of the base screen without replacing it: #options, #pause.
 // The physics world keeps running underneath every screen; overlays over a game pause it.
 import { state } from '../core/state.js';
 
@@ -68,6 +69,9 @@ function parseRoute(hash) {
     const h = (hash || '').replace(/^#/, '');
     if (!h) return { name: 'menu', arg: null };
     if (h.startsWith('scene=')) return { name: 'sandbox', arg: null };
+    // Share links for levels: the card, and playing it
+    if (h.startsWith('level=')) return { name: 'shared', arg: h.slice(6) };
+    if (h.startsWith('playlevel=')) return { name: 'playlevel', arg: h.slice(10) };
     const slash = h.indexOf('/');
     return slash < 0 ? { name: h, arg: null } : { name: h.slice(0, slash), arg: decodeURIComponent(h.slice(slash + 1)) };
 }

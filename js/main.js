@@ -7,14 +7,16 @@ import { initCollisions } from './physics/collisions.js';
 import { initRewind } from './toys/rewind.js';
 import { applyStartupSettings, initUiBindings } from './ui/bindings.js';
 import { initScreens, registerScreen } from './ui/screens.js';
+import { mineScreen, sharedPlayScreen, testScreen } from './ui/screens/custom-play.js';
 import { editorScreen } from './ui/screens/editor.js';
+import { myLevelsScreen } from './ui/screens/mylevels.js';
+import { sharedScreen } from './ui/screens/shared.js';
 import { levelsScreen } from './ui/screens/levels.js';
 import { menuScreen } from './ui/screens/menu.js';
 import { optionsScreen } from './ui/screens/options.js';
 import { pauseScreen } from './ui/screens/pause.js';
 import { playScreen } from './ui/screens/play.js';
 import { sandboxScreen } from './ui/screens/sandbox.js';
-import { testScreen } from './ui/screens/test.js';
 import { selectTool } from './ui/tools.js';
 
 function bootstrap() {
@@ -28,6 +30,10 @@ function bootstrap() {
     registerScreen('sandbox', sandboxScreen);
     registerScreen('editor', editorScreen);
     registerScreen('test', testScreen);
+    registerScreen('mine', mineScreen);
+    registerScreen('mylevels', myLevelsScreen);
+    registerScreen('shared', sharedScreen);
+    registerScreen('playlevel', sharedPlayScreen);
     registerScreen('options', optionsScreen);
     registerScreen('pause', pauseScreen);
     initScreens();

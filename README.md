@@ -22,12 +22,13 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
-- `js/editor/`: the level editor's level (scene format v4, its checks and its own tools) and My Levels storage.
+- `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
+  codes and level previews.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop.
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
-  `#sandbox`, `#editor/<id>`, `#test/<id>`, and the overlays `#options` and `#pause`, so the browser's Back button and
-  reloading work.
+  `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
+  `#playlevel=<code>`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
 
 Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
 
@@ -98,4 +99,15 @@ what is missing.
 
 Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first
 change. The bar shows whether the version you have open has been solved in a play-test. The editor reopens the
-level you edited last. Listing, sharing and deleting levels come with the My Levels screen.
+level you edited last.
+
+## My Levels and sharing
+
+My Levels (on the main menu, or the folder button in the editor) lists your levels with a preview, newest change
+first. Each one can be played (your best stars and score are kept until the level changes), edited, shared,
+duplicated, downloaded as a `.gravity-level.json` file or deleted. Import adds a level file someone sent you.
+
+Share copies a link with the whole level packed into it (`#level=`, the level's JSON deflated and written in
+base64url, usually well under a few kilobytes). It asks first if that version was never solved in a play-test.
+Opening a link shows the level's card: play it straight away, or save it to My Levels to keep and edit it.
+Levels from links and files are checked on the way in: their settings are brought within the editor's limits.

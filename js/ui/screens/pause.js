@@ -1,5 +1,6 @@
 // The pause menu over a level or the sandbox (Esc, or the menu button).
 import { restartChallenge } from '../../challenges/challenge.js';
+import { leaveLevel } from './custom-play.js';
 import { state } from '../../core/state.js';
 import { closeScreen, currentBase, goTo } from '../screens.js';
 import { BTN, BTN_PRIMARY, drawIcons, escapeHtml, icon } from './kit.js';
@@ -8,14 +9,14 @@ export const pauseScreen = {
     overlay: true,
     mount(layer) {
         const where = currentBase();
-        if (!['play', 'sandbox', 'test', 'editor'].includes(where)) {
+        if (!['play', 'sandbox', 'test', 'editor', 'mine', 'playlevel'].includes(where)) {
             goTo('menu', { replace: true }); // nothing to pause
             return null;
         }
-        const inLevel = (where === 'play' || where === 'test') && state.challenge;
-        const testing = inLevel && state.challenge.custom;
+        const inLevel = where !== 'sandbox' && where !== 'editor' && state.challenge;
+        const testing = inLevel && state.challenge.custom && leaveLevel;
         let subtitle = where === 'editor' ? 'Level editor' : 'Sandbox';
-        if (testing) subtitle = `Play-test: ${escapeHtml(state.challenge.level.title)}`;
+        if (testing) subtitle = escapeHtml(`${state.challenge.level.prefix || ''}${state.challenge.level.title}`);
         else if (inLevel) subtitle = `Level ${state.challenge.index + 1}: ${escapeHtml(state.challenge.level.title)}`;
         layer.innerHTML = `
         <div class="absolute inset-0 bg-black/55 backdrop-blur-sm" data-act="resume"></div>
@@ -30,7 +31,7 @@ export const pauseScreen = {
                     ${inLevel ? `<button data-act="restart" class="${BTN}">${icon('rotate-ccw', 'w-4 h-4')}Restart level</button>` : ''}
                     <button data-act="options" class="${BTN}">${icon('settings', 'w-4 h-4')}Options</button>
                     ${inLevel && !testing ? `<button data-act="levels" class="${BTN}">${icon('layout-grid', 'w-4 h-4')}Level select</button>` : ''}
-                    ${testing ? `<button data-act="editor" class="${BTN}">${icon('pencil-ruler', 'w-4 h-4')}Back to editor</button>` : ''}
+                    ${testing ? `<button data-act="leave" class="${BTN}">${icon(leaveLevel.icon, 'w-4 h-4')}${leaveLevel.label}</button>` : ''}
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
             </div>
@@ -42,7 +43,7 @@ export const pauseScreen = {
             else if (act === 'restart') {
                 closeScreen();
                 restartChallenge();
-            } else if (act === 'editor') goTo(`editor/${state.challenge.levelId}`, { replace: true });
+            } else if (act === 'leave') goTo(leaveLevel.route, { replace: true });
             else if (act === 'options') goTo('options');
             else goTo(act, { replace: true });
         }));

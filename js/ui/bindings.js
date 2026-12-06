@@ -293,7 +293,7 @@ export function initUiBindings() {
     });
     document.getElementById('challengeExitBtn').addEventListener('click', () => {
         const c = state.challenge;
-        if (c && c.custom) window.dispatchEvent(new CustomEvent('gravity-sketch:leave-test'));
+        if (c && c.custom) window.dispatchEvent(new CustomEvent('gravity-sketch:leave-custom'));
         else goTo('levels');
     });
 

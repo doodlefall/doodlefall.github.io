@@ -78,6 +78,45 @@ export function buildLevelDef() {
     };
 }
 
+const GRAVITY_DIRS = ['down', 'zero', 'up'];
+const MAX_BODIES = 4000; // a level bigger than this would only freeze the page
+const TITLE_MAX = 40;
+const HINT_MAX = 120;
+
+// A level from outside (a share link, a file, storage): its settings brought within the limits, or null if it
+// isn't a level at all
+export function sanitizeLevelDef(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.bodies) || raw.bodies.length > MAX_BODIES) return null;
+    const L = raw.level;
+    if (!L || typeof L !== 'object') return null;
+    const finite = v => typeof v === 'number' && Number.isFinite(v);
+    const within = (v, lo, hi, fallback) => (finite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : fallback);
+    const pieces = within(L.pieces, 1, MAX_PIECES, 3);
+    const g = L.goal;
+    const goal = g && finite(g.x) && finite(g.y) && finite(g.w) && finite(g.h) && g.w > 0 && g.h > 0
+        ? { x: g.x, y: g.y, w: g.w, h: g.h }
+        : null;
+    const tools = Array.isArray(L.tools) ? [...new Set(L.tools.filter(t => PLAYER_TOOLS.includes(t)))] : [];
+    return {
+        ...raw,
+        version: LEVEL_VERSION,
+        frame: 'world',
+        level: {
+            title: String(L.title || '').trim().slice(0, TITLE_MAX) || 'Untitled level',
+            hint: String(L.hint || '').trim().slice(0, HINT_MAX),
+            pieces,
+            par: within(L.par, 1, pieces, pieces),
+            tools: tools.length > 0 ? tools : null,
+            gravityDir: GRAVITY_DIRS.includes(L.gravityDir) ? L.gravityDir : 'down',
+            goal,
+            pickups: (Array.isArray(L.pickups) ? L.pickups : [])
+                .filter(p => p && finite(p.x) && finite(p.y))
+                .slice(0, MAX_PICKUPS)
+                .map(p => ({ x: p.x, y: p.y }))
+        }
+    };
+}
+
 // What stops the level from being played; an empty list when it is ready
 export function levelProblems(def) {
     const problems = [];
