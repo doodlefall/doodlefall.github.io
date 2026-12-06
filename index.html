@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- The app is dark already: dark-mode extensions would only break its gradients -->
+    <meta name="darkreader-lock">
+    <meta name="color-scheme" content="dark">
     <title>Gravity Sketch — 2D Physics Drawing Sandbox</title>
     <meta name="description" content="Draw shapes, machines, soft-body jelly, water, motors, and rocket thrusters in 0G, then turn on 2D physics gravity.">
     <!-- Inline SVG Favicon -->
@@ -27,7 +30,12 @@
     <canvas id="worldCanvas"></canvas>
 
     <!-- Top Floating Header: Gravity Control & Scene Actions -->
-    <header class="fixed top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl glass-panel max-w-[96vw] overflow-x-auto no-scrollbar">
+    <header class="game-ui fixed top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl glass-panel max-w-[96vw] overflow-x-auto no-scrollbar">
+        <!-- Menu (pause) -->
+        <button id="menuBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-200 transition-all active:scale-95 shrink-0 cursor-pointer" title="Menu (Esc)">
+            <i data-lucide="menu" class="w-4 h-4"></i>
+        </button>
+
         <!-- Brand Badge -->
         <div class="hidden md:flex items-center gap-2 pr-2 border-r border-white/10 shrink-0">
             <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
@@ -80,22 +88,22 @@
         </button>
 
         <!-- Clear Canvas -->
-        <button id="clearBtn" class="p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
+        <button id="clearBtn" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
         </button>
 
         <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
 
         <!-- Save, Load, Share & Audio -->
-        <button id="exportBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
+        <button id="exportBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             <span class="hidden xl:inline">Save</span>
         </button>
-        <button id="importBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
+        <button id="importBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span class="hidden xl:inline">Load</span>
         </button>
-        <button id="shareLinkBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
+        <button id="shareLinkBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
             <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
             <span class="hidden xl:inline">Share</span>
         </button>
@@ -109,7 +117,7 @@
     </header>
 
     <!-- Left Floating Toolbar: Brushes & Tools -->
-    <aside id="leftToolbar" class="fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-7rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
+    <aside id="leftToolbar" class="game-ui fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-7rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
         <button data-tool="freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
             <i data-lucide="pen-tool" class="w-5 h-5"></i>
         </button>
@@ -178,7 +186,7 @@
     </aside>
 
     <!-- Right Floating Inspector Drawer: Brush & Physics Properties -->
-    <aside id="inspectorPanel" class="fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
+    <aside id="inspectorPanel" class="game-ui fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
         <!-- Drawer Header -->
         <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div class="flex items-center gap-2">
@@ -428,17 +436,16 @@
     </aside>
 
     <!-- Bottom Left Helper Hint & Preset Contraption Gallery -->
-    <div class="fixed bottom-4 left-4 z-20 flex items-center gap-2 max-w-[90vw] overflow-x-auto no-scrollbar">
+    <div class="game-ui sandbox-only fixed bottom-4 left-4 z-20 flex items-center gap-2 max-w-[90vw] overflow-x-auto no-scrollbar">
         <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel text-xs font-medium text-zinc-300 shrink-0">
             <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i>
-            <select id="presetSelect" title="Pick a preset or challenge to load it" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
+            <select id="presetSelect" title="Pick a preset to load it" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
                 <optgroup label="Sandbox" class="bg-zinc-900 text-zinc-400">
                     <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
                     <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
                     <option value="cradle" class="bg-zinc-900 text-zinc-200">Preset: Musical Newton's Cradle</option>
                     <option value="catapult" class="bg-zinc-900 text-zinc-200">Preset: Trebuchet Catapult</option>
                 </optgroup>
-                <optgroup id="challengeOptgroup" label="Challenges" class="bg-zinc-900 text-zinc-400"></optgroup>
             </select>
         </div>
         <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] text-zinc-400 shrink-0">
@@ -447,7 +454,7 @@
     </div>
 
     <!-- Challenge Mode HUD -->
-    <div id="challengeHud" class="hidden fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-20 items-center gap-3 px-4 py-2 rounded-2xl glass-panel max-w-[92vw]">
+    <div id="challengeHud" class="game-ui hidden fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-20 items-center gap-3 px-4 py-2 rounded-2xl glass-panel max-w-[92vw]">
         <i data-lucide="flag" class="w-4 h-4 text-amber-400 shrink-0"></i>
         <div class="flex flex-col min-w-0">
             <span id="challengeTitle" class="text-xs font-semibold text-white truncate">Challenge</span>
@@ -458,13 +465,13 @@
         <button id="challengeRetryBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Snap everything back and keep your pieces">Retry</button>
         <button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces">Restart</button>
         <button id="challengeNextBtn" class="px-2 py-1 rounded-lg bg-indigo-500/40 hover:bg-indigo-500/60 text-[11px] font-semibold text-indigo-100 cursor-pointer shrink-0" title="Next level">Next</button>
-        <button id="challengeExitBtn" class="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0" title="Leave challenge mode">
+        <button id="challengeExitBtn" class="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0" title="Level select">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
         </button>
     </div>
 
     <!-- Rewind Time Bar (shows while physics runs) -->
-    <div id="rewindBar" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-2 rounded-2xl glass-panel w-[min(560px,92vw)]">
+    <div id="rewindBar" class="game-ui hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-2 rounded-2xl glass-panel w-[min(560px,92vw)]">
         <button id="rewindHoldBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (or hold R)">
             <i data-lucide="rewind" class="w-4 h-4"></i>
         </button>

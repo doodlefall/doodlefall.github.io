@@ -5,7 +5,8 @@ import { wakeAllBodies } from '../physics/body-utils.js';
 import { clearRewindHistory, resumeFromRewind } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 
-export function setGravityState(enabled) {
+// quiet: no toast (the menu's demo scene)
+export function setGravityState(enabled, quiet = false) {
     state.gravityEnabled = enabled;
     clearRewindHistory();
     const btn = document.getElementById('gravityToggleBtn');
@@ -30,7 +31,7 @@ export function setGravityState(enabled) {
         btnText.textContent = 'Gravity Active';
         badge.textContent = 'PHYSICS LIVE';
         badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
-        showToast('Gravity Activated! Watch your creation come alive.');
+        if (!quiet) showToast('Gravity Activated! Watch your creation come alive.');
     } else {
         engine.gravity.x = 0;
         engine.gravity.y = 0;
@@ -39,7 +40,7 @@ export function setGravityState(enabled) {
         btnText.textContent = 'Turn On Gravity';
         badge.textContent = '0G DRAWING';
         badge.className = 'px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300';
-        showToast('0G Drawing Mode — Objects frozen in mid-air.');
+        if (!quiet) showToast('0G Drawing Mode — Objects frozen in mid-air.');
     }
 }
 

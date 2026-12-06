@@ -71,7 +71,7 @@ export function renderLoop(now) {
 
     const allBodiesNow = Composite.allBodies(world);
 
-    if (state.gravityEnabled && !state.timePaused) {
+    if (state.gravityEnabled && !state.timePaused && !state.menuPaused) {
         const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
         engine.positionIterations = solver.position;
         engine.velocityIterations = solver.velocity;

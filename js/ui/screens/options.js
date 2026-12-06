@@ -230,7 +230,6 @@ export const optionsScreen = {
         $('optResetProgress').addEventListener('click', () => {
             if (!confirm('Forget which challenges you have solved? This cannot be undone.')) return;
             localStorage.removeItem(SOLVED_KEY);
-            window.dispatchEvent(new CustomEvent('gravity-sketch:progress-reset'));
             showToast('Challenge progress reset');
         });
         $('optClearSandbox').addEventListener('click', () => {

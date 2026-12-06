@@ -3,6 +3,7 @@
 // Application State
 export const state = {
     mode: null, // 'menu' | 'campaign' | 'sandbox' | 'editor' | 'test' (see ui/screens.js)
+    menuPaused: false, // a pause or options screen is open over the game
     gravityEnabled: false,
     gravityDir: 'down', // 'down', 'zero', 'up'
     timeScale: 1.0,

@@ -15,15 +15,17 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 ## Code layout
 
 - `index.html`: the page markup; `css/styles.css`: the few styles Tailwind doesn't cover.
-- `js/main.js`: the entry point. It runs each module's `init…()` in order, then loads the first scene.
+- `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
 - `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups.
 - `js/physics/`: building bodies, jelly, fluids, collisions, motors and thrusters, the arena walls.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
-- `js/challenges/`: the levels and challenge mode.
+- `js/challenges/`: the levels, challenge mode and level packs.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop.
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
+- `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
+  `#sandbox`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
 
 Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
 
@@ -31,7 +33,8 @@ Modules only declare things when imported; anything with side effects lives in a
 
 - Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
-- Picking a preset or challenge in the menu loads it straight away.
+- Picking a preset in the sandbox's preset menu loads it straight away.
+- **Esc** (or the menu button) pauses the game: resume, restart the level, options, or back to the menus.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
@@ -51,7 +54,8 @@ Modules only declare things when imported; anything with side effects lives in a
 
 ## Challenges
 
-The preset menu has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
+Play (on the main menu) has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
+They come in four packs of five; solving three levels of a pack opens the next one.
 Undo gives a piece back (Redo spends it again), Retry snaps everything back without losing your pieces, and solved levels get a tick.
 
 - Stars (★ to ★★★★★) show how hard a level is; they get harder as you go.

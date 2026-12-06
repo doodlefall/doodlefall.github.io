@@ -1,6 +1,7 @@
 // Challenge mode: loading levels, counting pieces, the goal check and the HUD.
 import { playToneNote } from '../audio/audio.js';
 import { CHALLENGES, challengePlayArea } from './levels.js';
+import { levelUnlocked } from './packs.js';
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -8,7 +9,6 @@ import { clearCanvas } from '../scene/editing.js';
 import { resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { newPortalId } from '../toys/portals.js';
-import { setMode } from '../ui/screens.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META } from '../ui/tools.js';
 
@@ -22,26 +22,13 @@ export function nextChallengeStrokeId() {
     return ++challengeStrokeCounter;
 }
 
-function loadSolvedSet() {
+// Indexes of the levels solved so far
+export function solvedLevels() {
     try {
         return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY) || '[]'));
     } catch (e) {
         return new Set();
     }
-}
-
-export function refreshChallengeOptions() {
-    const group = document.getElementById('challengeOptgroup');
-    if (!group) return;
-    const solved = loadSolvedSet();
-    group.innerHTML = '';
-    CHALLENGES.forEach((level, i) => {
-        const opt = document.createElement('option');
-        opt.value = `challenge-${i + 1}`;
-        opt.className = 'bg-zinc-900 text-zinc-200';
-        opt.textContent = `Challenge ${i + 1}: ${level.title} ${difficultyStars(level)}${solved.has(i) ? ' ✓' : ''}`;
-        group.appendChild(opt);
-    });
 }
 
 function difficultyStars(level) {
@@ -83,7 +70,6 @@ export function loadChallenge(index) {
     });
     const g = P(built.goal.x, built.goal.y);
     state.actionHistory = [];
-    setMode('campaign');
     state.challenge = {
         index,
         level,
@@ -97,19 +83,17 @@ export function loadChallenge(index) {
         solved: false,
         insideSteps: 0
     };
-    const select = document.getElementById('presetSelect');
-    if (select) select.value = `challenge-${index + 1}`;
     const hud = document.getElementById('challengeHud');
     hud.classList.remove('hidden');
     hud.classList.add('flex');
     dimDisallowedTools();
     updateChallengeHud();
-    showToast(`Challenge ${index + 1}: ${level.title} — draw, then turn on gravity!`);
+    showToast(`Level ${index + 1}: ${level.title} — draw, then turn on gravity!`);
+    window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
 }
 
 export function exitChallenge() {
     state.challenge = null;
-    setMode('sandbox');
     state.challengeStroke = null;
     dimDisallowedTools();
     const hud = document.getElementById('challengeHud');
@@ -137,6 +121,7 @@ export function retryChallenge() {
     c.solved = false;
     c.insideSteps = 0;
     updateChallengeHud();
+    window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
 }
 
 function toolLabel(tool) {
@@ -230,25 +215,25 @@ function challengeSolved() {
     const hero = c.hero.position;
     burstSparks(hero.x, hero.y, 70, ['#f43f5e', '#facc15', '#22d3ee', '#a3e635', '#c084fc'], 7);
     ['C5', 'E5', 'G5', 'C6'].forEach((note, i) => setTimeout(() => playToneNote(note, 0.7, '8n'), i * 110));
-    const solved = loadSolvedSet();
+    const solved = solvedLevels();
     solved.add(c.index);
     try {
         localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
     } catch (e) {
         // Ignore storage quota issues
     }
-    refreshChallengeOptions();
-    const select = document.getElementById('presetSelect');
-    if (select) select.value = `challenge-${c.index + 1}`;
-    showToast(`🎉 Solved with ${c.used} piece${c.used === 1 ? '' : 's'}!` + (c.index + 1 < CHALLENGES.length ? ' Press Next for the next level.' : ' That was the last one!'));
+    showToast(`🎉 Solved with ${c.used} piece${c.used === 1 ? '' : 's'}!`);
     updateChallengeHud();
+    window.dispatchEvent(new CustomEvent('gravity-sketch:level-solved', {
+        detail: { index: c.index, used: c.used, maxPieces: c.maxPieces }
+    }));
 }
 
 export function updateChallengeHud() {
     const c = state.challenge;
     if (!c) return;
     document.getElementById('challengeTitle').textContent =
-        `Challenge ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
+        `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
     const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
     const hint = document.getElementById('challengeHint');
     hint.textContent = c.level.hint + tools;
@@ -268,6 +253,6 @@ export function updateChallengeHud() {
     status.classList.toggle('hidden', !c.solved);
     const next = document.getElementById('challengeNextBtn');
     next.classList.toggle('animate-pulse', c.solved);
-    next.disabled = c.index + 1 >= CHALLENGES.length;
+    next.disabled = !levelUnlocked(c.index + 1, solvedLevels());
     next.classList.toggle('opacity-40', next.disabled);
 }

@@ -67,3 +67,32 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .gravity-active-glow {
     animation: pulseGlow 2.2s infinite ease-in-out;
 }
+
+/* ---- Screens (js/ui/screens.js) ---- */
+/* Menus show the world blurred behind them, without the game's toolbars */
+body[data-mode="menu"] .game-ui {
+    display: none !important;
+}
+body:not([data-mode="sandbox"]) .sandbox-only {
+    display: none !important;
+}
+#worldCanvas {
+    transition: filter 0.35s ease;
+}
+body[data-mode="menu"] #worldCanvas {
+    filter: blur(3px) brightness(0.5) saturate(1.15);
+}
+@keyframes screenEnter {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes screenPop {
+    from { opacity: 0; transform: scale(0.94); }
+    to { opacity: 1; transform: none; }
+}
+.screen-enter {
+    animation: screenEnter 0.3s ease-out both;
+}
+.screen-pop {
+    animation: screenPop 0.22s ease-out both;
+}

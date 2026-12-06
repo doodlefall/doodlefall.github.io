@@ -1,5 +1,4 @@
 // The preset scenes in the gallery menu.
-import { loadChallenge } from '../challenges/challenge.js';
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
@@ -13,10 +12,6 @@ import { setGravityState } from './simulation.js';
 import { showToast } from '../ui/toast.js';
 
 export function loadPresetContraption(presetName) {
-    if (presetName && presetName.startsWith('challenge-')) {
-        loadChallenge(parseInt(presetName.slice(10), 10) - 1);
-        return;
-    }
     clearCanvas(true);
     setGravityState(false);
     const w = WORLD.w;

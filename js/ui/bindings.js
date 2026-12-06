@@ -1,7 +1,7 @@
 // Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
 import { applyMasterVolume, audioReady, playToneNote } from '../audio/audio.js';
-import { exitChallenge, loadChallenge, refreshChallengeOptions, retryChallenge } from '../challenges/challenge.js';
-import { CHALLENGES } from '../challenges/levels.js';
+import { loadChallenge, retryChallenge, solvedLevels } from '../challenges/challenge.js';
+import { levelUnlocked } from '../challenges/packs.js';
 import { Composite, world } from '../core/engine.js';
 import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
@@ -90,7 +90,7 @@ export function initUiBindings() {
         showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
     });
     document.getElementById('optionsBtn').addEventListener('click', () => goTo('options'));
-    window.addEventListener('gravity-sketch:progress-reset', refreshChallengeOptions);
+    document.getElementById('menuBtn').addEventListener('click', () => goTo('pause'));
 
     // Save JSON
     document.getElementById('exportBtn').addEventListener('click', () => {
@@ -143,7 +143,7 @@ export function initUiBindings() {
         }
     });
 
-    // Preset Gallery: picking a preset or challenge loads it straight away
+    // Preset Gallery: picking a preset loads it straight away
     document.getElementById('presetSelect').addEventListener('change', e => {
         loadPresetContraption(e.target.value);
         e.target.blur(); // so Space toggles gravity again instead of reopening the menu
@@ -289,12 +289,10 @@ export function initUiBindings() {
         if (state.challenge) loadChallenge(state.challenge.index);
     });
     document.getElementById('challengeNextBtn').addEventListener('click', () => {
-        if (state.challenge && state.challenge.index + 1 < CHALLENGES.length) loadChallenge(state.challenge.index + 1);
+        const next = state.challenge ? state.challenge.index + 1 : -1;
+        if (levelUnlocked(next, solvedLevels())) goTo(`play/${next + 1}`, { replace: true });
     });
-    document.getElementById('challengeExitBtn').addEventListener('click', () => {
-        exitChallenge();
-        showToast('Left challenge mode — the level is yours to play with');
-    });
+    document.getElementById('challengeExitBtn').addEventListener('click', () => goTo('levels'));
 
     // Rewind bar
     const rewindHoldBtn = document.getElementById('rewindHoldBtn');

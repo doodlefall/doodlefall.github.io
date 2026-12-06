@@ -294,7 +294,7 @@ export function deserializeScene(data) {
 }
 
 export function autoSaveScene() {
-    if (state.challenge) return; // a level is not your sandbox: keep the saved sandbox as it was
+    if (state.mode !== 'sandbox' || state.challenge) return; // only the sandbox is kept, not levels or the menu's demo
     try {
         const json = JSON.stringify(serializeScene());
         localStorage.setItem(AUTOSAVE_KEY, json);
