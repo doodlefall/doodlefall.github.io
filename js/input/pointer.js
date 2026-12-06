@@ -24,6 +24,27 @@ import { getNextColor } from '../ui/colors.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META } from '../ui/tools.js';
 
+// Black holes, white holes and portal ends aren't bodies, but the grab tool moves them too.
+// A challenge level's own ones stay put.
+function grabToyAt(pt) {
+    const locked = t => t.levelLocked && state.challenge;
+    let toy = null;
+    for (let i = state.attractors.length - 1; i >= 0 && !toy; i--) {
+        const w = state.attractors[i];
+        if (!locked(w) && Math.hypot(w.x - pt.x, w.y - pt.y) <= 24 + (w.strength || 1) * 6) toy = w;
+    }
+    for (let i = state.portals.length - 1; i >= 0 && !toy; i--) {
+        const pair = state.portals[i];
+        if (locked(pair)) continue;
+        toy = [pair.a, pair.b].find(end => Math.hypot(end.x - pt.x, end.y - pt.y) <= pair.r) || null;
+    }
+    if (!toy) return false;
+    state.grabbedToy = toy;
+    state.grabOffset = { x: pt.x - toy.x, y: pt.y - toy.y };
+    canvas.style.cursor = 'grabbing';
+    return true;
+}
+
 const BLOCKED_TOAST = "Can't draw inside another object";
 
 function getCanvasCoords(e) {
@@ -102,6 +123,10 @@ function handlePointerDown(e) {
 
     // Right-click or middle-click quick-grab in ANY tool
     if (e.button === 2 || e.button === 1) {
+        if (grabToyAt(pt)) {
+            state.isQuickGrabbing = true;
+            return;
+        }
         const target = getUserBodyAtPoint(pt, false);
         if (target && !isLockedInChallenge(target)) {
             wakeBody(target);
@@ -118,6 +143,7 @@ function handlePointerDown(e) {
     const tool = state.activeTool;
 
     if (tool === 'grab') {
+        if (grabToyAt(pt)) return;
         const target = getUserBodyAtPoint(pt, false);
         if (target && !isLockedInChallenge(target)) {
             wakeBody(target);
@@ -263,6 +289,12 @@ function handlePointerMove(e) {
     state.pointerPos = pt;
     state.pointerInCanvas = e.target === canvas;
 
+    if (state.grabbedToy) {
+        state.grabbedToy.x = pt.x - state.grabOffset.x;
+        state.grabbedToy.y = pt.y - state.grabOffset.y;
+        return;
+    }
+
     // Active object grabbing (either Grab tool or right-click quick-grab)
     if (state.grabbedBody) {
         const targetX = pt.x - state.grabOffset.x;
@@ -274,6 +306,11 @@ function handlePointerMove(e) {
         state.grabPrevPos = { x: targetX, y: targetY };
 
         wakeBody(state.grabbedBody);
+        if (state.grabbedBody.customMeta && state.grabbedBody.customMeta.isJellyNode) {
+            // Teleporting one bead of a jelly yanks it through the rest of the jelly: the jelly step walks it there
+            state.grabTarget = { x: targetX, y: targetY };
+            return;
+        }
         Body.setPosition(state.grabbedBody, { x: targetX, y: targetY });
         Body.setVelocity(state.grabbedBody, { x: 0, y: 0 });
         Body.setAngularVelocity(state.grabbedBody, 0);
@@ -331,6 +368,14 @@ function handlePointerUp(e) {
 function handlePointerUpInner(e) {
     const pt = e ? getCanvasCoords(e) : state.pointerPos;
 
+    if (state.grabbedToy) {
+        state.grabbedToy = null;
+        state.isQuickGrabbing = false;
+        canvas.style.cursor = TOOL_META[state.activeTool].cursor;
+        autoSaveScene();
+        return;
+    }
+
     // Release grabbed object (with throw velocity if gravity is live!)
     if (state.grabbedBody) {
         wakeBody(state.grabbedBody);
@@ -338,11 +383,14 @@ function handlePointerUpInner(e) {
             const maxThrow = 22;
             const vx = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.x));
             const vy = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.y));
-            Body.setVelocity(state.grabbedBody, { x: vx, y: vy });
+            // A thrown jelly flies as a whole, instead of one bead being flung out of it
+            const jelly = state.jellyGroups.find(g => g.nodes.includes(state.grabbedBody));
+            (jelly ? jelly.nodes : [state.grabbedBody]).forEach(b => Body.setVelocity(b, { x: vx, y: vy }));
         } else {
             recordPoseSnapshot(state.grabbedBody);
         }
         state.grabbedBody = null;
+        state.grabTarget = null;
         state.isQuickGrabbing = false;
         canvas.style.cursor = TOOL_META[state.activeTool].cursor;
         autoSaveScene();

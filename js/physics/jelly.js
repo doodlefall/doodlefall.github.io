@@ -1,5 +1,5 @@
 // Soft-body jelly: building it and keeping its springs and pressure going each step.
-import { Bodies, Body, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 
@@ -213,6 +213,160 @@ export function createSoftBodyJellyStroke(rawPoints, thickness, color) {
     return { bodies: nodes, constraints, jellyGroup };
 }
 
+// Which beads of a jelly are joined by one of its own springs: those sit close together on purpose
+function springLinks(jg) {
+    if (jg.links) return jg.links;
+    const own = new Set(jg.nodes);
+    const links = new Map();
+    const add = (a, b) => {
+        if (!links.has(a.id)) links.set(a.id, new Set());
+        links.get(a.id).add(b.id);
+    };
+    Composite.allConstraints(world).forEach(c => {
+        if (own.has(c.bodyA) && own.has(c.bodyB)) {
+            add(c.bodyA, c.bodyB);
+            add(c.bodyB, c.bodyA);
+        }
+    });
+    // Springs are added to the world just after the jelly is made: try again next step until they are there
+    if (links.size > 0) jg.links = links;
+    return links;
+}
+
+// A jelly's beads share a collision group so its springs can overlap them, which also let a jelly sink
+// into itself. Beads that aren't joined push each other apart, so a folded ribbon lies on itself.
+function resolveSelfContact(jg) {
+    const nodes = jg.nodes;
+    if (nodes.length < 4) return;
+    const links = springLinks(jg);
+    const minDist = jg.nodeRadius * 2 * 0.95;
+    const sorted = nodes.slice().sort((a, b) => a.position.x - b.position.x);
+    for (let i = 0; i < sorted.length; i++) {
+        const a = sorted[i];
+        const near = links.get(a.id);
+        for (let j = i + 1; j < sorted.length; j++) {
+            const b = sorted[j];
+            const dx = b.position.x - a.position.x;
+            if (dx >= minDist) break;
+            const dy = b.position.y - a.position.y;
+            if (dy >= minDist || dy <= -minDist) continue;
+            const distSq = dx * dx + dy * dy;
+            if (distSq >= minDist * minDist || (near && near.has(b.id))) continue;
+            const dist = Math.sqrt(distSq) || 0.001;
+            const nx = distSq > 0 ? dx / dist : 1;
+            const ny = distSq > 0 ? dy / dist : 0;
+            // Gentle, so a ribbon drawn across itself untangles instead of exploding
+            const push = Math.min((minDist - dist) * 0.5, 4);
+            Body.setPosition(a, { x: a.position.x - nx * push, y: a.position.y - ny * push });
+            Body.setPosition(b, { x: b.position.x + nx * push, y: b.position.y + ny * push });
+            // Stop them closing in on each other, like any other contact
+            const closing = (b.velocity.x - a.velocity.x) * nx + (b.velocity.y - a.velocity.y) * ny;
+            if (closing < 0) {
+                const imp = -closing * 0.5;
+                Body.setVelocity(a, { x: a.velocity.x - nx * imp, y: a.velocity.y - ny * imp });
+                Body.setVelocity(b, { x: b.velocity.x + nx * imp, y: b.velocity.y + ny * imp });
+            }
+        }
+    }
+}
+
+// Contacts only catch beads that overlap at the end of a step. A bead that moves further than a bead's
+// width in one step can pass straight through another, and the jelly ends up tangled.
+
+// A dragged bead moves towards the pointer by at most 0.9 of a bead's radius per step, so it can't jump through the jelly
+function walkGrabbedBead() {
+    const b = state.grabbedBody;
+    const target = state.grabTarget;
+    if (!b || !target || !(b.customMeta && b.customMeta.isJellyNode)) return;
+    const jg = state.jellyGroups.find(g => g.nodes.includes(b));
+    const maxStep = (jg ? jg.nodeRadius : 8) * 0.9;
+    const dx = target.x - b.position.x;
+    const dy = target.y - b.position.y;
+    const dist = Math.hypot(dx, dy);
+    const k = dist > maxStep ? maxStep / dist : 1;
+    Body.setPosition(b, { x: b.position.x + dx * k, y: b.position.y + dy * k });
+    Body.setVelocity(b, { x: 0, y: 0 });
+    if (!state.gravityEnabled) recordPoseSnapshot(b);
+}
+
+// Beads may not race through their own jelly: each one's speed relative to the jelly as a whole is capped.
+// The jelly as a whole still falls, flies and is thrown at any speed.
+function limitInternalSpeed(jg) {
+    const nodes = jg.nodes;
+    const n = nodes.length;
+    if (n === 0) return;
+    let mx = 0, my = 0;
+    for (let i = 0; i < n; i++) {
+        mx += nodes[i].velocity.x;
+        my += nodes[i].velocity.y;
+    }
+    mx /= n;
+    my /= n;
+    const cap = jg.nodeRadius * 0.9;
+    for (let i = 0; i < n; i++) {
+        const b = nodes[i];
+        if (b === state.grabbedBody || b.isStatic) continue;
+        const dvx = b.velocity.x - mx;
+        const dvy = b.velocity.y - my;
+        const dv = Math.hypot(dvx, dvy);
+        if (dv > cap) Body.setVelocity(b, { x: mx + (dvx * cap) / dv, y: my + (dvy * cap) / dv });
+    }
+}
+
+// A ribbon is two rows of beads, top and bottom, built with the same layout everywhere (also when loaded):
+// nodes are [...top, ...bottom] and every bead is on the outline. Square jellies are left alone.
+function ribbonOf(jg) {
+    if (jg.ribbon !== undefined) return jg.ribbon;
+    const n = jg.nodes.length;
+    if (n < 4 || n % 2 !== 0 || jg.perimeter.length !== n) return (jg.ribbon = null);
+    const half = n / 2;
+    const top = jg.nodes.slice(0, half);
+    const bot = jg.nodes.slice(half);
+    const widths = top.map((t, i) => Math.hypot(t.position.x - bot[i].position.x, t.position.y - bot[i].position.y)).sort((a, b) => a - b);
+    // Which side the top row is on, by majority: a jelly saved while tangled still finds the right way round
+    let side = 0;
+    for (let i = 0; i < half; i++) side += Math.sign(rungAcross(top, bot, i));
+    jg.ribbon = { top, bot, width: widths[Math.floor(half / 2)], sign: side < 0 ? -1 : 1 };
+    return jg.ribbon;
+}
+
+// How far the top bead of rung i sits from the bottom one, measured across the ribbon (negative = flipped over)
+function rungAcross(top, bot, i, out) {
+    const last = top.length - 1;
+    const a = Math.max(0, i - 1);
+    const c = Math.min(last, i + 1);
+    let tx = top[c].position.x + bot[c].position.x - top[a].position.x - bot[a].position.x;
+    let ty = top[c].position.y + bot[c].position.y - top[a].position.y - bot[a].position.y;
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl;
+    ty /= tl;
+    if (out) {
+        out.x = -ty;
+        out.y = tx;
+    }
+    return (top[i].position.x - bot[i].position.x) * -ty + (top[i].position.y - bot[i].position.y) * tx;
+}
+
+// When the two edges of a ribbon cross, the springs alone happily hold the twist. Rungs squashed flat
+// or flipped over are pushed back open, so a twisted ribbon unwinds.
+const across = { x: 0, y: 0 };
+function keepRibbonUntwisted(jg) {
+    const rb = ribbonOf(jg);
+    if (!rb) return;
+    const { top, bot, width, sign } = rb;
+    for (let i = 0; i < top.length; i++) {
+        const along = rungAcross(top, bot, i, across) * sign;
+        if (along > width * 0.35) continue;
+        const nx = across.x * sign;
+        const ny = across.y * sign;
+        const push = Math.min((width - along) * 0.2, width * 0.5) * 0.5;
+        const t = top[i];
+        const b = bot[i];
+        if (!t.isStatic) Body.setPosition(t, { x: t.position.x + nx * push, y: t.position.y + ny * push });
+        if (!b.isStatic) Body.setPosition(b, { x: b.position.x - nx * push, y: b.position.y - ny * push });
+    }
+}
+
 // Continuous perimeter edge repulsion & hydrostatic area pressure so soft bodies never interlock or fold inside-out
 export function stepSoftBodies() {
     const groups = state.jellyGroups;
@@ -341,6 +495,13 @@ export function stepSoftBodies() {
             }
         }
     };
+
+    walkGrabbedBead();
+    for (let g = 0; g < groups.length; g++) {
+        limitInternalSpeed(groups[g]);
+        keepRibbonUntwisted(groups[g]);
+        resolveSelfContact(groups[g]);
+    }
 
     for (let a = 0; a < groups.length; a++) {
         const bA = boundsList[a];
