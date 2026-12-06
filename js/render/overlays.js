@@ -1,57 +1,41 @@
 // Drawing tool previews, ghosts and sparks.
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
+import { mirrorPath } from '../input/pointer.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 
 export function drawInteractivePreviewsAndParticles() {
-    // 1. Live stroke / jelly / symmetry preview while drawing
+    // 1. Live stroke / jelly / wall previews while drawing (one per kaleidoscope copy)
     if (state.isDrawing) {
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        if ((state.activeTool === 'freehand' || state.activeTool === 'jelly') && state.currentPoints.length > 1) {
+        const tracePaths = paths => paths.forEach(path => {
+            if (path.length < 2) return;
             ctx.beginPath();
-            ctx.moveTo(state.currentPoints[0].x, state.currentPoints[0].y);
-            for (let i = 1; i < state.currentPoints.length; i++) {
-                ctx.lineTo(state.currentPoints[i].x, state.currentPoints[i].y);
-            }
+            ctx.moveTo(path[0].x, path[0].y);
+            for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+            ctx.stroke();
+        });
+        if ((state.activeTool === 'freehand' || state.activeTool === 'jelly') && state.currentPoints.length > 1) {
             ctx.lineWidth = state.activeTool === 'jelly' ? state.brushSize * 1.35 : state.brushSize;
             ctx.strokeStyle = state.activeStrokeColor;
             ctx.globalAlpha = state.activeTool === 'jelly' ? 0.45 : 0.85;
-            ctx.stroke();
-        } else if (state.activeTool === 'symmetry' && state.symmetryPoints.length > 0) {
-            ctx.lineWidth = Math.max(8, state.brushSize * 0.75);
-            ctx.strokeStyle = state.activeStrokeColor;
-            ctx.globalAlpha = 0.85;
-            state.symmetryPoints.forEach(branch => {
-                if (branch.length < 2) return;
-                ctx.beginPath();
-                ctx.moveTo(branch[0].x, branch[0].y);
-                for (let i = 1; i < branch.length; i++) {
-                    ctx.lineTo(branch[i].x, branch[i].y);
-                }
-                ctx.stroke();
-            });
+            tracePaths(mirrorPath(state.currentPoints));
         } else if (state.activeTool === 'wall' && state.wallStart) {
-            ctx.beginPath();
-            ctx.moveTo(state.wallStart.x, state.wallStart.y);
-            ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
             ctx.lineWidth = Math.max(10, state.brushSize);
             ctx.strokeStyle = state.activeStrokeColor;
             ctx.globalAlpha = 0.7;
-            ctx.stroke();
+            tracePaths(mirrorPath([state.wallStart, state.pointerPos]));
         } else if (state.activeTool === 'note' && state.noteStart) {
             const note = state.notePitch === 'auto'
                 ? noteForHeight((state.noteStart.y + state.pointerPos.y) / 2)
                 : state.notePitch;
-            ctx.beginPath();
-            ctx.moveTo(state.noteStart.x, state.noteStart.y);
-            ctx.lineTo(state.pointerPos.x, state.pointerPos.y);
             ctx.lineWidth = Math.max(12, state.brushSize);
             ctx.strokeStyle = `hsl(${noteHue(note)}, 85%, 60%)`;
             ctx.globalAlpha = 0.7;
-            ctx.stroke();
+            tracePaths(mirrorPath([state.noteStart, state.pointerPos]));
         } else if (state.activeTool === 'shape' && state.shapeStart) {
             let dx = state.pointerPos.x - state.shapeStart.x;
             let dy = state.pointerPos.y - state.shapeStart.y;

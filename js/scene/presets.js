@@ -1,6 +1,7 @@
 // The preset scenes in the gallery menu.
 import { loadChallenge } from '../challenges/challenge.js';
-import { Bodies, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { createSoftBodyJelly } from '../physics/jelly.js';
@@ -119,11 +120,21 @@ export function loadPresetContraption(presetName) {
             { x: cx + 340, y: cy + 160 }
         ], 14, '#6366f1', true);
 
-        const fulcrum = createPrimitiveShape('triangle', cx - 80, cy + 125, 64, 64, '#a855f7', true);
-        const arm = createPrimitiveShape('rectangle', cx - 80, cy + 88, 260, 14, '#f59e0b', false);
+        // A triangle with its tip right at the arm's pivot, standing on the ground
+        const pivotAt = { x: cx - 80, y: cy + 88 };
+        const fulcrumSize = 76;
+        const tip = fulcrumSize * 0.58; // centre-to-corner, as the factory makes it
+        const fulcrum = createPrimitiveShape('triangle', pivotAt.x, pivotAt.y + tip, fulcrumSize, fulcrumSize, '#a855f7', true);
+        Body.rotate(fulcrum, -Math.PI / 6); // Matter's triangle points sideways: turn a corner straight up
+        recordPoseSnapshot(fulcrum);
+        const arm = createPrimitiveShape('rectangle', pivotAt.x, pivotAt.y, 260, 14, '#f59e0b', false);
+        // The arm turns on the tip: it must not collide with the fulcrum, or it jams against it
+        const axleGroup = state.nextCollisionGroup--;
+        fulcrum.collisionFilter.group = axleGroup;
+        arm.collisionFilter.group = axleGroup;
         const pivot = Constraint.create({
             bodyA: fulcrum,
-            pointA: { x: 0, y: -24 },
+            pointA: { x: 0, y: -tip },
             bodyB: arm,
             pointB: { x: 0, y: 0 },
             length: 0,
@@ -132,9 +143,11 @@ export function loadPresetContraption(presetName) {
         });
 
         const projectile = createPrimitiveShape('star', cx - 190, cy + 62, 36, 36, '#38bdf8', false);
-        const counterweight = createPrimitiveShape('square', cx + 30, cy - 80, 56, 56, '#ec4899', false);
-        const target1 = createPrimitiveShape('rectangle', cx + 240, cy + 125, 28, 56, '#10b981', false);
-        const target2 = createPrimitiveShape('circle', cx + 240, cy + 80, 34, 34, '#fde047', false);
+        // A heavy weight dropped from high up flings the star over to the targets
+        const counterweight = createPrimitiveShape('square', cx + 30, cy - 160, 56, 56, '#ec4899', false);
+        Body.setDensity(counterweight, counterweight.density * 10);
+        const target1 = createPrimitiveShape('rectangle', cx + 110, cy + 125, 28, 56, '#10b981', false);
+        const target2 = createPrimitiveShape('circle', cx + 110, cy + 80, 34, 34, '#fde047', false);
 
         Composite.add(world, [ground, fulcrum, arm, pivot, projectile, counterweight, target1, target2].filter(Boolean));
         showToast('Loaded Trebuchet Catapult — Press Turn On Gravity to Launch!');

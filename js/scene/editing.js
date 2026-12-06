@@ -45,6 +45,7 @@ export function undoLastAction() {
     while (state.actionHistory.length > 0) {
         const entry = state.actionHistory.pop();
         removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
+        if (entry.jellyGroups) state.jellyGroups = state.jellyGroups.filter(g => !entry.jellyGroups.includes(g));
         if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
         refundChallengePiece(entry);

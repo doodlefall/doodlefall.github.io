@@ -30,11 +30,16 @@ export function stepMotorsThrustersAndBreakables() {
             const targetAngVel = meta.motorSpeed * 0.045;
             wakeBody(c.bodyA);
             wakeBody(c.bodyB);
-            if (c.bodyA && !c.bodyA.isStatic) {
-                Body.setAngularVelocity(c.bodyA, targetAngVel);
-            }
-            if (c.bodyB && !c.bodyB.isStatic && !c.bodyA) {
-                Body.setAngularVelocity(c.bodyB, targetAngVel);
+            const movA = cA && !cA.isStatic ? cA : null;
+            const movB = cB && !cB.isStatic ? cB : null;
+            if (movA && movB) {
+                // An axle between two bodies turns the lighter one (the wheel) relative to the heavier one
+                // (the chassis); spinning the chassis itself would send a car cartwheeling.
+                const [rotor, base] = movA.mass <= movB.mass ? [movA, movB] : [movB, movA];
+                Body.setAngularVelocity(rotor, base.angularVelocity + targetAngVel);
+            } else if (movA || movB) {
+                // Pinned to the world or to a wall: just spin it
+                Body.setAngularVelocity(movA || movB, targetAngVel);
             }
         }
 

@@ -19,8 +19,8 @@ export function drawBackgroundGrid() {
         }
     }
 
-    // Kaleidoscope symmetry axis guides when Symmetry brush is active
-    if (state.activeTool === 'symmetry') {
+    // Kaleidoscope axis guides while the mode is on
+    if (state.kaleidoscope && !state.challenge) {
         const cx = w / 2;
         const cy = h / 2;
         const radius = Math.hypot(w, h);

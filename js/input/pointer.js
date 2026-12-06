@@ -7,10 +7,11 @@ import { canvas } from '../core/canvas.js';
 import { Bodies, Body, Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBodiesAround, wakeBody } from '../physics/body-utils.js';
-import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
+import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
-import { computeSymmetryPoints, getUserBodyAtPoint, worldToLocal } from '../physics/queries.js';
+import { bodiesTouch, jellyEnclosesScene, overlapsScene } from '../physics/overlap.js';
+import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
 import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { finalizeJointCreation } from '../tools/joints.js';
@@ -23,6 +24,8 @@ import { getNextColor } from '../ui/colors.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META } from '../ui/tools.js';
 
+const BLOCKED_TOAST = "Can't draw inside another object";
+
 function getCanvasCoords(e) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -31,6 +34,62 @@ function getCanvasCoords(e) {
         x: clientX - rect.left,
         y: clientY - rect.top
     };
+}
+
+// ---- Kaleidoscope mode: every brush is copied around the centre of the screen ----
+// (not in challenges: copies would be free pieces)
+export function kaleidoscopeOn() {
+    return state.kaleidoscope && !state.challenge;
+}
+
+export function mirrorsOf(pt) {
+    return kaleidoscopeOn() ? computeSymmetryPoints(pt, state.symmetryAxes) : [pt];
+}
+
+function mirrorAngle(i) {
+    return kaleidoscopeOn() ? (i * 2 * Math.PI) / state.symmetryAxes : 0;
+}
+
+// One copy of the path per mirror
+export function mirrorPath(points) {
+    const copies = kaleidoscopeOn() ? state.symmetryAxes : 1;
+    const branches = Array.from({ length: copies }, () => []);
+    points.forEach(p => mirrorsOf(p).forEach((m, i) => branches[i].push(m)));
+    return branches;
+}
+
+// Add what a drawing tool made, as one undo step, unless it would land inside something.
+// items: [{ bodies, constraints, jellyGroup }]. Kaleidoscope copies that cross each other are kept,
+// but they don't collide with each other, so they don't blow apart.
+function addDrawn(items) {
+    const accepted = [];
+    let blocked = 0;
+    for (const item of items) {
+        const taken = accepted.filter(a => a.jellyGroup || item.jellyGroup).flatMap(a => a.bodies);
+        const clash = overlapsScene(item.bodies)
+            || (item.jellyGroup && jellyEnclosesScene(item.jellyGroup))
+            || item.bodies.some(b => taken.some(t => bodiesTouch(b, t)));
+        if (clash) {
+            blocked++;
+            if (item.jellyGroup) state.jellyGroups = state.jellyGroups.filter(g => g !== item.jellyGroup);
+            continue;
+        }
+        accepted.push(item);
+    }
+    const solids = accepted.filter(a => !a.jellyGroup).flatMap(a => a.bodies).filter(b => !b.isStatic);
+    for (let i = 0; i < solids.length; i++) {
+        for (let j = i + 1; j < solids.length; j++) {
+            if (bodiesTouch(solids[i], solids[j])) linkCollisionGroups(solids[i], solids[j]);
+        }
+    }
+    if (blocked > 0) showToast(blocked === items.length ? BLOCKED_TOAST : `${BLOCKED_TOAST}: skipped ${blocked} of ${items.length}`);
+    if (accepted.length === 0) return [];
+    const bodies = accepted.flatMap(a => a.bodies);
+    const constraints = accepted.flatMap(a => a.constraints || []);
+    const jellyGroups = accepted.map(a => a.jellyGroup).filter(Boolean);
+    Composite.add(world, [...bodies, ...constraints]);
+    state.actionHistory.push({ bodies, constraints, jellyGroups });
+    return accepted;
 }
 
 function handlePointerDown(e) {
@@ -125,17 +184,14 @@ function handlePointerDown(e) {
     state.isDrawing = true;
     state.activeStrokeColor = getNextColor();
 
-    if (tool === 'freehand') {
-        state.currentPoints = [pt];
-    } else if (tool === 'symmetry') {
-        state.symmetryPoints = computeSymmetryPoints(pt, state.symmetryAxes).map(p => [p]);
-    } else if (tool === 'jelly') {
+    if (tool === 'freehand' || tool === 'jelly') {
         state.currentPoints = [pt];
     } else if (tool === 'fluid') {
         state.currentPoints = [pt];
-        spawnFluidParticles(pt.x, pt.y);
+        mirrorsOf(pt).forEach(p => spawnFluidParticles(p.x, p.y));
     } else if (tool === 'spray') {
-        spawnSprayItem(pt);
+        state.currentPoints = [pt];
+        spawnSprayItems(pt);
     } else if (tool === 'wall') {
         state.wallStart = pt;
     } else if (tool === 'shape') {
@@ -143,32 +199,63 @@ function handlePointerDown(e) {
     } else if (tool === 'note') {
         state.noteStart = pt;
     } else if (tool === 'chain') {
-        const node = Bodies.circle(pt.x, pt.y, Math.max(5, state.brushSize * 0.42), {
-            ...getCommonBodyOptions(state.activeStrokeColor, false),
-            customMeta: { color: state.activeStrokeColor, isChainNode: true }
-        });
-        recordPoseSnapshot(node);
-        state.chainNodes = [node];
-        Composite.add(world, node);
+        state.chainBranches = mirrorsOf(pt).map(() => []);
+        state.chainLastPt = pt;
+        addChainNodes(pt);
     }
 }
 
-function spawnSprayItem(pt) {
+function makeChainNode(p) {
+    const node = Bodies.circle(p.x, p.y, Math.max(5, state.brushSize * 0.42), {
+        ...getCommonBodyOptions(state.activeStrokeColor, false),
+        customMeta: { color: state.activeStrokeColor, isChainNode: true }
+    });
+    recordPoseSnapshot(node);
+    return node;
+}
+
+// Extend each rope (one per kaleidoscope mirror) to this point, skipping spots that are taken
+function addChainNodes(pt) {
+    mirrorsOf(pt).forEach((p, i) => {
+        const branch = state.chainBranches[i];
+        const prev = branch[branch.length - 1];
+        const node = makeChainNode(p);
+        if (overlapsScene([node])) return;
+        const added = [node];
+        if (prev) {
+            added.push(Constraint.create({
+                bodyA: prev,
+                bodyB: node,
+                length: Math.hypot(p.x - prev.position.x, p.y - prev.position.y),
+                stiffness: 0.85,
+                damping: 0.05,
+                customMeta: { color: state.activeStrokeColor, jointType: 'chain' }
+            }));
+        }
+        Composite.add(world, added);
+        branch.push(node);
+    });
+}
+
+function spawnSprayItems(pt) {
     const mix = ['circle', 'square', 'triangle', 'star'];
     const kind = state.sprayShape === 'mixed'
         ? mix[Math.floor(Math.random() * mix.length)]
         : state.sprayShape;
     const color = getNextColor();
     const sz = state.brushSize * (1.2 + Math.random() * 0.7);
-    const ox = pt.x + (Math.random() - 0.5) * 18;
-    const oy = pt.y + (Math.random() - 0.5) * 18;
-    const body = createPrimitiveShape(kind, ox, oy, sz, sz, color, false);
-    if (body) {
-        Body.setAngle(body, Math.random() * Math.PI * 2);
+    const jitter = { x: (Math.random() - 0.5) * 18, y: (Math.random() - 0.5) * 18 };
+    const spin = Math.random() * Math.PI * 2;
+    const items = mirrorsOf({ x: pt.x + jitter.x, y: pt.y + jitter.y }).map((p, i) => {
+        const body = createPrimitiveShape(kind, p.x, p.y, sz, sz, color, false);
+        if (!body) return null;
+        Body.setAngle(body, spin + mirrorAngle(i));
         recordPoseSnapshot(body);
-        Composite.add(world, body);
-        state.actionHistory.push({ bodies: [body], constraints: [] });
-    }
+        return { bodies: [body], constraints: [] };
+    }).filter(Boolean);
+    // Spray quietly skips taken spots instead of complaining on every puff
+    const free = items.filter(it => !overlapsScene(it.bodies));
+    if (free.length > 0) addDrawn(free);
 }
 
 function handlePointerMove(e) {
@@ -207,23 +294,10 @@ function handlePointerMove(e) {
         return;
     }
 
-    if (tool === 'freehand') {
+    if (tool === 'freehand' || tool === 'jelly') {
         const last = state.currentPoints[state.currentPoints.length - 1];
-        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 5) {
-            state.currentPoints.push(pt);
-        }
-    } else if (tool === 'symmetry') {
-        const mirrored = computeSymmetryPoints(pt, state.symmetryAxes);
-        for (let i = 0; i < state.symmetryAxes; i++) {
-            const branch = state.symmetryPoints[i];
-            const last = branch[branch.length - 1];
-            if (!last || Math.hypot(mirrored[i].x - last.x, mirrored[i].y - last.y) >= 5) {
-                branch.push(mirrored[i]);
-            }
-        }
-    } else if (tool === 'jelly') {
-        const last = state.currentPoints[state.currentPoints.length - 1];
-        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+        const gap = tool === 'jelly' ? 6 : 5;
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= gap) {
             state.currentPoints.push(pt);
         }
     } else if (tool === 'fluid') {
@@ -232,33 +306,19 @@ function handlePointerMove(e) {
         const minGap = Math.max(4, state.brushSize * 0.45);
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= minGap) {
             state.currentPoints = [pt];
-            spawnFluidParticles(pt.x, pt.y);
+            mirrorsOf(pt).forEach(p => spawnFluidParticles(p.x, p.y));
         }
     } else if (tool === 'spray') {
         const last = state.currentPoints[0];
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 24) {
             state.currentPoints = [pt];
-            spawnSprayItem(pt);
+            spawnSprayItems(pt);
         }
     } else if (tool === 'chain') {
-        const prevNode = state.chainNodes[state.chainNodes.length - 1];
         const step = Math.max(14, state.brushSize * 1.15);
-        if (prevNode && Math.hypot(pt.x - prevNode.position.x, pt.y - prevNode.position.y) >= step) {
-            const newNode = Bodies.circle(pt.x, pt.y, Math.max(5, state.brushSize * 0.42), {
-                ...getCommonBodyOptions(state.activeStrokeColor, false),
-                customMeta: { color: state.activeStrokeColor, isChainNode: true }
-            });
-            recordPoseSnapshot(newNode);
-            const link = Constraint.create({
-                bodyA: prevNode,
-                bodyB: newNode,
-                length: step,
-                stiffness: 0.85,
-                damping: 0.05,
-                customMeta: { color: state.activeStrokeColor, jointType: 'chain' }
-            });
-            Composite.add(world, [newNode, link]);
-            state.chainNodes.push(newNode);
+        if (Math.hypot(pt.x - state.chainLastPt.x, pt.y - state.chainLastPt.y) >= step) {
+            addChainNodes(pt);
+            state.chainLastPt = pt;
         }
     }
 }
@@ -311,61 +371,38 @@ function handlePointerUpInner(e) {
 
     if (tool === 'freehand') {
         if (state.currentPoints.length >= 2) {
-            const body = createStrokeRigidBody(state.currentPoints, state.brushSize, state.activeStrokeColor, false);
-            if (body) {
-                Composite.add(world, body);
-                state.actionHistory.push({ bodies: [body], constraints: [] });
-            }
+            addDrawn(mirrorPath(state.currentPoints).map(path => {
+                const body = createStrokeRigidBody(path, state.brushSize, state.activeStrokeColor, false);
+                return body && { bodies: [body], constraints: [] };
+            }).filter(Boolean));
         } else if (state.currentPoints.length === 1) {
-            const dot = createPrimitiveShape('circle', pt.x, pt.y, state.brushSize, state.brushSize, state.activeStrokeColor, false);
-            if (dot) {
-                Composite.add(world, dot);
-                state.actionHistory.push({ bodies: [dot], constraints: [] });
-            }
+            addDrawn(mirrorsOf(pt).map(p => {
+                const dot = createPrimitiveShape('circle', p.x, p.y, state.brushSize, state.brushSize, state.activeStrokeColor, false);
+                return dot && { bodies: [dot], constraints: [] };
+            }).filter(Boolean));
         }
         state.currentPoints = [];
-    } else if (tool === 'symmetry') {
-        const created = [];
-        state.symmetryPoints.forEach(branch => {
-            if (branch.length >= 2) {
-                const body = createStrokeRigidBody(branch, Math.max(8, state.brushSize * 0.75), state.activeStrokeColor, false);
-                if (body) created.push(body);
-            }
-        });
-        if (created.length > 0) {
-            Composite.add(world, created);
-            state.actionHistory.push({ bodies: created, constraints: [] });
-        }
-        state.symmetryPoints = [];
     } else if (tool === 'jelly') {
-        const pts = state.currentPoints;
+        const pts = state.currentPoints.length > 0 ? state.currentPoints : [pt];
         const totalDist = pts.length >= 2
             ? Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y)
             : 0;
-        let res = null;
-        if (pts.length >= 3 && totalDist > 26) {
-            res = createSoftBodyJellyStroke(pts, state.brushSize * 1.35, state.activeStrokeColor);
-        } else {
-            const origin = pts[0] || pt;
-            res = createSoftBodyJelly(origin.x, origin.y, state.brushSize * 1.15, state.activeStrokeColor);
-        }
-        if (res) {
-            Composite.add(world, [...res.bodies, ...res.constraints]);
-            state.actionHistory.push({
-                bodies: res.bodies,
-                constraints: res.constraints,
-                jellyGroup: res.jellyGroup
-            });
-        }
+        const ribbon = pts.length >= 3 && totalDist > 26;
+        addDrawn(mirrorPath(pts).map(path => {
+            const res = ribbon
+                ? createSoftBodyJellyStroke(path, state.brushSize * 1.35, state.activeStrokeColor)
+                : createSoftBodyJelly(path[0].x, path[0].y, state.brushSize * 1.15, state.activeStrokeColor);
+            return res && { bodies: res.bodies, constraints: res.constraints, jellyGroup: res.jellyGroup };
+        }).filter(Boolean));
         state.currentPoints = [];
     } else if (tool === 'wall' && state.wallStart) {
         const dist = Math.hypot(pt.x - state.wallStart.x, pt.y - state.wallStart.y);
         if (dist >= 12) {
-            const wallBody = createStrokeRigidBody([state.wallStart, pt], Math.max(10, state.brushSize), state.activeStrokeColor, true);
-            if (wallBody) {
-                Composite.add(world, wallBody);
-                state.actionHistory.push({ bodies: [wallBody], constraints: [] });
-            }
+            const ends = mirrorsOf(pt);
+            addDrawn(mirrorsOf(state.wallStart).map((a, i) => {
+                const wallBody = createStrokeRigidBody([a, ends[i]], Math.max(10, state.brushSize), state.activeStrokeColor, true);
+                return wallBody && { bodies: [wallBody], constraints: [] };
+            }).filter(Boolean));
         }
         state.wallStart = null;
     } else if (tool === 'shape' && state.shapeStart) {
@@ -378,43 +415,38 @@ function handlePointerUpInner(e) {
         }
         const w = Math.abs(dx);
         const h = Math.abs(dy);
-        const cx = state.shapeStart.x + dx / 2;
-        const cy = state.shapeStart.y + dy / 2;
+        const centre = { x: state.shapeStart.x + dx / 2, y: state.shapeStart.y + dy / 2 };
         if (w >= 10 || h >= 10) {
-            const shapeBody = createPrimitiveShape(
-                state.singleShapeType,
-                cx,
-                cy,
-                Math.max(14, w),
-                Math.max(14, h),
-                state.activeStrokeColor,
-                state.singleShapeStatic
-            );
-            if (shapeBody) {
-                Composite.add(world, shapeBody);
-                state.actionHistory.push({ bodies: [shapeBody], constraints: [] });
-            }
+            addDrawn(mirrorsOf(centre).map((c, i) => {
+                const shapeBody = createPrimitiveShape(
+                    state.singleShapeType, c.x, c.y, Math.max(14, w), Math.max(14, h),
+                    state.activeStrokeColor, state.singleShapeStatic
+                );
+                if (!shapeBody) return null;
+                if (i > 0) {
+                    Body.rotate(shapeBody, mirrorAngle(i));
+                    recordPoseSnapshot(shapeBody);
+                }
+                return { bodies: [shapeBody], constraints: [] };
+            }).filter(Boolean));
         }
         state.shapeStart = null;
     } else if (tool === 'note' && state.noteStart) {
-        const noteBlock = createNoteBlock(state.noteStart, pt);
-        if (noteBlock) {
-            Composite.add(world, noteBlock);
-            state.actionHistory.push({ bodies: [noteBlock], constraints: [] });
-            ringNoteBlock(noteBlock, 5);
-        }
+        const ends = mirrorsOf(pt);
+        const added = addDrawn(mirrorsOf(state.noteStart).map((a, i) => {
+            const noteBlock = createNoteBlock(a, ends[i]);
+            return noteBlock && { bodies: [noteBlock], constraints: [] };
+        }).filter(Boolean));
+        if (added.length > 0) ringNoteBlock(added[0].bodies[0], 5);
         state.noteStart = null;
     } else if (tool === 'chain') {
-        if (state.chainNodes.length > 0) {
-            const chainConstraints = Composite.allConstraints(world).filter(c =>
-                state.chainNodes.includes(c.bodyA) && state.chainNodes.includes(c.bodyB)
-            );
-            state.actionHistory.push({
-                bodies: [...state.chainNodes],
-                constraints: chainConstraints
-            });
+        const nodes = state.chainBranches.flat();
+        if (nodes.length > 0) {
+            const set = new Set(nodes);
+            const links = Composite.allConstraints(world).filter(c => set.has(c.bodyA) && set.has(c.bodyB));
+            state.actionHistory.push({ bodies: nodes, constraints: links });
         }
-        state.chainNodes = [];
+        state.chainBranches = [];
     }
 
     autoSaveScene();

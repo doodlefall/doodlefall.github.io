@@ -14,13 +14,20 @@ import {
     endRewindHold, pauseForRewind, restoreRewindSnapshot, resumeFromRewind, startReplay, startRewindHold,
     updateRewindUi
 } from '../toys/rewind.js';
+import { setIcon } from './icons.js';
 import { showToast } from './toast.js';
-import { selectTool } from './tools.js';
+import { selectTool, setKaleidoscope } from './tools.js';
 
 export function initUiBindings() {
     document.querySelectorAll('.tool-btn').forEach(btn => {
         btn.addEventListener('click', () => selectTool(btn.dataset.tool));
     });
+
+    const toggleKaleidoscope = () => {
+        setKaleidoscope(!state.kaleidoscope);
+        if (state.kaleidoscope && state.challenge) showToast('Kaleidoscope is off during challenges');
+    };
+    document.getElementById('kaleidoscopeBtn').addEventListener('click', toggleKaleidoscope);
 
     // Top Bar Actions
     document.getElementById('gravityToggleBtn').addEventListener('click', () => {
@@ -37,10 +44,8 @@ export function initUiBindings() {
     // Audio toggle
     document.getElementById('audioToggleBtn').addEventListener('click', () => {
         state.audioEnabled = !state.audioEnabled;
-        const icon = document.getElementById('audioIcon');
-        icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
-        icon.className = state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500';
-        lucide.createIcons();
+        setIcon('audioIcon', state.audioEnabled ? 'volume-2' : 'volume-x',
+            state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500');
         if (state.audioEnabled) audioReady(); // this click is the gesture browsers need to start sound
         showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
     });
@@ -94,10 +99,10 @@ export function initUiBindings() {
         }
     });
 
-    // Preset Gallery
-    document.getElementById('demoSceneBtn').addEventListener('click', () => {
-        const preset = document.getElementById('presetSelect').value;
-        loadPresetContraption(preset);
+    // Preset Gallery: picking a preset or challenge loads it straight away
+    document.getElementById('presetSelect').addEventListener('change', e => {
+        loadPresetContraption(e.target.value);
+        e.target.blur(); // so Space toggles gravity again instead of reopening the menu
     });
 
     // Inspector Collapse Toggle
@@ -105,10 +110,8 @@ export function initUiBindings() {
     document.getElementById('toggleInspectorBtn').addEventListener('click', () => {
         inspectorExpanded = !inspectorExpanded;
         const content = document.getElementById('inspectorContent');
-        const chevron = document.getElementById('inspectorChevron');
         content.classList.toggle('hidden', !inspectorExpanded);
-        chevron.setAttribute('data-lucide', inspectorExpanded ? 'chevron-down' : 'chevron-up');
-        lucide.createIcons();
+        setIcon('inspectorChevron', inspectorExpanded ? 'chevron-down' : 'chevron-up', 'w-4 h-4');
     });
 
     // Sub-options listeners
@@ -335,6 +338,10 @@ export function initUiBindings() {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();
             undoLastAction();
+        }
+        if ((e.key === 'k' || e.key === 'K') && !e.repeat && !e.ctrlKey && !e.metaKey
+            && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+            toggleKaleidoscope();
         }
         if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey
             && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {

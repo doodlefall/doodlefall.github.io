@@ -3,7 +3,7 @@ import { Bodies, Body, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY } from '../core
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 
-function getCommonBodyOptions(color, isStatic = false) {
+export function getCommonBodyOptions(color, isStatic = false) {
     return {
         isStatic,
         restitution: state.restitution,

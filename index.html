@@ -114,16 +114,16 @@
             <i data-lucide="shapes" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="symmetry" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope Symmetry Brush">
-            <i data-lucide="snowflake" class="w-5 h-5"></i>
-        </button>
-
         <button data-tool="jelly" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Soft-Body Jelly Brush">
             <i data-lucide="box" class="w-5 h-5"></i>
         </button>
 
         <button data-tool="fluid" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Particle Brush">
             <i data-lucide="droplets" class="w-5 h-5"></i>
+        </button>
+
+        <button id="kaleidoscopeBtn" class="group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope mode: mirror every brush around the centre (K)" aria-pressed="false">
+            <i data-lucide="snowflake" class="w-5 h-5"></i>
         </button>
 
         <button data-tool="chain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Rope / Chain Links">
@@ -170,7 +170,7 @@
     </aside>
 
     <!-- Right Floating Inspector Drawer: Brush & Physics Properties -->
-    <aside id="inspectorPanel" class="fixed right-4 bottom-4 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
+    <aside id="inspectorPanel" class="fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
         <!-- Drawer Header -->
         <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div class="flex items-center gap-2">
@@ -222,11 +222,12 @@
 
             <!-- Symmetry Sub-options -->
             <div id="symmetryOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
-                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Kaleidoscope Mirrors</label>
-                <div class="grid grid-cols-3 gap-1.5">
-                    <button data-axes="2" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">2x Mirror</button>
-                    <button data-axes="4" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">4x Radial</button>
-                    <button data-axes="6" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">6x Mandala</button>
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Kaleidoscope Copies</label>
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button data-axes="2" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">2x</button>
+                    <button data-axes="4" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">4x</button>
+                    <button data-axes="6" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">6x</button>
+                    <button data-axes="8" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">8x</button>
                 </div>
             </div>
 
@@ -422,7 +423,7 @@
     <div class="fixed bottom-4 left-4 z-20 flex items-center gap-2 max-w-[90vw] overflow-x-auto no-scrollbar">
         <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel text-xs font-medium text-zinc-300 shrink-0">
             <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i>
-            <select id="presetSelect" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
+            <select id="presetSelect" title="Pick a preset or challenge to load it" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
                 <optgroup label="Sandbox" class="bg-zinc-900 text-zinc-400">
                     <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
                     <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
@@ -431,7 +432,6 @@
                 </optgroup>
                 <optgroup id="challengeOptgroup" label="Challenges" class="bg-zinc-900 text-zinc-400"></optgroup>
             </select>
-            <button id="demoSceneBtn" class="ml-1 px-2 py-0.5 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/50 text-indigo-200 text-[11px] font-semibold transition-all cursor-pointer">Load</button>
         </div>
         <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] text-zinc-400 shrink-0">
             <span>Draw in 0G, right-click drag to move, hold <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> for thrusters, <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">R</kbd> to rewind, or <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">Space</kbd> for Gravity!</span>

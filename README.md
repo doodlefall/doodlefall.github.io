@@ -29,7 +29,9 @@ Modules only declare things when imported; anything with side effects lives in a
 
 ## Controls
 
-- Pick a tool on the left, draw on the canvas.
+- Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
+- **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
+- Picking a preset or challenge in the menu loads it straight away.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
 - **Ctrl+Z** undoes the last thing you drew.
@@ -40,7 +42,7 @@ Modules only declare things when imported; anything with side effects lives in a
 ## Toys
 
 - **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
-- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind.
+- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Big objects are torn into chunks it eats one by one, and joints are ripped off.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe.

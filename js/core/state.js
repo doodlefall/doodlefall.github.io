@@ -33,8 +33,9 @@ export const state = {
     shiftHeld: false,
     activeStrokeColor: '#38bdf8',
     currentPoints: [],
-    symmetryPoints: [],
-    chainNodes: [],
+    kaleidoscope: false, // mirror every brush around the centre
+    chainBranches: [], // ropes being drawn, one per kaleidoscope mirror
+    chainLastPt: null,
     wallStart: null,
     shapeStart: null,
     jointStart: null,

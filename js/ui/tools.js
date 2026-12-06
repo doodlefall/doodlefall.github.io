@@ -18,11 +18,6 @@ export const TOOL_META = {
         desc: 'Scatters bouncy stars, triangles, squares & circles as you drag.',
         cursor: 'crosshair'
     },
-    symmetry: {
-        title: 'Kaleidoscope Symmetry',
-        desc: 'Mirrors your strokes radially around the center into geometric art.',
-        cursor: 'crosshair'
-    },
     jelly: {
         title: 'Soft-Body Jelly Brush',
         desc: 'Click for a bouncy 4×4 Jell-O cube or drag to draw a squishy gelatin ribbon that wobbles on impact.',
@@ -107,7 +102,6 @@ export function selectTool(toolName) {
     };
     togglePanel('shapeOptions', toolName === 'shape');
     togglePanel('sprayOptions', toolName === 'spray');
-    togglePanel('symmetryOptions', toolName === 'symmetry');
     togglePanel('jellyOptions', toolName === 'jelly');
     togglePanel('fluidOptions', toolName === 'fluid');
     togglePanel('jointOptions', toolName === 'joint');
@@ -116,4 +110,17 @@ export function selectTool(toolName) {
     togglePanel('blackholeOptions', toolName === 'blackhole');
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('noteOptions', toolName === 'note');
+}
+
+// Kaleidoscope is a mode on top of the current brush, not a tool of its own
+export function setKaleidoscope(on) {
+    state.kaleidoscope = on;
+    const btn = document.getElementById('kaleidoscopeBtn');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.className = on
+        ? 'group relative flex items-center justify-center w-10 h-10 rounded-xl bg-fuchsia-500/25 text-fuchsia-300 ring-1 ring-fuchsia-400/60 transition-all shrink-0 cursor-pointer'
+        : 'group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer';
+    const panel = document.getElementById('symmetryOptions');
+    panel.classList.toggle('hidden', !on);
+    panel.classList.toggle('flex', on);
 }
