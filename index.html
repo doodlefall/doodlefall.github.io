@@ -132,7 +132,7 @@
             <button data-tool="spikes" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spikes (drag a line)">
                 <i data-lucide="triangle" class="w-5 h-5 text-rose-400"></i>
             </button>
-            <button data-tool="crate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Wooden Crate (drag a box)">
+            <button data-tool="crate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Block (drag a box of wood, metal, glass, TNT...)">
                 <i data-lucide="package" class="w-5 h-5 text-orange-400"></i>
             </button>
             <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
@@ -278,6 +278,12 @@
             </div>
 
             <!-- Fluid / Sand Sub-options -->
+            <div id="materialOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Material</label>
+                <div id="materialChips" class="grid grid-cols-5 gap-1"></div>
+                <p id="materialHint" class="text-[10px] text-zinc-400 leading-snug"></p>
+            </div>
+
             <div id="fluidOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Particle Material</label>
                 <div class="grid grid-cols-2 gap-1.5">
@@ -286,7 +292,7 @@
                     <button data-fluidtype="acid" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Runny, and dissolves whatever it touches">🧪 Acid</button>
                     <button data-fluidtype="lava" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Thick, heavy, and melts things fast">🌋 Lava</button>
                 </div>
-                <p class="text-[10px] text-zinc-400 leading-snug">Acid and lava melt anything that moves (walls and jelly are safe). Bigger things take longer.</p>
+                <p class="text-[10px] text-zinc-400 leading-snug">Acid and lava melt anything that moves (walls and jelly are safe). Bigger things take longer. Lava sets wood alight instead, water puts fires out, and acid can't touch glass or stone.</p>
             </div>
 
             <!-- Joint / Connector Sub-options -->

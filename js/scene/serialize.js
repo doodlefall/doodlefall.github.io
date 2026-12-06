@@ -7,6 +7,7 @@ import { makeHero } from '../challenges/levels.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
+import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
 import { clearCanvas } from './editing.js';
 import { setGravityState } from './simulation.js';
@@ -21,12 +22,14 @@ export function setEditorSaver(fn) {
 }
 
 export function serializeScene() {
-    const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
+    // Glass shards are left out: they have no shape a save can rebuild
+    const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.shard)));
     const bodyIndexMap = new Map();
     bodies.forEach((b, idx) => bodyIndexMap.set(b.id, idx));
 
     const serializedBodies = bodies.map(b => {
-        const meta = b.customMeta || {};
+        const meta = { ...(b.customMeta || {}) };
+        RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
         return {
             x: Math.round(b.position.x * 10) / 10,
             y: Math.round(b.position.y * 10) / 10,
@@ -203,9 +206,15 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
+            // A material sets how the body moves and looks again; crates saved before materials are wood
+            const material = meta.material || (meta.isGate ? 'wood' : null);
+            if (MATERIALS[material]) {
+                applyMaterial(body, material);
+                if (meta.obsidian || material === 'balloon') body.customMeta.color = color;
+            }
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
                 body.sleepThreshold = Infinity;
             }

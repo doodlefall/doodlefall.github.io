@@ -9,6 +9,7 @@ import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { autoSaveScene } from './serialize.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
+import { resetMaterialState } from '../physics/materials.js';
 
 // Returns the joints that went with the removed bodies
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
@@ -128,6 +129,7 @@ export function clearCanvas(silent = false) {
     state.portalPending = null;
     state.shockwaves = [];
     state.pendingDissolve.clear();
+    resetMaterialState([]);
     state.noteStart = null;
     clearRewindHistory();
     if (state.challenge) exitChallenge();

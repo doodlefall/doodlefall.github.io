@@ -1,6 +1,7 @@
 // Tool descriptions and switching the active tool.
 import { canvas } from '../core/canvas.js';
 import { state } from '../core/state.js';
+import { MATERIAL_TOOLS } from '../physics/materials.js';
 
 export const TOOL_META = {
     freehand: {
@@ -95,8 +96,8 @@ export const TOOL_META = {
         cursor: 'crosshair'
     },
     crate: {
-        title: 'Wooden Crate',
-        desc: 'Drag a box. Crates are loose, and acid melts them.',
+        title: 'Block',
+        desc: 'Drag a loose block of the material picked below. Plain makes a wooden crate.',
         cursor: 'crosshair'
     },
     eraser: {
@@ -130,6 +131,7 @@ export function selectTool(toolName) {
     togglePanel('sprayOptions', toolName === 'spray');
     togglePanel('jellyOptions', toolName === 'jelly');
     togglePanel('fluidOptions', toolName === 'fluid');
+    togglePanel('materialOptions', MATERIAL_TOOLS.includes(toolName) || toolName === 'crate');
     togglePanel('jointOptions', toolName === 'joint');
     togglePanel('thrusterOptions', toolName === 'thruster');
     togglePanel('bombOptions', toolName === 'bomb');

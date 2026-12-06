@@ -14,6 +14,7 @@ import { goTo, renameBase } from '../screens.js';
 import { openLevelPlay } from './custom-play.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
+import { MATERIALS, MATERIAL_NAMES } from '../../physics/materials.js';
 import { BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
 
 const SAVE_DELAY_MS = 400;
@@ -91,6 +92,26 @@ function settingsHtml() {
                 <div class="flex flex-col gap-1.5">
                     <span class="text-xs font-semibold text-zinc-300">Gravity points</span>
                     <div class="flex gap-1 p-1 rounded-xl bg-black/35 border border-white/5">${gravity}</div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <label class="flex flex-col gap-1.5">
+                        <span class="text-xs font-semibold text-zinc-300">Pieces are made of</span>
+                        <select data-setting="material" class="${FIELD}">
+                            <option value="">Plain</option>
+                            ${MATERIAL_NAMES.map(n => `<option value="${n}">${MATERIALS[n].emoji} ${MATERIALS[n].label}</option>`).join('')}
+                        </select>
+                        <span class="text-[10px] leading-snug text-zinc-500">For ink, shapes, spray and platforms.</span>
+                    </label>
+                    <label class="flex flex-col gap-1.5">
+                        <span class="text-xs font-semibold text-zinc-300">Liquid is</span>
+                        <select data-setting="fluidType" class="${FIELD}">
+                            <option value="">💧 Water</option>
+                            <option value="sand">⏳ Sand</option>
+                            <option value="acid">🧪 Acid</option>
+                            <option value="lava">🌋 Lava</option>
+                        </select>
+                        <span class="text-[10px] leading-snug text-zinc-500">What the liquid tool pours.</span>
+                    </label>
                 </div>
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-3">
@@ -257,6 +278,17 @@ export const editorScreen = {
                 }
                 changed();
             }));
+            modal.querySelectorAll('[data-setting]').forEach(sel => {
+                const key = sel.dataset.setting;
+                sel.value = (meta.toolSettings && meta.toolSettings[key]) || '';
+                sel.addEventListener('change', () => {
+                    const next = { ...(meta.toolSettings || {}) };
+                    if (sel.value) next[key] = sel.value;
+                    else delete next[key];
+                    meta.toolSettings = Object.keys(next).length > 0 ? next : null;
+                    scheduleSave();
+                });
+            });
             modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
                 meta.gravityDir = b.dataset.gravity;
                 changed();

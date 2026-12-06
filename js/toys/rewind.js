@@ -4,6 +4,7 @@ import { Body, Composite, Events, Sleeping, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
+import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
 
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
 const REWIND_MAX = 300; // 10 seconds
@@ -30,7 +31,8 @@ export function recordRewindSnapshot() {
         data[o + 4] = b.velocity.y;
         data[o + 5] = b.angularVelocity;
     }
-    state.history.push({ bodies, data });
+    // Heat, fires and fuses too (static bodies included: a burnt bridge comes back)
+    state.history.push({ bodies, data, mat: materialSnapshot() });
     if (state.history.length > REWIND_MAX) state.history.shift();
 }
 
@@ -91,6 +93,7 @@ export function restoreRewindSnapshot(index) {
         }));
         if (back.length > 0) Composite.add(world, back);
     }
+    if (snap.mat) restoreMaterialSnapshot(snap.mat);
     const isBead = b => b.customMeta && b.customMeta.isJellyNode;
     if (revive.some(isBead) || banish.some(isBead)) refreshJellyMembers();
     snapshotBodies = null;

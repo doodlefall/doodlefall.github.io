@@ -4,6 +4,7 @@ import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { drawLiquids } from './liquids.js';
+import { drawFires, drawMaterialBody } from './materials.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -56,6 +57,7 @@ export function drawPhysicsBodies() {
 
         const color = meta.color || '#818cf8';
         const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
+        if (meta.material && drawMaterialBody(b, meta, meltFade)) continue;
         ctx.save();
 
         // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)
@@ -213,4 +215,7 @@ export function drawPhysicsBodies() {
         });
         ctx.restore();
     }
+
+    // Flames on top of everything that burns
+    drawFires();
 }

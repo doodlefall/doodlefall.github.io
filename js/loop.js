@@ -6,6 +6,7 @@ import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
 import { processDissolves } from './physics/fluids.js';
+import { applyBalloonLift, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
 import { drawBackgroundGrid } from './render/background.js';
@@ -39,7 +40,9 @@ let lastBodyCount = -1;
 
 // One simulation step plus everything the new toys do around it
 export function physicsStep() {
-    applyGravityWells(Composite.allBodies(world));
+    const all = Composite.allBodies(world);
+    applyGravityWells(all);
+    applyBalloonLift(all);
     stepMotorsThrustersAndBreakables();
     stepSoftBodies();
     Engine.update(engine, FIXED_DT);
@@ -49,6 +52,7 @@ export function physicsStep() {
         if (state.portals.length > 0) stepPortals(bodies, constrained);
         if (state.attractors.length > 0) swallowIntoWells(bodies, constrained);
     }
+    stepMaterials();
     if (state.pendingDissolve.size > 0) processDissolves();
     if (state.challenge) checkChallengeGoal();
     if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();

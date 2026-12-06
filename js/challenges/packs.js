@@ -4,8 +4,10 @@ import { CHALLENGES } from './levels.js';
 import { levelRecord, loadProgress, starsOf, totalStars } from './progress.js';
 
 export const PACK_SIZE = 5;
-export const PACK_TITLES = ['First Steps', 'Getting Tricky', 'Hazard Zone', 'Master Class', 'Event Horizon'];
-export const STARS_TO_OPEN = [0, 5, 12, 20, 30]; // total stars needed for each pack
+export const PACK_TITLES = [
+    'First Steps', 'Getting Tricky', 'Hazard Zone', 'Master Class', 'Event Horizon', 'Material World', 'Chain Reactions'
+];
+export const STARS_TO_OPEN = [0, 5, 12, 20, 30, 36, 44]; // total stars needed for each pack
 
 export function packCount() {
     return Math.ceil(CHALLENGES.length / PACK_SIZE);

@@ -6,6 +6,7 @@ import { formatTime, scoreRun } from './scoring.js';
 import { Composite, mouseConstraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
+import { resetMaterialState } from '../physics/materials.js';
 import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
@@ -19,7 +20,10 @@ const FREE_TOOLS = ['grab', 'eraser'];
 
 // What the inspector sets for the tools. Levels hide it, so a level fixes these (its toolSettings over
 // these defaults), and leaving the level brings back the sandbox's own.
-const LEVEL_TOOL_DEFAULTS = { brushSize: 14, fluidType: 'water', wellMode: 'pull', wellStrength: 1, wellSwallow: true };
+const LEVEL_TOOL_DEFAULTS = {
+    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', wellMode: 'pull', wellStrength: 1,
+    wellSwallow: true
+};
 let sandboxToolSettings = null;
 
 function useLevelToolSettings(overrides) {
@@ -27,12 +31,14 @@ function useLevelToolSettings(overrides) {
         sandboxToolSettings = Object.fromEntries(Object.keys(LEVEL_TOOL_DEFAULTS).map(k => [k, state[k]]));
     }
     Object.assign(state, LEVEL_TOOL_DEFAULTS, overrides || {});
+    window.dispatchEvent(new CustomEvent('gravity-sketch:tool-settings'));
 }
 
 function restoreSandboxToolSettings() {
     if (!sandboxToolSettings) return;
     Object.assign(state, sandboxToolSettings);
     sandboxToolSettings = null;
+    window.dispatchEvent(new CustomEvent('gravity-sketch:tool-settings'));
 }
 
 const PICKUP_RADIUS = 16; // the ball (radius 15) collects a star pickup when they overlap
@@ -106,6 +112,7 @@ export function loadCustomLevel(def, levelId, prefix = '') {
         pieces: meta.pieces,
         par: meta.par,
         tools: meta.tools,
+        toolSettings: meta.toolSettings,
         goal: meta.goal,
         pickups: meta.pickups || [],
         hero,
@@ -144,7 +151,8 @@ function beginChallenge(spec) {
         result: null,
         goal: { ...spec.goal },
         hero: spec.hero,
-        levelBodies: bodies.filter(b => !b.isStatic),
+        // Moving pieces, and fixed ones that can burn, melt or break away
+        levelBodies: bodies.filter(b => !b.isStatic || (b.customMeta && b.customMeta.material)),
         levelConstraints: spec.constraints || [],
         tools: spec.tools && spec.tools.length > 0 ? spec.tools : null,
         solved: false,
@@ -181,7 +189,10 @@ export function exitChallenge() {
 export function retryChallenge() {
     const c = state.challenge;
     if (!c) return;
-    // Bring back level pieces that were eaten or melted, then snap everything back
+    // Pieces broken, bitten or melted off things go; level pieces that were eaten, burnt or melted come
+    // back; then everything snaps back, cold
+    const derived = Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.derived);
+    if (derived.length > 0) consumeBodies(derived, false);
     const inWorld = new Set(Composite.allBodies(world));
     const missing = c.levelBodies.filter(b => !inWorld.has(b));
     c.levelBodies.forEach(b => {
@@ -192,6 +203,7 @@ export function retryChallenge() {
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
     if (lostConstraints.length > 0) Composite.add(world, lostConstraints);
+    resetMaterialState(Composite.allBodies(world));
     resetAllPoses();
     c.solved = false;
     c.insideSteps = 0;

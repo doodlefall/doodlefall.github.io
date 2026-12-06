@@ -367,8 +367,8 @@ function biteBody(b, well, horizon) {
     const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
     pieces.forEach(p => {
         carryMotion(b, p);
-        // Rewinding to before the bite takes them away again; the next bite waits a moment
-        p.customMeta = { ...p.customMeta, color, wasConsumed: true, nextBiteAt: state.stepCounter + BITE_GAP };
+        // Rewinding to before the bite takes them away again (and a level's Retry); the next bite waits a moment
+        p.customMeta = { ...p.customMeta, color, wasConsumed: true, derived: true, nextBiteAt: state.stepCounter + BITE_GAP };
     });
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = joints.map(c => reattach(c, b, pieces)).filter(Boolean);

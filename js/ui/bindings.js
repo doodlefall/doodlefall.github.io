@@ -6,6 +6,7 @@ import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
+import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
 import { clearCanvas, redoLastAction, undoLastAction } from '../scene/editing.js';
 import { loadPresetContraption } from '../scene/presets.js';
 import { autoSaveScene, deserializeScene, serializeScene } from '../scene/serialize.js';
@@ -230,6 +231,10 @@ export function initUiBindings() {
         });
     });
 
+    initMaterialPicker();
+    // A level sets the tools up, and leaving it brings back the sandbox's own choices
+    window.addEventListener('gravity-sketch:tool-settings', syncMaterialPicker);
+
     document.querySelectorAll('.joint-type-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             state.jointType = btn.dataset.jtype;
@@ -419,4 +424,40 @@ export function initUiBindings() {
             state.boostKeyHeld = false;
         }
     });
+}
+
+// The inspector's Material chips: Plain plus every material. Exported so a level's settings can show theirs.
+const CHIP_ON = 'material-chip flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
+const CHIP_OFF = 'material-chip flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
+const PLAIN_HINT = 'bounce and friction come from the sliders.';
+
+export function syncMaterialPicker() {
+    document.querySelectorAll('.material-chip').forEach(chip => {
+        chip.className = (chip.dataset.material || null) === (state.material || null) ? CHIP_ON : CHIP_OFF;
+    });
+    const hint = document.getElementById('materialHint');
+    if (!hint) return;
+    const mat = state.material ? MATERIALS[state.material] : null;
+    hint.innerHTML = mat ? `<b class="text-zinc-200">${mat.label}:</b> ${mat.hint}` : `<b class="text-zinc-200">Plain:</b> ${PLAIN_HINT}`;
+}
+
+function initMaterialPicker() {
+    const box = document.getElementById('materialChips');
+    if (!box) return;
+    const chip = (name, emoji, label) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.material = name || '';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.textContent = emoji;
+        btn.addEventListener('click', () => {
+            state.material = name;
+            syncMaterialPicker();
+        });
+        box.appendChild(btn);
+    };
+    chip(null, '✨', 'Plain');
+    MATERIAL_NAMES.forEach(n => chip(n, MATERIALS[n].emoji, MATERIALS[n].label));
+    syncMaterialPicker();
 }

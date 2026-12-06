@@ -4,6 +4,8 @@ import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
+import { FLUID_TYPES } from '../physics/fluids.js';
+import { MATERIALS, applyMaterial } from '../physics/materials.js';
 
 // Offsets are in a ~700 x 480 box around the open middle of the screen (between the toolbars)
 // Where a level's 700 x 480 box sits in the world frame: clear of the tool rail on the left, the
@@ -50,6 +52,7 @@ export function makeCrate(x, y, w, h, fragile = 1) {
     const body = createPrimitiveShape('rectangle', x, y, w, h, WOOD_COLOR, false);
     if (!body) return null;
     body.customMeta.isGate = true;
+    applyMaterial(body, 'wood');
     if (fragile !== 1) body.customMeta.fragile = fragile;
     return body;
 }
@@ -81,7 +84,45 @@ function kit(P) {
             ];
             const body = Body.create({ parts, friction: 0.6, density: REALISTIC_DENSITY });
             body.customMeta = { color: WOOD_COLOR, isGate: true };
-            return body;
+            return applyMaterial(body, 'wood');
+        },
+        // A block of a material centred on (x, y); loose unless fixed
+        block(x, y, w, h, material, fixed = false) {
+            const c = P(x, y);
+            const body = createPrimitiveShape('rectangle', c.x, c.y, w, h, MATERIALS[material].color, fixed);
+            return applyMaterial(body, material);
+        },
+        // A plank of a material along points (fixed unless told otherwise)
+        plank(pts, material, fixed = true, thickness = 14) {
+            const body = createStrokeRigidBody(pts.map(at), thickness, MATERIALS[material].color, fixed);
+            return applyMaterial(body, material);
+        },
+        tnt(x, y, size = 36) {
+            return this.block(x, y, size, size, 'tnt');
+        },
+        // A pool of liquid filling the box from (x0, y0) to (x1, y1), drop by drop: a list of bodies
+        pool(x0, y0, x1, y1, kind) {
+            const type = FLUID_TYPES[kind];
+            const r = 14 * type.radius;
+            const step = r * 2 + 0.6;
+            const drops = [];
+            for (let y = y1 - r; y >= y0 + r; y -= step) {
+                for (let x = x0 + r; x <= x1 - r; x += step) {
+                    const c = P(x, y);
+                    const d = Bodies.circle(c.x, c.y, r, {
+                        restitution: type.restitution,
+                        friction: type.friction,
+                        frictionStatic: type.frictionStatic,
+                        density: REALISTIC_DENSITY * type.density,
+                        frictionAir: 0.12,
+                        customMeta: { color: type.color, isFluid: true, fluidKind: kind, radius: r }
+                    });
+                    if (type.alwaysAwake) d.sleepThreshold = Infinity;
+                    recordPoseSnapshot(d);
+                    drops.push(d);
+                }
+            }
+            return drops;
         },
         // Pin a body's centre to a fixed point so it can only rotate (seesaws, flaps)
         pin(body) {
@@ -704,6 +745,285 @@ export const CHALLENGES = [
                 ],
                 hero,
                 goal: { x: 67, y: 13, w: 186, h: 132 }
+            };
+        }
+    },
+
+    // ---- Material World: one material's property each ----
+    {
+        id: 'kindling',
+        title: 'Kindling',
+        difficulty: 1,
+        hint: 'The ball rests on a bridge of stone and wood. Stone shrugs off lava; wood burns.',
+        pieces: 1,
+        par: 1,
+        pickups: [[45, 100]],
+        tools: ['fluid'],
+        toolSettings: { fluidType: 'lava' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(45, 8);
+            return {
+                bodies: [
+                    K.cup([[-70, 50], [-70, 150], [70, 150], [70, 50]]),
+                    K.plank([[-110, 30], [-10, 30]], 'stone'),
+                    K.plank([[-10, 30], [110, 30]], 'wood'),
+                    hero
+                ],
+                hero,
+                goal: { x: -63, y: 70, w: 126, h: 73 }
+            };
+        }
+    },
+    {
+        id: 'raft',
+        title: 'Raft',
+        difficulty: 2,
+        hint: 'The ball sinks in water, and so does metal. Your blocks are wood, and wood floats.',
+        pieces: 2,
+        par: 1,
+        pickups: [[0, 10]],
+        tools: ['shape'],
+        toolSettings: { material: 'wood' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-300, -103);
+            return {
+                bodies: [
+                    K.wall([[-330, -90], [-150, 0]]),
+                    K.wall([[-150, 0], [-150, 120], [150, 120], [150, 40], [210, 50]]),
+                    ...K.pool(-142, 44, 142, 112, 'water'),
+                    K.cup([[210, 50], [210, 140], [320, 140], [320, 30]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 217, y: 70, w: 96, h: 63 }
+            };
+        }
+    },
+    {
+        id: 'glass-floor',
+        title: 'Glass Floor',
+        difficulty: 2,
+        hint: 'Two panes of glass hold the ball up. Glass breaks under a heavy blow, and your blocks are metal.',
+        pieces: 2,
+        par: 1,
+        pickups: [[0, -5]],
+        tools: ['shape'],
+        toolSettings: { material: 'metal' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(0, -81);
+            return {
+                bodies: [
+                    K.cup([[-80, 60], [-80, 170], [80, 170], [80, 60]]),
+                    K.block(0, 50, 200, 12, 'glass', true),
+                    K.block(0, -60, 200, 12, 'glass', true),
+                    hero
+                ],
+                hero,
+                goal: { x: -73, y: 70, w: 146, h: 93 }
+            };
+        }
+    },
+    {
+        id: 'bounce-house',
+        title: 'Bounce House',
+        difficulty: 3,
+        hint: 'The wall is too tall to climb. Rubber bounces things back almost as high as they fell from.',
+        pieces: 2,
+        par: 1,
+        pickups: [[-60, -60]],
+        tools: ['wall'],
+        toolSettings: { material: 'rubber' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-305, -172);
+            return {
+                bodies: [
+                    K.wall([[-330, -160], [-200, -100]]),
+                    K.wall([[-330, 150], [60, 150]]),
+                    K.wall([[60, 150], [60, -90]]),
+                    K.cup([[60, 150], [290, 150], [290, 40]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 68, y: 80, w: 215, h: 63 }
+            };
+        }
+    },
+    {
+        id: 'thin-ice',
+        title: 'Thin Ice',
+        difficulty: 2,
+        hint: 'A block of ice jams the funnel. Ice melts near heat, and the water runs away.',
+        pieces: 1,
+        par: 1,
+        pickups: [[0, 15]],
+        tools: ['fluid'],
+        toolSettings: { fluidType: 'lava' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(0, -82);
+            return {
+                bodies: [
+                    K.wall([[-150, -130], [-34, -10]]),
+                    K.wall([[150, -130], [34, -10]]),
+                    K.block(0, -52, 90, 30, 'ice'),
+                    K.cup([[-70, 40], [-70, 150], [70, 150], [70, 40]]),
+                    hero
+                ],
+                hero,
+                goal: { x: -63, y: 60, w: 126, h: 83 }
+            };
+        }
+    },
+
+    // ---- Chain Reactions: one material sets off the next ----
+    {
+        id: 'hot-plate',
+        title: 'Hot Plate',
+        difficulty: 3,
+        hint: 'Lava is sealed in a metal tray, and a wooden gate holds the ball. Metal carries heat; wood burns.',
+        pieces: 2,
+        par: 1,
+        pickups: [[80, -20]],
+        tools: ['wall'],
+        toolSettings: { material: 'metal' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(290, -139);
+            return {
+                bodies: [
+                    K.plank([[-310, -140], [-310, -70], [-200, -70], [-200, -140], [-310, -140]], 'metal', true, 12),
+                    ...K.pool(-303, -133, -207, -77, 'lava'),
+                    K.plank([[-330, -56], [-180, -56]], 'stone'),
+                    K.wall([[310, -120], [130, -80]]),
+                    K.plank([[118, -160], [118, -60]], 'wood'),
+                    K.cup([[0, 40], [0, 150], [200, 150], [200, 40]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 7, y: 60, w: 186, h: 83 }
+            };
+        }
+    },
+    {
+        id: 'furnace',
+        title: 'Furnace',
+        difficulty: 4,
+        hint: 'The plug under the ball is ice, in a sealed metal pot. Coal is hard to light, then burns long and hot.',
+        pieces: 1,
+        par: 1,
+        pickups: [[100, 45]],
+        tools: ['fluid'],
+        toolSettings: { fluidType: 'lava', brushSize: 8 },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(0, -54);
+            return {
+                bodies: [
+                    K.plank([[-150, -160], [-150, -30], [-70, -30], [-34, 0]], 'metal', true, 12),
+                    K.plank([[150, -160], [150, -30], [70, -30], [34, 0]], 'metal', true, 12),
+                    K.plank([[-150, -160], [150, -160]], 'metal', true, 12),
+                    K.block(0, -27, 80, 24, 'ice'),
+                    K.plank([[-200, 26], [-60, 26]], 'stone'),
+                    K.block(-170, 0, 40, 36, 'coal'),
+                    K.block(-128, 0, 40, 36, 'coal'),
+                    K.block(-86, 0, 40, 36, 'coal'),
+                    K.wall([[-30, 40], [190, 90]]),
+                    K.cup([[205, 100], [205, 170], [320, 170], [320, 80]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 212, y: 115, w: 101, h: 48 }
+            };
+        }
+    },
+    {
+        id: 'acid-bath',
+        title: 'Acid Bath',
+        difficulty: 4,
+        hint: 'Acid stands in a glass beaker over the crates. Glass shatters in a blast; acid eats wood. Mind the spikes.',
+        pieces: 1,
+        par: 1,
+        pickups: [[120, -10]],
+        tools: ['bomb'],
+        toolSettings: { brushSize: 8 },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-300, -59);
+            return {
+                bodies: [
+                    K.wall([[-330, -40], [190, 30]]),
+                    K.spikes([[-330, -150], [-220, -150]]),
+                    K.plank([[-200, -120], [-30, -120]], 'stone'),
+                    K.plank([[-180, -210], [-180, -131], [-70, -131], [-70, -210]], 'glass', true, 8),
+                    ...K.pool(-175, -195, -75, -136, 'acid'),
+                    K.crate(-60, -36, 40, 40),
+                    K.crate(-60, -77, 40, 40),
+                    K.cup([[205, 50], [205, 150], [320, 150], [320, 30]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 212, y: 70, w: 101, h: 73 }
+            };
+        }
+    },
+    {
+        id: 'powder-keg',
+        title: 'Powder Keg',
+        difficulty: 4,
+        hint: 'Heat lights a fuse, and a blast sets off the next. The ball waits on a wooden lid.',
+        pieces: 1,
+        par: 1,
+        pickups: [[250, -110]],
+        tools: ['fluid'],
+        toolSettings: { fluidType: 'lava' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(240, -49);
+            return {
+                bodies: [
+                    K.plank([[-320, -20], [60, -20]], 'stone'),
+                    K.tnt(-280, -46),
+                    K.tnt(-175, -46),
+                    K.tnt(-70, -46),
+                    K.tnt(35, -46),
+                    K.cup([[90, -10], [90, 140], [290, 140], [290, -200]]),
+                    K.wall([[268, -10], [290, -10]], 14),
+                    K.block(182, -26, 190, 16, 'wood'),
+                    K.tnt(120, -52),
+                    hero
+                ],
+                hero,
+                goal: { x: 97, y: 0, w: 186, h: 133 }
+            };
+        }
+    },
+    {
+        id: 'up-up-and-away',
+        title: 'Up, Up and Away',
+        difficulty: 5,
+        hint: 'The cup is up high. Balloons lift whatever they are tied to, and pop on spikes.',
+        pieces: 4,
+        par: 2,
+        pickups: [[-100, -30]],
+        tools: ['shape', 'joint'],
+        toolSettings: { material: 'balloon', singleShapeType: 'circle' },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-250, 127);
+            return {
+                bodies: [
+                    K.wall([[-330, 150], [330, 150]]),
+                    K.wall([[-330, -20], [150, -260]]),
+                    K.spikes([[150, -262], [320, -262]]),
+                    K.cup([[60, -40], [60, 40], [300, 40], [300, -60]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 67, y: -20, w: 226, h: 53 }
             };
         }
     }

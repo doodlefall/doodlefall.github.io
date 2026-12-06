@@ -4,6 +4,7 @@ import { playCollisionNote } from '../audio/audio.js';
 import { Events, engine } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { FLUID_TYPES, corrode } from './fluids.js';
+import { materialImpact } from './materials.js';
 import { ringNoteBlock } from '../toys/notes.js';
 
 export const MAX_SPARKS = 400;
@@ -27,6 +28,9 @@ export function initCollisions() {
             if (corrosiveA !== corrosiveB) {
                 corrode(corrosiveA ? parentB : parentA, corrosiveA ? parentA : parentB, collision);
             }
+
+            // Glass breaks, TNT goes off on a hard hit, balloons pop on spikes and shards
+            materialImpact(parentA, parentB, impactSpeed, collision);
 
             // Challenge spikes pop the golden ball
             if (metaA && metaB && ((metaA.isHero && metaB.hazard) || (metaB.isHero && metaA.hazard))) {

@@ -116,13 +116,16 @@ export function drawInteractivePreviewsAndParticles() {
             const p = sparks[i];
             p.x += p.vx;
             p.y += p.vy;
-            p.life -= 0.035;
+            if (p.ga) p.vy += p.ga; // flames and smoke rise (ga < 0), embers fall
+            p.life -= p.decay || 0.035;
             if (p.life <= 0) continue;
             sparks[keep++] = p;
-            ctx.globalAlpha = p.life;
+            ctx.globalAlpha = p.grow ? p.life * 0.7 : p.life;
             ctx.fillStyle = p.color;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, 2.6 * p.life, 0, Math.PI * 2);
+            // Sparks shrink as they fade; smoke and steam (grow) spread out
+            const r = p.grow ? (p.size || 3) * (2.2 - p.life * 1.2) : (p.size || 2.6) * p.life;
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
         }
         sparks.length = keep;

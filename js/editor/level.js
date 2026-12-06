@@ -1,14 +1,18 @@
 // The level being built in the editor, scene format v4, the checks a level must pass, and the editor's
-// own tools: the ball, the goal zone, star pickups, spikes and crates.
+// own tools: the ball, the goal zone, star pickups, spikes and blocks (wooden crates, or any material).
 //
 // Scene format v4 = a v3 scene (bodies, joints, wells, portals...) plus
-//   level: { title, hint, pieces, par, tools, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}] }
+//   level: { title, hint, pieces, par, tools, toolSettings, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}] }
+// toolSettings (optional): what the player's pieces are made of and which liquid they pour, see TOOL_SETTINGS
 // The ball is the body whose meta has isHero. Everything in the scene belongs to the level.
 import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
 import { Body, Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
+import { createPrimitiveShape } from '../physics/factories.js';
+import { FLUID_TYPES } from '../physics/fluids.js';
+import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { overlapsScene } from '../physics/overlap.js';
 import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene, serializeScene } from '../scene/serialize.js';
@@ -29,7 +33,26 @@ const MIN_CRATE = 14;
 const PICKUP_HIT = 20;
 
 export function defaultMeta() {
-    return { title: 'Untitled level', hint: '', pieces: 3, par: 2, tools: null, gravityDir: 'down' };
+    return { title: 'Untitled level', hint: '', pieces: 3, par: 2, tools: null, toolSettings: null, gravityDir: 'down' };
+}
+
+// The tool settings a level may fix (the inspector is hidden in levels): each key's check
+const TOOL_SETTINGS = {
+    material: v => typeof v === 'string' && !!MATERIALS[v],
+    fluidType: v => typeof v === 'string' && !!FLUID_TYPES[v],
+    wellMode: v => v === 'pull' || v === 'push',
+    wellStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 3,
+    wellSwallow: v => typeof v === 'boolean',
+    brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
+    singleShapeType: v => ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'].includes(v)
+};
+
+// Only known settings with sensible values; null when nothing is left
+export function cleanToolSettings(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    Object.keys(TOOL_SETTINGS).forEach(k => { if (TOOL_SETTINGS[k](raw[k])) out[k] = raw[k]; });
+    return Object.keys(out).length > 0 ? out : null;
 }
 
 function heroes() {
@@ -55,6 +78,7 @@ export function loadLevelIntoEditor(def) {
     const meta = { ...defaultMeta() };
     ['title', 'hint', 'pieces', 'par', 'gravityDir'].forEach(k => { if (level[k] !== undefined) meta[k] = level[k]; });
     meta.tools = Array.isArray(level.tools) && level.tools.length > 0 ? [...level.tools] : null;
+    meta.toolSettings = cleanToolSettings(level.toolSettings);
     state.editorLevel = {
         meta,
         goal: level.goal ? { ...level.goal } : null,
@@ -107,6 +131,7 @@ export function sanitizeLevelDef(raw) {
             pieces,
             par: within(L.par, 1, pieces, pieces),
             tools: tools.length > 0 ? tools : null,
+            toolSettings: cleanToolSettings(L.toolSettings),
             gravityDir: GRAVITY_DIRS.includes(L.gravityDir) ? L.gravityDir : 'down',
             goal,
             pickups: (Array.isArray(L.pickups) ? L.pickups : [])
@@ -202,12 +227,20 @@ export function editorPointerUp(pt, add) {
         if (body) add([{ bodies: [body], constraints: [] }]);
     } else if (drag.tool === 'crate') {
         if (r.w < MIN_CRATE && r.h < MIN_CRATE) return;
-        const body = makeCrate(r.x + r.w / 2, r.y + r.h / 2, Math.max(MIN_CRATE, r.w), Math.max(MIN_CRATE, r.h));
+        const body = makeBlock(r.x + r.w / 2, r.y + r.h / 2, Math.max(MIN_CRATE, r.w), Math.max(MIN_CRATE, r.h));
         if (body) {
             recordPoseSnapshot(body);
             add([{ bodies: [body], constraints: [] }]);
         }
     }
+}
+
+// A loose block of the inspector's material: a wooden crate unless another material is picked
+function makeBlock(x, y, w, h) {
+    const material = state.material || 'wood';
+    if (material === 'wood') return makeCrate(x, y, w, h);
+    const body = createPrimitiveShape('rectangle', x, y, w, h, MATERIALS[material].color, false);
+    return body && applyMaterial(body, material);
 }
 
 // The eraser takes star pickups too

@@ -22,6 +22,7 @@ export const state = {
     sprayShape: 'mixed',
     jellyFirmness: 'classic', // 'jiggly', 'classic', 'firm'
     fluidType: 'water',
+    material: null, // what drawn bodies are made of (physics/materials.js); null: the usual plastic
     jointType: 'rod', // 'rod', 'spring', 'pin'
     motorEnabled: false,
     motorSpeed: 3.0,
@@ -71,6 +72,8 @@ export const state = {
     shake: 0,
     pointerInCanvas: false,
     pendingDissolve: new Set(),
+    pendingShatter: new Map(), // glass to break after this step -> where it was hit
+    pendingPop: new Set(), // balloons to pop after this step
     // Rewind
     history: [], // { bodies, data: Float32Array(6 per body) }
     timePaused: false,

@@ -11,6 +11,7 @@ import { screenToWorld } from '../core/view.js';
 import { recordPoseSnapshot, wakeBodiesAround, wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
+import { MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
 import { bodiesTouch, jellyEnclosesScene, overlapsScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
@@ -105,6 +106,9 @@ function addDrawn(items) {
     if (blocked > 0) showToast(blocked === items.length ? BLOCKED_TOAST : `${BLOCKED_TOAST}: skipped ${blocked} of ${items.length}`);
     if (accepted.length === 0) return [];
     const bodies = accepted.flatMap(a => a.bodies);
+    if (state.material && MATERIAL_TOOLS.includes(state.activeTool)) {
+        bodies.forEach(b => { if (!b.customMeta || !b.customMeta.isFluid) applyMaterial(b, state.material); });
+    }
     const constraints = accepted.flatMap(a => a.constraints || []);
     const jellyGroups = accepted.map(a => a.jellyGroup).filter(Boolean);
     Composite.add(world, [...bodies, ...constraints]);

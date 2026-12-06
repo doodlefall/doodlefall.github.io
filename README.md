@@ -17,7 +17,8 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `index.html`: the page markup; `css/styles.css`: the few styles Tailwind doesn't cover.
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
 - `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups.
-- `js/physics/`: building bodies, jelly, fluids, collisions, motors and thrusters, the arena walls.
+- `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
+  thrusters, the arena walls.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
@@ -63,16 +64,43 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. Drag it around with the grab tool.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
-- **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe.
+- **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
+  of a material react their own way (see Materials).
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
   glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. Low graphics
   quality draws plain droplets instead.
 
+## Materials
+
+Ink, shapes, spray and platforms can be made of a material: pick it in the brush panel (Plain is the old
+behaviour, with bounce and friction from the sliders). Each material has its own weight, grip and bounce, its
+own look, and its own reactions. Heat drives most of them: every material body warms up and cools down, heat
+flows between things that touch, and fire warms what sits just above it.
+
+| Material | Moves | Reacts |
+|---|---|---|
+| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal); acid eats it |
+| 🔩 Metal | heavy, sinks | carries heat fast and glows red to yellow; never burns; water cools it with steam |
+| ⚫ Coal | heavy | hard to light, then burns long and very hot; water puts it out, but it relights easily |
+| 🧊 Ice | slippery, floats | melts near heat into water drops; lava on it freezes into stone |
+| 🔷 Glass | see-through | shatters on a hard hit or a heavy weight, and in blasts; acid can't touch it; hot glass cracks in water |
+| 🟣 Rubber | very bouncy, grippy | burns fast with black smoke; a fixed rubber platform is a trampoline |
+| 🪨 Stone | heavy | barely reacts: acid and lava only warm it |
+| 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; the blast lights, breaks and pops things |
+| 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat and blasts |
+
+Water puts fires out. Lava meeting water leaves a pebble of dark stone. Nothing reacts while gravity is off, so a
+level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what
+burnt, melted or shattered and clears the pieces it broke into. Wooden crates are wood. Saves keep each body's
+material; heat and fire are not saved.
+
 ## Challenges
 
-Play (on the main menu) has twenty-five puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in five packs of five; stars open the later packs (5, 12, 20 and 30 stars in total). The last
-pack, Event Horizon, is about black holes biting things apart.
+Play (on the main menu) has thirty-five puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in seven packs of five; stars open the later packs (5, 12, 20, 30, 36 and 44 stars in total).
+Event Horizon is about black holes biting things apart; Material World gives each level one material to use
+(wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
+with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 
@@ -91,8 +119,8 @@ starts the clock and the pickups over.
 
 - The small stars on a level card (★ to ★★★★★) show how hard it is; they get harder as you go.
 - Each level allows only some tools, and only those are on the toolbar. Grab and the eraser are always allowed.
-  The level sets the tools up too (acid for the liquid, a white hole instead of a black one, a stronger pull),
-  since the inspector is hidden in levels.
+  The level sets the tools up too (acid or lava for the liquid, what your pieces are made of, a white hole
+  instead of a black one, a stronger pull), since the inspector is hidden in levels.
 - Red spikes pop the ball. Press Retry to try again.
 - Some levels place their own black holes, white holes and portals; the eraser and the grab tool leave those alone.
 - The ball is too dense for a black hole to swallow, so a black hole only pulls it.
@@ -106,10 +134,11 @@ level's own pieces at the top of the toolbar:
 - **Goal zone**: drag a rectangle. Drawing a new one replaces the old one.
 - **Star pickup**: up to three. The eraser removes them.
 - **Spikes**: drag a line. They pop the ball.
-- **Crate**: drag a box. Crates are loose, and acid melts them.
+- **Block**: drag a loose box of the material picked in the brush panel (Plain makes a wooden crate). For fixed
+  material pieces, draw a platform with a material.
 
-**Settings** sets the title, the hint, the piece limit and par, which tools the player may use, and which way gravity
-points. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
+**Settings** sets the title, the hint, the piece limit and par, which tools the player may use, what the player's
+pieces are made of and what the liquid tool pours, and which way gravity points. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
 the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only
 starts when the level has one ball and a goal zone, and the ball doesn't start inside the goal; the bar lists
 what is missing.
