@@ -18,7 +18,7 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then loads the first scene.
 - `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups.
 - `js/physics/`: building bodies, jelly, fluids, collisions, motors and thrusters, the arena walls.
-- `js/scene/`: gravity and simulation controls, editing (undo, clear, eraser), save/load and presets.
+- `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels and challenge mode.
@@ -34,7 +34,7 @@ Modules only declare things when imported; anything with side effects lives in a
 - Picking a preset or challenge in the menu loads it straight away.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
-- **Ctrl+Z** undoes the last thing you drew.
+- **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** (or the rewind button) to run time backwards; the bar at the bottom scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
 - Sound starts muted; the speaker button in the top bar turns it on.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.
@@ -50,7 +50,7 @@ Modules only declare things when imported; anything with side effects lives in a
 ## Challenges
 
 The preset menu has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
-Undo gives a piece back, Retry snaps everything back without losing your pieces, and solved levels get a tick.
+Undo gives a piece back (Redo spends it again), Retry snaps everything back without losing your pieces, and solved levels get a tick.
 
 - Stars (★ to ★★★★★) show how hard a level is; they get harder as you go.
 - Many levels allow only some tools: the others are dimmed on the toolbar, and the hint lists the allowed ones.

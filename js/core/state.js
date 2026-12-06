@@ -48,6 +48,7 @@ export const state = {
     pointerPos: { x: 0, y: 0 },
     // History & Entity registries
     actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }
+    redoStack: [], // undone actions, newest last
     initialSnapshots: new Map(), // body.id -> { x, y, angle }
     jellyGroups: [], // { nodes: [...], perimeter: [...], nodeRadius, color }
     thrusters: [], // { body, localPos, localDir, power, autoFire, color }

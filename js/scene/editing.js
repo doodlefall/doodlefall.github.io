@@ -1,22 +1,24 @@
 // Removing things: undo, clear and the eraser.
-import { exitChallenge, isLockedInChallenge, refundChallengePiece } from '../challenges/challenge.js';
+import { exitChallenge, isLockedInChallenge, reclaimChallengePiece, refundChallengePiece } from '../challenges/challenge.js';
 import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
-import { wakeAllBodies, wakeBody } from '../physics/body-utils.js';
+import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-utils.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { autoSaveScene } from './serialize.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 
+// Returns the joints that went with the removed bodies
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
+    let orphanConstraints = [];
     if (constraintsToRemove.length > 0) {
         Composite.remove(world, constraintsToRemove);
     }
     if (bodiesToRemove.length > 0) {
         const bodySet = new Set(bodiesToRemove);
         // Remove any constraints attached to deleted bodies
-        const orphanConstraints = Composite.allConstraints(world).filter(c =>
+        orphanConstraints = Composite.allConstraints(world).filter(c =>
             (c.bodyA && bodySet.has(c.bodyA)) || (c.bodyB && bodySet.has(c.bodyB))
         );
         if (orphanConstraints.length > 0) {
@@ -39,16 +41,32 @@ function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGrou
     if (bodiesToRemove.length > 0 || constraintsToRemove.length > 0) {
         wakeAllBodies();
     }
+    return orphanConstraints;
+}
+
+// Undone actions, newest last, for Redo. Each remembers how the history looked right after it was undone:
+// once something new has been done since, the redo list is out of date and is dropped.
+function redoIsStale(rec) {
+    const h = state.actionHistory;
+    return rec.historyLen !== h.length || rec.historyTop !== h[h.length - 1];
+}
+
+function dropStaleRedo() {
+    const stack = state.redoStack;
+    if (stack.length > 0 && redoIsStale(stack[stack.length - 1])) stack.length = 0;
 }
 
 export function undoLastAction() {
     while (state.actionHistory.length > 0) {
+        dropStaleRedo();
         const entry = state.actionHistory.pop();
-        removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
+        const orphans = removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
         if (entry.jellyGroups) state.jellyGroups = state.jellyGroups.filter(g => !entry.jellyGroups.includes(g));
         if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
         refundChallengePiece(entry);
+        const h = state.actionHistory;
+        state.redoStack.push({ entry, orphans, historyLen: h.length, historyTop: h[h.length - 1] });
         showToast('Undid last action');
         autoSaveScene();
         return;
@@ -56,10 +74,46 @@ export function undoLastAction() {
     showToast('Nothing left to undo');
 }
 
+export function redoLastAction() {
+    dropStaleRedo();
+    const rec = state.redoStack.pop();
+    if (!rec) {
+        showToast('Nothing to redo');
+        return;
+    }
+    const { entry } = rec;
+    if (!reclaimChallengePiece(entry)) {
+        state.redoStack.push(rec);
+        return;
+    }
+    // Things a black hole ate or acid melted before the undo stay gone
+    const bodies = (entry.bodies || []).filter(b => !(b.customMeta && b.customMeta.consumed));
+    if (bodies.length > 0) {
+        Composite.add(world, bodies);
+        bodies.forEach(recordPoseSnapshot);
+    }
+    // Joints come back only if both of their ends are there
+    const present = new Set(Composite.allBodies(world));
+    const joints = [...new Set([...(entry.constraints || []), ...rec.orphans])]
+        .filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
+    if (joints.length > 0) Composite.add(world, joints);
+    [entry.jellyGroup, ...(entry.jellyGroups || [])].forEach(g => {
+        if (g && !state.jellyGroups.includes(g)) state.jellyGroups.push(g);
+    });
+    if (entry.attractor) state.attractors.push(entry.attractor);
+    if (entry.portal) state.portals.push(entry.portal);
+    if (entry.thruster && present.has(entry.thruster.body)) state.thrusters.push(entry.thruster);
+    state.actionHistory.push(entry);
+    wakeAllBodies();
+    showToast('Redid last action');
+    autoSaveScene();
+}
+
 export function clearCanvas(silent = false) {
     Composite.clear(world, false);
     Composite.add(world, mouseConstraint);
     state.actionHistory = [];
+    state.redoStack = [];
     state.initialSnapshots.clear();
     state.jellyGroups = [];
     state.thrusters = [];

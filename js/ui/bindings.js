@@ -6,7 +6,7 @@ import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
-import { clearCanvas, undoLastAction } from '../scene/editing.js';
+import { clearCanvas, redoLastAction, undoLastAction } from '../scene/editing.js';
 import { loadPresetContraption } from '../scene/presets.js';
 import { autoSaveScene, deserializeScene, serializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState, triggerPulseImpulse } from '../scene/simulation.js';
@@ -39,6 +39,7 @@ export function initUiBindings() {
     document.getElementById('pulseBtn').addEventListener('click', triggerPulseImpulse);
     document.getElementById('resetPoseBtn').addEventListener('click', resetAllPoses);
     document.getElementById('undoBtn').addEventListener('click', undoLastAction);
+    document.getElementById('redoBtn').addEventListener('click', redoLastAction);
     document.getElementById('clearBtn').addEventListener('click', () => clearCanvas(false));
 
     // Audio toggle
@@ -340,7 +341,12 @@ export function initUiBindings() {
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();
-            undoLastAction();
+            if (e.shiftKey) redoLastAction();
+            else undoLastAction();
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'y') {
+            e.preventDefault();
+            redoLastAction();
         }
         if ((e.key === 'k' || e.key === 'K') && !e.repeat && !e.ctrlKey && !e.metaKey
             && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {

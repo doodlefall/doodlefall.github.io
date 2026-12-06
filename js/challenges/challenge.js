@@ -195,6 +195,17 @@ export function refundChallengePiece(entry) {
     updateChallengeHud();
 }
 
+// Redoing a piece costs it again; false if none are left
+export function reclaimChallengePiece(entry) {
+    const c = state.challenge;
+    if (!c || !entry.challengeStroke) return true;
+    if (state.actionHistory.some(e => e.challengeStroke === entry.challengeStroke)) return true;
+    if (!challengeAllowsNewPiece()) return false;
+    c.used++;
+    updateChallengeHud();
+    return true;
+}
+
 export function checkChallengeGoal() {
     const c = state.challenge;
     if (!c || c.solved) return;
