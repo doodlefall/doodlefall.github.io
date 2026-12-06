@@ -1,5 +1,5 @@
 // The pause menu over a level or the sandbox (Esc, or the menu button).
-import { restartChallenge } from '../../challenges/challenge.js';
+import { restartChallenge, retryChallenge } from '../../challenges/challenge.js';
 import { leaveLevel } from './custom-play.js';
 import { state } from '../../core/state.js';
 import { closeScreen, currentBase, goTo } from '../screens.js';
@@ -18,6 +18,12 @@ export const pauseScreen = {
         let subtitle = where === 'editor' ? 'Level editor' : 'Sandbox';
         if (testing) subtitle = escapeHtml(`${state.challenge.level.prefix || ''}${state.challenge.level.title}`);
         else if (inLevel) subtitle = `Level ${state.challenge.index + 1}: ${escapeHtml(state.challenge.level.title)}`;
+        const c = state.challenge;
+        const progress = inLevel ? [
+            `${c.used} of ${c.maxPieces} piece${c.maxPieces === 1 ? '' : 's'} used`,
+            `par ${c.par}`,
+            c.pickups.length ? `${c.pickups.filter(p => p.taken).length} of ${c.pickups.length} stars picked up` : ''
+        ].filter(Boolean).join(' · ') : '';
         layer.innerHTML = `
         <div class="absolute inset-0 bg-black/55 backdrop-blur-sm" data-act="resume"></div>
         <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
@@ -25,22 +31,29 @@ export const pauseScreen = {
                 <div class="flex flex-col items-center gap-1 text-center">
                     <h2 class="text-2xl font-bold text-white">Paused</h2>
                     <p class="text-xs text-zinc-400">${subtitle}</p>
+                    ${inLevel && c.level.hint ? `<p class="text-xs text-zinc-300 mt-1">${escapeHtml(c.level.hint)}</p>` : ''}
+                    ${progress ? `<p class="text-[11px] text-indigo-300 mt-1">${progress}</p>` : ''}
                 </div>
                 <div class="flex flex-col gap-2.5">
                     <button data-act="resume" class="${BTN_PRIMARY}">${icon('play', 'w-5 h-5')}Resume</button>
-                    ${inLevel ? `<button data-act="restart" class="${BTN}">${icon('rotate-ccw', 'w-4 h-4')}Restart level</button>` : ''}
+                    ${inLevel ? `<button data-act="retry" class="${BTN}" title="Snap everything back and keep your pieces">${icon('rotate-ccw', 'w-4 h-4')}Retry</button>` : ''}
+                    ${inLevel ? `<button data-act="restart" class="${BTN}" title="Start over without your pieces">${icon('refresh-ccw', 'w-4 h-4')}Restart level</button>` : ''}
                     <button data-act="options" class="${BTN}">${icon('settings', 'w-4 h-4')}Options</button>
                     ${inLevel && !testing ? `<button data-act="levels" class="${BTN}">${icon('layout-grid', 'w-4 h-4')}Level select</button>` : ''}
                     ${testing ? `<button data-act="leave" class="${BTN}">${icon(leaveLevel.icon, 'w-4 h-4')}${leaveLevel.label}</button>` : ''}
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
+                ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · hold R: rewind · Esc: pause</p>` : ''}
             </div>
         </div>`;
         drawIcons();
         layer.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => {
             const act = el.dataset.act;
             if (act === 'resume') closeScreen();
-            else if (act === 'restart') {
+            else if (act === 'retry') {
+                closeScreen();
+                retryChallenge();
+            } else if (act === 'restart') {
                 closeScreen();
                 restartChallenge();
             } else if (act === 'leave') goTo(leaveLevel.route, { replace: true });

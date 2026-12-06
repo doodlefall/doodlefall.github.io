@@ -1,7 +1,6 @@
 // Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
 import { applyMasterVolume, audioReady, playToneNote } from '../audio/audio.js';
 import { restartChallenge, retryChallenge } from '../challenges/challenge.js';
-import { levelUnlocked } from '../challenges/packs.js';
 import { Composite, world } from '../core/engine.js';
 import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
@@ -94,6 +93,8 @@ export function initUiBindings() {
     });
     document.getElementById('optionsBtn').addEventListener('click', () => goTo('options'));
     document.getElementById('menuBtn').addEventListener('click', () => goTo('pause'));
+    document.getElementById('levelPauseBtn').addEventListener('click', () => goTo('pause'));
+    document.getElementById('levelGoBtn').addEventListener('click', () => setGravityState(!state.gravityEnabled));
 
     // Save JSON
     document.getElementById('exportBtn').addEventListener('click', () => {
@@ -298,11 +299,6 @@ export function initUiBindings() {
     // Challenge HUD
     document.getElementById('challengeRetryBtn').addEventListener('click', retryChallenge);
     document.getElementById('challengeRestartBtn').addEventListener('click', restartChallenge);
-    document.getElementById('challengeNextBtn').addEventListener('click', () => {
-        const c = state.challenge;
-        if (!c || c.custom) return;
-        if (levelUnlocked(c.index + 1)) goTo(`play/${c.index + 2}`, { replace: true });
-    });
     document.getElementById('challengeExitBtn').addEventListener('click', () => {
         const c = state.challenge;
         if (c && c.custom) window.dispatchEvent(new CustomEvent('gravity-sketch:leave-custom'));

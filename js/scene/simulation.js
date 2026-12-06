@@ -3,6 +3,7 @@ import { Body, Composite, REALISTIC_AIR_FRICTION, REALISTIC_GRAVITY_Y, engine, w
 import { state } from '../core/state.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
 import { clearRewindHistory, resumeFromRewind } from '../toys/rewind.js';
+import { setIcon } from '../ui/icons.js';
 import { showToast } from '../ui/toast.js';
 
 // quiet: no toast (the menu's demo scene)
@@ -12,6 +13,11 @@ export function setGravityState(enabled, quiet = false) {
     const btn = document.getElementById('gravityToggleBtn');
     const btnText = document.getElementById('gravityBtnText');
     const badge = document.getElementById('modeStatusBadge');
+
+    // The level corner's Go button: Stop while gravity runs
+    document.getElementById('levelGoBtn').classList.toggle('go-live', enabled);
+    document.getElementById('levelGoText').textContent = enabled ? 'Stop' : 'Go';
+    setIcon('levelGoIcon', enabled ? 'square' : 'play', 'w-4 h-4 fill-current');
 
     wakeAllBodies();
     const allBodies = Composite.allBodies(world);

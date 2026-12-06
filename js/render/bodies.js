@@ -3,6 +3,7 @@ import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { drawLiquids } from './liquids.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -42,20 +43,14 @@ export function drawPhysicsBodies() {
         }
     }
 
-    // Draw each rigid body (fluid droplets are grouped by colour and drawn together below)
-    const fluidBatches = new Map();
+    // Draw each rigid body (fluid droplets are drawn together below)
+    const droplets = [];
     for (let i = 0; i < bodies.length; i++) {
         const b = bodies[i];
         const meta = b.customMeta || {};
         if (meta.isArenaBound || meta.isJellyNode) continue;
         if (meta.isFluid && b.circleRadius) {
-            const key = meta.color || '#38bdf8';
-            let list = fluidBatches.get(key);
-            if (!list) {
-                list = [];
-                fluidBatches.set(key, list);
-            }
-            list.push(b);
+            droplets.push(b);
             continue;
         }
 
@@ -183,6 +178,14 @@ export function drawPhysicsBodies() {
         ctx.restore();
     }
 
+    // Water, acid and lava as one liquid surface (low graphics: plain droplets); sand stays as grains
+    const loose = droplets.length > 0 && !lowGraphics() ? drawLiquids(droplets) : droplets;
+    const fluidBatches = new Map();
+    loose.forEach(b => {
+        const key = b.customMeta.color || '#38bdf8';
+        if (!fluidBatches.has(key)) fluidBatches.set(key, []);
+        fluidBatches.get(key).push(b);
+    });
     if (fluidBatches.size > 0) {
         ctx.save();
         ctx.globalAlpha = 0.85;

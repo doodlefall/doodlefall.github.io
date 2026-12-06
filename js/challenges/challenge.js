@@ -1,7 +1,6 @@
 // Challenge mode: loading levels, counting pieces, the goal check and the HUD.
 import { playToneNote } from '../audio/audio.js';
 import { CHALLENGES, challengePlayArea } from './levels.js';
-import { levelUnlocked } from './packs.js';
 import { recordResult } from './progress.js';
 import { formatTime, scoreRun } from './scoring.js';
 import { Composite, mouseConstraint, world } from '../core/engine.js';
@@ -13,10 +12,28 @@ import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
-import { TOOL_META } from '../ui/tools.js';
+import { TOOL_META, selectTool } from '../ui/tools.js';
 
 // Tools that never cost a piece and are always allowed
 const FREE_TOOLS = ['grab', 'eraser'];
+
+// What the inspector sets for the tools. Levels hide it, so a level fixes these (its toolSettings over
+// these defaults), and leaving the level brings back the sandbox's own.
+const LEVEL_TOOL_DEFAULTS = { brushSize: 14, fluidType: 'water', wellMode: 'pull', wellStrength: 1, wellSwallow: true };
+let sandboxToolSettings = null;
+
+function useLevelToolSettings(overrides) {
+    if (!sandboxToolSettings) {
+        sandboxToolSettings = Object.fromEntries(Object.keys(LEVEL_TOOL_DEFAULTS).map(k => [k, state[k]]));
+    }
+    Object.assign(state, LEVEL_TOOL_DEFAULTS, overrides || {});
+}
+
+function restoreSandboxToolSettings() {
+    if (!sandboxToolSettings) return;
+    Object.assign(state, sandboxToolSettings);
+    sandboxToolSettings = null;
+}
 
 const PICKUP_RADIUS = 16; // the ball (radius 15) collects a star pickup when they overlap
 const PHYSICS_STEPS_PER_SECOND = 60;
@@ -62,6 +79,7 @@ export function loadChallenge(index) {
         pieces: level.pieces,
         par: level.par,
         tools: level.tools,
+        toolSettings: level.toolSettings,
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
         pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
         hero: built.hero,
@@ -110,6 +128,7 @@ function beginChallenge(spec) {
     state.portals.forEach(pp => { pp.levelLocked = true; });
     state.actionHistory = [];
     state.redoStack = [];
+    useLevelToolSettings(spec.toolSettings);
     const pieces = Math.max(1, spec.pieces || 1);
     state.challenge = {
         index: spec.index,
@@ -150,6 +169,7 @@ export function restartChallenge() {
 export function exitChallenge() {
     state.challenge = null;
     state.challengeStroke = null;
+    restoreSandboxToolSettings();
     dimDisallowedTools();
     const hud = document.getElementById('challengeHud');
     if (hud) {
@@ -186,13 +206,14 @@ function toolLabel(tool) {
     return TOOL_META[tool] ? TOOL_META[tool].title : tool;
 }
 
-// Some levels only allow certain tools; dim the rest on the toolbar
+// Some levels only allow certain tools: the toolbar shows only those (and grab and the eraser)
 function dimDisallowedTools() {
     const tools = state.challenge && state.challenge.tools;
+    const allowed = tool => !tools || FREE_TOOLS.includes(tool) || tools.includes(tool);
     document.querySelectorAll('.tool-btn').forEach(btn => {
-        const off = !!tools && !FREE_TOOLS.includes(btn.dataset.tool) && !tools.includes(btn.dataset.tool);
-        btn.style.opacity = off ? '0.25' : '';
+        btn.style.display = allowed(btn.dataset.tool) ? '' : 'none';
     });
+    if (!allowed(state.activeTool)) selectTool(tools[0]);
 }
 
 export function challengeAllowsTool(tool) {
@@ -365,10 +386,5 @@ export function updateChallengeHud() {
     updateChallengeClock();
     const status = document.getElementById('challengeStatus');
     status.classList.toggle('hidden', !c.solved);
-    const next = document.getElementById('challengeNextBtn');
-    next.classList.toggle('hidden', c.custom);
-    next.classList.toggle('animate-pulse', c.solved);
-    next.disabled = c.custom || !levelUnlocked(c.index + 1);
-    next.classList.toggle('opacity-40', next.disabled);
     document.getElementById('challengeExitBtn').title = c.custom ? 'Leave the level' : 'Level select';
 }

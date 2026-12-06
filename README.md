@@ -37,7 +37,8 @@ Modules only declare things when imported; anything with side effects lives in a
 - Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
 - Picking a preset in the sandbox's preset menu loads it straight away.
-- **Esc** (or the menu button) pauses the game: resume, restart the level, options, or back to the menus.
+- **Esc** (or the menu button; the pause button in a level) pauses the game: resume, retry or restart the level,
+  options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
@@ -63,11 +64,17 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe.
+- Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
+  glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. Low graphics
+  quality draws plain droplets instead.
 
 ## Challenges
 
-Play (on the main menu) has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
-They come in four packs of five; stars open the later packs (5, 12 and 20 stars in total).
+Play (on the main menu) has twenty-five puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in five packs of five; stars open the later packs (5, 12, 20 and 30 stars in total). The last
+pack, Event Horizon, is about black holes biting things apart.
+
+A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 
 Each level gives up to three stars:
 
@@ -83,8 +90,9 @@ Undo gives a piece back (Redo spends it again). Retry snaps everything back with
 starts the clock and the pickups over.
 
 - The small stars on a level card (★ to ★★★★★) show how hard it is; they get harder as you go.
-- Many levels allow only some tools: the others are dimmed on the toolbar, and the hint lists the allowed ones.
-  Grab and the eraser are always allowed.
+- Each level allows only some tools, and only those are on the toolbar. Grab and the eraser are always allowed.
+  The level sets the tools up too (acid for the liquid, a white hole instead of a black one, a stronger pull),
+  since the inspector is hidden in levels.
 - Red spikes pop the ball. Press Retry to try again.
 - Some levels place their own black holes, white holes and portals; the eraser and the grab tool leave those alone.
 - The ball is too dense for a black hole to swallow, so a black hole only pulls it.

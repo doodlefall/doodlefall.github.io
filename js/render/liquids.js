@@ -1,0 +1,313 @@
+// Liquids and sand drawn as one surface instead of loose droplets ("metaballs"). Each droplet adds a soft blob
+// to a field drawn at screen resolution; the field is cut off at a level, coloured by how deep it is there,
+// and lit as if its slopes were a real surface: a light from the top left gives the edges a glossy bevel
+// and a shine. Water is clear and glossy, acid glows and bubbles, lava glows under a dark crust with embers,
+// and sand is matte with grains in it.
+import { ctx } from '../core/canvas.js';
+import { view } from '../core/view.js';
+
+const LEVEL = 0.45; // field level where the surface is (0..1)
+const RIM = 0.1; // the band above it that is drawn in the rim colour
+const FEATHER = 0.12; // the band below it that fades out, so the edge is smooth
+const MAX_PIXELS = 450000; // per kind and frame; a wider spread is drawn coarser
+const MAX_SCREEN_DENSITY = 1; // field pixels per CSS pixel, at most: smoothing covers high-DPI screens
+const CLUSTER = 48; // world units: droplets this close share one field; others get their own
+
+// Colours are [r, g, b, a]: rim (the edge), body (just inside) and core (deep inside).
+// blob: how far a droplet's blob reaches, in droplet radii (smaller: a lumpier edge).
+// diffuse, spec, shine: how strongly the slopes are shaded, how bright the shine is and how tight.
+const LOOKS = {
+    water: {
+        rim: [186, 230, 253, 0.8], body: [56, 189, 248, 0.5], core: [12, 105, 210, 0.74],
+        blob: 2.6, diffuse: 0.45, spec: 0.95, shine: 28
+    },
+    acid: {
+        rim: [217, 249, 157, 0.95], body: [163, 230, 53, 0.82], core: [77, 124, 15, 0.94],
+        blob: 2.6, diffuse: 0.4, spec: 0.7, shine: 22, glow: [163, 230, 53], bubbles: true
+    },
+    lava: {
+        rim: [110, 22, 18, 0.97], body: [220, 66, 10, 0.98], core: [251, 146, 60, 1],
+        blob: 2.5, diffuse: 0.3, spec: 0.35, shine: 14, glow: [249, 115, 22], embers: true
+    },
+    sand: {
+        rim: [180, 125, 40, 0.98], body: [234, 179, 8, 1], core: [214, 158, 46, 1],
+        blob: 2.0, diffuse: 0.55, spec: 0.08, shine: 8, grains: true
+    }
+};
+
+// A light from the top left, and the half-way vector for the shine (the viewer looks straight in)
+const LIGHT = norm3(-0.45, -0.75, 0.55);
+const HALF = norm3(LIGHT[0], LIGHT[1], LIGHT[2] + 1);
+const FLAT_DIFFUSE = LIGHT[2];
+const HEIGHT = 9; // how steep the field's slopes look
+
+function norm3(x, y, z) {
+    const l = Math.hypot(x, y, z);
+    return [x / l, y / l, z / l];
+}
+
+// Acid and lava glow: the surface shrunk to a few pixels and stretched back, which blurs it (a canvas blur
+// filter costs far more), under the liquid itself
+const GLOW_SHRINK = 8;
+const GLOW_REACH = 14; // world units of room around a glowing liquid
+
+export function isSurfaceLiquid(kind) {
+    return !!LOOKS[kind];
+}
+
+// Per look: the colour of every field level (0..255), channel by channel
+const tables = {};
+function tableFor(kind) {
+    if (tables[kind]) return tables[kind];
+    const look = LOOKS[kind];
+    const t = { r: new Float32Array(256), g: new Float32Array(256), b: new Float32Array(256), a: new Float32Array(256) };
+    for (let v = 0; v < 256; v++) {
+        const f = v / 255;
+        let c;
+        if (f < LEVEL - FEATHER) c = [0, 0, 0, 0];
+        else if (f < LEVEL) c = [...look.rim.slice(0, 3), look.rim[3] * ((f - LEVEL + FEATHER) / FEATHER) ** 1.5];
+        else if (f < LEVEL + RIM) c = look.rim;
+        else {
+            const k = Math.min(1, (f - LEVEL - RIM) / (1 - LEVEL - RIM));
+            c = look.body.map((x, i) => x + (look.core[i] - x) * k);
+        }
+        t.r[v] = c[0];
+        t.g[v] = c[1];
+        t.b[v] = c[2];
+        t.a[v] = c[3] * 255;
+    }
+    tables[kind] = t;
+    return t;
+}
+
+// One soft white blob per size (in field pixels), drawn additively into the field
+const blobs = new Map();
+function blobSprite(radiusPx) {
+    const key = Math.max(1, Math.round(radiusPx * 2) / 2);
+    let sprite = blobs.get(key);
+    if (sprite) return sprite;
+    if (blobs.size > 96) blobs.clear(); // zooming leaves sizes behind
+    const size = Math.ceil(key * 2) + 2;
+    sprite = document.createElement('canvas');
+    sprite.width = sprite.height = size;
+    const g = sprite.getContext('2d');
+    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, key);
+    grad.addColorStop(0, 'rgba(255,255,255,0.75)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.36)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    blobs.set(key, sprite);
+    return sprite;
+}
+
+const field = document.createElement('canvas');
+const fieldCtx = field.getContext('2d', { willReadFrequently: true });
+const surface = document.createElement('canvas');
+const surfaceCtx = surface.getContext('2d');
+let outImg = null; // the coloured field, kept while its size stays the same
+const glow = document.createElement('canvas');
+const glowCtx = glow.getContext('2d');
+
+function fit(c, w, h) {
+    if (c.width < w) c.width = w;
+    if (c.height < h) c.height = h;
+}
+
+// Colour and light the field (src: its pixels) into out: w x h pixels of cell world units each
+function shade(kind, src, out, w, h, cell) {
+    const look = LOOKS[kind];
+    const T = tableFor(kind);
+    const cut = Math.ceil(LEVEL * 255);
+    const slope = HEIGHT / (255 * 2 * cell); // a field difference across two pixels, as a slope
+    const [lx, ly, lz] = LIGHT;
+    const [hx, hy, hz] = HALF;
+    const { diffuse, spec, shine } = look;
+    const flatShine = hz ** shine;
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+            const i = row + x;
+            const v = src[i * 4 + 3];
+            if (v === 0) {
+                out[i] = 0;
+                continue;
+            }
+            let r = T.r[v], g = T.g[v], b = T.b[v], a = T.a[v];
+            if (v >= cut && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+                // The field as a height map: its slope here tilts the surface
+                const nx = -(src[(i + 1) * 4 + 3] - src[(i - 1) * 4 + 3]) * slope;
+                const ny = -(src[(i + w) * 4 + 3] - src[(i - w) * 4 + 3]) * slope;
+                const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+                const d = (nx * lx + ny * ly + lz) * inv;
+                const lit = 1 + diffuse * (d - FLAT_DIFFUSE) * 2;
+                const s = Math.max(0, ((nx * hx + ny * hy + hz) * inv) ** shine - flatShine) * spec * 255;
+                r = r * lit + s;
+                g = g * lit + s;
+                b = b * lit + s;
+                a = Math.max(a, s);
+            }
+            out[i] = ((Math.min(255, a) << 24) | (Math.min(255, Math.max(0, b)) << 16)
+                | (Math.min(255, Math.max(0, g)) << 8) | Math.min(255, Math.max(0, r))) >>> 0;
+        }
+    }
+}
+
+// Draw one kind: list is its droplets. Returns false to leave them as plain droplets.
+function drawLiquid(kind, list) {
+    const look = LOOKS[kind];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, maxR = 0;
+    for (const b of list) {
+        if (b.circleRadius > maxR) maxR = b.circleRadius;
+        if (b.position.x < minX) minX = b.position.x;
+        if (b.position.y < minY) minY = b.position.y;
+        if (b.position.x > maxX) maxX = b.position.x;
+        if (b.position.y > maxY) maxY = b.position.y;
+    }
+    const pad = maxR * look.blob + 4 + (look.glow ? GLOW_REACH : 0);
+    const x0 = minX - pad;
+    const y0 = minY - pad;
+    const spanX = maxX - minX + pad * 2;
+    const spanY = maxY - minY + pad * 2;
+    // As sharp as the screen, unless the liquid is spread so wide that would be too many pixels
+    const screenCell = 1 / (view.scale * Math.min(view.dpr, MAX_SCREEN_DENSITY));
+    const cell = Math.max(screenCell, Math.sqrt((spanX * spanY) / MAX_PIXELS));
+    const w = Math.ceil(spanX / cell);
+    const h = Math.ceil(spanY / cell);
+    if (w <= 2 || h <= 2) return false;
+
+    // 1. The field: every droplet's blob, added up
+    fit(field, w, h);
+    fieldCtx.globalCompositeOperation = 'source-over';
+    fieldCtx.clearRect(0, 0, w, h);
+    fieldCtx.globalCompositeOperation = 'lighter';
+    for (const b of list) {
+        const sprite = blobSprite((b.circleRadius * look.blob) / cell);
+        fieldCtx.drawImage(sprite, (b.position.x - x0) / cell - sprite.width / 2, (b.position.y - y0) / cell - sprite.height / 2);
+    }
+
+    // 2. Coloured by depth and lit
+    const src = fieldCtx.getImageData(0, 0, w, h).data;
+    if (!outImg || outImg.width !== w || outImg.height !== h) outImg = surfaceCtx.createImageData(w, h);
+    shade(kind, src, new Uint32Array(outImg.data.buffer), w, h, cell);
+    fit(surface, w, h);
+    surfaceCtx.clearRect(0, 0, w, h);
+    surfaceCtx.putImageData(outImg, 0, 0);
+
+    // 3. Onto the world: a glow under acid and lava, then the surface, then grains, bubbles or embers
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (look.glow) {
+        const gw = Math.max(1, Math.ceil(w / GLOW_SHRINK));
+        const gh = Math.max(1, Math.ceil(h / GLOW_SHRINK));
+        fit(glow, gw, gh);
+        glowCtx.clearRect(0, 0, gw, gh);
+        glowCtx.imageSmoothingEnabled = true;
+        glowCtx.imageSmoothingQuality = 'medium';
+        glowCtx.drawImage(surface, 0, 0, w, h, 0, 0, gw, gh);
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(glow, 0, 0, gw, gh, x0, y0, gw * GLOW_SHRINK * cell, gh * GLOW_SHRINK * cell);
+    }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(surface, 0, 0, w, h, x0, y0, w * cell, h * cell);
+    if (look.grains) drawGrains(list);
+    if (look.bubbles || look.embers) drawSparkles(list, look);
+    ctx.restore();
+    return true;
+}
+
+// Sand: each grain shows as a fleck, lighter or darker, that moves with it
+function drawGrains(list) {
+    const shades = ['rgba(120, 80, 20, 0.55)', 'rgba(254, 243, 199, 0.6)', 'rgba(161, 98, 7, 0.5)'];
+    shades.forEach((color, k) => {
+        ctx.beginPath();
+        for (const b of list) {
+            if (b.id % 3 !== k) continue;
+            const r = b.circleRadius * 0.42;
+            ctx.moveTo(b.position.x + r, b.position.y);
+            ctx.arc(b.position.x, b.position.y, r, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = color;
+        ctx.fill();
+    });
+}
+
+// Acid bubbles and lava embers: a few droplets show one, rising and fading in turn
+function drawSparkles(list, look) {
+    const now = performance.now() / 1000;
+    for (const b of list) {
+        if (b.id % 5 !== 0) continue;
+        const phase = (now * 0.8 + (b.id % 17) / 17) % 1;
+        const r = b.circleRadius * (look.bubbles ? 0.35 + phase * 0.4 : 0.3);
+        ctx.globalAlpha = (1 - phase) * (look.bubbles ? 0.7 : 0.9);
+        ctx.beginPath();
+        ctx.arc(b.position.x, b.position.y - phase * b.circleRadius, r, 0, Math.PI * 2);
+        if (look.bubbles) {
+            ctx.strokeStyle = 'rgb(247, 254, 231)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = 'rgb(254, 240, 138)';
+            ctx.fill();
+        }
+    }
+}
+
+// Draws the liquids among these droplets (by kind); returns the droplets it didn't draw
+export function drawLiquids(droplets) {
+    const byKind = new Map();
+    const rest = [];
+    for (const b of droplets) {
+        const kind = b.customMeta.fluidKind;
+        if (!isSurfaceLiquid(kind)) {
+            rest.push(b);
+            continue;
+        }
+        let list = byKind.get(kind);
+        if (!list) byKind.set(kind, (list = []));
+        list.push(b);
+    }
+    byKind.forEach((list, kind) => {
+        clusters(list).forEach(group => {
+            if (!drawLiquid(kind, group)) rest.push(...group);
+        });
+    });
+    return rest;
+}
+
+// Puddles and stray drops apart: droplets in touching grid squares go together, so a field covers only
+// where there is liquid instead of all the empty space between a pool and a falling drop
+function clusters(list) {
+    const cells = new Map();
+    for (const b of list) {
+        const key = `${Math.floor(b.position.x / CLUSTER)},${Math.floor(b.position.y / CLUSTER)}`;
+        let cell = cells.get(key);
+        if (!cell) cells.set(key, (cell = []));
+        cell.push(b);
+    }
+    const groups = [];
+    const seen = new Set();
+    cells.forEach((_, start) => {
+        if (seen.has(start)) return;
+        seen.add(start);
+        const group = [];
+        const queue = [start];
+        while (queue.length > 0) {
+            const key = queue.pop();
+            group.push(...cells.get(key));
+            const [cx, cy] = key.split(',').map(Number);
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const next = `${cx + dx},${cy + dy}`;
+                    if (!seen.has(next) && cells.has(next)) {
+                        seen.add(next);
+                        queue.push(next);
+                    }
+                }
+            }
+        }
+        groups.push(group);
+    });
+    return groups;
+}
