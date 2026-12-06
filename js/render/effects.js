@@ -128,6 +128,57 @@ export function drawChallengeGoal() {
     ctx.restore();
 }
 
+// A five-pointed star path around (0, 0)
+function starPath(outer, inner) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+}
+
+// Star pickups: spinning, bobbing gold stars; a faint outline where one was collected. Drawn over the
+// bodies, so one behind a crate still shows.
+export function drawChallengePickups() {
+    const c = state.challenge;
+    if (!c || !c.pickups || c.pickups.length === 0) return;
+    const t = performance.now() / 1000;
+    c.pickups.forEach((p, i) => {
+        ctx.save();
+        if (p.taken) {
+            ctx.translate(p.x, p.y);
+            ctx.strokeStyle = 'rgba(250,204,21,0.18)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 3]);
+            starPath(13, 5.5);
+            ctx.stroke();
+            ctx.restore();
+            return;
+        }
+        const bob = Math.sin(t * 2.2 + i * 1.7) * 3;
+        ctx.translate(p.x, p.y + bob);
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+        glow.addColorStop(0, 'rgba(250,204,21,0.45)');
+        glow.addColorStop(1, 'rgba(250,204,21,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, TAU);
+        ctx.fill();
+        // Spin about the vertical axis: squash the width
+        ctx.scale(Math.max(0.15, Math.abs(Math.cos(t * 2 + i))), 1);
+        starPath(14, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+    });
+}
+
 export function drawShockwaves() {
     const list = state.shockwaves;
     let keep = 0;

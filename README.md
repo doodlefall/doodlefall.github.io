@@ -55,10 +55,22 @@ Modules only declare things when imported; anything with side effects lives in a
 ## Challenges
 
 Play (on the main menu) has twenty puzzles: get the golden ball into the goal with a limited number of pieces.
-They come in four packs of five; solving three levels of a pack opens the next one.
-Undo gives a piece back (Redo spends it again), Retry snaps everything back without losing your pieces, and solved levels get a tick.
+They come in four packs of five; stars open the later packs (5, 12 and 20 stars in total).
 
-- Stars (★ to ★★★★★) show how hard a level is; they get harder as you go.
+Each level gives up to three stars:
+
+- ★ for solving it.
+- ★ for using no more than par pieces. The piece limit is one more than par, so there is room to try,
+  and the pieces past par show red in the bar.
+- ★ for collecting every star pickup (spinning gold stars: route the ball through them).
+
+Points: 1,000 for solving, +250 per piece left over, +300 per pickup, and a time bonus of up to 500 that
+runs out over the first minute with gravity on. The bar shows the clock and the score you would get now;
+the level select keeps your stars and best score per level.
+Undo gives a piece back (Redo spends it again). Retry snaps everything back without losing your pieces, and
+starts the clock and the pickups over.
+
+- The small stars on a level card (★ to ★★★★★) show how hard it is; they get harder as you go.
 - Many levels allow only some tools: the others are dimmed on the toolbar, and the hint lists the allowed ones.
   Grab and the eraser are always allowed.
 - Red spikes pop the ball. Press Retry to try again.

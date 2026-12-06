@@ -2,6 +2,8 @@
 import { playToneNote } from '../audio/audio.js';
 import { CHALLENGES, challengePlayArea } from './levels.js';
 import { levelUnlocked } from './packs.js';
+import { recordResult } from './progress.js';
+import { formatTime, scoreRun } from './scoring.js';
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -15,20 +17,12 @@ import { TOOL_META } from '../ui/tools.js';
 // Tools that never cost a piece and are always allowed
 const FREE_TOOLS = ['grab', 'eraser'];
 
-const SOLVED_KEY = 'gravity_sketch_solved_v1';
+const PICKUP_RADIUS = 16; // the ball (radius 15) collects a star pickup when they overlap
+const PHYSICS_STEPS_PER_SECOND = 60;
 let challengeStrokeCounter = 0;
 
 export function nextChallengeStrokeId() {
     return ++challengeStrokeCounter;
-}
-
-// Indexes of the levels solved so far
-export function solvedLevels() {
-    try {
-        return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY) || '[]'));
-    } catch (e) {
-        return new Set();
-    }
 }
 
 function difficultyStars(level) {
@@ -69,12 +63,17 @@ export function loadChallenge(index) {
         });
     });
     const g = P(built.goal.x, built.goal.y);
+    const pickups = (level.pickups || []).map(([x, y]) => ({ ...P(x, y), taken: false }));
     state.actionHistory = [];
     state.challenge = {
         index,
         level,
         maxPieces: level.pieces,
+        par: level.par || level.pieces,
         used: 0,
+        pickups,
+        steps: 0, // physics steps with gravity on: the level's clock
+        result: null,
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
         hero: built.hero,
         levelBodies: bodies.filter(b => !b.isStatic),
@@ -120,6 +119,9 @@ export function retryChallenge() {
     resetAllPoses();
     c.solved = false;
     c.insideSteps = 0;
+    c.steps = 0;
+    c.result = null;
+    c.pickups.forEach(p => { p.taken = false; });
     updateChallengeHud();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
 }
@@ -194,6 +196,47 @@ export function reclaimChallengePiece(entry) {
     return true;
 }
 
+// Distance from point q to the segment a-b
+function distanceToSegment(q, a, b) {
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len2 = ex * ex + ey * ey;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * ex + (q.y - a.y) * ey) / len2)) : 0;
+    return Math.hypot(q.x - a.x - ex * t, q.y - a.y - ey * t);
+}
+
+// The ball collects any star pickup it passed through this step (its whole path, so fast balls count too)
+function collectPickups(c, hero) {
+    const reach = (hero.circleRadius || 15) + PICKUP_RADIUS;
+    c.pickups.forEach(p => {
+        if (p.taken || distanceToSegment(p, hero.positionPrev, hero.position) > reach) return;
+        p.taken = true;
+        burstSparks(p.x, p.y, 26, ['#fde047', '#facc15', '#fef9c3', '#22d3ee'], 4);
+        playToneNote(c.pickups.every(q => q.taken) ? 'C6' : 'G5', 0.55, '16n');
+        updateChallengeHud();
+    });
+}
+
+function currentRun(c) {
+    return {
+        used: c.used,
+        maxPieces: c.maxPieces,
+        par: c.par,
+        pickupsTaken: c.pickups.filter(p => p.taken).length,
+        pickupsTotal: c.pickups.length,
+        seconds: c.steps / PHYSICS_STEPS_PER_SECOND
+    };
+}
+
+// The clock and the score the level would give right now, in the HUD
+export function updateChallengeClock() {
+    const c = state.challenge;
+    if (!c) return;
+    const run = currentRun(c);
+    document.getElementById('challengeTime').textContent = formatTime(c.result ? c.result.time : run.seconds);
+    document.getElementById('challengeScore').textContent = (c.result ? c.result.points : scoreRun(run).points).toLocaleString('en-US');
+}
+
 export function checkChallengeGoal() {
     const c = state.challenge;
     if (!c || c.solved) return;
@@ -202,6 +245,8 @@ export function checkChallengeGoal() {
         c.insideSteps = 0;
         return;
     }
+    c.steps++;
+    if (c.pickups.length > 0) collectPickups(c, hero);
     const p = hero.position;
     const g = c.goal;
     const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h;
@@ -215,17 +260,16 @@ function challengeSolved() {
     const hero = c.hero.position;
     burstSparks(hero.x, hero.y, 70, ['#f43f5e', '#facc15', '#22d3ee', '#a3e635', '#c084fc'], 7);
     ['C5', 'E5', 'G5', 'C6'].forEach((note, i) => setTimeout(() => playToneNote(note, 0.7, '8n'), i * 110));
-    const solved = solvedLevels();
-    solved.add(c.index);
-    try {
-        localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
-    } catch (e) {
-        // Ignore storage quota issues
-    }
-    showToast(`🎉 Solved with ${c.used} piece${c.used === 1 ? '' : 's'}!`);
+    const run = currentRun(c);
+    const score = scoreRun(run);
+    const time = Math.round(run.seconds * 10) / 10;
+    c.result = { ...score, time };
+    const saved = recordResult(c.index, { stars: score.stars, points: score.points, pieces: c.used, time });
+    showToast(`🎉 Solved! ${'★'.repeat(score.stars)}${'☆'.repeat(3 - score.stars)}  ${score.points.toLocaleString('en-US')} points`);
     updateChallengeHud();
+    updateChallengeClock();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-solved', {
-        detail: { index: c.index, used: c.used, maxPieces: c.maxPieces }
+        detail: { index: c.index, run, score, time, record: saved.record, newBest: saved.newBest, previous: saved.previous }
     }));
 }
 
@@ -238,21 +282,29 @@ export function updateChallengeHud() {
     const hint = document.getElementById('challengeHint');
     hint.textContent = c.level.hint + tools;
     hint.title = c.level.hint + tools;
+    // Pieces: filled dots are left to use; the ones past par are rimmed in red (using them loses par's star)
     const pieces = document.getElementById('challengePieces');
     pieces.innerHTML = '';
-    const left = c.maxPieces - c.used;
     for (let i = 0; i < c.maxPieces; i++) {
         const dot = document.createElement('span');
-        dot.className = i < left
-            ? 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow shadow-amber-400/50'
-            : 'w-2.5 h-2.5 rounded-full border border-zinc-500';
+        const spent = i < c.used;
+        const overPar = i >= c.par;
+        dot.className = 'w-2.5 h-2.5 rounded-full ' + (spent
+            ? `border ${overPar ? 'border-rose-400/70' : 'border-zinc-500'}`
+            : `${overPar ? 'bg-rose-400/80 shadow-rose-400/40' : 'bg-amber-400 shadow-amber-400/50'} shadow`);
         pieces.appendChild(dot);
     }
-    pieces.title = `${left} of ${c.maxPieces} pieces left`;
+    const left = c.maxPieces - c.used;
+    pieces.title = `${left} of ${c.maxPieces} pieces left. Par: ${c.par} (use no more for a star)`;
+    const pickupBox = document.getElementById('challengePickups');
+    pickupBox.classList.toggle('hidden', c.pickups.length === 0);
+    pickupBox.textContent = c.pickups.map(p => (p.taken ? '★' : '☆')).join('');
+    pickupBox.title = `Star pickups: ${c.pickups.filter(p => p.taken).length} of ${c.pickups.length} collected`;
+    updateChallengeClock();
     const status = document.getElementById('challengeStatus');
     status.classList.toggle('hidden', !c.solved);
     const next = document.getElementById('challengeNextBtn');
     next.classList.toggle('animate-pulse', c.solved);
-    next.disabled = !levelUnlocked(c.index + 1, solvedLevels());
+    next.disabled = !levelUnlocked(c.index + 1);
     next.classList.toggle('opacity-40', next.disabled);
 }

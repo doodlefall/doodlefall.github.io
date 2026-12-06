@@ -1,6 +1,6 @@
 // The main menu, over the live demo scene.
-import { solvedLevels } from '../../challenges/challenge.js';
 import { CHALLENGES } from '../../challenges/levels.js';
+import { totalStars } from '../../challenges/progress.js';
 import { startMenuDemo, stopMenuDemo } from '../../scene/demo.js';
 import { goTo } from '../screens.js';
 import { BTN, BTN_DISABLED, BTN_PRIMARY, drawIcons, icon } from './kit.js';
@@ -13,7 +13,7 @@ export const menuScreen = {
     menuDemo: true,
     mount(layer) {
         startMenuDemo();
-        const solved = solvedLevels().size;
+        const stars = totalStars();
         const root = document.createElement('div');
         root.className = 'absolute inset-0 flex items-center justify-center p-6 pointer-events-auto';
         root.innerHTML = `
@@ -33,8 +33,8 @@ export const menuScreen = {
                 <button data-go="options" class="${BTN}">${icon('settings', 'w-4 h-4 text-zinc-300')}Options</button>
             </nav>
             <div class="flex items-center gap-2 px-3 py-1.5 rounded-full glass-panel text-xs text-zinc-300">
-                ${icon('trophy', 'w-3.5 h-3.5 text-amber-400')}
-                <span><strong class="text-white">${solved}</strong> of ${CHALLENGES.length} levels solved</span>
+                <span class="text-amber-300">★</span>
+                <span><strong class="text-white">${stars}</strong> of ${CHALLENGES.length * 3} stars</span>
             </div>
         </div>`;
         layer.appendChild(root);

@@ -1,10 +1,11 @@
-// Levels come in packs of five. The first pack is open; each next one opens once enough levels of
-// the pack before it are solved.
+// Levels come in packs of five. The first pack is open; each next one opens once the player has earned
+// enough stars in total. A level already solved stays playable whatever happens.
 import { CHALLENGES } from './levels.js';
+import { levelRecord, loadProgress, starsOf, totalStars } from './progress.js';
 
 export const PACK_SIZE = 5;
-export const SOLVES_TO_UNLOCK = 3;
 export const PACK_TITLES = ['First Steps', 'Getting Tricky', 'Hazard Zone', 'Master Class'];
+export const STARS_TO_OPEN = [0, 5, 12, 20]; // total stars needed for each pack
 
 export function packCount() {
     return Math.ceil(CHALLENGES.length / PACK_SIZE);
@@ -24,14 +25,19 @@ export function packTitle(pack) {
     return PACK_TITLES[pack] || `Pack ${pack + 1}`;
 }
 
-export function solvedInPack(pack, solved) {
-    return packLevels(pack).filter(i => solved.has(i)).length;
+export function starsToOpen(pack) {
+    return STARS_TO_OPEN[pack] !== undefined ? STARS_TO_OPEN[pack] : pack * 7;
 }
 
-export function packUnlocked(pack, solved) {
-    return pack === 0 || (packUnlocked(pack - 1, solved) && solvedInPack(pack - 1, solved) >= SOLVES_TO_UNLOCK);
+export function packStars(pack, progress = loadProgress()) {
+    return starsOf(packLevels(pack), progress);
 }
 
-export function levelUnlocked(index, solved) {
-    return index >= 0 && index < CHALLENGES.length && packUnlocked(packOf(index), solved);
+export function packUnlocked(pack, progress = loadProgress()) {
+    return totalStars(progress) >= starsToOpen(pack);
+}
+
+export function levelUnlocked(index, progress = loadProgress()) {
+    if (index < 0 || index >= CHALLENGES.length) return false;
+    return packUnlocked(packOf(index), progress) || !!levelRecord(index, progress);
 }

@@ -1,6 +1,6 @@
 // Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
 import { applyMasterVolume, audioReady, playToneNote } from '../audio/audio.js';
-import { loadChallenge, retryChallenge, solvedLevels } from '../challenges/challenge.js';
+import { loadChallenge, retryChallenge } from '../challenges/challenge.js';
 import { levelUnlocked } from '../challenges/packs.js';
 import { Composite, world } from '../core/engine.js';
 import { saveSettings, settings } from '../core/settings.js';
@@ -290,7 +290,7 @@ export function initUiBindings() {
     });
     document.getElementById('challengeNextBtn').addEventListener('click', () => {
         const next = state.challenge ? state.challenge.index + 1 : -1;
-        if (levelUnlocked(next, solvedLevels())) goTo(`play/${next + 1}`, { replace: true });
+        if (levelUnlocked(next)) goTo(`play/${next + 1}`, { replace: true });
     });
     document.getElementById('challengeExitBtn').addEventListener('click', () => goTo('levels'));
 

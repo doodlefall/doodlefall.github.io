@@ -1,7 +1,8 @@
 // Playing a campaign level (#play/<n>, counted from 1), and the results card when it is solved.
-import { loadChallenge, solvedLevels } from '../../challenges/challenge.js';
+import { loadChallenge } from '../../challenges/challenge.js';
 import { CHALLENGES } from '../../challenges/levels.js';
-import { levelUnlocked, packOf, packTitle } from '../../challenges/packs.js';
+import { levelUnlocked, packOf, packTitle, starsToOpen } from '../../challenges/packs.js';
+import { formatTime } from '../../challenges/scoring.js';
 import { state } from '../../core/state.js';
 import { clearCanvas } from '../../scene/editing.js';
 import { goTo } from '../screens.js';
@@ -10,34 +11,64 @@ import { BTN, BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.
 
 const RESULTS_DELAY_MS = 1100; // let the celebration play first
 
+function breakdownRow(label, detail, points, cls = 'text-zinc-300') {
+    return `<div class="flex items-center justify-between gap-3 text-xs">
+        <span class="${cls}">${label}${detail ? ` <span class="text-zinc-500">${detail}</span>` : ''}</span>
+        <span class="font-mono-code ${points > 0 ? 'text-white' : 'text-zinc-600'}">+${points.toLocaleString('en-US')}</span>
+    </div>`;
+}
+
+// One star of the three: earned ones pop in one after another
+function resultStar(earned, i, why) {
+    return `<div class="flex flex-col items-center gap-1 w-20">
+        <span class="text-4xl leading-none ${earned ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(250,204,21,0.7)] star-pop' : 'text-zinc-700'}"
+            style="animation-delay:${0.25 + i * 0.28}s">★</span>
+        <span class="text-[10px] leading-tight text-center ${earned ? 'text-zinc-300' : 'text-zinc-600'}">${why}</span>
+    </div>`;
+}
+
 function resultsCard(detail) {
-    const { index, used, maxPieces } = detail;
+    const { index, run, score, time, record, newBest } = detail;
     const level = CHALLENGES[index];
     const next = index + 1;
     const hasNext = next < CHALLENGES.length;
-    const nextOpen = hasNext && levelUnlocked(next, solvedLevels());
+    const nextOpen = hasNext && levelUnlocked(next);
     let nextButton = '';
     if (nextOpen) {
         nextButton = `<button data-act="next" class="${BTN_PRIMARY}">Next level${icon('arrow-right', 'w-5 h-5')}</button>`;
     } else if (hasNext) {
-        nextButton = `<p class="text-xs text-center text-zinc-400">Solve more of ${escapeHtml(packTitle(packOf(index)))} to open the next pack.</p>`;
+        nextButton = `<p class="text-xs text-center text-zinc-400">Earn <span class="text-amber-300">★</span> ${starsToOpen(packOf(next))} in total to open ${escapeHtml(packTitle(packOf(next)))}.</p>`;
     } else {
         nextButton = '<p class="text-sm text-center text-amber-200">That was the last level. Well played!</p>';
     }
+    const spare = Math.max(0, run.maxPieces - run.used);
+    const pickupWhy = run.pickupsTotal === 1 ? 'Star pickup' : `All ${run.pickupsTotal} pickups`;
     return `
     <div class="absolute inset-0 bg-black/45 backdrop-blur-[2px] pointer-events-auto" data-dismiss></div>
     <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
-        <div class="pointer-events-auto glass-panel rounded-3xl w-[min(380px,100%)] p-6 flex flex-col items-center gap-5 text-center screen-pop">
-            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/30">
-                ${icon('trophy', 'w-7 h-7 text-white')}
-            </div>
+        <div class="pointer-events-auto glass-panel rounded-3xl w-[min(400px,100%)] p-6 flex flex-col items-center gap-4 text-center screen-pop">
             <div class="flex flex-col gap-1">
                 <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Level ${index + 1} solved</span>
                 <h2 class="text-2xl font-bold text-white">${escapeHtml(level.title)}</h2>
             </div>
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 text-xs text-zinc-300">
-                ${icon('pen-tool', 'w-3.5 h-3.5 text-amber-300')}
-                <span>Pieces used: <strong class="text-white">${used}</strong> of ${maxPieces}</span>
+            <div class="flex items-start justify-center gap-1">
+                ${resultStar(true, 0, 'Solved')}
+                ${resultStar(score.metPar, 1, `Par: ${run.par} piece${run.par === 1 ? '' : 's'}`)}
+                ${resultStar(score.allPickups, 2, pickupWhy)}
+            </div>
+            <div class="w-full flex flex-col gap-1.5 p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                ${breakdownRow('Solved', '', score.parts.solve)}
+                ${breakdownRow('Pieces left', `${spare} × 250`, score.parts.pieces)}
+                ${breakdownRow('Star pickups', `${run.pickupsTaken}/${run.pickupsTotal} × 300`, score.parts.pickups)}
+                ${breakdownRow('Time bonus', formatTime(time), score.parts.time)}
+                <div class="flex items-center justify-between gap-3 pt-1.5 mt-0.5 border-t border-white/10">
+                    <span class="text-sm font-semibold text-white">Score</span>
+                    <span class="flex items-center gap-2">
+                        ${newBest ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-400/20 text-[10px] font-bold uppercase tracking-wider text-amber-200">New best</span>' : ''}
+                        <span class="text-lg font-bold font-mono-code text-white">${score.points.toLocaleString('en-US')}</span>
+                    </span>
+                </div>
+                ${newBest ? '' : `<div class="text-[11px] text-right text-zinc-500">Best: ${record.best.toLocaleString('en-US')}</div>`}
             </div>
             <div class="flex flex-col gap-2.5 w-full">
                 ${nextButton}
@@ -60,7 +91,7 @@ export const playScreen = {
             goTo('levels', { replace: true });
             return null;
         }
-        if (!levelUnlocked(index, solvedLevels())) {
+        if (!levelUnlocked(index)) {
             showToast('That level is still locked');
             goTo('levels', { replace: true });
             return null;

@@ -1,11 +1,11 @@
 // The Options screen: sound, the sandbox's starting physics, graphics, the controls and saved data.
 import { DEFAULT_SETTINGS, resetSettings, saveSettings, settings } from '../../core/settings.js';
 import { applySandboxPhysics, setAudioEnabled, setMasterVolume } from '../bindings.js';
+import { resetProgress } from '../../challenges/progress.js';
 import { closeScreen } from '../screens.js';
 import { showToast } from '../toast.js';
 
 const DATA_PREFIX = 'gravity_sketch_';
-const SOLVED_KEY = 'gravity_sketch_solved_v1';
 const AUTOSAVE_KEY = 'gravity_sketch_autosave_v1';
 
 const CONTROLS = [
@@ -228,8 +228,8 @@ export const optionsScreen = {
             showToast('Settings back to their defaults');
         });
         $('optResetProgress').addEventListener('click', () => {
-            if (!confirm('Forget which challenges you have solved? This cannot be undone.')) return;
-            localStorage.removeItem(SOLVED_KEY);
+            if (!confirm('Forget your stars and best scores for every level? This cannot be undone.')) return;
+            resetProgress();
             showToast('Challenge progress reset');
         });
         $('optClearSandbox').addEventListener('click', () => {

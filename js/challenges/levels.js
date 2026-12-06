@@ -74,12 +74,19 @@ function kit(P) {
     };
 }
 
+// Each level: id (stable, keys the saved progress), title, difficulty (1-5), hint, pieces (the most the
+// player may use), par (use no more for a star), pickups (star pickups, [x, y] play-area offsets), tools
+// (only these are allowed, if set), and build(P), which returns the level's bodies, hero, goal, wells
+// and portals.
 export const CHALLENGES = [
     {
+        id: 'bridge-the-gap',
         title: 'Bridge the Gap',
         difficulty: 1,
         hint: 'Roll the golden ball into the cup.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[-20, 58]],
         build(P) {
             const leftLedge = createStrokeRigidBody([P(-330, -80), P(-120, -10)], 16, LEVEL_COLOR, true);
             const rightSide = createStrokeRigidBody([P(110, 80), P(205, 104), P(205, 144), P(275, 144), P(275, 84)], 14, CUP_COLOR, true);
@@ -88,10 +95,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'over-the-wall',
         title: 'Over the Wall',
         difficulty: 1,
         hint: 'The wall is too tall to climb. Find another way in.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[100, -70]],
         build(P) {
             const slope = createStrokeRigidBody([P(-330, 80), P(-62, 110)], 16, LEVEL_COLOR, true);
             const wall = createStrokeRigidBody([P(-50, -110), P(-50, 132)], 18, LEVEL_COLOR, true);
@@ -101,10 +111,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'the-vault',
         title: 'The Vault',
         difficulty: 2,
-        hint: 'The cup is sealed shut. One piece. Think with portals.',
-        pieces: 1,
+        hint: 'The cup is sealed shut. Think with portals.',
+        pieces: 2,
+        par: 1,
+        pickups: [[-95, 10]],
         build(P) {
             const slope = createStrokeRigidBody([P(-330, -120), P(-130, -60)], 16, LEVEL_COLOR, true);
             const vault = createStrokeRigidBody([P(80, 20), P(80, 140), P(260, 140), P(260, 20), P(80, 20)], 14, CUP_COLOR, true);
@@ -113,10 +126,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'push-off',
         title: 'Push Off',
         difficulty: 2,
         hint: 'The ball will not move on its own. Give it a path and a push.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[-10, -45]],
         build(P) {
             const shelf = createStrokeRigidBody([P(-330, 0), P(-170, 0)], 16, LEVEL_COLOR, true);
             const rightSide = createStrokeRigidBody([P(150, 0), P(230, 0), P(230, 50), P(300, 50), P(300, -10)], 14, CUP_COLOR, true);
@@ -125,10 +141,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'melt-the-gate',
         title: 'Melt the Gate',
         difficulty: 2,
         hint: 'A wooden gate blocks the funnel. The golden ball is acid-proof.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[42, 55]],
         build(P) {
             const leftWall = createStrokeRigidBody([P(-200, -120), P(-35, 10)], 16, LEVEL_COLOR, true);
             const rightWall = createStrokeRigidBody([P(200, -120), P(35, 10)], 16, LEVEL_COLOR, true);
@@ -141,10 +160,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'spike-alley',
         title: 'Spike Alley',
         difficulty: 2,
         hint: 'Red spikes pop the ball. Keep it off them.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[0, -60]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -162,10 +184,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'bank-shot',
         title: 'Bank Shot',
         difficulty: 2,
         hint: 'The ball drops straight down. Catch it and send it right.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[-60, -40]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -183,10 +208,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'up-is-down',
         title: 'Up Is Down',
         difficulty: 2,
         hint: 'The cup sits high up. What goes in a portal comes out the other one.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[-150, 80]],
         tools: ['portal'],
         build(P) {
             const K = kit(P);
@@ -204,10 +232,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'gravity-assist',
         title: 'Gravity Assist',
         difficulty: 2,
         hint: 'The jump falls short. Pull the ball into the nook. (It is too dense to be swallowed.)',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[20, -120]],
         tools: ['blackhole'],
         build(P) {
             const K = kit(P);
@@ -225,10 +256,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'rock-out',
         title: 'Rock Out',
         difficulty: 3,
         hint: 'The ball is stuck in a dip. Shove it over the hill, but not too hard: try the Strength slider.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[-80, -50]],
         tools: ['blackhole'],
         build(P) {
             const K = kit(P);
@@ -246,10 +280,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'under-the-spike',
         title: 'Under the Spike',
         difficulty: 3,
         hint: 'A spiked pillar hangs in the way. One straight ramp will not do.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[-60, 105]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -268,10 +305,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'detour',
         title: 'Detour',
         difficulty: 3,
         hint: 'A black hole lurks below. Give the ball a road past it.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[-20, 30]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -289,10 +329,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'corrosion',
         title: 'Corrosion',
         difficulty: 3,
         hint: 'The ball sits on a stack of crates. Get it down to the bottom of the shaft.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[0, 110]],
         tools: ['fluid'],
         build(P) {
             const K = kit(P);
@@ -310,10 +353,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'portal-relay',
         title: 'Portal Relay',
         difficulty: 3,
         hint: 'The level\'s own portals send the ball onto the spikes. Change where it lands.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[130, -60]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -333,10 +379,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'demolition',
         title: 'Demolition',
         difficulty: 4,
         hint: 'One blast to throw the ball over the wall. Blast it from the side, not from below.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[-60, -120]],
         tools: ['bomb'],
         build(P) {
             const K = kit(P);
@@ -355,10 +404,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'trapdoor',
         title: 'Trapdoor',
         difficulty: 4,
         hint: 'Open the trapdoor without dropping the ball on the spikes, and get it into the sealed vault.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[0, 10]],
         tools: ['fluid', 'portal'],
         build(P) {
             const K = kit(P);
@@ -378,10 +430,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'repulsor',
         title: 'Repulsor',
         difficulty: 4,
         hint: 'A white hole guards the cup and pushes the ball away. Out-pull it.',
-        pieces: 1,
+        pieces: 2,
+        par: 1,
+        pickups: [[190, -70]],
         tools: ['blackhole'],
         build(P) {
             const K = kit(P);
@@ -400,10 +455,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'the-long-way',
         title: 'The Long Way',
         difficulty: 4,
         hint: 'A spiked column splits the room. No straight line gets the ball past it.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[0, 150]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
@@ -422,10 +480,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'vault-heist',
         title: 'Vault Heist',
         difficulty: 4,
         hint: 'A black hole waits below and the vault roof is spiked. Find a way inside.',
-        pieces: 2,
+        pieces: 3,
+        par: 2,
+        pickups: [[-40, 40]],
         tools: ['wall', 'portal'],
         build(P) {
             const K = kit(P);
@@ -444,10 +505,13 @@ export const CHALLENGES = [
         }
     },
     {
+        id: 'grand-finale',
         title: 'Grand Finale',
         difficulty: 5,
-        hint: 'Trapdoor, spikes, and a white hole guarding the cup. Three pieces, use them well.',
-        pieces: 3,
+        hint: 'Trapdoor, spikes, and a white hole guarding the cup.',
+        pieces: 4,
+        par: 3,
+        pickups: [[-100, 20], [220, 0]],
         tools: ['fluid', 'portal', 'blackhole'],
         build(P) {
             const K = kit(P);

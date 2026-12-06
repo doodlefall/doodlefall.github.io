@@ -1,5 +1,5 @@
 // The fixed-timestep physics step and the render loop.
-import { checkChallengeGoal } from './challenges/challenge.js';
+import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { ctx } from './core/canvas.js';
 import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
 import { state } from './core/state.js';
@@ -11,7 +11,7 @@ import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
 import { drawBackgroundGrid } from './render/background.js';
 import { drawPhysicsBodies } from './render/bodies.js';
 import { drawConstraintsAndThrusters } from './render/constraints.js';
-import { drawChallengeGoal, drawShockwaves, drawWellsAndPortals } from './render/effects.js';
+import { drawChallengeGoal, drawChallengePickups, drawShockwaves, drawWellsAndPortals } from './render/effects.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
 import { collectConstrainedBodies } from './toys/common.js';
@@ -118,6 +118,7 @@ export function renderLoop(now) {
     drawChallengeGoal();
     drawSoftBodyJellies();
     drawPhysicsBodies();
+    drawChallengePickups();
     drawConstraintsAndThrusters();
     drawInteractivePreviewsAndParticles();
     drawShockwaves();
@@ -129,6 +130,7 @@ export function renderLoop(now) {
     }
     ctx.restore();
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
+    if (state.challenge && frameCounter % 6 === 0) updateChallengeClock();
 
     // Update live body counter periodically
     if (frameCounter++ % 15 === 0) {

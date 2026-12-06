@@ -461,6 +461,13 @@
             <span id="challengeHint" class="text-[11px] text-zinc-400 truncate"></span>
         </div>
         <div id="challengePieces" class="flex items-center gap-1 shrink-0" title="Pieces left"></div>
+        <span id="challengePickups" class="hidden text-sm leading-none text-amber-300 tracking-tight shrink-0" title="Star pickups"></span>
+        <span class="flex items-center gap-1 text-[11px] font-mono-code text-sky-300 shrink-0" title="Time with gravity on">
+            <i data-lucide="timer" class="w-3.5 h-3.5"></i><span id="challengeTime">0:00.0</span>
+        </span>
+        <span class="flex items-center gap-1 text-[11px] font-mono-code text-emerald-300 shrink-0" title="Points if the ball reached the goal now">
+            <i data-lucide="gem" class="w-3.5 h-3.5"></i><span id="challengeScore">0</span>
+        </span>
         <span id="challengeStatus" class="hidden text-xs font-bold text-emerald-300 shrink-0">Solved!</span>
         <button id="challengeRetryBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Snap everything back and keep your pieces">Retry</button>
         <button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces">Restart</button>
