@@ -76,6 +76,13 @@ body[data-mode="menu"] .game-ui {
 body:not([data-mode="sandbox"]) .sandbox-only {
     display: none !important;
 }
+/* The level editor: its own tools show, and the controls that run the world don't (Test runs it) */
+body:not([data-mode="editor"]) .editor-only {
+    display: none !important;
+}
+body[data-mode="editor"] .editor-hidden {
+    display: none !important;
+}
 #worldCanvas {
     transition: filter 0.35s ease;
 }

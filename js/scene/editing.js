@@ -4,6 +4,7 @@ import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-utils.js';
+import { erasePickupAt } from '../editor/level.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { autoSaveScene } from './serialize.js';
 import { clearRewindHistory } from '../toys/rewind.js';
@@ -139,6 +140,11 @@ export function clearCanvas(silent = false) {
 
 export function eraseAtPoint(pt) {
     const radius = Math.max(14, state.brushSize);
+
+    if (erasePickupAt(pt, radius)) {
+        autoSaveScene();
+        return;
+    }
 
     // 0. Gravity wells and portals near the pointer
     for (let i = state.attractors.length - 1; i >= 0; i--) {

@@ -4,11 +4,12 @@ import { CHALLENGES, challengePlayArea } from './levels.js';
 import { levelUnlocked } from './packs.js';
 import { recordResult } from './progress.js';
 import { formatTime, scoreRun } from './scoring.js';
-import { Composite, world } from '../core/engine.js';
+import { Composite, mouseConstraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { clearCanvas } from '../scene/editing.js';
-import { resetAllPoses, setGravityState } from '../scene/simulation.js';
+import { deserializeScene } from '../scene/serialize.js';
+import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
@@ -34,6 +35,7 @@ export function isLockedInChallenge(body) {
     return !!(state.challenge && body && body.customMeta && body.customMeta.levelLocked);
 }
 
+// A campaign level, built by its build(P)
 export function loadChallenge(index) {
     const level = CHALLENGES[index];
     if (!level) return;
@@ -43,42 +45,89 @@ export function loadChallenge(index) {
     const P = (dx, dy) => ({ x: area.X + dx * area.k, y: area.Y + dy * area.k });
     const built = level.build(P);
     const bodies = built.bodies.filter(Boolean);
+    const constraints = built.constraints || [];
+    Composite.add(world, bodies);
+    if (constraints.length > 0) Composite.add(world, constraints);
+    (built.wells || []).forEach(w => {
+        const at = P(w.x, w.y);
+        state.attractors.push({ x: at.x, y: at.y, mode: w.mode || 'pull', strength: w.strength || 1, swallow: true });
+    });
+    (built.portals || []).forEach(pp => {
+        state.portals.push({ id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k });
+    });
+    const g = P(built.goal.x, built.goal.y);
+    beginChallenge({
+        index,
+        level,
+        pieces: level.pieces,
+        par: level.par,
+        tools: level.tools,
+        goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
+        pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
+        hero: built.hero,
+        bodies,
+        constraints
+    });
+    showToast(`Level ${index + 1}: ${level.title} — draw, then turn on gravity!`);
+}
+
+// A level made in the editor (scene format v4: a scene plus its level settings), under the same rules.
+// levelId: where it is kept in My Levels.
+export function loadCustomLevel(def, levelId) {
+    const meta = def && def.level;
+    if (!meta || !deserializeScene(def)) return false; // also clears the canvas and turns gravity off
+    const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
+    const hero = bodies.find(b => b.customMeta && b.customMeta.isHero) || null;
+    applyGravityDirection(meta.gravityDir || 'down', false);
+    beginChallenge({
+        index: null,
+        custom: true,
+        levelId,
+        def,
+        level: { title: meta.title || 'Untitled level', hint: meta.hint || '', difficulty: 0 },
+        pieces: meta.pieces,
+        par: meta.par,
+        tools: meta.tools,
+        goal: meta.goal,
+        pickups: meta.pickups || [],
+        hero,
+        bodies,
+        constraints: Composite.allConstraints(world).filter(k => k !== mouseConstraint.constraint)
+    });
+    showToast(`${meta.title || 'Untitled level'} — draw, then turn on gravity!`);
+    return true;
+}
+
+// The one way into a level, whichever kind: everything already in the world belongs to it
+function beginChallenge(spec) {
+    const bodies = spec.bodies.filter(Boolean);
     bodies.forEach(b => {
         b.customMeta.levelLocked = true;
         recordPoseSnapshot(b);
     });
-    const constraints = built.constraints || [];
-    Composite.add(world, bodies);
-    if (constraints.length > 0) Composite.add(world, constraints);
-    // Wells and portals that belong to the level: the eraser leaves them alone
-    (built.wells || []).forEach(w => {
-        const at = P(w.x, w.y);
-        state.attractors.push({
-            x: at.x, y: at.y, mode: w.mode || 'pull', strength: w.strength || 1, swallow: true, levelLocked: true
-        });
-    });
-    (built.portals || []).forEach(pp => {
-        state.portals.push({
-            id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k, levelLocked: true
-        });
-    });
-    const g = P(built.goal.x, built.goal.y);
-    const pickups = (level.pickups || []).map(([x, y]) => ({ ...P(x, y), taken: false }));
+    // Wells and portals that belong to the level: the eraser and the grab tool leave them alone
+    state.attractors.forEach(w => { w.levelLocked = true; });
+    state.portals.forEach(pp => { pp.levelLocked = true; });
     state.actionHistory = [];
+    state.redoStack = [];
+    const pieces = Math.max(1, spec.pieces || 1);
     state.challenge = {
-        index,
-        level,
-        maxPieces: level.pieces,
-        par: level.par || level.pieces,
+        index: spec.index,
+        custom: !!spec.custom,
+        levelId: spec.levelId || null,
+        def: spec.def || null,
+        level: spec.level,
+        maxPieces: pieces,
+        par: Math.min(pieces, spec.par || pieces),
         used: 0,
-        pickups,
+        pickups: spec.pickups.map(p => ({ x: p.x, y: p.y, taken: false })),
         steps: 0, // physics steps with gravity on: the level's clock
         result: null,
-        goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
-        hero: built.hero,
+        goal: { ...spec.goal },
+        hero: spec.hero,
         levelBodies: bodies.filter(b => !b.isStatic),
-        levelConstraints: constraints,
-        tools: level.tools || null,
+        levelConstraints: spec.constraints || [],
+        tools: spec.tools && spec.tools.length > 0 ? spec.tools : null,
         solved: false,
         insideSteps: 0
     };
@@ -87,8 +136,15 @@ export function loadChallenge(index) {
     hud.classList.add('flex');
     dimDisallowedTools();
     updateChallengeHud();
-    showToast(`Level ${index + 1}: ${level.title} — draw, then turn on gravity!`);
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
+}
+
+// Start the current level over without the player's pieces
+export function restartChallenge() {
+    const c = state.challenge;
+    if (!c) return;
+    if (c.custom) loadCustomLevel(c.def, c.levelId);
+    else loadChallenge(c.index);
 }
 
 export function exitChallenge() {
@@ -264,24 +320,30 @@ function challengeSolved() {
     const score = scoreRun(run);
     const time = Math.round(run.seconds * 10) / 10;
     c.result = { ...score, time };
-    const saved = recordResult(c.index, { stars: score.stars, points: score.points, pieces: c.used, time });
+    const saved = c.custom
+        ? { record: null, newBest: false, previous: null }
+        : recordResult(c.index, { stars: score.stars, points: score.points, pieces: c.used, time });
     showToast(`🎉 Solved! ${'★'.repeat(score.stars)}${'☆'.repeat(3 - score.stars)}  ${score.points.toLocaleString('en-US')} points`);
     updateChallengeHud();
     updateChallengeClock();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-solved', {
-        detail: { index: c.index, run, score, time, record: saved.record, newBest: saved.newBest, previous: saved.previous }
+        detail: {
+            index: c.index, custom: c.custom, levelId: c.levelId, run, score, time,
+            record: saved.record, newBest: saved.newBest, previous: saved.previous
+        }
     }));
 }
 
 export function updateChallengeHud() {
     const c = state.challenge;
     if (!c) return;
-    document.getElementById('challengeTitle').textContent =
-        `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
+    document.getElementById('challengeTitle').textContent = c.custom
+        ? `Play-test: ${c.level.title}`
+        : `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
     const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
     const hint = document.getElementById('challengeHint');
-    hint.textContent = c.level.hint + tools;
-    hint.title = c.level.hint + tools;
+    hint.textContent = (c.level.hint + tools).trim();
+    hint.title = hint.textContent;
     // Pieces: filled dots are left to use; the ones past par are rimmed in red (using them loses par's star)
     const pieces = document.getElementById('challengePieces');
     pieces.innerHTML = '';
@@ -304,7 +366,9 @@ export function updateChallengeHud() {
     const status = document.getElementById('challengeStatus');
     status.classList.toggle('hidden', !c.solved);
     const next = document.getElementById('challengeNextBtn');
+    next.classList.toggle('hidden', c.custom);
     next.classList.toggle('animate-pulse', c.solved);
-    next.disabled = !levelUnlocked(c.index + 1);
+    next.disabled = c.custom || !levelUnlocked(c.index + 1);
     next.classList.toggle('opacity-40', next.disabled);
+    document.getElementById('challengeExitBtn').title = c.custom ? 'Back to the editor' : 'Level select';
 }

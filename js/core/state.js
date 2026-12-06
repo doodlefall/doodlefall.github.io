@@ -80,5 +80,7 @@ export const state = {
     stepCounter: 0,
     // Challenge mode
     challenge: null,
-    challengeStroke: null
+    challengeStroke: null,
+    editorLevel: null, // the level editor's level: { meta, goal, pickups } (editor/level.js)
+    editorDrag: null // { tool, start } while dragging out a goal zone, spikes or a crate
 };

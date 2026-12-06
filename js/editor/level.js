@@ -1,0 +1,182 @@
+// The level being built in the editor, scene format v4, the checks a level must pass, and the editor's
+// own tools: the ball, the goal zone, star pickups, spikes and crates.
+//
+// Scene format v4 = a v3 scene (bodies, joints, wells, portals...) plus
+//   level: { title, hint, pieces, par, tools, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}] }
+// The ball is the body whose meta has isHero. Everything in the scene belongs to the level.
+import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
+import { Body, Composite, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
+import { recordPoseSnapshot } from '../physics/body-utils.js';
+import { overlapsScene } from '../physics/overlap.js';
+import { clearCanvas } from '../scene/editing.js';
+import { deserializeScene, serializeScene } from '../scene/serialize.js';
+import { setGravityState } from '../scene/simulation.js';
+import { showToast } from '../ui/toast.js';
+
+export const LEVEL_VERSION = 4;
+export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
+// What a level may allow the player (grab and eraser are always free)
+export const PLAYER_TOOLS = [
+    'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
+    'portal', 'note'
+];
+export const MAX_PICKUPS = 3;
+export const MAX_PIECES = 10;
+const MIN_GOAL = 40;
+const MIN_CRATE = 14;
+const PICKUP_HIT = 20;
+
+export function defaultMeta() {
+    return { title: 'Untitled level', hint: '', pieces: 3, par: 2, tools: null, gravityDir: 'down' };
+}
+
+function heroes() {
+    return Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.isHero);
+}
+
+// A fresh level: a ball on the left and a goal on the floor on the right
+export function startNewLevel() {
+    clearCanvas(true);
+    setGravityState(false, true);
+    const hero = makeHero(260, 360);
+    Composite.add(world, hero);
+    state.editorLevel = {
+        meta: defaultMeta(),
+        goal: { x: 1040, y: WORLD.h - 136, w: 150, h: 124 },
+        pickups: []
+    };
+}
+
+export function loadLevelIntoEditor(def) {
+    if (!def || !deserializeScene(def)) return false;
+    const level = def.level || {};
+    const meta = { ...defaultMeta() };
+    ['title', 'hint', 'pieces', 'par', 'gravityDir'].forEach(k => { if (level[k] !== undefined) meta[k] = level[k]; });
+    meta.tools = Array.isArray(level.tools) && level.tools.length > 0 ? [...level.tools] : null;
+    state.editorLevel = {
+        meta,
+        goal: level.goal ? { ...level.goal } : null,
+        pickups: (level.pickups || []).map(p => ({ x: p.x, y: p.y }))
+    };
+    setGravityState(false, true);
+    return true;
+}
+
+export function buildLevelDef() {
+    const ed = state.editorLevel;
+    const round = v => Math.round(v * 10) / 10;
+    return {
+        ...serializeScene(),
+        version: LEVEL_VERSION,
+        level: {
+            ...ed.meta,
+            goal: ed.goal && { x: round(ed.goal.x), y: round(ed.goal.y), w: round(ed.goal.w), h: round(ed.goal.h) },
+            pickups: ed.pickups.map(p => ({ x: round(p.x), y: round(p.y) }))
+        }
+    };
+}
+
+// What stops the level from being played; an empty list when it is ready
+export function levelProblems(def) {
+    const problems = [];
+    const level = def.level || {};
+    const balls = def.bodies.filter(b => b.meta && b.meta.isHero);
+    if (balls.length === 0) problems.push('Place the ball');
+    else if (balls.length > 1) problems.push('Keep only one ball');
+    if (!level.goal) problems.push('Draw the goal zone');
+    else if (balls.length === 1) {
+        const b = balls[0];
+        const g = level.goal;
+        const r = b.circleRadius || 15;
+        if (b.x + r > g.x && b.x - r < g.x + g.w && b.y + r > g.y && b.y - r < g.y + g.h) {
+            problems.push('Move the ball out of the goal');
+        }
+    }
+    if (!(level.pieces >= 1)) problems.push('Allow at least one piece');
+    return problems;
+}
+
+// ---- The editor's tools ----
+// add(items): pointer.js's addDrawn, which refuses things that land inside something and makes undo steps
+
+function inWorld(pt) {
+    return pt.x >= 0 && pt.x <= WORLD.w && pt.y >= 0 && pt.y <= WORLD.h;
+}
+
+export function editorPointerDown(tool, pt, add) {
+    const ed = state.editorLevel;
+    if (!ed) return;
+    if (!inWorld(pt)) return; // the dark border around the world is not part of the level
+    if (tool === 'ball') {
+        const [hero, ...extra] = heroes();
+        if (hero) {
+            const from = { x: hero.position.x, y: hero.position.y };
+            Body.setPosition(hero, pt);
+            if (overlapsScene([hero])) {
+                Body.setPosition(hero, from);
+                showToast("Can't put the ball inside another object");
+                return;
+            }
+            recordPoseSnapshot(hero);
+            if (extra.length > 0) Composite.remove(world, extra);
+        } else {
+            add([{ bodies: [makeHero(pt.x, pt.y)], constraints: [] }]);
+        }
+    } else if (tool === 'pickup') {
+        if (ed.pickups.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < PICKUP_HIT * 2)) {
+            showToast('There is a star pickup here already');
+            return;
+        }
+        if (ed.pickups.length >= MAX_PICKUPS) {
+            showToast(`A level has at most ${MAX_PICKUPS} star pickups. Erase one first.`);
+            return;
+        }
+        ed.pickups.push({ x: pt.x, y: pt.y });
+    } else {
+        state.editorDrag = { tool, start: pt };
+    }
+}
+
+// The rectangle between two corners
+export function dragRect(a, b) {
+    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+}
+
+export function editorPointerUp(pt, add) {
+    const drag = state.editorDrag;
+    state.editorDrag = null;
+    const ed = state.editorLevel;
+    if (!drag || !ed) return;
+    const end = { x: Math.max(0, Math.min(WORLD.w, pt.x)), y: Math.max(0, Math.min(WORLD.h, pt.y)) };
+    const r = dragRect(drag.start, end);
+    if (drag.tool === 'goal') {
+        if (r.w < MIN_GOAL || r.h < MIN_GOAL) {
+            showToast(`Drag a goal zone at least ${MIN_GOAL} × ${MIN_GOAL}`);
+            return;
+        }
+        ed.goal = r;
+    } else if (drag.tool === 'spikes') {
+        if (Math.hypot(end.x - drag.start.x, end.y - drag.start.y) < 12) return;
+        const body = makeSpikes([drag.start, end]);
+        if (body) add([{ bodies: [body], constraints: [] }]);
+    } else if (drag.tool === 'crate') {
+        if (r.w < MIN_CRATE && r.h < MIN_CRATE) return;
+        const body = makeCrate(r.x + r.w / 2, r.y + r.h / 2, Math.max(MIN_CRATE, r.w), Math.max(MIN_CRATE, r.h));
+        if (body) {
+            recordPoseSnapshot(body);
+            add([{ bodies: [body], constraints: [] }]);
+        }
+    }
+}
+
+// The eraser takes star pickups too
+export function erasePickupAt(pt, radius) {
+    const ed = state.editorLevel;
+    if (state.mode !== 'editor' || !ed) return false;
+    const i = ed.pickups.findIndex(p => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius + PICKUP_HIT);
+    if (i < 0) return false;
+    ed.pickups.splice(i, 1);
+    return true;
+}

@@ -27,29 +27,21 @@ function resultStar(earned, i, why) {
     </div>`;
 }
 
-function resultsCard(detail) {
-    const { index, run, score, time, record, newBest } = detail;
-    const level = CHALLENGES[index];
-    const next = index + 1;
-    const hasNext = next < CHALLENGES.length;
-    const nextOpen = hasNext && levelUnlocked(next);
-    let nextButton = '';
-    if (nextOpen) {
-        nextButton = `<button data-act="next" class="${BTN_PRIMARY}">Next level${icon('arrow-right', 'w-5 h-5')}</button>`;
-    } else if (hasNext) {
-        nextButton = `<p class="text-xs text-center text-zinc-400">Earn <span class="text-amber-300">★</span> ${starsToOpen(packOf(next))} in total to open ${escapeHtml(packTitle(packOf(next)))}.</p>`;
-    } else {
-        nextButton = '<p class="text-sm text-center text-amber-200">That was the last level. Well played!</p>';
-    }
+// The results card after a solve. kicker: the small line above the title; actions: the buttons
+// (data-act="..."), above Look at my solution
+export function resultsCard(detail, { kicker, title, actions }) {
+    const { run, score, time, record, newBest } = detail;
     const spare = Math.max(0, run.maxPieces - run.used);
-    const pickupWhy = run.pickupsTotal === 1 ? 'Star pickup' : `All ${run.pickupsTotal} pickups`;
+    let pickupWhy = 'No pickups';
+    if (run.pickupsTotal === 1) pickupWhy = 'Star pickup';
+    else if (run.pickupsTotal > 1) pickupWhy = `All ${run.pickupsTotal} pickups`;
     return `
     <div class="absolute inset-0 bg-black/45 backdrop-blur-[2px] pointer-events-auto" data-dismiss></div>
     <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
         <div class="pointer-events-auto glass-panel rounded-3xl w-[min(400px,100%)] p-6 flex flex-col items-center gap-4 text-center screen-pop">
             <div class="flex flex-col gap-1">
-                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Level ${index + 1} solved</span>
-                <h2 class="text-2xl font-bold text-white">${escapeHtml(level.title)}</h2>
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">${kicker}</span>
+                <h2 class="text-2xl font-bold text-white">${escapeHtml(title)}</h2>
             </div>
             <div class="flex items-start justify-center gap-1">
                 ${resultStar(true, 0, 'Solved')}
@@ -68,18 +60,70 @@ function resultsCard(detail) {
                         <span class="text-lg font-bold font-mono-code text-white">${score.points.toLocaleString('en-US')}</span>
                     </span>
                 </div>
-                ${newBest ? '' : `<div class="text-[11px] text-right text-zinc-500">Best: ${record.best.toLocaleString('en-US')}</div>`}
+                ${record && !newBest ? `<div class="text-[11px] text-right text-zinc-500">Best: ${record.best.toLocaleString('en-US')}</div>` : ''}
             </div>
             <div class="flex flex-col gap-2.5 w-full">
-                ${nextButton}
-                <div class="grid grid-cols-2 gap-2.5">
-                    <button data-act="replay" class="${BTN}">${icon('rotate-ccw', 'w-4 h-4')}Replay</button>
-                    <button data-act="levels" class="${BTN}">${icon('layout-grid', 'w-4 h-4')}Levels</button>
-                </div>
+                ${actions}
                 <button data-dismiss class="${BTN_SMALL} self-center bg-transparent text-zinc-400">Look at my solution</button>
             </div>
         </div>
     </div>`;
+}
+
+// Shows a results card a moment after each solve, and hides it when the level is retried.
+// render(detail) -> the card; onAct(act, detail) for its buttons. Returns the cleanup.
+export function showResultsOnSolve(layer, render, onAct) {
+    let resultsTimer = null;
+    const card = document.createElement('div');
+    card.className = 'absolute inset-0 hidden';
+    layer.appendChild(card);
+    const hideResults = () => {
+        card.classList.add('hidden');
+        card.replaceChildren();
+    };
+    const onSolved = e => {
+        clearTimeout(resultsTimer);
+        resultsTimer = setTimeout(() => {
+            if (!state.challenge || !state.challenge.solved) return; // retried in the meantime
+            card.innerHTML = render(e.detail);
+            card.classList.remove('hidden');
+            drawIcons();
+            card.querySelectorAll('[data-dismiss]').forEach(el => el.addEventListener('click', hideResults));
+            card.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {
+                hideResults();
+                onAct(btn.dataset.act, e.detail);
+            }));
+        }, RESULTS_DELAY_MS);
+    };
+    const onReset = () => {
+        clearTimeout(resultsTimer);
+        hideResults();
+    };
+    window.addEventListener('gravity-sketch:level-solved', onSolved);
+    window.addEventListener('gravity-sketch:level-reset', onReset);
+    return () => {
+        clearTimeout(resultsTimer);
+        window.removeEventListener('gravity-sketch:level-solved', onSolved);
+        window.removeEventListener('gravity-sketch:level-reset', onReset);
+    };
+}
+
+function campaignActions(index) {
+    const next = index + 1;
+    const hasNext = next < CHALLENGES.length;
+    let nextButton = '';
+    if (hasNext && levelUnlocked(next)) {
+        nextButton = `<button data-act="next" class="${BTN_PRIMARY}">Next level${icon('arrow-right', 'w-5 h-5')}</button>`;
+    } else if (hasNext) {
+        nextButton = `<p class="text-xs text-center text-zinc-400">Earn <span class="text-amber-300">★</span> ${starsToOpen(packOf(next))} in total to open ${escapeHtml(packTitle(packOf(next)))}.</p>`;
+    } else {
+        nextButton = '<p class="text-sm text-center text-amber-200">That was the last level. Well played!</p>';
+    }
+    return `${nextButton}
+        <div class="grid grid-cols-2 gap-2.5">
+            <button data-act="replay" class="${BTN}">${icon('rotate-ccw', 'w-4 h-4')}Replay</button>
+            <button data-act="levels" class="${BTN}">${icon('layout-grid', 'w-4 h-4')}Levels</button>
+        </div>`;
 }
 
 export const playScreen = {
@@ -97,42 +141,21 @@ export const playScreen = {
             return null;
         }
         loadChallenge(index);
-
-        let resultsTimer = null;
-        const card = document.createElement('div');
-        card.className = 'absolute inset-0 hidden';
-        layer.appendChild(card);
-        const hideResults = () => {
-            card.classList.add('hidden');
-            card.replaceChildren();
-        };
-        const onSolved = e => {
-            clearTimeout(resultsTimer);
-            resultsTimer = setTimeout(() => {
-                if (!state.challenge || !state.challenge.solved) return; // retried in the meantime
-                card.innerHTML = resultsCard(e.detail);
-                card.classList.remove('hidden');
-                drawIcons();
-                card.querySelectorAll('[data-dismiss]').forEach(el => el.addEventListener('click', hideResults));
-                card.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {
-                    const act = btn.dataset.act;
-                    hideResults();
-                    if (act === 'next') goTo(`play/${index + 2}`, { replace: true });
-                    else if (act === 'replay') loadChallenge(index);
-                    else goTo('levels');
-                }));
-            }, RESULTS_DELAY_MS);
-        };
-        const onReset = () => {
-            clearTimeout(resultsTimer);
-            hideResults();
-        };
-        window.addEventListener('gravity-sketch:level-solved', onSolved);
-        window.addEventListener('gravity-sketch:level-reset', onReset);
+        const stopResults = showResultsOnSolve(
+            layer,
+            detail => resultsCard(detail, {
+                kicker: `Level ${index + 1} solved`,
+                title: CHALLENGES[index].title,
+                actions: campaignActions(index)
+            }),
+            act => {
+                if (act === 'next') goTo(`play/${index + 2}`, { replace: true });
+                else if (act === 'replay') loadChallenge(index);
+                else goTo('levels');
+            }
+        );
         return () => {
-            clearTimeout(resultsTimer);
-            window.removeEventListener('gravity-sketch:level-solved', onSolved);
-            window.removeEventListener('gravity-sketch:level-reset', onReset);
+            stopResults();
             clearCanvas(true); // also leaves the challenge
         };
     }

@@ -1,6 +1,8 @@
 // Drawing gravity wells, portals, the challenge goal and bomb shockwaves.
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
+import { dragRect } from '../editor/level.js';
+import { SPIKE_THICKNESS } from '../challenges/levels.js';
 import { TAU } from '../toys/common.js';
 
 export function drawWellsAndPortals() {
@@ -106,14 +108,11 @@ export function drawWellsAndPortals() {
     }
 }
 
-export function drawChallengeGoal() {
-    const c = state.challenge;
-    if (!c) return;
-    const g = c.goal;
+function drawGoalZone(g, solved, label) {
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
     ctx.save();
-    ctx.fillStyle = c.solved ? 'rgba(52,211,153,0.18)' : `rgba(250,204,21,${0.06 + pulse * 0.06})`;
-    ctx.strokeStyle = c.solved ? 'rgba(52,211,153,0.9)' : 'rgba(250,204,21,0.75)';
+    ctx.fillStyle = solved ? 'rgba(52,211,153,0.18)' : `rgba(250,204,21,${0.06 + pulse * 0.06})`;
+    ctx.strokeStyle = solved ? 'rgba(52,211,153,0.9)' : 'rgba(250,204,21,0.75)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
@@ -121,11 +120,17 @@ export function drawChallengeGoal() {
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = c.solved ? 'rgba(52,211,153,0.95)' : 'rgba(250,204,21,0.9)';
+    ctx.fillStyle = solved ? 'rgba(52,211,153,0.95)' : 'rgba(250,204,21,0.9)';
     ctx.font = '700 10px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(c.solved ? 'SOLVED' : 'GOAL', g.x + g.w / 2, g.y - 6);
+    ctx.fillText(label, g.x + g.w / 2, g.y - 6);
     ctx.restore();
+}
+
+export function drawChallengeGoal() {
+    const c = state.challenge;
+    if (!c) return;
+    drawGoalZone(c.goal, c.solved, c.solved ? 'SOLVED' : 'GOAL');
 }
 
 // A five-pointed star path around (0, 0)
@@ -140,43 +145,90 @@ function starPath(outer, inner) {
     ctx.closePath();
 }
 
-// Star pickups: spinning, bobbing gold stars; a faint outline where one was collected. Drawn over the
-// bodies, so one behind a crate still shows.
+// One star pickup: spinning and bobbing, or a faint outline where one was collected
+function drawPickup(p, i, t) {
+    ctx.save();
+    if (p.taken) {
+        ctx.translate(p.x, p.y);
+        ctx.strokeStyle = 'rgba(250,204,21,0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        starPath(13, 5.5);
+        ctx.stroke();
+        ctx.restore();
+        return;
+    }
+    const bob = Math.sin(t * 2.2 + i * 1.7) * 3;
+    ctx.translate(p.x, p.y + bob);
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+    glow.addColorStop(0, 'rgba(250,204,21,0.45)');
+    glow.addColorStop(1, 'rgba(250,204,21,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, TAU);
+    ctx.fill();
+    // Spin about the vertical axis: squash the width
+    ctx.scale(Math.max(0.15, Math.abs(Math.cos(t * 2 + i))), 1);
+    starPath(14, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+}
+
+// Star pickups, drawn over the bodies, so one behind a crate still shows
 export function drawChallengePickups() {
     const c = state.challenge;
     if (!c || !c.pickups || c.pickups.length === 0) return;
     const t = performance.now() / 1000;
-    c.pickups.forEach((p, i) => {
-        ctx.save();
-        if (p.taken) {
-            ctx.translate(p.x, p.y);
-            ctx.strokeStyle = 'rgba(250,204,21,0.18)';
-            ctx.lineWidth = 1.5;
-            ctx.setLineDash([3, 3]);
-            starPath(13, 5.5);
-            ctx.stroke();
-            ctx.restore();
-            return;
-        }
-        const bob = Math.sin(t * 2.2 + i * 1.7) * 3;
-        ctx.translate(p.x, p.y + bob);
-        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
-        glow.addColorStop(0, 'rgba(250,204,21,0.45)');
-        glow.addColorStop(1, 'rgba(250,204,21,0)');
-        ctx.fillStyle = glow;
+    c.pickups.forEach((p, i) => drawPickup(p, i, t));
+}
+
+// The level editor: the goal zone under the bodies...
+export function drawEditorGoal() {
+    const ed = state.editorLevel;
+    if (state.mode !== 'editor' || !ed || !ed.goal) return;
+    drawGoalZone(ed.goal, false, 'GOAL');
+}
+
+// ...and the star pickups and what is being dragged out over them
+export function drawEditorOverlay() {
+    const ed = state.editorLevel;
+    if (state.mode !== 'editor' || !ed) return;
+    const t = performance.now() / 1000;
+    ed.pickups.forEach((p, i) => drawPickup(p, i, t));
+    const drag = state.editorDrag;
+    const pt = state.pointerPos;
+    if (!drag || !pt) return;
+    ctx.save();
+    if (drag.tool === 'spikes') {
+        ctx.strokeStyle = 'rgba(239,68,68,0.7)';
+        ctx.lineWidth = SPIKE_THICKNESS;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, TAU);
-        ctx.fill();
-        // Spin about the vertical axis: squash the width
-        ctx.scale(Math.max(0.15, Math.abs(Math.cos(t * 2 + i))), 1);
-        starPath(14, 6);
-        ctx.fillStyle = '#facc15';
-        ctx.fill();
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 1.5;
+        ctx.moveTo(drag.start.x, drag.start.y);
+        ctx.lineTo(pt.x, pt.y);
         ctx.stroke();
-        ctx.restore();
-    });
+    } else {
+        const r = dragRect(drag.start, pt);
+        const goal = drag.tool === 'goal';
+        ctx.setLineDash(goal ? [6, 5] : []);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = goal ? 'rgba(250,204,21,0.8)' : 'rgba(217,119,6,0.9)';
+        ctx.fillStyle = goal ? 'rgba(250,204,21,0.08)' : 'rgba(180,83,9,0.35)';
+        ctx.beginPath();
+        ctx.roundRect(r.x, r.y, r.w, r.h, goal ? 6 : 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${Math.round(r.w)} × ${Math.round(r.h)}`, r.x + r.w / 2, r.y + r.h + 14);
+    }
+    ctx.restore();
 }
 
 export function drawShockwaves() {

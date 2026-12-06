@@ -4,6 +4,7 @@ import {
     challengeAllowsNewPiece, challengeAllowsTool, finishChallengeStroke, isLockedInChallenge, nextChallengeStrokeId
 } from '../challenges/challenge.js';
 import { canvas } from '../core/canvas.js';
+import { EDITOR_TOOLS, editorPointerDown, editorPointerUp } from '../editor/level.js';
 import { Bodies, Body, Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { screenToWorld } from '../core/view.js';
@@ -157,6 +158,14 @@ function handlePointerDown(e) {
     if (tool === 'eraser') {
         state.isDrawing = true;
         eraseAtPoint(pt);
+        return;
+    }
+
+    // The level editor's own tools: the ball, goal zone, star pickups, spikes and crates
+    if (EDITOR_TOOLS.includes(tool)) {
+        if (state.mode !== 'editor') return;
+        editorPointerDown(tool, pt, addDrawn);
+        if (!state.editorDrag) autoSaveScene();
         return;
     }
 
@@ -399,6 +408,12 @@ function handlePointerUpInner(e) {
     if (state.thrusterStart) {
         finalizeThrusterCreation(state.thrusterStart, pt);
         state.thrusterStart = null;
+        autoSaveScene();
+        return;
+    }
+
+    if (state.editorDrag) {
+        editorPointerUp(pt, addDrawn);
         autoSaveScene();
         return;
     }

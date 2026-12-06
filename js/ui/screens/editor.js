@@ -1,0 +1,329 @@
+// The level editor (#editor, #editor/<id>, #editor/new): build a level with every sandbox tool plus the
+// level's own pieces, set its rules, and play-test it. Every change is kept in My Levels as you go.
+import { state } from '../../core/state.js';
+import {
+    EDITOR_TOOLS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, levelProblems, loadLevelIntoEditor, startNewLevel
+} from '../../editor/level.js';
+import {
+    getLevel, isTested, lastEditedLevel, newLevelId, rememberLastEdited, saveLevel
+} from '../../editor/store.js';
+import { clearCanvas } from '../../scene/editing.js';
+import { setEditorSaver } from '../../scene/serialize.js';
+import { goTo, renameBase } from '../screens.js';
+import { showToast } from '../toast.js';
+import { selectTool } from '../tools.js';
+import { BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
+
+const SAVE_DELAY_MS = 400;
+
+// Short names and the toolbar's icons, for the allowed-tools grid
+const TOOL_CHOICES = {
+    freehand: ['Ink', 'pen-tool'],
+    shape: ['Shape', 'square'],
+    spray: ['Spray', 'shapes'],
+    jelly: ['Jelly', 'box'],
+    fluid: ['Liquid', 'droplets'],
+    chain: ['Rope', 'link'],
+    wall: ['Platform', 'minus'],
+    joint: ['Joint', 'git-commit-horizontal'],
+    thruster: ['Thruster', 'flame'],
+    bomb: ['Bomb', 'bomb'],
+    blackhole: ['Black hole', 'circle-dot'],
+    portal: ['Portals', 'aperture'],
+    note: ['Note block', 'music']
+};
+
+const GRAVITY_CHOICES = [['down', 'arrow-down', 'Down'], ['zero', 'orbit', 'Zero-G'], ['up', 'arrow-up', 'Up']];
+
+// Set by the editor just before it opens a play-test, so Back to editor can go back in history
+let testOpenedFromEditor = null;
+export function takeTestOpenedFromEditor(id) {
+    const fromEditor = testOpenedFromEditor === id;
+    testOpenedFromEditor = null;
+    return fromEditor;
+}
+
+const FIELD = 'w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 focus:border-indigo-400/60 '
+    + 'focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600';
+const STEPPER = 'w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 text-zinc-200 '
+    + 'cursor-pointer active:scale-95';
+
+function stepper(name, label, help) {
+    return `<div class="flex flex-col gap-1.5">
+        <span class="text-xs font-semibold text-zinc-300">${label}</span>
+        <div class="flex items-center gap-2">
+            <button type="button" data-step="${name}" data-by="-1" class="${STEPPER}">${icon('minus', 'w-3.5 h-3.5')}</button>
+            <span data-value="${name}" class="w-6 text-center text-base font-bold font-mono-code text-white"></span>
+            <button type="button" data-step="${name}" data-by="1" class="${STEPPER}">${icon('plus', 'w-3.5 h-3.5')}</button>
+        </div>
+        <span class="text-[10px] leading-snug text-zinc-500">${help}</span>
+    </div>`;
+}
+
+function settingsHtml() {
+    const tools = PLAYER_TOOLS.map(t => {
+        const [name, ic] = TOOL_CHOICES[t];
+        return `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 hover:border-white/15 cursor-pointer text-xs text-zinc-300 has-[:checked]:border-indigo-400/50 has-[:checked]:bg-indigo-500/10 has-[:checked]:text-white">
+            <input type="checkbox" data-tool-choice="${t}" class="accent-indigo-500">
+            ${icon(ic, 'w-3.5 h-3.5 shrink-0')}<span class="truncate">${name}</span>
+        </label>`;
+    }).join('');
+    const gravity = GRAVITY_CHOICES.map(([dir, ic, name]) => `
+        <button type="button" data-gravity="${dir}" class="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors">
+            ${icon(ic, 'w-3.5 h-3.5')}${name}
+        </button>`).join('');
+    return `
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-sm pointer-events-auto" data-close></div>
+    <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+        <div class="pointer-events-auto glass-panel rounded-3xl w-[min(520px,100%)] max-h-[94vh] flex flex-col screen-pop">
+            <header class="flex items-center gap-3 px-5 pt-5 pb-3">
+                ${icon('sliders-horizontal', 'w-5 h-5 text-indigo-300')}
+                <h2 class="flex-1 text-lg font-semibold text-white">Level settings</h2>
+                <button data-close class="${BTN_SMALL}" title="Close (Esc)">${icon('x', 'w-4 h-4')}</button>
+            </header>
+            <div class="flex flex-col gap-4 px-5 pb-5 overflow-y-auto no-scrollbar">
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">Title</span>
+                    <input data-field="title" maxlength="40" class="${FIELD}" placeholder="Untitled level">
+                </label>
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">Hint <span class="font-normal text-zinc-500">shown under the title</span></span>
+                    <input data-field="hint" maxlength="120" class="${FIELD}" placeholder="Get the ball into the goal.">
+                </label>
+                <div class="grid grid-cols-2 gap-4">
+                    ${stepper('pieces', 'Piece limit', 'The most pieces the player may draw.')}
+                    ${stepper('par', 'Par', 'Use no more than this for a star.')}
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">Gravity points</span>
+                    <div class="flex gap-1 p-1 rounded-xl bg-black/35 border border-white/5">${gravity}</div>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-semibold text-zinc-300">Tools the player may use</span>
+                        <label class="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                            <input type="checkbox" data-any-tool class="accent-indigo-500">Any tool
+                        </label>
+                    </div>
+                    <div data-tool-grid class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${tools}</div>
+                    <span class="text-[10px] text-zinc-500">Grab and the eraser are always allowed and cost nothing.</span>
+                </div>
+                <button data-close class="${BTN_PRIMARY}">Done</button>
+            </div>
+        </div>
+    </div>`;
+}
+
+function barHtml() {
+    return `
+    <div class="pointer-events-auto glass-panel rounded-2xl flex items-center gap-1.5 p-1.5 screen-enter">
+        <button data-act="menu" class="${BTN_SMALL}" title="Main menu">${icon('house', 'w-4 h-4')}</button>
+        <button data-act="settings" class="flex flex-col items-start min-w-0 max-w-[220px] px-2.5 py-1 rounded-xl hover:bg-white/10 cursor-pointer text-left" title="Level settings">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">Level editor</span>
+            <span data-title class="text-sm font-semibold text-white truncate max-w-full"></span>
+        </button>
+        <button data-act="settings" class="${BTN_SMALL}" title="Level settings">${icon('sliders-horizontal', 'w-4 h-4')}<span class="hidden sm:inline">Settings</span></button>
+        <span data-status class="hidden md:flex items-center gap-1 px-2 text-[11px] text-zinc-400 whitespace-nowrap"></span>
+        <button data-act="test" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-semibold shadow-lg shadow-emerald-500/25 transition-all active:scale-95 cursor-pointer" title="Save and play the level">
+            ${icon('play', 'w-4 h-4 fill-current')}Test
+        </button>
+        <button data-act="new" class="${BTN_SMALL}" title="Start a new level">${icon('file-plus-2', 'w-4 h-4')}<span class="hidden lg:inline">New</span></button>
+    </div>
+    <div data-problems class="flex flex-wrap gap-1.5"></div>`;
+}
+
+export const editorScreen = {
+    mode: 'editor',
+    pausesWorld: true,
+    mount(layer, arg) {
+        if (!arg) {
+            const last = lastEditedLevel();
+            goTo(getLevel(last) ? `editor/${last}` : 'editor/new', { replace: true });
+            return null;
+        }
+        let id = arg;
+        let stored = false; // kept in My Levels yet
+        if (arg === 'new') {
+            id = newLevelId();
+            startNewLevel();
+        } else {
+            const entry = getLevel(arg);
+            if (!entry || !loadLevelIntoEditor(entry.def)) {
+                showToast("That level isn't in My Levels");
+                goTo('editor/new', { replace: true });
+                return null;
+            }
+            stored = true;
+            rememberLastEdited(id);
+        }
+
+        const root = document.createElement('div');
+        root.className = 'absolute left-4 bottom-4 flex flex-col-reverse items-start gap-2 max-w-[calc(100vw-2rem)]';
+        root.innerHTML = barHtml();
+        const modal = document.createElement('div');
+        modal.className = 'absolute inset-0 hidden';
+        layer.append(root, modal);
+        drawIcons();
+
+        let lastJson = JSON.stringify(buildLevelDef()); // what is in My Levels (or the untouched new level)
+        let saveTimer = null;
+
+        const refresh = () => {
+            const def = buildLevelDef();
+            const meta = state.editorLevel.meta;
+            root.querySelector('[data-title]').textContent = meta.title || 'Untitled level';
+            const problems = levelProblems(def);
+            root.querySelector('[data-problems]').innerHTML = problems.map(p =>
+                `<span class="flex items-center gap-1 px-2 py-1 rounded-lg glass-panel text-[11px] text-amber-200">${icon('circle-alert', 'w-3 h-3')}${escapeHtml(p)}</span>`
+            ).join('');
+            const entry = stored ? getLevel(id) : null;
+            let status = `${icon('circle-dashed', 'w-3 h-3')}Not saved yet`;
+            if (entry && isTested(entry)) status = `${icon('badge-check', 'w-3 h-3 text-emerald-400')}Saved · tested`;
+            else if (entry) status = `${icon('check', 'w-3 h-3')}Saved · not tested`;
+            root.querySelector('[data-status]').innerHTML = status;
+            const test = root.querySelector('[data-act="test"]');
+            test.classList.toggle('opacity-50', problems.length > 0);
+            test.title = problems.length > 0 ? problems.join('. ') : 'Save and play the level';
+            drawIcons();
+        };
+
+        // force: keep it even if nothing changed (a new level about to be tested)
+        const saveNow = (force = false) => {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            if (!state.editorLevel) return true;
+            const def = buildLevelDef();
+            const json = JSON.stringify(def);
+            if (json === lastJson && (stored || !force)) return true;
+            if (!saveLevel(id, def)) {
+                showToast("Couldn't save: this browser's storage is full");
+                return false;
+            }
+            lastJson = json;
+            if (!stored) {
+                stored = true;
+                renameBase(`editor/${id}`);
+            }
+            rememberLastEdited(id);
+            refresh();
+            return true;
+        };
+        const scheduleSave = () => {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveNow, SAVE_DELAY_MS);
+            refresh();
+        };
+        setEditorSaver(scheduleSave);
+
+        // ---- Level settings ----
+        const closeSettings = () => {
+            modal.classList.add('hidden');
+            modal.replaceChildren();
+        };
+        const openSettings = () => {
+            const meta = state.editorLevel.meta;
+            modal.innerHTML = settingsHtml();
+            modal.classList.remove('hidden');
+            drawIcons();
+            const changed = () => {
+                paint();
+                scheduleSave();
+            };
+            const paint = () => {
+                modal.querySelector('[data-value="pieces"]').textContent = meta.pieces;
+                modal.querySelector('[data-value="par"]').textContent = meta.par;
+                modal.querySelectorAll('[data-gravity]').forEach(b => {
+                    const on = b.dataset.gravity === meta.gravityDir;
+                    b.classList.toggle('bg-white/15', on);
+                    b.classList.toggle('text-emerald-300', on);
+                    b.classList.toggle('text-zinc-400', !on);
+                });
+                const any = !meta.tools;
+                modal.querySelector('[data-any-tool]').checked = any;
+                modal.querySelector('[data-tool-grid]').classList.toggle('opacity-40', any);
+                modal.querySelectorAll('[data-tool-choice]').forEach(cb => {
+                    cb.checked = any || meta.tools.includes(cb.dataset.toolChoice);
+                });
+            };
+            modal.querySelectorAll('[data-field]').forEach(input => {
+                input.value = meta[input.dataset.field] || '';
+                input.addEventListener('input', () => {
+                    meta[input.dataset.field] = input.value.trim() || (input.dataset.field === 'title' ? 'Untitled level' : '');
+                    scheduleSave();
+                });
+            });
+            modal.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+                const by = Number(b.dataset.by);
+                if (b.dataset.step === 'pieces') {
+                    meta.pieces = Math.max(1, Math.min(MAX_PIECES, meta.pieces + by));
+                    meta.par = Math.min(meta.par, meta.pieces);
+                } else {
+                    meta.par = Math.max(1, Math.min(meta.pieces, meta.par + by));
+                }
+                changed();
+            }));
+            modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
+                meta.gravityDir = b.dataset.gravity;
+                changed();
+            }));
+            modal.querySelector('[data-any-tool]').addEventListener('change', e => {
+                meta.tools = e.target.checked ? null : PLAYER_TOOLS.slice();
+                changed();
+            });
+            modal.querySelectorAll('[data-tool-choice]').forEach(cb => cb.addEventListener('change', () => {
+                const picked = [...modal.querySelectorAll('[data-tool-choice]')].filter(x => x.checked)
+                    .map(x => x.dataset.toolChoice);
+                if (picked.length === 0) {
+                    cb.checked = true;
+                    showToast('Allow at least one tool');
+                    return;
+                }
+                meta.tools = picked.length === PLAYER_TOOLS.length ? null : picked;
+                changed();
+            }));
+            modal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeSettings));
+            paint();
+            modal.querySelector('[data-field="title"]').focus();
+        };
+        // Typing in the settings must not reach the world's shortcuts (Space, Ctrl+Z, K, R...)
+        modal.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Escape') closeSettings();
+        });
+
+        root.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {
+            const act = btn.dataset.act;
+            if (act === 'menu') goTo('menu');
+            else if (act === 'settings') openSettings();
+            else if (act === 'new') {
+                saveNow();
+                if (stored) goTo('editor/new');
+                else {
+                    startNewLevel(); // still the unsaved new level: start it over in place
+                    lastJson = JSON.stringify(buildLevelDef());
+                    refresh();
+                    showToast('New level');
+                }
+            } else if (act === 'test') {
+                const problems = levelProblems(buildLevelDef());
+                if (problems.length > 0) {
+                    showToast(`Not ready to test: ${problems.join(', ').toLowerCase()}`);
+                    return;
+                }
+                if (!saveNow(true)) return;
+                testOpenedFromEditor = id;
+                goTo(`test/${id}`);
+            }
+        }));
+
+        refresh();
+        return () => {
+            saveNow(); // still in editor mode here
+            setEditorSaver(null);
+            state.editorLevel = null;
+            state.editorDrag = null;
+            if (EDITOR_TOOLS.includes(state.activeTool)) selectTool('freehand');
+            clearCanvas(true);
+        };
+    }
+};

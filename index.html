@@ -45,13 +45,13 @@
         </div>
 
         <!-- Primary Gravity Toggle Button -->
-        <button id="gravityToggleBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 active:scale-95 shrink-0 cursor-pointer">
+        <button id="gravityToggleBtn" class="editor-hidden flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 active:scale-95 shrink-0 cursor-pointer">
             <i id="gravityIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
             <span id="gravityBtnText">Turn On Gravity</span>
         </button>
 
         <!-- Gravity Direction Quick Selector -->
-        <div id="gravityDirGroup" class="flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0">
+        <div id="gravityDirGroup" class="editor-hidden flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0">
             <button data-dir="down" class="grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer" title="Normal Downward Gravity">
                 <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
             </button>
@@ -64,7 +64,7 @@
         </div>
 
         <!-- Fun Impulse / Shake Button -->
-        <button id="pulseBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
+        <button id="pulseBtn" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
             <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
             <span class="hidden lg:inline">Pulse</span>
         </button>
@@ -72,7 +72,7 @@
         <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
 
         <!-- Reset Pose (Rewind to drawn positions) -->
-        <button id="resetPoseBtn" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
+        <button id="resetPoseBtn" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Reset Pose</span>
         </button>
@@ -118,6 +118,25 @@
 
     <!-- Left Floating Toolbar: Brushes & Tools -->
     <aside id="leftToolbar" class="game-ui fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-7rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
+        <!-- The level editor's own tools (editor only) -->
+        <div class="editor-only flex sm:flex-col gap-1.5 shrink-0">
+            <button data-tool="ball" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Golden Ball (the one the player must get to the goal)">
+                <i data-lucide="circle-dot" class="w-5 h-5 text-amber-300"></i>
+            </button>
+            <button data-tool="goal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Goal Zone (drag a rectangle)">
+                <i data-lucide="flag" class="w-5 h-5 text-amber-300"></i>
+            </button>
+            <button data-tool="pickup" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Star Pickup (up to 3)">
+                <i data-lucide="star" class="w-5 h-5 text-amber-300"></i>
+            </button>
+            <button data-tool="spikes" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spikes (drag a line)">
+                <i data-lucide="triangle" class="w-5 h-5 text-rose-400"></i>
+            </button>
+            <button data-tool="crate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Wooden Crate (drag a box)">
+                <i data-lucide="package" class="w-5 h-5 text-orange-400"></i>
+            </button>
+            <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
+        </div>
         <button data-tool="freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
             <i data-lucide="pen-tool" class="w-5 h-5"></i>
         </button>

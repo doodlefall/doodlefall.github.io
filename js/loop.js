@@ -11,7 +11,9 @@ import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
 import { drawBackgroundGrid } from './render/background.js';
 import { drawPhysicsBodies } from './render/bodies.js';
 import { drawConstraintsAndThrusters } from './render/constraints.js';
-import { drawChallengeGoal, drawChallengePickups, drawShockwaves, drawWellsAndPortals } from './render/effects.js';
+import {
+    drawChallengeGoal, drawChallengePickups, drawEditorGoal, drawEditorOverlay, drawShockwaves, drawWellsAndPortals
+} from './render/effects.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
 import { collectConstrainedBodies } from './toys/common.js';
@@ -116,9 +118,11 @@ export function renderLoop(now) {
     drawBackgroundGrid();
     drawWellsAndPortals();
     drawChallengeGoal();
+    drawEditorGoal();
     drawSoftBodyJellies();
     drawPhysicsBodies();
     drawChallengePickups();
+    drawEditorOverlay();
     drawConstraintsAndThrusters();
     drawInteractivePreviewsAndParticles();
     drawShockwaves();

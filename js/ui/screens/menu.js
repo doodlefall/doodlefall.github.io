@@ -28,7 +28,7 @@ export const menuScreen = {
             <nav class="flex flex-col gap-2.5 w-full">
                 <button data-go="levels" class="${BTN_PRIMARY}">${icon('play', 'w-5 h-5')}Play</button>
                 <button data-go="sandbox" class="${BTN}">${icon('shapes', 'w-4 h-4 text-sky-300')}Sandbox</button>
-                <button disabled class="${BTN_DISABLED}" title="Coming soon">${icon('pencil-ruler', 'w-4 h-4')}Level Editor${SOON}</button>
+                <button data-go="editor" class="${BTN}">${icon('pencil-ruler', 'w-4 h-4 text-emerald-300')}Level Editor</button>
                 <button disabled class="${BTN_DISABLED}" title="Coming soon">${icon('folder-heart', 'w-4 h-4')}My Levels${SOON}</button>
                 <button data-go="options" class="${BTN}">${icon('settings', 'w-4 h-4 text-zinc-300')}Options</button>
             </nav>

@@ -17,7 +17,7 @@ export function challengePlayArea() {
 
 const HERO_AIR_FRICTION = 0.004;
 
-function makeHero(x, y) {
+export function makeHero(x, y) {
     const hero = Bodies.circle(x, y, 15, {
         restitution: 0.25,
         friction: 0.25,
@@ -36,6 +36,23 @@ const LEVEL_COLOR = '#818cf8';
 const CUP_COLOR = '#a78bfa';
 const HAZARD_COLOR = '#ef4444';
 const WOOD_COLOR = '#b45309';
+export const SPIKE_THICKNESS = 12;
+
+// Red spikes along a line of world points: they pop the ball
+export function makeSpikes(points) {
+    const body = createStrokeRigidBody(points, SPIKE_THICKNESS, HAZARD_COLOR, true);
+    if (body) body.customMeta.hazard = true;
+    return body;
+}
+
+// A wooden crate centred on (x, y): loose, and acid eats it (fragile times faster)
+export function makeCrate(x, y, w, h, fragile = 1) {
+    const body = createPrimitiveShape('rectangle', x, y, w, h, WOOD_COLOR, false);
+    if (!body) return null;
+    body.customMeta.isGate = true;
+    if (fragile !== 1) body.customMeta.fragile = fragile;
+    return body;
+}
 
 // Shorthands for building a level in play-area offsets: points are [x, y] pairs
 function kit(P) {
@@ -43,17 +60,10 @@ function kit(P) {
     return {
         wall: (pts, thickness = 16) => createStrokeRigidBody(pts.map(at), thickness, LEVEL_COLOR, true),
         cup: pts => createStrokeRigidBody(pts.map(at), 14, CUP_COLOR, true),
-        spikes(pts) {
-            const body = createStrokeRigidBody(pts.map(at), 12, HAZARD_COLOR, true);
-            body.customMeta.hazard = true;
-            return body;
-        },
+        spikes: pts => makeSpikes(pts.map(at)),
         crate(x, y, w, h, fragile = 1) {
             const c = P(x, y);
-            const body = createPrimitiveShape('rectangle', c.x, c.y, w, h, WOOD_COLOR, false);
-            body.customMeta.isGate = true;
-            if (fragile !== 1) body.customMeta.fragile = fragile;
-            return body;
+            return makeCrate(c.x, c.y, w, h, fragile);
         },
         hero(x, y) {
             const c = P(x, y);

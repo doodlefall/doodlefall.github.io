@@ -2,7 +2,7 @@
 // browser's Back button works and a reload lands in the same place.
 //
 // A base screen is a place: #menu (also no hash), #levels, #play/<n>, #sandbox (also a #scene= share
-// link). An overlay sits on top of the base screen without replacing it: #options, #pause.
+// link), #editor (the level last edited), #editor/<id>, #editor/new, #test/<id>. An overlay sits on top of the base screen without replacing it: #options, #pause.
 // The physics world keeps running underneath every screen; overlays over a game pause it.
 import { state } from '../core/state.js';
 
@@ -44,6 +44,15 @@ export function closeScreen() {
     if (!overlay) return;
     if (overlay.inApp) history.back();
     else goTo(base ? base.route : 'menu', { replace: true });
+}
+
+// Give the base screen a new address without opening it again (a new level gets its id when first saved)
+export function renameBase(route) {
+    if (!base) return;
+    history.replaceState(history.state, '', '#' + route);
+    const { arg } = parseRoute(route);
+    base.route = route;
+    base.arg = arg;
 }
 
 export function currentBase() {

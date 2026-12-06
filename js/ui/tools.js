@@ -73,6 +73,32 @@ export const TOOL_META = {
         desc: 'Drag to place a static bar that plays its note whenever something hits it.',
         cursor: 'crosshair'
     },
+    // The level editor's own tools
+    ball: {
+        title: 'Golden Ball',
+        desc: 'Click to place the ball the player must get into the goal. A level has one: clicking again moves it.',
+        cursor: 'crosshair'
+    },
+    goal: {
+        title: 'Goal Zone',
+        desc: 'Drag a rectangle. The ball wins by resting inside it. Drawing a new one replaces the old.',
+        cursor: 'crosshair'
+    },
+    pickup: {
+        title: 'Star Pickup',
+        desc: 'Click to place a star for the ball to collect (up to 3). Collecting them all earns a star.',
+        cursor: 'crosshair'
+    },
+    spikes: {
+        title: 'Spikes',
+        desc: 'Drag a line of red spikes. They pop the ball.',
+        cursor: 'crosshair'
+    },
+    crate: {
+        title: 'Wooden Crate',
+        desc: 'Drag a box. Crates are loose, and acid melts them.',
+        cursor: 'crosshair'
+    },
     eraser: {
         title: 'Eraser',
         desc: 'Click or drag across objects, joints, thrusters, wells or portals to remove them.',

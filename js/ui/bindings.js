@@ -1,6 +1,6 @@
 // Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
 import { applyMasterVolume, audioReady, playToneNote } from '../audio/audio.js';
-import { loadChallenge, retryChallenge } from '../challenges/challenge.js';
+import { restartChallenge, retryChallenge } from '../challenges/challenge.js';
 import { levelUnlocked } from '../challenges/packs.js';
 import { Composite, world } from '../core/engine.js';
 import { saveSettings, settings } from '../core/settings.js';
@@ -285,14 +285,17 @@ export function initUiBindings() {
 
     // Challenge HUD
     document.getElementById('challengeRetryBtn').addEventListener('click', retryChallenge);
-    document.getElementById('challengeRestartBtn').addEventListener('click', () => {
-        if (state.challenge) loadChallenge(state.challenge.index);
-    });
+    document.getElementById('challengeRestartBtn').addEventListener('click', restartChallenge);
     document.getElementById('challengeNextBtn').addEventListener('click', () => {
-        const next = state.challenge ? state.challenge.index + 1 : -1;
-        if (levelUnlocked(next)) goTo(`play/${next + 1}`, { replace: true });
+        const c = state.challenge;
+        if (!c || c.custom) return;
+        if (levelUnlocked(c.index + 1)) goTo(`play/${c.index + 2}`, { replace: true });
     });
-    document.getElementById('challengeExitBtn').addEventListener('click', () => goTo('levels'));
+    document.getElementById('challengeExitBtn').addEventListener('click', () => {
+        const c = state.challenge;
+        if (c && c.custom) window.dispatchEvent(new CustomEvent('gravity-sketch:leave-test'));
+        else goTo('levels');
+    });
 
     // Rewind bar
     const rewindHoldBtn = document.getElementById('rewindHoldBtn');
@@ -379,7 +382,8 @@ export function initUiBindings() {
         }
         if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
             e.preventDefault();
-            setGravityState(!state.gravityEnabled);
+            // The editor builds the level frozen; Test runs it
+            if (state.mode !== 'editor') setGravityState(!state.gravityEnabled);
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();

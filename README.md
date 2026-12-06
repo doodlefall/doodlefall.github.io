@@ -22,10 +22,12 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
+- `js/editor/`: the level editor's level (scene format v4, its checks and its own tools) and My Levels storage.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop.
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
-  `#sandbox`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
+  `#sandbox`, `#editor/<id>`, `#test/<id>`, and the overlays `#options` and `#pause`, so the browser's Back button and
+  reloading work.
 
 Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
 
@@ -76,3 +78,24 @@ starts the clock and the pickups over.
 - Red spikes pop the ball. Press Retry to try again.
 - Some levels place their own black holes, white holes and portals; the eraser and the grab tool leave those alone.
 - The ball is too dense for a black hole to swallow, so a black hole only pulls it.
+
+## Level editor
+
+Level Editor (on the main menu) builds levels for the same rules as the challenges. Every sandbox tool works, plus the
+level's own pieces at the top of the toolbar:
+
+- **Ball**: the golden ball. A level has one; clicking again moves it.
+- **Goal zone**: drag a rectangle. Drawing a new one replaces the old one.
+- **Star pickup**: up to three. The eraser removes them.
+- **Spikes**: drag a line. They pop the ball.
+- **Crate**: drag a box. Crates are loose, and acid melts them.
+
+**Settings** sets the title, the hint, the piece limit and par, which tools the player may use, and which way gravity
+points. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
+the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only
+starts when the level has one ball and a goal zone, and the ball doesn't start inside the goal; the bar lists
+what is missing.
+
+Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first
+change. The bar shows whether the version you have open has been solved in a play-test. The editor reopens the
+level you edited last. Listing, sharing and deleting levels come with the My Levels screen.

@@ -3,6 +3,7 @@ import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, mouseConstraint
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
+import { makeHero } from '../challenges/levels.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
@@ -12,6 +13,12 @@ import { setGravityState } from './simulation.js';
 import { newPortalId } from '../toys/portals.js';
 
 export const AUTOSAVE_KEY = 'gravity_sketch_autosave_v1';
+
+// The level editor keeps its own level: while it is open, autosaves go to it instead (ui/screens/editor.js)
+let editorSaver = null;
+export function setEditorSaver(fn) {
+    editorSaver = fn;
+}
 
 export function serializeScene() {
     const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
@@ -164,7 +171,9 @@ export function deserializeScene(data) {
         const color = meta.color || '#818cf8';
         let body = null;
 
-        if (meta.isStroke && Array.isArray(meta.localPoints) && meta.localPoints.length >= 2) {
+        if (meta.isHero) {
+            body = makeHero(sb.x, sb.y); // the golden ball rolls in its own way
+        } else if (meta.isStroke && Array.isArray(meta.localPoints) && meta.localPoints.length >= 2) {
             const cos = Math.cos(sb.angle);
             const sin = Math.sin(sb.angle);
             const worldPts = meta.localPoints.map(lp => ({
@@ -194,7 +203,7 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
@@ -294,6 +303,10 @@ export function deserializeScene(data) {
 }
 
 export function autoSaveScene() {
+    if (state.mode === 'editor' && editorSaver) {
+        editorSaver();
+        return;
+    }
     if (state.mode !== 'sandbox' || state.challenge) return; // only the sandbox is kept, not levels or the menu's demo
     try {
         const json = JSON.stringify(serializeScene());
