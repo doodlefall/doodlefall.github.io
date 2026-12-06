@@ -44,7 +44,6 @@ export const state = {
     grabOffset: { x: 0, y: 0 },
     grabPrevPos: { x: 0, y: 0 },
     grabVelocity: { x: 0, y: 0 },
-    grabTarget: null, // where a dragged jelly bead is headed
     grabbedToy: null, // a black/white hole or portal end being dragged
     pointerPos: { x: 0, y: 0 },
     // History & Entity registries

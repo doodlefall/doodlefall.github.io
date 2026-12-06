@@ -18,8 +18,9 @@ export const engine = Engine.create({
     positionIterations: SOLVER_PRECISE.position,
     velocityIterations: SOLVER_PRECISE.velocity,
     constraintIterations: 4,
-    // Resting bodies go to sleep and drop out of collision checks: the big win for piles of sand/water
-    enableSleeping: true
+    // No sleeping: resting bodies that dozed off missed joints, slider changes and things moving under them.
+    // Big piles of sand and water cost more to simulate for it.
+    enableSleeping: false
 });
 export const world = engine.world;
 engine.gravity.scale = REALISTIC_GRAVITY_SCALE;

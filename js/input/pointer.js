@@ -306,11 +306,6 @@ function handlePointerMove(e) {
         state.grabPrevPos = { x: targetX, y: targetY };
 
         wakeBody(state.grabbedBody);
-        if (state.grabbedBody.customMeta && state.grabbedBody.customMeta.isJellyNode) {
-            // Teleporting one bead of a jelly yanks it through the rest of the jelly: the jelly step walks it there
-            state.grabTarget = { x: targetX, y: targetY };
-            return;
-        }
         Body.setPosition(state.grabbedBody, { x: targetX, y: targetY });
         Body.setVelocity(state.grabbedBody, { x: 0, y: 0 });
         Body.setAngularVelocity(state.grabbedBody, 0);
@@ -383,14 +378,11 @@ function handlePointerUpInner(e) {
             const maxThrow = 22;
             const vx = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.x));
             const vy = Math.max(-maxThrow, Math.min(maxThrow, state.grabVelocity.y));
-            // A thrown jelly flies as a whole, instead of one bead being flung out of it
-            const jelly = state.jellyGroups.find(g => g.nodes.includes(state.grabbedBody));
-            (jelly ? jelly.nodes : [state.grabbedBody]).forEach(b => Body.setVelocity(b, { x: vx, y: vy }));
+            Body.setVelocity(state.grabbedBody, { x: vx, y: vy });
         } else {
             recordPoseSnapshot(state.grabbedBody);
         }
         state.grabbedBody = null;
-        state.grabTarget = null;
         state.isQuickGrabbing = false;
         canvas.style.cursor = TOOL_META[state.activeTool].cursor;
         autoSaveScene();

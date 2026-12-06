@@ -328,27 +328,6 @@ export function refreshJellyMembers() {
 // Contacts only catch beads that overlap at the end of a step. A bead that moves further than a bead's
 // width in one step can pass straight through another, and the jelly ends up tangled.
 
-// A dragged bead moves towards the pointer by at most 0.9 of a bead's radius per step, so it can't jump through the jelly
-function walkGrabbedBead() {
-    const b = state.grabbedBody;
-    const target = state.grabTarget;
-    if (!b || !target || !(b.customMeta && b.customMeta.isJellyNode)) return;
-    if (isGone(b)) {
-        state.grabbedBody = null;
-        state.grabTarget = null;
-        return;
-    }
-    const jg = state.jellyGroups.find(g => g.nodes.includes(b));
-    const maxStep = (jg ? jg.nodeRadius : 8) * 0.9;
-    const dx = target.x - b.position.x;
-    const dy = target.y - b.position.y;
-    const dist = Math.hypot(dx, dy);
-    const k = dist > maxStep ? maxStep / dist : 1;
-    Body.setPosition(b, { x: b.position.x + dx * k, y: b.position.y + dy * k });
-    Body.setVelocity(b, { x: 0, y: 0 });
-    if (!state.gravityEnabled) recordPoseSnapshot(b);
-}
-
 // Beads may not race through their own jelly: each one's speed relative to the jelly as a whole is capped.
 // The jelly as a whole still falls, flies and is thrown at any speed.
 function limitInternalSpeed(jg) {
@@ -572,7 +551,6 @@ export function stepSoftBodies() {
         }
     };
 
-    walkGrabbedBead();
     for (let g = 0; g < groups.length; g++) {
         limitInternalSpeed(groups[g]);
         keepRibbonUntwisted(groups[g]);

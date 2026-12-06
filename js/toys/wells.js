@@ -1,9 +1,9 @@
 // Black holes and white holes.
 import { playFxNote } from '../audio/audio.js';
-import { Body, Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
-import { createPrimitiveShape } from '../physics/factories.js';
+import { createStrokeRigidBody } from '../physics/factories.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { burstSparks, consumeBodies } from './common.js';
@@ -73,52 +73,349 @@ function distanceToBody(b, p) {
     return best;
 }
 
-const MAX_SHARDS = 36;
-const MAX_WORLD_BODIES = 1500; // past this, big things are eaten whole instead of shredded
-
-// Tidal forces tear a big body into small chunks the hole can eat one by one
-function shredBody(b) {
-    const { min, max } = b.bounds;
-    const cell = Math.max(12, Math.sqrt(b.area / MAX_SHARDS));
-    let points = [];
-    for (let y = min.y + cell / 2; y < max.y; y += cell) {
-        for (let x = min.x + cell / 2; x < max.x; x += cell) {
-            if (distanceToBody(b, { x, y }) === 0) points.push({ x, y });
+// ---- Biting: a big body loses only the part that touches the core ----
+// Polygons are lists of world points. A half-plane is { nx, ny, c }: the points p with p·n <= c.
+function clipHalf(poly, nx, ny, c) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const da = a.x * nx + a.y * ny - c;
+        const db = b.x * nx + b.y * ny - c;
+        if (da <= 0) out.push(a);
+        if ((da <= 0) !== (db <= 0)) {
+            const t = da / (da - db);
+            out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
         }
     }
-    if (points.length < 2) points = (b.parts.length > 1 ? b.parts.slice(1) : [b]).map(p => ({ ...p.position }));
-    if (points.length > MAX_SHARDS) {
-        const stride = points.length / MAX_SHARDS;
-        points = Array.from({ length: MAX_SHARDS }, (_, i) => points[Math.floor(i * stride)]);
-    }
-    const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
-    const size = Math.max(12, cell * 0.8);
-    const shards = points.map(p => {
-        const s = createPrimitiveShape(Math.random() < 0.5 ? 'square' : 'triangle', p.x, p.y, size, size, color, false);
-        if (!s) return null;
-        Body.setAngle(s, Math.random() * Math.PI * 2);
-        // Keep the body's motion, spin included
-        const w = b.angularVelocity;
-        Body.setVelocity(s, {
-            x: b.velocity.x - w * (p.y - b.position.y),
-            y: b.velocity.y + w * (p.x - b.position.x)
-        });
-        s.frictionAir = b.frictionAir;
-        s.customMeta.shard = true;
-        s.customMeta.wasConsumed = true; // rewinding to before the shredding takes the shards away again
-        return s;
-    }).filter(Boolean);
-    consumeBodies([b], false);
-    if (shards.length > 0) Composite.add(world, shards);
-    burstSparks(b.position.x, b.position.y, 20, ['#c4b5fd', '#f472b6', '#818cf8', color], 4);
-    playFxNote('A2', 0.5, 160);
+    return out;
 }
 
-export function swallowIntoWells(bodies, constrained) {
-    let eaten = null;
-    let shredded = null;
-    let torn = null;
-    const canShred = bodies.length < MAX_WORLD_BODIES;
+function polyArea(poly) {
+    let a = 0;
+    for (let i = 0; i < poly.length; i++) {
+        const p = poly[i];
+        const q = poly[(i + 1) % poly.length];
+        a += p.x * q.y - q.x * p.y;
+    }
+    return Math.abs(a) / 2;
+}
+
+function centroidOf(poly) {
+    let x = 0, y = 0, a = 0;
+    for (let i = 0; i < poly.length; i++) {
+        const p = poly[i];
+        const q = poly[(i + 1) % poly.length];
+        const cross = p.x * q.y - q.x * p.y;
+        a += cross;
+        x += (p.x + q.x) * cross;
+        y += (p.y + q.y) * cross;
+    }
+    if (Math.abs(a) < 1e-6) return { ...poly[0] };
+    return { x: x / (3 * a), y: y / (3 * a) };
+}
+
+// Drop points that sit on top of each other: clipping leaves some behind
+function tidy(poly) {
+    const out = [];
+    poly.forEach(p => {
+        const last = out[out.length - 1];
+        if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.05) out.push(p);
+    });
+    if (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) <= 0.05) out.pop();
+    return out;
+}
+
+function pointSegDist(p, a, b) {
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len2 = ex * ex + ey * ey;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / len2)) : 0;
+    return Math.hypot(p.x - (a.x + ex * t), p.y - (a.y + ey * t));
+}
+
+// Pieces cut from one body share edges: those that touch still belong together
+function polysTouch(p, q) {
+    const near = (pts, poly) => pts.some(v => poly.some((a, i) => pointSegDist(v, a, poly[(i + 1) % poly.length]) < 0.75));
+    return near(p, q) || near(q, p);
+}
+
+const MIN_PIECE_AREA = 6;
+
+function closestPointOnBody(b, p) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const part of (b.parts.length > 1 ? b.parts.slice(1) : [b])) {
+        const v = part.vertices;
+        if (Matter.Vertices.contains(v, p)) return { x: p.x, y: p.y };
+        for (let i = 0; i < v.length; i++) {
+            const a = v[i];
+            const c = v[(i + 1) % v.length];
+            const ex = c.x - a.x;
+            const ey = c.y - a.y;
+            const len2 = ex * ex + ey * ey;
+            const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / len2)) : 0;
+            const q = { x: a.x + ex * t, y: a.y + ey * t };
+            const d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < bestDist) {
+                bestDist = d;
+                best = q;
+            }
+        }
+    }
+    return best || { x: p.x, y: p.y };
+}
+
+// Is the point boxed in by these pieces on all four sides (left, right, above, below)?
+function surrounds(polys, p) {
+    const hitsRay = (dx, dy) => polys.some(poly => poly.some((a, i) => {
+        const c = poly[(i + 1) % poly.length];
+        // Ray p + t*d (t >= 0) against segment a-c
+        const ex = c.x - a.x;
+        const ey = c.y - a.y;
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-9) return false;
+        const t = ((a.x - p.x) * ey - (a.y - p.y) * ex) / den;
+        const u = ((a.x - p.x) * dy - (a.y - p.y) * dx) / den;
+        return t >= 0 && u >= 0 && u <= 1;
+    }));
+    return hitsRay(1, 0) && hitsRay(-1, 0) && hitsRay(0, 1) && hitsRay(0, -1);
+}
+const BITE_GAP = 3; // steps between bites of the same body: 20 a second
+
+// The bite: a square around the core, turned to face the body. Everything of the body inside it goes;
+// what is left is cut into convex pieces (body minus square = outside side 1, or inside 1 and outside 2, ...).
+function cutAway(polys, well, half, nx, ny) {
+    const mx = -ny;
+    const my = nx;
+    const wn = well.x * nx + well.y * ny;
+    const wm = well.x * mx + well.y * my;
+    const sides = [
+        { nx, ny, c: wn + half },
+        { nx: -nx, ny: -ny, c: -wn + half },
+        { nx: mx, ny: my, c: wm + half },
+        { nx: -mx, ny: -my, c: -wm + half }
+    ];
+    const kept = [];
+    let removed = 0;
+    polys.forEach(poly => {
+        let inside = poly;
+        for (const s of sides) {
+            const outside = tidy(clipHalf(inside, -s.nx, -s.ny, -s.c));
+            if (outside.length >= 3 && polyArea(outside) > MIN_PIECE_AREA) kept.push(outside);
+            inside = tidy(clipHalf(inside, s.nx, s.ny, s.c));
+            if (inside.length < 3) break;
+        }
+        if (inside.length >= 3) removed += polyArea(inside);
+    });
+    return { kept, removed };
+}
+
+// Group touching pieces: each group is one solid body
+function groupTouching(polys) {
+    const parent = polys.map((_, i) => i);
+    const root = i => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+    for (let i = 0; i < polys.length; i++) {
+        for (let j = i + 1; j < polys.length; j++) {
+            if (root(i) !== root(j) && polysTouch(polys[i], polys[j])) parent[root(i)] = root(j);
+        }
+    }
+    const groups = new Map();
+    polys.forEach((p, i) => {
+        const r = root(i);
+        if (!groups.has(r)) groups.set(r, []);
+        groups.get(r).push(p);
+    });
+    return [...groups.values()];
+}
+
+// A leftover keeps moving the way that part of the body was moving, spin included
+function carryMotion(from, to) {
+    const w = from.angularVelocity;
+    Body.setVelocity(to, {
+        x: from.velocity.x - w * (to.position.y - from.position.y),
+        y: from.velocity.y + w * (to.position.x - from.position.x)
+    });
+    Body.setAngularVelocity(to, w);
+}
+
+function solidFromPolys(polys, b) {
+    const opts = {
+        friction: b.friction,
+        frictionStatic: b.frictionStatic,
+        restitution: b.restitution,
+        frictionAir: b.frictionAir,
+        slop: b.slop,
+        collisionFilter: { ...b.collisionFilter }
+    };
+    const parts = polys.map(p => Body.create({ ...opts, position: centroidOf(p), vertices: p.map(v => ({ x: v.x, y: v.y })) }));
+    const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
+    Body.setDensity(body, b.density);
+    return body;
+}
+
+function worldStrokePoints(b) {
+    const cos = Math.cos(b.angle);
+    const sin = Math.sin(b.angle);
+    return b.customMeta.localPoints.map(p => ({ x: b.position.x + p.x * cos - p.y * sin, y: b.position.y + p.x * sin + p.y * cos }));
+}
+
+// A drawn stroke is cut where it meets the core, so the pieces left still look like strokes
+function strokeLeftovers(b, well, radius) {
+    const pts = worldStrokePoints(b);
+    const t = b.customMeta.thickness || 10;
+    const reach = radius + t / 2;
+    const runs = [];
+    let run = [];
+    const step = Math.max(3, t / 3);
+    const flush = () => {
+        if (run.length >= 2) runs.push(run);
+        run = [];
+    };
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const c = pts[i + 1];
+        const n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / step));
+        for (let k = 0; k < n; k++) {
+            const p = { x: a.x + ((c.x - a.x) * k) / n, y: a.y + ((c.y - a.y) * k) / n };
+            if (Math.hypot(p.x - well.x, p.y - well.y) > reach) run.push(p);
+            else flush();
+        }
+    }
+    const last = pts[pts.length - 1];
+    if (Math.hypot(last.x - well.x, last.y - well.y) > reach) run.push(last);
+    flush();
+    const lengthOf = r => r.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r[i - 1].x, p.y - r[i - 1].y) : 0), 0);
+    return runs
+        .filter(r => lengthOf(r) > t * 0.6)
+        .map(r => createStrokeRigidBody(r, t, b.customMeta.color, false))
+        .filter(Boolean);
+}
+
+// Where on its new pieces a joint that held the body is now attached (null if that spot was eaten)
+function reattach(c, b, pieces) {
+    const opts = { length: c.length, stiffness: c.stiffness, damping: c.damping, customMeta: c.customMeta };
+    for (const end of ['A', 'B']) {
+        const body = c['body' + end];
+        if (body !== b) {
+            opts['body' + end] = body;
+            opts['point' + end] = { ...(end === 'A' ? c.pointA : c.pointB) };
+            continue;
+        }
+        const at = end === 'A' ? Constraint.pointAWorld(c) : Constraint.pointBWorld(c);
+        let best = null;
+        let bestDist = Infinity;
+        pieces.forEach(piece => {
+            const d = distanceToBody(piece, at);
+            if (d < bestDist) {
+                bestDist = d;
+                best = piece;
+            }
+        });
+        if (!best || bestDist > 6) return null;
+        opts['body' + end] = best;
+        opts['point' + end] = { x: at.x - best.position.x, y: at.y - best.position.y };
+    }
+    return Constraint.create(opts);
+}
+
+// Tidal forces bite off only the part of a big body touching the core. What is left stays whole (or
+// falls apart, if the bite went right through it) and is pulled in for the next bite.
+function biteBody(b, well, horizon) {
+    const half = horizon * 1.4;
+    let pieces;
+    if (b.customMeta && b.customMeta.isStroke && b.customMeta.localPoints) {
+        pieces = strokeLeftovers(b, well, half);
+    } else {
+        // The bite is taken where the body is closest to the core, facing the body
+        const at = closestPointOnBody(b, well);
+        let nx = b.position.x - at.x;
+        let ny = b.position.y - at.y;
+        if (Math.hypot(nx, ny) < 1) {
+            nx = b.position.x - well.x;
+            ny = b.position.y - well.y;
+        }
+        const len = Math.hypot(nx, ny);
+        if (len < 1e-6) {
+            nx = 1;
+            ny = 0;
+        } else {
+            nx /= len;
+            ny /= len;
+        }
+        const polys = (b.parts.length > 1 ? b.parts.slice(1) : [b]).map(part => part.vertices.map(v => ({ x: v.x, y: v.y })));
+        const { kept, removed } = cutAway(polys, at, half, nx, ny);
+        if (removed < MIN_PIECE_AREA) return false; // nothing actually inside the bite yet
+        let groups;
+        if (surrounds(kept, well)) {
+            // Still wrapped around the core, where its pull cancels out: tear it in two through the core,
+            // so each half is pulled in on its own
+            const mx = -ny;
+            const my = nx;
+            const wm = well.x * mx + well.y * my;
+            const side = sign => kept.map(poly => tidy(clipHalf(poly, mx * sign, my * sign, wm * sign)))
+                .filter(poly => poly.length >= 3 && polyArea(poly) > MIN_PIECE_AREA);
+            groups = [...groupTouching(side(1)), ...groupTouching(side(-1))];
+        } else {
+            groups = groupTouching(kept);
+        }
+        // Slivers too small to matter go down with the bite instead of flying off
+        const sliver = horizon * horizon * 0.6;
+        pieces = groups.filter(group => group.reduce((sum, poly) => sum + polyArea(poly), 0) > sliver)
+            .map(group => solidFromPolys(group, b));
+    }
+    const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
+    pieces.forEach(p => {
+        carryMotion(b, p);
+        // Rewinding to before the bite takes them away again; the next bite waits a moment
+        p.customMeta = { ...p.customMeta, color, wasConsumed: true, nextBiteAt: state.stepCounter + BITE_GAP };
+    });
+    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
+    const moved = joints.map(c => reattach(c, b, pieces)).filter(Boolean);
+    consumeBodies([b], false);
+    if (pieces.length > 0) Composite.add(world, [...pieces, ...moved]);
+    // The leftovers, and whatever lost its hold on the eaten part, follow it in
+    pieces.forEach(p => tugTowards(p, well));
+    reelInNeighbours(b, well);
+    burstSparks(well.x, well.y, 10, ['#c4b5fd', '#f472b6', '#818cf8', color], 3);
+    playFxNote('A2', 0.45, 120);
+    return true;
+}
+
+// How fast the pieces joined to an eaten one are reeled in after it, per step
+const REEL_SPEED = 2;
+let lastGulpAt = 0;
+
+// Everything goes down piece by piece: each step, only the piece of an object closest to the core and
+// inside the horizon is cut off, and whatever it was joined to (jelly springs, welds, joints) is pulled
+// in after it, until the whole object is gone.
+function tugTowards(n, well) {
+    if (!n || n.isStatic || (n.customMeta && n.customMeta.consumed)) return;
+    const dx = well.x - n.position.x;
+    const dy = well.y - n.position.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d;
+    const uy = dy / d;
+    const want = REEL_SPEED * (1 + well.strength);
+    const inward = n.velocity.x * ux + n.velocity.y * uy;
+    if (inward < want) Body.setVelocity(n, { x: n.velocity.x + ux * (want - inward), y: n.velocity.y + uy * (want - inward) });
+    wakeBody(n);
+}
+
+function reelInNeighbours(piece, well) {
+    (piece._lostConstraints || []).forEach(c => tugTowards(c.bodyA === piece ? c.bodyB : c.bodyA, well));
+}
+
+// Which object a piece belongs to: only one piece of each is eaten per step
+function objectOf(b) {
+    const m = b.customMeta || {};
+    if (m.isJellyNode) return state.jellyGroups.find(g => g.nodes.includes(b)) || b;
+    return b;
+}
+
+export function swallowIntoWells(bodies) {
+    let bites = null; // { body, well, d2 } for everything inside a horizon
+    let bitten = null;
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         if (well.mode !== 'pull' || !well.swallow) continue;
@@ -127,25 +424,21 @@ export function swallowIntoWells(bodies, constrained) {
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic) continue;
-            const meta = b.customMeta;
-            if (meta && (meta.consumed || meta.isHero)) continue; // the golden ball is too dense to eat
-            // A jelly is eaten bead by bead, and each bead takes its springs with it
-            const isBead = !!(meta && meta.isJellyNode);
-            // Anything touching the core: joints are ripped off, and big things are torn apart
-            const isJointed = !isBead && constrained.has(b);
-            const isBig = !isBead && Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
-            const reach = horizon * 0.6;
-            if ((isJointed || isBig)
-                && well.x > b.bounds.min.x - reach && well.x < b.bounds.max.x + reach
-                && well.y > b.bounds.min.y - reach && well.y < b.bounds.max.y + reach
-                && distanceToBody(b, well) <= reach) {
-                if (isJointed) (torn || (torn = [])).push(b);
-                if (isBig && canShred && !(meta && meta.isFluid)) {
-                    (shredded || (shredded = new Set())).add(b);
-                    continue;
+            const meta = b.customMeta || {};
+            if (meta.consumed || meta.isHero) continue; // the golden ball is too dense to eat
+            // A big solid touching the core loses a bite where it touches, a few times a second
+            const isBig = !meta.isJellyNode && !meta.isFluid
+                && Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
+            if (isBig) {
+                const reach = horizon;
+                if (!(meta.nextBiteAt > state.stepCounter)
+                    && well.x > b.bounds.min.x - reach && well.x < b.bounds.max.x + reach
+                    && well.y > b.bounds.min.y - reach && well.y < b.bounds.max.y + reach
+                    && distanceToBody(b, well) <= reach) {
+                    (bitten || (bitten = new Map())).set(b, { well, horizon });
                 }
+                continue;
             }
-            if (isJointed) continue; // torn loose now: it can be eaten from the next step on
             // Closest point of this step's path, so fast bodies can't skip over the core
             const px = b.positionPrev.x;
             const py = b.positionPrev.y;
@@ -155,31 +448,42 @@ export function swallowIntoWells(bodies, constrained) {
             const t = len2 > 0 ? Math.max(0, Math.min(1, ((well.x - px) * sx + (well.y - py) * sy) / len2)) : 1;
             const dx = well.x - (px + sx * t);
             const dy = well.y - (py + sy * t);
-            if (dx * dx + dy * dy < h2) {
-                (eaten || (eaten = [])).push(b);
-            }
+            const d2 = dx * dx + dy * dy;
+            if (d2 < h2) (bites || (bites = [])).push({ body: b, well, d2 });
         }
     }
-    if (torn) {
-        const set = new Set(torn);
-        const joints = Composite.allConstraints(world).filter(c => set.has(c.bodyA) || set.has(c.bodyB));
-        if (joints.length > 0) Composite.remove(world, joints);
+    if (bitten) bitten.forEach(({ well, horizon }, b) => biteBody(b, well, horizon));
+    if (!bites) return;
+
+    // Fluid goes down all at once; any other object one piece per step, the one closest to its hole
+    const eaten = [];
+    const closest = new Map();
+    bites.forEach(bite => {
+        if (bite.body.customMeta && bite.body.customMeta.isFluid) {
+            eaten.push(bite);
+            return;
+        }
+        const key = objectOf(bite.body);
+        const prev = closest.get(key);
+        if (!prev || bite.d2 < prev.d2) closest.set(key, bite);
+    });
+    eaten.push(...closest.values());
+    consumeBodies(eaten.map(x => x.body), false);
+    eaten.forEach(x => reelInNeighbours(x.body, x.well));
+    if (eaten.some(x => x.body.customMeta.isJellyNode)) {
+        // What is left of a bitten jelly closes up; scraps too small to be a jelly go down too
+        const crumbs = refreshJellyMembers();
+        if (crumbs.length > 0) {
+            consumeBodies(crumbs, false);
+            refreshJellyMembers();
+        }
     }
-    if (shredded) shredded.forEach(shredBody);
-    if (eaten) {
-        consumeBodies(eaten, false);
-        if (eaten.some(b => b.customMeta && b.customMeta.isJellyNode)) {
-            // What is left of a bitten jelly closes up; scraps too small to be a jelly go down too
-            const crumbs = refreshJellyMembers();
-            if (crumbs.length > 0) {
-                consumeBodies(crumbs, false);
-                refreshJellyMembers();
-            }
-        }
-        const big = eaten.find(b => !(b.customMeta && b.customMeta.isFluid));
-        if (big) {
-            burstSparks(big.position.x, big.position.y, 14, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
-            playFxNote('C3', 0.5, 120);
-        }
+    const solid = eaten.find(x => !x.body.customMeta.isFluid);
+    const now = performance.now();
+    if (solid && now - lastGulpAt > 140) {
+        lastGulpAt = now;
+        const b = solid.body;
+        burstSparks(b.position.x, b.position.y, 6, ['#c4b5fd', '#f472b6', '#818cf8', b.customMeta.color || '#a78bfa'], 2.5);
+        playFxNote('C3', 0.3, 60);
     }
 }

@@ -297,6 +297,7 @@ export function initUiBindings() {
     document.getElementById('timeScaleSlider').addEventListener('input', e => {
         state.timeScale = parseFloat(e.target.value);
         document.getElementById('timeScaleVal').textContent = `${state.timeScale.toFixed(2)}x`;
+        wakeAllBodies();
     });
 
     document.getElementById('restitutionSlider').addEventListener('input', e => {
@@ -307,6 +308,7 @@ export function initUiBindings() {
                 b.restitution = state.restitution;
             }
         });
+        wakeAllBodies(); // resting things react to the new value straight away
     });
 
     document.getElementById('frictionSlider').addEventListener('input', e => {
@@ -317,6 +319,7 @@ export function initUiBindings() {
                 b.friction = state.friction;
             }
         });
+        wakeAllBodies(); // resting things react to the new value straight away
     });
 
     document.getElementById('floorToggle').addEventListener('change', e => {

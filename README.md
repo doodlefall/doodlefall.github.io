@@ -42,7 +42,7 @@ Modules only declare things when imported; anything with side effects lives in a
 ## Toys
 
 - **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
-- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Big objects are torn into chunks it eats one by one, and joints are ripped off. Jellies are eaten bead by bead. Drag it around with the grab tool.
+- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. Drag it around with the grab tool.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe.
