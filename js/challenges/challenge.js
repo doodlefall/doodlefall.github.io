@@ -8,6 +8,7 @@ import { clearCanvas } from '../scene/editing.js';
 import { resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { newPortalId } from '../toys/portals.js';
+import { setMode } from '../ui/screens.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META } from '../ui/tools.js';
 
@@ -82,6 +83,7 @@ export function loadChallenge(index) {
     });
     const g = P(built.goal.x, built.goal.y);
     state.actionHistory = [];
+    setMode('campaign');
     state.challenge = {
         index,
         level,
@@ -107,6 +109,7 @@ export function loadChallenge(index) {
 
 export function exitChallenge() {
     state.challenge = null;
+    setMode('sandbox');
     state.challengeStroke = null;
     dimDisallowedTools();
     const hud = document.getElementById('challengeHud');

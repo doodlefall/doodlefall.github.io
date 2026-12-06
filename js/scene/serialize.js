@@ -1,6 +1,7 @@
 // Saving and loading scenes as JSON, and autosave.
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, mouseConstraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
@@ -64,6 +65,7 @@ export function serializeScene() {
 
     return {
         version: 3,
+        frame: 'world', // positions are in world units (older saves were in screen pixels)
         floorEnabled: state.floorEnabled,
         bodies: serializedBodies,
         constraints: serializedConstraints,
@@ -74,8 +76,80 @@ export function serializeScene() {
     };
 }
 
+// Scenes saved before the world frame are in the screen pixels of whatever window they were made in.
+// Move them, and shrink them if they don't fit, so they sit inside the world above the floor.
+function fitLegacyScene(data) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const grow = (x, y, r) => {
+        minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r);
+        minY = Math.min(minY, y - r); maxY = Math.max(maxY, y + r);
+    };
+    data.bodies.forEach(sb => {
+        const m = sb.meta || {};
+        if (m.isStroke && Array.isArray(m.localPoints) && m.localPoints.length > 0) {
+            const cos = Math.cos(sb.angle || 0);
+            const sin = Math.sin(sb.angle || 0);
+            const r = (m.thickness || 14) / 2;
+            m.localPoints.forEach(p => grow(sb.x + p.x * cos - p.y * sin, sb.y + p.x * sin + p.y * cos, r));
+        } else if (sb.circleRadius) grow(sb.x, sb.y, sb.circleRadius);
+        else if (m.shapeKind) grow(sb.x, sb.y, Math.hypot(m.width || 32, m.height || 32) / 2);
+        else grow(sb.x, sb.y, 14);
+    });
+    (data.constraints || []).forEach(c => {
+        if ((c.idxA === null || c.idxA === undefined) && c.pointA) grow(c.pointA.x, c.pointA.y, 0);
+        if ((c.idxB === null || c.idxB === undefined) && c.pointB) grow(c.pointB.x, c.pointB.y, 0);
+    });
+    (data.attractors || []).forEach(w => grow(w.x, w.y, 30));
+    (data.portals || []).forEach(pp => { grow(pp.a.x, pp.a.y, pp.r || 36); grow(pp.b.x, pp.b.y, pp.r || 36); });
+    if (!isFinite(minX)) return;
+
+    const floorTop = WORLD.h - 6;
+    const s = Math.min(1, WORLD.w / (maxX - minX), floorTop / (maxY - minY));
+    let dx = 0;
+    let dy = 0;
+    if (minX * s < 0) dx = -minX * s;
+    else if (maxX * s > WORLD.w) dx = WORLD.w - maxX * s;
+    if (minY * s < 0) dy = -minY * s;
+    else if (maxY * s > floorTop) dy = floorTop - maxY * s;
+    if (s === 1 && dx === 0 && dy === 0) return;
+
+    const pt = p => p && { x: p.x * s + dx, y: p.y * s + dy };
+    const vec = p => p && { x: p.x * s, y: p.y * s };
+    data.bodies.forEach(sb => {
+        sb.x = sb.x * s + dx;
+        sb.y = sb.y * s + dy;
+        if (sb.circleRadius) sb.circleRadius *= s;
+        const m = sb.meta;
+        if (!m || s === 1) return;
+        if (Array.isArray(m.localPoints)) m.localPoints = m.localPoints.map(vec);
+        ['thickness', 'width', 'height'].forEach(k => { if (typeof m[k] === 'number') m[k] *= s; });
+    });
+    if (s !== 1) {
+        (data.constraints || []).forEach(c => {
+            // A pin to the world is held at a world point; a joint end on a body at an offset from it
+            c.pointA = c.idxA === null || c.idxA === undefined ? pt(c.pointA) : vec(c.pointA);
+            c.pointB = c.idxB === null || c.idxB === undefined ? pt(c.pointB) : vec(c.pointB);
+            if (typeof c.length === 'number') c.length *= s;
+        });
+        (data.jellies || []).forEach(j => { if (j.nodeRadius) j.nodeRadius *= s; });
+        (data.thrusters || []).forEach(t => { t.localPos = vec(t.localPos); });
+    } else {
+        (data.constraints || []).forEach(c => {
+            if (c.idxA === null || c.idxA === undefined) c.pointA = pt(c.pointA);
+            if (c.idxB === null || c.idxB === undefined) c.pointB = pt(c.pointB);
+        });
+    }
+    (data.attractors || []).forEach(w => { w.x = w.x * s + dx; w.y = w.y * s + dy; });
+    (data.portals || []).forEach(pp => {
+        pp.a = pt(pp.a);
+        pp.b = pt(pp.b);
+        if (pp.r) pp.r *= s;
+    });
+}
+
 export function deserializeScene(data) {
     if (!data || !Array.isArray(data.bodies)) return false;
+    if (data.frame !== 'world') fitLegacyScene(data);
     clearCanvas(true);
     setGravityState(false);
 

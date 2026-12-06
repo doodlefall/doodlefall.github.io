@@ -1,16 +1,16 @@
-// Canvas sizing and the invisible floor and walls around the arena.
+// Canvas sizing and the invisible floor and walls around the world frame.
 import { canvas, ctx } from '../core/canvas.js';
 import { Bodies, Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { WORLD, fitViewToWindow, view } from '../core/view.js';
 
 export let arenaBounds = [];
 
 function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = window.innerWidth * dpr;
-    canvas.height = window.innerHeight * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    rebuildArenaBoundaries();
+    fitViewToWindow();
+    canvas.width = Math.round(window.innerWidth * view.dpr);
+    canvas.height = Math.round(window.innerHeight * view.dpr);
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
 }
 
 export function rebuildArenaBoundaries() {
@@ -20,8 +20,8 @@ export function rebuildArenaBoundaries() {
     }
     if (!state.floorEnabled) return;
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = WORLD.w;
+    const h = WORLD.h;
     const thickness = 80;
 
     const floor = Bodies.rectangle(w / 2, h + thickness / 2 - 6, w + 200, thickness, {
@@ -51,6 +51,8 @@ export function rebuildArenaBoundaries() {
 }
 
 export function initArena() {
+    // The arena is the world frame: a new window size only changes the camera, not the walls
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
+    rebuildArenaBoundaries();
 }

@@ -1,6 +1,7 @@
 // Note blocks that play their pitch when hit.
 import { PENTATONIC_NOTES, playToneNote } from '../audio/audio.js';
 import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
 
 const NOTE_SCALE = PENTATONIC_NOTES; // C3 .. C6
@@ -11,7 +12,7 @@ export function noteHue(note) {
 }
 
 export function noteForHeight(y) {
-    const t = 1 - Math.max(0, Math.min(1, y / window.innerHeight));
+    const t = 1 - Math.max(0, Math.min(1, y / WORLD.h));
     return NOTE_SCALE[Math.round(t * (NOTE_SCALE.length - 1))];
 }
 

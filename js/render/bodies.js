@@ -1,13 +1,14 @@
 // Drawing rigid bodies, strokes, fluids and trails.
 import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
+import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
 
     // Update & draw motion trails for fast-moving objects
-    if (state.gravityEnabled) {
+    if (state.gravityEnabled && !lowGraphics()) {
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic || (b.customMeta && (b.customMeta.isJellyNode || b.customMeta.isFluid))) continue;

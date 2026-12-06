@@ -2,6 +2,7 @@
 import { loadChallenge } from '../challenges/challenge.js';
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { createSoftBodyJelly } from '../physics/jelly.js';
@@ -18,8 +19,8 @@ export function loadPresetContraption(presetName) {
     }
     clearCanvas(true);
     setGravityState(false);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = WORLD.w;
+    const h = WORLD.h;
     const cx = w / 2;
     const cy = h / 2;
 

@@ -2,6 +2,7 @@
 
 // Application State
 export const state = {
+    mode: null, // 'menu' | 'campaign' | 'sandbox' | 'editor' | 'test' (see ui/screens.js)
     gravityEnabled: false,
     gravityDir: 'down', // 'down', 'zero', 'up'
     timeScale: 1.0,

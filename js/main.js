@@ -8,7 +8,9 @@ import { initCollisions } from './physics/collisions.js';
 import { loadPresetContraption } from './scene/presets.js';
 import { AUTOSAVE_KEY, deserializeScene } from './scene/serialize.js';
 import { initRewind } from './toys/rewind.js';
-import { initUiBindings } from './ui/bindings.js';
+import { applyStartupSettings, initUiBindings } from './ui/bindings.js';
+import { initScreens, registerScreen } from './ui/screens.js';
+import { optionsScreen } from './ui/screens/options.js';
 import { showToast } from './ui/toast.js';
 import { selectTool } from './ui/tools.js';
 
@@ -16,6 +18,7 @@ function bootstrap() {
     refreshChallengeOptions();
     lucide.createIcons();
     selectTool('freehand');
+    applyStartupSettings(); // before the first scene, whose own floor setting then wins
 
     // 1. Check URL hash for shared scene
     let loadedInitial = false;
@@ -49,6 +52,8 @@ function bootstrap() {
         loadPresetContraption('starter');
     }
 
+    registerScreen('options', optionsScreen);
+    initScreens();
     requestAnimationFrame(renderLoop);
 }
 

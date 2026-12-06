@@ -1,11 +1,12 @@
 // Hit-testing, symmetry, collision groups and local/world coordinate helpers.
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
 
 // Kaleidoscope radial symmetry helper
 export function computeSymmetryPoints(pt, axes) {
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
+    const cx = WORLD.w / 2;
+    const cy = WORLD.h / 2;
     const dx = pt.x - cx;
     const dy = pt.y - cy;
     const results = [];

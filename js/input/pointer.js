@@ -6,6 +6,7 @@ import {
 import { canvas } from '../core/canvas.js';
 import { Bodies, Body, Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { screenToWorld } from '../core/view.js';
 import { recordPoseSnapshot, wakeBodiesAround, wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
@@ -51,10 +52,7 @@ function getCanvasCoords(e) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    return {
-        x: clientX - rect.left,
-        y: clientY - rect.top
-    };
+    return screenToWorld(clientX - rect.left, clientY - rect.top);
 }
 
 // ---- Kaleidoscope mode: every brush is copied around the centre of the screen ----

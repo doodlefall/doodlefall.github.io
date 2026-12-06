@@ -1,8 +1,9 @@
 // Wiring the toolbar, inspector panels and keyboard shortcuts to the app.
-import { audioReady, playToneNote } from '../audio/audio.js';
-import { exitChallenge, loadChallenge, retryChallenge } from '../challenges/challenge.js';
+import { applyMasterVolume, audioReady, playToneNote } from '../audio/audio.js';
+import { exitChallenge, loadChallenge, refreshChallengeOptions, retryChallenge } from '../challenges/challenge.js';
 import { CHALLENGES } from '../challenges/levels.js';
 import { Composite, world } from '../core/engine.js';
+import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
@@ -15,8 +16,47 @@ import {
     updateRewindUi
 } from '../toys/rewind.js';
 import { setIcon } from './icons.js';
+import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { selectTool, setKaleidoscope } from './tools.js';
+
+// Sound on or off, with the toolbar icon to match
+export function setAudioEnabled(on) {
+    state.audioEnabled = on;
+    setIcon('audioIcon', on ? 'volume-2' : 'volume-x', on ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500');
+    if (on) audioReady(); // a click turning sound on is the gesture browsers need to start it
+}
+
+export function setMasterVolume(volume) {
+    applyMasterVolume(volume);
+}
+
+// The sandbox's physics from the saved settings, through the inspector's own controls so their labels
+// and the bodies already in the world follow (not during a challenge: levels keep their own)
+export function applySandboxPhysics() {
+    if (state.challenge) return;
+    const p = settings.physics;
+    const setSlider = (id, value) => {
+        const el = document.getElementById(id);
+        el.value = value;
+        el.dispatchEvent(new Event('input'));
+    };
+    setSlider('timeScaleSlider', p.timeScale);
+    setSlider('restitutionSlider', p.restitution);
+    setSlider('frictionSlider', p.friction);
+    const floor = document.getElementById('floorToggle');
+    if (floor.checked !== p.floor) {
+        floor.checked = p.floor;
+        floor.dispatchEvent(new Event('change'));
+    }
+}
+
+// Settings that apply from the start: sound and the sandbox's physics
+export function applyStartupSettings() {
+    setAudioEnabled(settings.audio.enabled);
+    applyMasterVolume(settings.audio.volume);
+    applySandboxPhysics();
+}
 
 export function initUiBindings() {
     document.querySelectorAll('.tool-btn').forEach(btn => {
@@ -44,12 +84,13 @@ export function initUiBindings() {
 
     // Audio toggle
     document.getElementById('audioToggleBtn').addEventListener('click', () => {
-        state.audioEnabled = !state.audioEnabled;
-        setIcon('audioIcon', state.audioEnabled ? 'volume-2' : 'volume-x',
-            state.audioEnabled ? 'w-4 h-4 text-emerald-400' : 'w-4 h-4 text-zinc-500');
-        if (state.audioEnabled) audioReady(); // this click is the gesture browsers need to start sound
+        setAudioEnabled(!state.audioEnabled);
+        settings.audio.enabled = state.audioEnabled;
+        saveSettings();
         showToast(state.audioEnabled ? 'Musical Collision Chimes Enabled' : 'Audio Muted');
     });
+    document.getElementById('optionsBtn').addEventListener('click', () => goTo('options'));
+    window.addEventListener('gravity-sketch:progress-reset', refreshChallengeOptions);
 
     // Save JSON
     document.getElementById('exportBtn').addEventListener('click', () => {
@@ -64,6 +105,8 @@ export function initUiBindings() {
         showToast('Creation Downloaded as JSON!');
     });
 
+    // Load JSON: the button opens the hidden file picker
+    document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFileInput').click());
     document.getElementById('importFileInput').addEventListener('change', e => {
         const file = e.target.files[0];
         if (!file) return;
@@ -331,6 +374,7 @@ export function initUiBindings() {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
+        if (screenOpen()) return; // a menu or the Options screen is in front of the world
         if (e.key === 'Shift') state.shiftHeld = true;
         if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
             state.boostKeyHeld = true;

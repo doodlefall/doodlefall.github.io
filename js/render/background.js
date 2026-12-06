@@ -1,10 +1,11 @@
 // The background grid.
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
 
 export function drawBackgroundGrid() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = WORLD.w;
+    const h = WORLD.h;
 
     // Deep studio backdrop
     ctx.fillStyle = '#09090b';

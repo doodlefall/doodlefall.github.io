@@ -38,6 +38,8 @@ Modules only declare things when imported; anything with side effects lives in a
 - Hold **R** (or the rewind button) to run time backwards; the bar at the bottom scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
 - Sound starts muted; the speaker button in the top bar turns it on.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.
+- The world is a fixed 1600 x 900 frame, scaled to fit the window, so scenes, levels and share links look the same on every screen. Scenes saved before this are moved (and shrunk if needed) to fit.
+- Options (the gear button, or `#options`): sound on/off and master volume, the sandbox's starting physics, graphics quality, the controls, and exporting, importing or resetting saved data. Settings are kept in the browser.
 
 ## Toys
 

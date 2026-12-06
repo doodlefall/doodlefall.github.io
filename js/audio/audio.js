@@ -51,6 +51,16 @@ let hissSynth = null;
 let lastHissTime = 0;
 let lastFxNoteTime = 0;
 
+// The master volume (0..1) for every sound
+export function applyMasterVolume(volume) {
+    if (typeof Tone === 'undefined') return;
+    try {
+        Tone.Destination.volume.value = volume <= 0.001 ? -Infinity : Tone.gainToDb(volume);
+    } catch (e) {
+        // Old Tone builds without a master output: keep the default loudness
+    }
+}
+
 export function audioReady() {
     if (!state.audioEnabled || typeof Tone === 'undefined') return false;
     try {

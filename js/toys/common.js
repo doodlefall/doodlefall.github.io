@@ -1,5 +1,6 @@
 // Helpers shared by the toys: consuming bodies and spark bursts.
 import { Composite, world } from '../core/engine.js';
+import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { wakeBodiesAround } from '../physics/body-utils.js';
 import { MAX_SPARKS } from '../physics/collisions.js';
@@ -48,6 +49,7 @@ export function detachConstraints(set) {
 }
 
 export function burstSparks(x, y, count, colors, speed = 4) {
+    if (lowGraphics()) count = Math.ceil(count / 3);
     for (let i = 0; i < count && state.particles.length < MAX_SPARKS; i++) {
         const ang = Math.random() * TAU;
         const spd = 1 + Math.random() * speed;

@@ -3,6 +3,7 @@ import { checkChallengeGoal } from './challenges/challenge.js';
 import { ctx } from './core/canvas.js';
 import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
 import { state } from './core/state.js';
+import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
 import { processDissolves } from './physics/fluids.js';
 import { stepSoftBodies } from './physics/jelly.js';
@@ -51,6 +52,18 @@ export function physicsStep() {
     if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();
 }
 
+// The bars around the world frame, and a faint edge where the world ends
+function drawLetterbox() {
+    useScreenTransform(ctx);
+    ctx.fillStyle = '#030305';
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    if (view.ox > 1 || view.oy > 1) {
+        ctx.strokeStyle = 'rgba(129, 140, 248, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(view.ox - 0.5, view.oy - 0.5, WORLD.w * view.scale + 1, WORLD.h * view.scale + 1);
+    }
+}
+
 export function renderLoop(now) {
     const rawDelta = now - lastFrameTime;
     lastFrameTime = now;
@@ -92,7 +105,13 @@ export function renderLoop(now) {
         state.shake = 0;
     }
 
+    drawLetterbox();
     ctx.save();
+    useWorldTransform(ctx);
+    // Nothing is drawn outside the world frame
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD.w, WORLD.h);
+    ctx.clip();
     ctx.translate(shakeX, shakeY);
     drawBackgroundGrid();
     drawWellsAndPortals();
@@ -102,13 +121,13 @@ export function renderLoop(now) {
     drawConstraintsAndThrusters();
     drawInteractivePreviewsAndParticles();
     drawShockwaves();
-    ctx.restore();
-
+    ctx.translate(-shakeX, -shakeY);
     if (state.timePaused) {
         // Cool tint while time is stopped
         ctx.fillStyle = 'rgba(56,189,248,0.06)';
-        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        ctx.fillRect(0, 0, WORLD.w, WORLD.h);
     }
+    ctx.restore();
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
 
     // Update live body counter periodically
