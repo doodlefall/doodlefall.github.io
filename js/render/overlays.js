@@ -114,6 +114,16 @@ export function drawInteractivePreviewsAndParticles() {
         let keep = 0;
         for (let i = 0; i < sparks.length; i++) {
             const p = sparks[i];
+            if (p.well) {
+                // Debris from something a black hole broke spirals in after it
+                const dx = p.well.x - p.x;
+                const dy = p.well.y - p.y;
+                const d = Math.hypot(dx, dy) || 1;
+                if (d < 6) continue;
+                const pull = Math.min(0.5, 24 / d);
+                p.vx = (p.vx + (dx / d) * pull - (dy / d) * pull * 0.45) * 0.97;
+                p.vy = (p.vy + (dy / d) * pull + (dx / d) * pull * 0.45) * 0.97;
+            }
             p.x += p.vx;
             p.y += p.vy;
             if (p.ga) p.vy += p.ga; // flames and smoke rise (ga < 0), embers fall
@@ -121,6 +131,17 @@ export function drawInteractivePreviewsAndParticles() {
             if (p.life <= 0) continue;
             sparks[keep++] = p;
             ctx.globalAlpha = p.grow ? p.life * 0.7 : p.life;
+            if (p.streak) {
+                // A spark or splinter: a short streak along its flight
+                ctx.strokeStyle = p.color;
+                ctx.lineWidth = p.size || 1.6;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
+                ctx.stroke();
+                continue;
+            }
             ctx.fillStyle = p.color;
             ctx.beginPath();
             // Sparks shrink as they fade; smoke and steam (grow) spread out

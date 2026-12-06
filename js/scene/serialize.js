@@ -30,6 +30,10 @@ export function serializeScene() {
     const serializedBodies = bodies.map(b => {
         const meta = { ...(b.customMeta || {}) };
         RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
+        ['crackFlash', 'nextFractureAt', 'nextBiteAt', 'gen', 'consumed', 'wasConsumed'].forEach(k => delete meta[k]);
+        const hull = hullOf(b, meta);
+        if (hull) meta.hull = hull;
+        if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
         return {
             x: Math.round(b.position.x * 10) / 10,
             y: Math.round(b.position.y * 10) / 10,
@@ -84,6 +88,45 @@ export function serializeScene() {
         attractors: state.attractors.map(w => ({ x: w.x, y: w.y, mode: w.mode, strength: w.strength, swallow: w.swallow })),
         portals: state.portals.map(pp => ({ a: pp.a, b: pp.b, r: pp.r }))
     };
+}
+
+const roundPoint = p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
+
+// A broken piece (black hole bite, tidal break, big glass piece) has no shape a factory can make again:
+// keep its convex parts, unturned and around its position
+function hullOf(b, meta) {
+    if (b.circleRadius || meta.isStroke || meta.shapeKind || meta.isHero || meta.isFluid) return null;
+    if (!meta.rough && !meta.derived) return null;
+    const cos = Math.cos(-b.angle);
+    const sin = Math.sin(-b.angle);
+    const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
+    return parts.map(part => part.vertices.map(v => {
+        const dx = v.x - b.position.x;
+        const dy = v.y - b.position.y;
+        return roundPoint({ x: dx * cos - dy * sin, y: dx * sin + dy * cos });
+    }));
+}
+
+function bodyFromHull(sb, meta) {
+    const opts = {
+        isStatic: sb.isStatic,
+        restitution: sb.restitution ?? 0.65,
+        friction: sb.friction ?? 0.15
+    };
+    const parts = meta.hull.filter(poly => Array.isArray(poly) && poly.length >= 3).map(poly => {
+        const pts = poly.map(p => ({ x: sb.x + p.x, y: sb.y + p.y }));
+        const c = pts.reduce((acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }), { x: 0, y: 0 });
+        return Body.create({ ...opts, position: c, vertices: pts });
+    });
+    if (parts.length === 0) return null;
+    const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
+    Body.setDensity(body, REALISTIC_DENSITY);
+    // The rough outline is kept around the old position; the rebuilt body may sit a hair off it
+    const shift = { x: body.position.x - sb.x, y: body.position.y - sb.y };
+    const { hull, ...rest } = meta;
+    body.customMeta = rest;
+    if (rest.rough) rest.rough = rest.rough.map(poly => poly.map(p => ({ x: p.x - shift.x, y: p.y - shift.y })));
+    return body;
 }
 
 // Scenes saved before the world frame are in the screen pixels of whatever window they were made in.
@@ -193,6 +236,8 @@ export function deserializeScene(data) {
                 density: REALISTIC_DENSITY,
                 customMeta: meta
             });
+        } else if (Array.isArray(meta.hull)) {
+            body = bodyFromHull(sb, meta);
         } else if (meta.shapeKind) {
             body = createPrimitiveShape(meta.shapeKind, sb.x, sb.y, meta.width || 32, meta.height || 32, color, sb.isStatic);
         } else {

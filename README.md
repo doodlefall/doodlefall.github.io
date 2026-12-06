@@ -61,7 +61,7 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 ## Toys
 
 - **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
-- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. Drag it around with the grab tool.
+- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. Things made of a material are torn apart before they reach the core (see below). Drag it around with the grab tool.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
@@ -92,7 +92,29 @@ flows between things that touch, and fire warms what sits just above it.
 Water puts fires out. Lava meeting water leaves a pebble of dark stone. Nothing reacts while gravity is off, so a
 level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what
 burnt, melted or shattered and clears the pieces it broke into. Wooden crates are wood. Saves keep each body's
-material; heat and fire are not saved.
+material, and broken pieces keep their shape; heat and fire are not saved.
+
+### Black holes and materials
+
+Close to a black hole, the pull on an object's near side is much stronger than on its far side, and that tears
+it apart. Each material gives way at its own distance, and in its own way:
+
+| Material | Breaks | How |
+|---|---|---|
+| 🔷 Glass | first, far out | shatters from the near side in a star of shards |
+| 🧊 Ice | early | cracks into chunks, with frost spraying off |
+| ⚫ Coal | early | crumbles into small lumps with orange sparks |
+| 🪨 Stone | midway | splits into rough blocks and grit |
+| 🪵 Wood, 🧨 TNT | midway | splinters along the grain into long, jagged strips |
+| 🟣 Rubber | close in | stretches out, then tears across |
+| 🔩 Metal | last, near the core | stretches, then shears across the pull |
+| 🎈 Balloon | long before | pops |
+
+Big pieces break again further in, so things go in as a stream of smaller and smaller bits. Close to the core
+the squeeze heats things up too: metal glows, wood catches fire, ice melts and TNT goes off. Things near the
+core are drawn out along the pull, rubber and metal most. Broken pieces have rough, jagged edges where they
+cracked, a bright line flashes along each fresh crack, a stroke the core bites through is left with torn ends,
+and dust and splinters spiral into the core after it.
 
 ## Challenges
 

@@ -9,6 +9,7 @@ import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world } from '../co
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
+import { fractureBody } from './fracture.js';
 import { bodiesTouch } from './overlap.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
@@ -17,48 +18,58 @@ import { bodiesTouch } from './overlap.js';
 //   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
 //   brittle: impact speed that shatters it             fuse: TNT's fuse, in physics steps
 //   lift: balloons rise                                pops: heat that pops a balloon
+//   tidal: how far out a black hole tears it apart: closer than tidal x sqrt(size x strength) px (toys/wells.js)
 export const MATERIALS = {
     wood: {
+        tidal: 9,
         hint: 'Light, floats. Burns: lava, fire or red-hot metal light it.',
         label: 'Wood', emoji: '🪵', color: '#b45309', density: 0.4, friction: 0.6, restitution: 0.2,
         conduct: 0.04, ignite: 0.35, burnSteps: 360, burnHeat: 1, acid: 1
     },
     metal: {
+        tidal: 3.5,
         hint: 'Heavy, sinks. Carries heat and glows; never burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, acid: 0.3
     },
     coal: {
+        tidal: 13,
         hint: 'Hard to light, then burns long and very hot.',
         label: 'Coal', emoji: '⚫', color: '#292524', density: 1.3, friction: 0.7, restitution: 0.05,
         conduct: 0.05, ignite: 0.6, burnSteps: 1500, burnHeat: 1.4, acid: 1, warmAfterWater: 0.45
     },
     ice: {
+        tidal: 15,
         hint: 'Slippery and floats. Melts near heat into water.',
         label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.45, friction: 0.02, frictionStatic: 0.02,
         restitution: 0.05, conduct: 0.3, melts: 0.3, acid: 1
     },
     glass: {
+        tidal: 20,
         hint: "Shatters on a hard hit. Acid can't eat it.",
         label: 'Glass', emoji: '🔷', color: '#bae6fd', density: 1.2, friction: 0.2, restitution: 0.15,
         conduct: 0.1, brittle: 7, acid: 0
     },
     rubber: {
+        tidal: 4.5,
         hint: 'Very bouncy and grippy. Burns fast with black smoke.',
         label: 'Rubber', emoji: '🟣', color: '#db2777', density: 0.9, friction: 1, frictionStatic: 1.2,
         restitution: 0.92, conduct: 0.03, ignite: 0.6, burnSteps: 240, burnHeat: 1, acid: 1, smoke: '#18181b'
     },
     stone: {
+        tidal: 11,
         hint: 'Heavy and tough: acid and lava barely touch it.',
         label: 'Stone', emoji: '🪨', color: '#78716c', density: 2.4, friction: 0.8, restitution: 0.05,
         conduct: 0.15, acid: 0
     },
     tnt: {
+        tidal: 9,
         hint: 'Heat lights the fuse, a hard knock sets it off.',
         label: 'TNT', emoji: '🧨', color: '#dc2626', density: 0.7, friction: 0.6, restitution: 0.1,
         conduct: 0.04, ignite: 0.3, fuse: 72, explodeImpact: 9, acid: 1
     },
     balloon: {
+        tidal: 0,
         hint: 'Floats up and lifts what it is tied to. Pops easily.',
         label: 'Balloon', emoji: '🎈', color: '#f472b6', density: 0.12, friction: 0.3, restitution: 0.6,
         frictionAir: 0.03, conduct: 0.03, lift: 0.7, pops: 0.2, acid: 1
@@ -230,82 +241,35 @@ export function popBalloon(b) {
 }
 
 // ---- Glass ----------------------------------------------------------------------------------------
-function centroid(poly) {
-    let x = 0, y = 0, a = 0;
-    for (let i = 0; i < poly.length; i++) {
-        const p = poly[i];
-        const q = poly[(i + 1) % poly.length];
-        const cross = p.x * q.y - q.x * p.y;
-        a += cross;
-        x += (p.x + q.x) * cross;
-        y += (p.y + q.y) * cross;
-    }
-    if (Math.abs(a) < 1e-6) return { ...poly[0] };
-    return { x: x / (3 * a), y: y / (3 * a) };
-}
-
-// Break a convex outline into wedges around a point near its middle
-function wedges(poly, count) {
-    const c = centroid(poly);
-    const jitter = Math.sqrt(Math.abs(polyArea(poly))) * 0.12;
-    const hub = { x: c.x + (Math.random() - 0.5) * jitter, y: c.y + (Math.random() - 0.5) * jitter };
-    const n = poly.length;
-    const k = Math.max(2, Math.min(count, n));
-    const out = [];
-    for (let s = 0; s < k; s++) {
-        const from = Math.floor((s * n) / k);
-        const to = Math.floor(((s + 1) * n) / k);
-        const shard = [hub];
-        for (let i = from; i <= to; i++) shard.push(poly[i % n]);
-        if (shard.length >= 3 && polyArea(shard) > 8) out.push(shard);
-    }
-    return out;
-}
-
-function polyArea(poly) {
-    let a = 0;
-    for (let i = 0; i < poly.length; i++) {
-        const p = poly[i];
-        const q = poly[(i + 1) % poly.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return Math.abs(a) / 2;
-}
+// Glass cracks out from where it was hit into shards (physics/fracture.js); pieces too small to break
+// again are shards, which pop balloons
+const SHARD_SIZE = 24;
 
 export function shatterGlass(b, from = null) {
     const meta = b.customMeta;
     if (!alive(b) || meta.shard) return;
-    const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
-    const polys = parts.map(p => p.vertices.map(v => ({ x: v.x, y: v.y })));
-    const shards = [];
-    polys.forEach(poly => {
-        const count = Math.max(2, Math.min(6, Math.round(polyArea(poly) / 350)));
-        wedges(poly, count).forEach(w => {
-            const c = centroid(w);
-            const shard = Body.create({
-                position: c,
-                vertices: w.map(v => ({ x: v.x, y: v.y })),
-                friction: 0.2,
-                restitution: 0.15,
-                frictionAir: 0.015
-            });
-            shard.customMeta = { color: MATERIALS.glass.color, derived: true, wasConsumed: true };
-            applyMaterial(shard, 'glass');
-            shard.customMeta.shard = true;
-            // Pieces fly apart from the break, and keep the pane's own motion
-            const dx = c.x - (from ? from.x : b.position.x);
-            const dy = c.y - (from ? from.y : b.position.y);
-            const d = Math.hypot(dx, dy) || 1;
-            const kick = 1.2 + Math.random() * 1.8;
-            Body.setVelocity(shard, { x: (b.isStatic ? 0 : b.velocity.x) + (dx / d) * kick, y: (b.isStatic ? 0 : b.velocity.y) + (dy / d) * kick });
-            Body.setAngularVelocity(shard, (Math.random() - 0.5) * 0.3);
-            shards.push(shard);
-        });
+    const at = from || b.position;
+    const pieces = fractureBody(b, at, { x: 0, y: 1 });
+    pieces.forEach(piece => {
+        // Shards fly apart from the break, keeping the pane's own motion
+        const dx = piece.position.x - at.x;
+        const dy = piece.position.y - at.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const kick = 0.8 + Math.random() * 1.6;
+        Body.setVelocity(piece, { x: piece.velocity.x + (dx / d) * kick, y: piece.velocity.y + (dy / d) * kick });
+        const size = Math.max(piece.bounds.max.x - piece.bounds.min.x, piece.bounds.max.y - piece.bounds.min.y);
+        if (size < SHARD_SIZE) piece.customMeta.shard = true;
     });
-    consumeBodies([b], true);
-    if (shards.length > 0) Composite.add(world, shards);
-    burstSparks(b.position.x, b.position.y, 16, ['#e0f2fe', '#bae6fd', '#ffffff'], 3.5);
-    playFxNote('B5', 0.45, 120);
+}
+
+// Warming from outside (a black hole's tidal heating): fire, fuses, melting and pops follow by themselves
+export function heatBody(b, amount) {
+    if (!b.customMeta || burning.has(b)) return;
+    addHeat(b, amount);
+}
+
+export function lightFuseOf(b, steps) {
+    if (materialOf(b) && materialOf(b).fuse) lightFuse(b, steps);
 }
 
 // ---- Collisions (called from physics/collisions.js) ---------------------------------------------

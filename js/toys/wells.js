@@ -4,6 +4,8 @@ import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
+import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from '../physics/fracture.js';
+import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { burstSparks, consumeBodies } from './common.js';
@@ -208,7 +210,7 @@ function cutAway(polys, well, half, nx, ny) {
         }
         if (inside.length >= 3) removed += polyArea(inside);
     });
-    return { kept, removed };
+    return { kept, removed, sides };
 }
 
 // Group touching pieces: each group is one solid body
@@ -251,6 +253,7 @@ function solidFromPolys(polys, b) {
     const parts = polys.map(p => Body.create({ ...opts, position: centroidOf(p), vertices: p.map(v => ({ x: v.x, y: v.y })) }));
     const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
     Body.setDensity(body, b.density);
+    body.customMeta = pieceMeta(b); // the same material, heat and flags
     return body;
 }
 
@@ -267,10 +270,15 @@ function strokeLeftovers(b, well, radius) {
     const reach = radius + t / 2;
     const runs = [];
     let run = [];
+    let runFromStart = true; // does this run still begin at the stroke's own start?
     const step = Math.max(3, t / 3);
     const flush = () => {
-        if (run.length >= 2) runs.push(run);
+        if (run.length >= 2) {
+            run.fromStart = runFromStart;
+            runs.push(run);
+        }
         run = [];
+        runFromStart = false;
     };
     for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
@@ -283,12 +291,31 @@ function strokeLeftovers(b, well, radius) {
         }
     }
     const last = pts[pts.length - 1];
-    if (Math.hypot(last.x - well.x, last.y - well.y) > reach) run.push(last);
+    const lastKept = Math.hypot(last.x - well.x, last.y - well.y) > reach;
+    if (lastKept) run.push(last);
+    const finalRun = run;
     flush();
+    if (lastKept && runs[runs.length - 1] === finalRun) finalRun.toEnd = true;
     const lengthOf = r => r.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r[i - 1].x, p.y - r[i - 1].y) : 0), 0);
+    const wasFrayed = b.customMeta.frayed || [false, false];
     return runs
         .filter(r => lengthOf(r) > t * 0.6)
-        .map(r => createStrokeRigidBody(r, t, b.customMeta.color, false))
+        .map(r => {
+            const stroke = createStrokeRigidBody(r, t, b.customMeta.color, false);
+            if (!stroke) return null;
+            // Same material; the ends where the core bit through are torn
+            const own = stroke.customMeta;
+            stroke.customMeta = {
+                ...pieceMeta(b), ...own, frayed: [r.fromStart ? wasFrayed[0] : true, r.toEnd ? wasFrayed[1] : true]
+            };
+            if (materialOf(b)) {
+                applyMaterial(stroke, b.customMeta.material);
+                stroke.customMeta.color = own.color;
+            } else {
+                Body.setDensity(stroke, b.density);
+            }
+            return stroke;
+        })
         .filter(Boolean);
 }
 
@@ -344,8 +371,9 @@ function biteBody(b, well, horizon) {
             ny /= len;
         }
         const polys = (b.parts.length > 1 ? b.parts.slice(1) : [b]).map(part => part.vertices.map(v => ({ x: v.x, y: v.y })));
-        const { kept, removed } = cutAway(polys, at, half, nx, ny);
+        const { kept, removed, sides } = cutAway(polys, at, half, nx, ny);
         if (removed < MIN_PIECE_AREA) return false; // nothing actually inside the bite yet
+        const cuts = [...sides];
         let groups;
         if (surrounds(kept, well)) {
             // Still wrapped around the core, where its pull cancels out: tear it in two through the core,
@@ -353,6 +381,7 @@ function biteBody(b, well, horizon) {
             const mx = -ny;
             const my = nx;
             const wm = well.x * mx + well.y * my;
+            cuts.push({ nx: mx, ny: my, c: wm });
             const side = sign => kept.map(poly => tidy(clipHalf(poly, mx * sign, my * sign, wm * sign)))
                 .filter(poly => poly.length >= 3 && polyArea(poly) > MIN_PIECE_AREA);
             groups = [...groupTouching(side(1)), ...groupTouching(side(-1))];
@@ -361,8 +390,14 @@ function biteBody(b, well, horizon) {
         }
         // Slivers too small to matter go down with the bite instead of flying off
         const sliver = horizon * horizon * 0.6;
+        const rand = rng(b.id * 3.7 + state.stepCounter);
+        const again = !!(b.customMeta && b.customMeta.rough);
         pieces = groups.filter(group => group.reduce((sum, poly) => sum + polyArea(poly), 0) > sliver)
-            .map(group => solidFromPolys(group, b));
+            .map(group => {
+                const piece = solidFromPolys(group, b);
+                attachRough(piece, group, cuts, styleOf(b), rand, again);
+                return piece;
+            });
     }
     const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
     pieces.forEach(p => {
@@ -377,7 +412,9 @@ function biteBody(b, well, horizon) {
     // The leftovers, and whatever lost its hold on the eaten part, follow it in
     pieces.forEach(p => tugTowards(p, well));
     reelInNeighbours(b, well);
-    burstSparks(well.x, well.y, 10, ['#c4b5fd', '#f472b6', '#818cf8', color], 3);
+    const name = (b.customMeta && b.customMeta.material) || 'plain';
+    breakDebris(name, closestPointOnBody(b, well), color, well, 0.45);
+    burstSparks(well.x, well.y, 6, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
     playFxNote('A2', 0.45, 120);
     return true;
 }
@@ -413,7 +450,76 @@ function objectOf(b) {
     return b;
 }
 
+// ---- Tidal forces: the pull on a body's near side beats the pull on its far side, and tears it apart ----
+// A body breaks once it is closer than tidal x sqrt(size x strength) to the core, its material's way
+// (physics/fracture.js): glass far out, then ice, coal, stone and wood; metal and rubber hold until the
+// core is close. Big pieces break again further in. Close in, the squeeze heats things up too: wood
+// catches fire, metal glows, ice melts, TNT goes off, and balloons pop long before.
+const TIDAL_MIN_SIZE = 16; // smaller pieces just go down whole
+const TIDAL_MAX_GEN = 4; // pieces of pieces of pieces...
+const TIDAL_GAP = 10; // steps before a new piece can break again
+const TIDAL_PER_STEP = 3; // breaks per step at most, so a big pile doesn't stall a frame
+const TIDAL_SPREAD = 0.05; // how fast pieces are drawn apart along the pull
+
+function tidalStep(bodies) {
+    if (!state.gravityEnabled) return;
+    let breaks = 0;
+    for (let w = 0; w < state.attractors.length; w++) {
+        const well = state.attractors[w];
+        if (well.mode !== 'pull' || !well.swallow) continue;
+        const horizon = 10 + well.strength * 6;
+        for (let i = 0; i < bodies.length; i++) {
+            const b = bodies[i];
+            const meta = b.customMeta;
+            if (b.isStatic || !meta || meta.consumed || meta.isHero || meta.isFluid || meta.isJellyNode) continue;
+            const mat = materialOf(b);
+            if (!mat) continue;
+            const dx = well.x - b.position.x;
+            const dy = well.y - b.position.y;
+            const d = Math.hypot(dx, dy);
+            if (d > 420) continue;
+            if (mat.pops && d < horizon * 10) {
+                state.pendingPop.add(b);
+                continue;
+            }
+            // Tidal heating close to the core
+            const heatReach = horizon * 7;
+            if (d < heatReach) {
+                const k = 1 - d / heatReach;
+                heatBody(b, 0.012 * well.strength * k * k);
+                if (mat.fuse && d < horizon * 4) lightFuseOf(b, 20);
+            }
+            if (!mat.tidal || breaks >= TIDAL_PER_STEP) continue;
+            if ((meta.gen || 0) >= TIDAL_MAX_GEN || meta.nextFractureAt > state.stepCounter) continue;
+            const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
+            if (size < TIDAL_MIN_SIZE) continue;
+            const reach = mat.tidal * Math.sqrt(size * well.strength);
+            if (d - size * 0.25 > reach) continue;
+            const ux = dx / (d || 1);
+            const uy = dy / (d || 1);
+            const from = { x: b.position.x, y: b.position.y };
+            const pieces = fractureBody(b, closestPointOnBody(b, well), { x: ux, y: uy }, { well });
+            if (pieces.length === 0) {
+                meta.nextFractureAt = state.stepCounter + TIDAL_GAP;
+                continue;
+            }
+            breaks++;
+            pieces.forEach(p => {
+                // Pieces on the near side are pulled harder than those behind: the body is drawn out
+                const ahead = (p.position.x - from.x) * ux + (p.position.y - from.y) * uy;
+                Body.setVelocity(p, {
+                    x: p.velocity.x + ux * ahead * TIDAL_SPREAD * well.strength,
+                    y: p.velocity.y + uy * ahead * TIDAL_SPREAD * well.strength
+                });
+                p.customMeta.nextFractureAt = state.stepCounter + TIDAL_GAP;
+                p.customMeta.nextBiteAt = state.stepCounter + BITE_GAP;
+            });
+        }
+    }
+}
+
 export function swallowIntoWells(bodies) {
+    tidalStep(bodies);
     let bites = null; // { body, well, d2 } for everything inside a horizon
     let bitten = null;
     for (let w = 0; w < state.attractors.length; w++) {

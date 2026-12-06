@@ -3,13 +3,14 @@
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { rng } from '../physics/fracture.js';
 import { MATERIALS, burningBodies } from '../physics/materials.js';
 
 const TAU = Math.PI * 2;
 const MAX_PARTICLES = 500;
 
 // A small repeatable random sequence per body, so its grain and speckles stay put from frame to frame
-function rng(seed) {
+function bodyRng(seed) {
     let s = (seed * 2654435761) >>> 0 || 1;
     return () => {
         s ^= s << 13;
@@ -49,7 +50,90 @@ function localExtent(b) {
     return { minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY };
 }
 
+// A broken piece's rough outline (kept in its own frame, physics/fracture.js), turned with it
+export function traceRough(b) {
+    const cos = Math.cos(b.angle);
+    const sin = Math.sin(b.angle);
+    const px = b.position.x;
+    const py = b.position.y;
+    ctx.beginPath();
+    for (const poly of b.customMeta.rough) {
+        for (let i = 0; i < poly.length; i++) {
+            const p = poly[i];
+            const x = px + p.x * cos - p.y * sin;
+            const y = py + p.x * sin + p.y * cos;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+    }
+}
+
+// The bright line along fresh cracks, fading over half a second
+const FLASH_COLORS = {
+    glass: '#e0f2fe', ice: '#ffffff', stone: '#f5f5f4', coal: '#fb923c', wood: '#fde68a', tnt: '#fde68a',
+    metal: '#fdba74', rubber: '#f9a8d4'
+};
+
+export function drawCrackFlash(b, meta) {
+    const flash = meta.crackFlash || 0;
+    if (flash <= 0 || !meta.rough) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = flash;
+    traceRough(b);
+    ctx.strokeStyle = FLASH_COLORS[meta.material] || '#ffffff';
+    ctx.lineWidth = 0.6 + 2.4 * flash;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+    meta.crackFlash = flash - 0.045;
+}
+
+// The ends of a stroke a black hole bit through are torn: jagged instead of round (the stroke itself is
+// drawn with flat ends, so the round ends are drawn here too). Call in the stroke's own frame.
+export function drawStrokeEnds(meta, color) {
+    const pts = meta.localPoints;
+    const t = meta.thickness;
+    const ends = [
+        [pts[0], pts[1], meta.frayed[0], 1],
+        [pts[pts.length - 1], pts[pts.length - 2], meta.frayed[1], 2]
+    ];
+    ctx.fillStyle = color;
+    for (const [end, prev, torn, salt] of ends) {
+        if (!torn) {
+            ctx.beginPath();
+            ctx.arc(end.x, end.y, t / 2, 0, TAU);
+            ctx.fill();
+            continue;
+        }
+        const dx = end.x - prev.x;
+        const dy = end.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        const rand = rng(Math.round(end.x * 13 + end.y * 7) + salt);
+        const teeth = Math.max(3, Math.round(t / 3));
+        ctx.beginPath();
+        ctx.moveTo(end.x + nx * t / 2, end.y + ny * t / 2);
+        for (let k = 0; k <= teeth; k++) {
+            const across = t / 2 - (k / teeth) * t;
+            const out = (k % 2 === 0 ? 0.25 : 0.55 + rand() * 0.45) * (t / 2) * (0.4 + rand() * 0.6);
+            ctx.lineTo(end.x + nx * across + ux * out, end.y + ny * across + uy * out);
+        }
+        ctx.lineTo(end.x - nx * t / 2, end.y - ny * t / 2);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
 function tracePolygons(b) {
+    if (b.customMeta && b.customMeta.rough) {
+        traceRough(b);
+        return;
+    }
     ctx.beginPath();
     if (b.circleRadius) {
         ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, TAU);
@@ -82,7 +166,8 @@ function drawStroke(b, meta, mat, fade) {
     const name = meta.material;
     ctx.translate(b.position.x, b.position.y);
     ctx.rotate(b.angle);
-    ctx.lineCap = 'round';
+    const torn = meta.frayed && (meta.frayed[0] || meta.frayed[1]);
+    ctx.lineCap = torn ? 'butt' : 'round';
     ctx.lineJoin = 'round';
     traceStroke(meta);
     const see = name === 'glass' || name === 'ice';
@@ -90,6 +175,10 @@ function drawStroke(b, meta, mat, fade) {
     ctx.lineWidth = t;
     ctx.strokeStyle = meta.color;
     ctx.stroke();
+    if (torn) {
+        drawStrokeEnds(meta, meta.color);
+        traceStroke(meta);
+    }
     ctx.globalAlpha = fade;
     if (lowGraphics()) return;
     const line = (width, style, dash) => {
@@ -151,7 +240,7 @@ function drawSolid(b, meta, mat, fade) {
         ctx.translate(b.position.x, b.position.y);
         ctx.rotate(b.angle);
         const e = localExtent(b);
-        const rand = rng(b.id);
+        const rand = bodyRng(b.id);
         PAINTERS[name] && PAINTERS[name](e, rand, meta, b);
         const char = charOf(meta);
         if (char > 0) {
@@ -180,6 +269,7 @@ function drawSolid(b, meta, mat, fade) {
         ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)';
     }
     ctx.stroke();
+    drawCrackFlash(b, meta);
     if (b.circleRadius && name !== 'balloon' && !lowGraphics()) {
         // A spoke, so a rolling ball shows that it rolls
         ctx.beginPath();

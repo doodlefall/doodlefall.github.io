@@ -4,7 +4,7 @@ import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { drawLiquids } from './liquids.js';
-import { drawFires, drawMaterialBody } from './materials.js';
+import { drawCrackFlash, drawFires, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -55,129 +55,20 @@ export function drawPhysicsBodies() {
             continue;
         }
 
-        const color = meta.color || '#818cf8';
-        const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
-        if (meta.material && drawMaterialBody(b, meta, meltFade)) continue;
-        ctx.save();
-
-        // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)
-        if (meta.isStroke && meta.localPoints && meta.localPoints.length >= 2) {
-            ctx.globalAlpha = meltFade;
+        const stretch = stretchNearWell(b, meta);
+        if (stretch) {
+            // Close to a black hole things are drawn out along the pull (and squeezed across it)
+            ctx.save();
             ctx.translate(b.position.x, b.position.y);
-            ctx.rotate(b.angle);
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-
-            ctx.beginPath();
-            ctx.moveTo(meta.localPoints[0].x, meta.localPoints[0].y);
-            for (let k = 1; k < meta.localPoints.length; k++) {
-                ctx.lineTo(meta.localPoints[k].x, meta.localPoints[k].y);
-            }
-
-            ctx.lineWidth = meta.thickness;
-            ctx.strokeStyle = color;
-            ctx.stroke();
-
-            // Inner highlight core
-            ctx.lineWidth = Math.max(2, meta.thickness * 0.25);
-            ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
-            ctx.stroke();
-
-            if (meta.hazard) {
-                // Spikes: a bright dashed core along the red stroke
-                ctx.lineWidth = Math.max(2, meta.thickness * 0.3);
-                ctx.strokeStyle = 'rgba(254,202,202,0.95)';
-                ctx.setLineDash([3, 4]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            } else if (b.isStatic && !meta.note) {
-                ctx.setLineDash([4, 6]);
-                ctx.lineWidth = 1.5;
-                ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-                ctx.stroke();
-            }
-
-            if (meta.note) {
-                const flash = meta.flash || 0;
-                if (flash > 0) {
-                    ctx.lineWidth = meta.thickness + 12 * flash;
-                    ctx.strokeStyle = `rgba(255,255,255,${0.45 * flash})`;
-                    ctx.stroke();
-                    meta.flash = Math.max(0, flash - 0.06);
-                }
-                ctx.fillStyle = 'rgba(9,9,11,0.8)';
-                ctx.font = '600 10px "JetBrains Mono", monospace';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(meta.note, 0, 0.5);
-            }
-
+            ctx.rotate(stretch.angle);
+            ctx.scale(1 + stretch.s, 1 / (1 + stretch.s));
+            ctx.rotate(-stretch.angle);
+            ctx.translate(-b.position.x, -b.position.y);
+            drawRigidBody(b, meta);
             ctx.restore();
-            continue;
+        } else {
+            drawRigidBody(b, meta);
         }
-
-        // 2. Circle / Fluid / Chain Node
-        if (b.circleRadius) {
-            ctx.beginPath();
-            ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
-            ctx.fillStyle = color;
-            ctx.globalAlpha = (meta.isFluid ? 0.85 : 0.92) * meltFade;
-            ctx.fill();
-
-            if (meta.isHero) {
-                const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
-                ctx.save();
-                ctx.beginPath();
-                ctx.arc(b.position.x, b.position.y, b.circleRadius + 5 + pulse * 3, 0, Math.PI * 2);
-                ctx.strokeStyle = `rgba(250,204,21,${0.35 + pulse * 0.3})`;
-                ctx.lineWidth = 2.5;
-                ctx.stroke();
-                ctx.restore();
-                ctx.beginPath();
-                ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
-            }
-
-            if (!meta.isFluid) {
-                ctx.lineWidth = 1.8;
-                ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-                ctx.stroke();
-
-                // Orientation spoke so rolling/motor rotation is visible
-                ctx.beginPath();
-                ctx.moveTo(b.position.x, b.position.y);
-                ctx.lineTo(
-                    b.position.x + Math.cos(b.angle) * (b.circleRadius * 0.78),
-                    b.position.y + Math.sin(b.angle) * (b.circleRadius * 0.78)
-                );
-                ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-                ctx.lineWidth = 2;
-                ctx.stroke();
-            }
-            ctx.restore();
-            continue;
-        }
-
-        // 3. Polygons / Stars / Rectangles
-        const partsToDraw = b.parts.length > 1 ? b.parts.slice(1) : [b];
-        for (let p = 0; p < partsToDraw.length; p++) {
-            const part = partsToDraw[p];
-            const verts = part.vertices;
-            if (!verts || verts.length === 0) continue;
-            ctx.beginPath();
-            ctx.moveTo(verts[0].x, verts[0].y);
-            for (let v = 1; v < verts.length; v++) {
-                ctx.lineTo(verts[v].x, verts[v].y);
-            }
-            ctx.closePath();
-            ctx.fillStyle = color;
-            ctx.globalAlpha = 0.88 * meltFade;
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.3)';
-            ctx.stroke();
-        }
-
-        ctx.restore();
     }
 
     // Water, acid and lava as one liquid surface (low graphics: plain droplets); sand stays as grains
@@ -218,4 +109,170 @@ export function drawPhysicsBodies() {
 
     // Flames on top of everything that burns
     drawFires();
+}
+
+// How far a body is drawn out by the nearest black hole: null when it isn't close to one
+const STRETCH_BY_MATERIAL = { rubber: 2, balloon: 1.6, metal: 1.3, glass: 0.4, stone: 0.5, ice: 0.6 };
+
+function stretchNearWell(b, meta) {
+    if (state.attractors.length === 0 || b.isStatic || meta.isHero) return null;
+    let best = null;
+    for (const well of state.attractors) {
+        if (well.mode !== 'pull') continue;
+        const horizon = 10 + well.strength * 6;
+        const dx = well.x - b.position.x;
+        const dy = well.y - b.position.y;
+        const d = Math.hypot(dx, dy);
+        if (d > horizon * 4) continue;
+        const k = (horizon * 1.8) / Math.max(d, horizon * 0.8);
+        const s = Math.min(0.6, 0.22 * k * k * (STRETCH_BY_MATERIAL[meta.material] || 1));
+        if (s > 0.02 && (!best || s > best.s)) best = { s, angle: Math.atan2(dy, dx) };
+    }
+    return best;
+}
+
+function drawRigidBody(b, meta) {
+    const color = meta.color || '#818cf8';
+    const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
+    if (meta.material && drawMaterialBody(b, meta, meltFade)) return;
+    ctx.save();
+
+    // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)
+    if (meta.isStroke && meta.localPoints && meta.localPoints.length >= 2) {
+        ctx.globalAlpha = meltFade;
+        ctx.translate(b.position.x, b.position.y);
+        ctx.rotate(b.angle);
+        const torn = meta.frayed && (meta.frayed[0] || meta.frayed[1]);
+        ctx.lineCap = torn ? 'butt' : 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(meta.localPoints[0].x, meta.localPoints[0].y);
+        for (let k = 1; k < meta.localPoints.length; k++) {
+            ctx.lineTo(meta.localPoints[k].x, meta.localPoints[k].y);
+        }
+
+        ctx.lineWidth = meta.thickness;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        if (torn) {
+            // Torn where a black hole bit through: jagged ends
+            drawStrokeEnds(meta, color);
+            ctx.beginPath();
+            ctx.moveTo(meta.localPoints[0].x, meta.localPoints[0].y);
+            for (let k = 1; k < meta.localPoints.length; k++) ctx.lineTo(meta.localPoints[k].x, meta.localPoints[k].y);
+        }
+
+        // Inner highlight core
+        ctx.lineWidth = Math.max(2, meta.thickness * 0.25);
+        ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
+        ctx.stroke();
+
+        if (meta.hazard) {
+            // Spikes: a bright dashed core along the red stroke
+            ctx.lineWidth = Math.max(2, meta.thickness * 0.3);
+            ctx.strokeStyle = 'rgba(254,202,202,0.95)';
+            ctx.setLineDash([3, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        } else if (b.isStatic && !meta.note) {
+            ctx.setLineDash([4, 6]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.stroke();
+        }
+
+        if (meta.note) {
+            const flash = meta.flash || 0;
+            if (flash > 0) {
+                ctx.lineWidth = meta.thickness + 12 * flash;
+                ctx.strokeStyle = `rgba(255,255,255,${0.45 * flash})`;
+                ctx.stroke();
+                meta.flash = Math.max(0, flash - 0.06);
+            }
+            ctx.fillStyle = 'rgba(9,9,11,0.8)';
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(meta.note, 0, 0.5);
+        }
+
+        ctx.restore();
+        return;
+    }
+
+    // 2. Circle / Fluid / Chain Node
+    if (b.circleRadius) {
+        ctx.beginPath();
+        ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = (meta.isFluid ? 0.85 : 0.92) * meltFade;
+        ctx.fill();
+
+        if (meta.isHero) {
+            const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(b.position.x, b.position.y, b.circleRadius + 5 + pulse * 3, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(250,204,21,${0.35 + pulse * 0.3})`;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, Math.PI * 2);
+        }
+
+        if (!meta.isFluid) {
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.stroke();
+
+            // Orientation spoke so rolling/motor rotation is visible
+            ctx.beginPath();
+            ctx.moveTo(b.position.x, b.position.y);
+            ctx.lineTo(
+                b.position.x + Math.cos(b.angle) * (b.circleRadius * 0.78),
+                b.position.y + Math.sin(b.angle) * (b.circleRadius * 0.78)
+            );
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+        ctx.restore();
+        return;
+    }
+
+    // 3. Polygons / Stars / Rectangles (a broken piece: its rough outline)
+    if (meta.rough) {
+        traceRough(b);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.88 * meltFade;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.stroke();
+        ctx.restore();
+        drawCrackFlash(b, meta);
+        return;
+    }
+    const partsToDraw = b.parts.length > 1 ? b.parts.slice(1) : [b];
+    for (let p = 0; p < partsToDraw.length; p++) {
+        const part = partsToDraw[p];
+        const verts = part.vertices;
+        if (!verts || verts.length === 0) continue;
+        ctx.beginPath();
+        ctx.moveTo(verts[0].x, verts[0].y);
+        for (let v = 1; v < verts.length; v++) {
+            ctx.lineTo(verts[v].x, verts[v].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.88 * meltFade;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.3)';
+        ctx.stroke();
+    }
+
+    ctx.restore();
 }
