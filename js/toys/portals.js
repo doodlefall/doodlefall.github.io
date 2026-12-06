@@ -37,8 +37,48 @@ export function handlePortalClick(pt) {
     autoSaveScene();
 }
 
-export function stepPortals(bodies, constrained) {
+// A jelly can't go through one bead at a time: its springs would stretch right across the screen.
+// As soon as part of it reaches a portal, the whole jelly goes through, keeping its shape and speed.
+function stepJellyPortals() {
     let teleported = false;
+    for (const jg of state.jellyGroups) {
+        const nodes = jg.nodes;
+        if (nodes.length === 0 || nodes.some(n => n.isStatic) || nodes.includes(state.grabbedBody)) continue;
+        // After a jump, ignore the exit portal until the whole jelly has left it
+        const lock = jg.portalLock;
+        if (lock) {
+            const end = lock.pair[lock.end];
+            const reach = lock.pair.r * 1.1 + jg.nodeRadius;
+            if (state.portals.includes(lock.pair) && nodes.some(n => Math.hypot(n.position.x - end.x, n.position.y - end.y) <= reach)) continue;
+            jg.portalLock = null;
+        }
+        let jump = null;
+        for (let k = 0; k < state.portals.length && !jump; k++) {
+            const pair = state.portals[k];
+            for (const [fromKey, toKey] of [['a', 'b'], ['b', 'a']]) {
+                const from = pair[fromKey];
+                if (nodes.some(n => Math.hypot(n.position.x - from.x, n.position.y - from.y) < pair.r)) {
+                    jump = { pair, from, to: pair[toKey], toKey };
+                    break;
+                }
+            }
+        }
+        if (!jump) continue;
+        const dx = jump.to.x - jump.from.x;
+        const dy = jump.to.y - jump.from.y;
+        nodes.forEach(n => {
+            wakeBody(n);
+            Body.setPosition(n, { x: n.position.x + dx, y: n.position.y + dy });
+            state.trails.delete(n.id);
+        });
+        jg.portalLock = { pair: jump.pair, end: jump.toKey };
+        teleported = true;
+    }
+    return teleported;
+}
+
+export function stepPortals(bodies, constrained) {
+    let teleported = stepJellyPortals();
     for (let i = 0; i < bodies.length; i++) {
         const b = bodies[i];
         if (b.isStatic || constrained.has(b)) continue;

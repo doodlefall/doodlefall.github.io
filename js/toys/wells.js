@@ -4,6 +4,7 @@ import { Body, Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } 
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
+import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { burstSparks, consumeBodies } from './common.js';
 import { showToast } from '../ui/toast.js';
@@ -127,10 +128,12 @@ export function swallowIntoWells(bodies, constrained) {
             const b = bodies[i];
             if (b.isStatic) continue;
             const meta = b.customMeta;
-            if (meta && (meta.isJellyNode || meta.consumed || meta.isHero)) continue; // the golden ball is too dense to eat
+            if (meta && (meta.consumed || meta.isHero)) continue; // the golden ball is too dense to eat
+            // A jelly is eaten bead by bead, and each bead takes its springs with it
+            const isBead = !!(meta && meta.isJellyNode);
             // Anything touching the core: joints are ripped off, and big things are torn apart
-            const isJointed = constrained.has(b);
-            const isBig = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
+            const isJointed = !isBead && constrained.has(b);
+            const isBig = !isBead && Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
             const reach = horizon * 0.6;
             if ((isJointed || isBig)
                 && well.x > b.bounds.min.x - reach && well.x < b.bounds.max.x + reach
@@ -165,6 +168,14 @@ export function swallowIntoWells(bodies, constrained) {
     if (shredded) shredded.forEach(shredBody);
     if (eaten) {
         consumeBodies(eaten, false);
+        if (eaten.some(b => b.customMeta && b.customMeta.isJellyNode)) {
+            // What is left of a bitten jelly closes up; scraps too small to be a jelly go down too
+            const crumbs = refreshJellyMembers();
+            if (crumbs.length > 0) {
+                consumeBodies(crumbs, false);
+                refreshJellyMembers();
+            }
+        }
         const big = eaten.find(b => !(b.customMeta && b.customMeta.isFluid));
         if (big) {
             burstSparks(big.position.x, big.position.y, 14, ['#c4b5fd', '#f472b6', '#818cf8'], 3);

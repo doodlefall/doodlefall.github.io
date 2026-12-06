@@ -27,13 +27,24 @@ export function consumeBodies(list, wakeNeighbours) {
         b.customMeta.wasConsumed = true;
         state.trails.delete(b.id);
     });
-    const orphans = Composite.allConstraints(world).filter(c =>
-        (c.bodyA && set.has(c.bodyA)) || (c.bodyB && set.has(c.bodyB))
-    );
-    if (orphans.length > 0) Composite.remove(world, orphans);
+    detachConstraints(set);
     state.thrusters = state.thrusters.filter(t => !set.has(t.body));
     Composite.remove(world, unique);
     if (wakeNeighbours) unique.forEach(b => wakeBodiesAround(b, 24));
+}
+
+// Take away the joints and springs of bodies that are going. Each body remembers its own, so Rewind can
+// put them back when it brings the body back.
+export function detachConstraints(set) {
+    set.forEach(b => { b._lostConstraints = []; });
+    const orphans = Composite.allConstraints(world).filter(c =>
+        (c.bodyA && set.has(c.bodyA)) || (c.bodyB && set.has(c.bodyB))
+    );
+    orphans.forEach(c => {
+        if (c.bodyA && set.has(c.bodyA)) c.bodyA._lostConstraints.push(c);
+        if (c.bodyB && set.has(c.bodyB)) c.bodyB._lostConstraints.push(c);
+    });
+    if (orphans.length > 0) Composite.remove(world, orphans);
 }
 
 export function burstSparks(x, y, count, colors, speed = 4) {

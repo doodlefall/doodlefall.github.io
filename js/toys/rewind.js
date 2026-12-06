@@ -2,6 +2,8 @@
 import { resetAccumulator } from '../loop.js';
 import { Body, Composite, Events, Sleeping, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { refreshJellyMembers } from '../physics/jelly.js';
+import { detachConstraints } from './common.js';
 
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
 const REWIND_MAX = 300; // 10 seconds
@@ -74,8 +76,23 @@ export function restoreRewindSnapshot(index) {
     if (revive.length > 0) Composite.add(world, revive);
     if (banish.length > 0) {
         banish.forEach(b => { b.customMeta.consumed = true; });
+        detachConstraints(new Set(banish));
         Composite.remove(world, banish);
     }
+    if (revive.length > 0) {
+        // Joints and jelly springs come back with the bodies, if whatever they joined is there too
+        const present = new Set(Composite.allBodies(world));
+        const joined = new Set(Composite.allConstraints(world));
+        const back = [];
+        revive.forEach(b => (b._lostConstraints || []).forEach(c => {
+            if (joined.has(c) || (c.bodyA && !present.has(c.bodyA)) || (c.bodyB && !present.has(c.bodyB))) return;
+            joined.add(c);
+            back.push(c);
+        }));
+        if (back.length > 0) Composite.add(world, back);
+    }
+    const isBead = b => b.customMeta && b.customMeta.isJellyNode;
+    if (revive.some(isBead) || banish.some(isBead)) refreshJellyMembers();
     snapshotBodies = null;
     state.trails.clear();
     state.rewindCursor = index;

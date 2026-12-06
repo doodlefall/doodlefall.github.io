@@ -270,6 +270,61 @@ function resolveSelfContact(jg) {
     }
 }
 
+function isGone(b) {
+    return !!(b.customMeta && b.customMeta.consumed);
+}
+
+// The closed outlines of a jelly, each with the area it wants to keep. A whole jelly has one; a black hole
+// can bite it into several pieces.
+export function outlinesOf(jg) {
+    if (jg.pieces) return jg.pieces;
+    if (!jg.whole || jg.whole[0].perimeter !== jg.perimeter) jg.whole = [{ perimeter: jg.perimeter, restArea: jg.restArea }];
+    jg.whole[0].restArea = jg.restArea;
+    return jg.whole;
+}
+
+// After a black hole eats beads (or Rewind brings them back): a jelly is made of the beads still there, and
+// splits into separate pieces where nothing holds it together any more. Pieces too small to be a jelly
+// are returned, for the black hole to finish off.
+export function refreshJellyMembers() {
+    const crumbs = [];
+    const springs = Composite.allConstraints(world);
+    for (const jg of state.jellyGroups) {
+        if (!jg.allNodes) {
+            jg.allNodes = jg.nodes.slice();
+            jg.allPerimeter = jg.perimeter.slice();
+            jg.fullRestArea = jg.restArea;
+        }
+        jg.nodes = jg.allNodes.filter(n => !isGone(n));
+        jg.perimeter = jg.allPerimeter.filter(n => !isGone(n));
+        jg.restArea = jg.fullRestArea * (jg.perimeter.length / jg.allPerimeter.length);
+        if (jg.nodes.length === jg.allNodes.length) {
+            jg.pieces = null;
+            continue;
+        }
+        // Pieces = beads still joined by springs
+        const own = new Set(jg.nodes);
+        const parent = new Map(jg.nodes.map(n => [n, n]));
+        const root = n => {
+            while (parent.get(n) !== n) n = parent.get(n);
+            return n;
+        };
+        springs.forEach(c => {
+            if (own.has(c.bodyA) && own.has(c.bodyB)) parent.set(root(c.bodyA), root(c.bodyB));
+        });
+        const pieceOf = new Map(jg.nodes.map(n => [n, root(n)]));
+        const roots = [...new Set(pieceOf.values())];
+        jg.pieces = [];
+        roots.forEach(r => {
+            // The outline keeps the jelly's own order, so a bitten ribbon closes up at the bite
+            const perim = jg.perimeter.filter(n => pieceOf.get(n) === r);
+            if (perim.length < 3) crumbs.push(...jg.nodes.filter(n => pieceOf.get(n) === r));
+            else jg.pieces.push({ perimeter: perim, restArea: jg.fullRestArea * (perim.length / jg.allPerimeter.length) });
+        });
+    }
+    return crumbs;
+}
+
 // Contacts only catch beads that overlap at the end of a step. A bead that moves further than a bead's
 // width in one step can pass straight through another, and the jelly ends up tangled.
 
@@ -278,6 +333,11 @@ function walkGrabbedBead() {
     const b = state.grabbedBody;
     const target = state.grabTarget;
     if (!b || !target || !(b.customMeta && b.customMeta.isJellyNode)) return;
+    if (isGone(b)) {
+        state.grabbedBody = null;
+        state.grabTarget = null;
+        return;
+    }
     const jg = state.jellyGroups.find(g => g.nodes.includes(b));
     const maxStep = (jg ? jg.nodeRadius : 8) * 0.9;
     const dx = target.x - b.position.x;
@@ -317,11 +377,12 @@ function limitInternalSpeed(jg) {
 // nodes are [...top, ...bottom] and every bead is on the outline. Square jellies are left alone.
 function ribbonOf(jg) {
     if (jg.ribbon !== undefined) return jg.ribbon;
-    const n = jg.nodes.length;
-    if (n < 4 || n % 2 !== 0 || jg.perimeter.length !== n) return (jg.ribbon = null);
+    const all = jg.allNodes || jg.nodes;
+    const n = all.length;
+    if (n < 4 || n % 2 !== 0 || (jg.allPerimeter || jg.perimeter).length !== n) return (jg.ribbon = null);
     const half = n / 2;
-    const top = jg.nodes.slice(0, half);
-    const bot = jg.nodes.slice(half);
+    const top = all.slice(0, half);
+    const bot = all.slice(half);
     const widths = top.map((t, i) => Math.hypot(t.position.x - bot[i].position.x, t.position.y - bot[i].position.y)).sort((a, b) => a - b);
     // Which side the top row is on, by majority: a jelly saved while tangled still finds the right way round
     let side = 0;
@@ -354,7 +415,14 @@ function keepRibbonUntwisted(jg) {
     const rb = ribbonOf(jg);
     if (!rb) return;
     const { top, bot, width, sign } = rb;
+    const last = top.length - 1;
     for (let i = 0; i < top.length; i++) {
+        if (jg.allNodes) {
+            // Leave out rungs next to beads a black hole has eaten
+            const a = Math.max(0, i - 1);
+            const c = Math.min(last, i + 1);
+            if (isGone(top[a]) || isGone(top[i]) || isGone(top[c]) || isGone(bot[a]) || isGone(bot[i]) || isGone(bot[c])) continue;
+        }
         const along = rungAcross(top, bot, i, across) * sign;
         if (along > width * 0.35) continue;
         const nx = across.x * sign;
@@ -395,11 +463,16 @@ export function stepSoftBodies() {
         const pad = jg.nodeRadius * 2.2;
         boundsList.push({ minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad });
 
-        // Restore internal volume if compressed or starting to invert
-        if (jg.restArea > 0) {
+        // Restore internal volume if compressed or starting to invert: each piece of a bitten jelly on its own
+        const outlines = outlinesOf(jg);
+        for (let o = 0; o < outlines.length; o++) {
+            const perim = outlines[o].perimeter;
+            const restArea = outlines[o].restArea;
+            const n = perim.length;
+            if (n < 3 || !(restArea > 0)) continue;
             const currArea = computePolygonSignedArea(perim);
-            if (currArea < jg.restArea * 0.96) {
-                const compressionRatio = Math.min(1.5, (jg.restArea - currArea) / jg.restArea);
+            if (currArea < restArea * 0.96) {
+                const compressionRatio = Math.min(1.5, (restArea - currArea) / restArea);
                 const pressureMag = compressionRatio * 0.00055;
                 for (let i = 0; i < n; i++) {
                     const nodeA = perim[i];
@@ -421,7 +494,10 @@ export function stepSoftBodies() {
 
     // 2. Continuous perimeter edge-to-node separation between colliding soft bodies
     const resolveEdgeVsNodes = (edgeGroup, nodeGroup) => {
-        const perimA = edgeGroup.perimeter;
+        const outlines = outlinesOf(edgeGroup);
+        for (let o = 0; o < outlines.length; o++) resolveOutlineVsNodes(outlines[o].perimeter, edgeGroup, nodeGroup);
+    };
+    const resolveOutlineVsNodes = (perimA, edgeGroup, nodeGroup) => {
         const perimB = nodeGroup.perimeter;
         const nA = perimA.length;
         const nB = perimB.length;

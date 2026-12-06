@@ -2,6 +2,7 @@
 // Two solid bodies created on top of each other get shoved apart violently, so drawing tools check first.
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { outlinesOf } from './jelly.js';
 
 function convexParts(b) {
     return b.parts.length > 1 ? b.parts.slice(1) : [b];
@@ -59,9 +60,11 @@ export function overlapsScene(newBodies) {
         // A jelly is a ring of beads with empty space inside: that space is taken too
         for (const g of state.jellyGroups) {
             if (body.isStatic && g.nodes.every(n => n.isStatic)) continue;
-            const ring = g.perimeter.map(n => n.position);
-            if (ring.length < 3 || g.perimeter.some(n => fresh.has(n))) continue;
-            if (samplePoints(body).some(p => pointInPolygon(p, ring))) return true;
+            if (g.perimeter.some(n => fresh.has(n))) continue;
+            for (const outline of outlinesOf(g)) {
+                const ring = outline.perimeter.map(n => n.position);
+                if (ring.length >= 3 && samplePoints(body).some(p => pointInPolygon(p, ring))) return true;
+            }
         }
     }
     return false;
