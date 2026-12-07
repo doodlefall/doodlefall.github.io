@@ -71,6 +71,37 @@ input[type="range"]::-webkit-slider-thumb:hover {
 body.rewind-shown #inspectorPanel {
     right: 3.5rem;
 }
+/* The round gravity button in the middle of the top bar: bigger than the bar, so it stands out above and below */
+.gravity-orb {
+    width: 4.25rem;
+    height: 4.25rem;
+}
+/* The top bar: buttons it has no room for are hidden while it lays out, then sit in the "more" menu as rows */
+.topbar-collapsed {
+    display: none !important;
+}
+#topBarMenu > [data-label] {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.625rem;
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    background: transparent;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #d4d4d8;
+}
+#topBarMenu > button[data-label]:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+#topBarMenu > [data-label] > span {
+    display: none !important;
+}
+#topBarMenu > [data-label]::after {
+    content: attr(data-label);
+}
 .no-scrollbar::-webkit-scrollbar {
     display: none;
 }
@@ -189,29 +220,35 @@ body:not([data-mode="menu"]) .game-ui {
 }
 /* Landscape phones: everything hugs the edges so the world in the middle stays clear */
 @media (max-height: 520px) {
+    .gravity-orb {
+        width: 3.5rem;
+        height: 3.5rem;
+    }
     header.game-ui {
-        top: 0.5rem;
+        top: 0.625rem;
+        left: 0.5rem;
+        right: 0.5rem;
         padding-top: 0.375rem;
         padding-bottom: 0.375rem;
     }
+    /* the side panels start just under the top bar */
     #leftToolbar {
-        top: 3.5rem !important;
-        transform: none !important;
-        max-height: calc(100vh - 4rem) !important;
+        top: 4rem !important;
+        max-height: calc(100vh - 4.5rem) !important;
         padding: 0.375rem;
     }
     /* the editor bar sits in the bottom-left corner */
     body[data-mode="editor"] #leftToolbar {
-        max-height: calc(100vh - 8.75rem) !important;
+        max-height: calc(100vh - 9.25rem) !important;
     }
     #leftToolbar .tool-btn, #kaleidoscopeBtn {
         width: 2.25rem;
         height: 2.25rem;
     }
     #inspectorPanel {
-        top: 3.5rem !important;
+        top: 4rem !important;
         bottom: auto !important;
-        max-height: calc(100vh - 4rem);
+        max-height: calc(100vh - 4.5rem);
     }
     #challengeHud {
         top: auto;
@@ -224,7 +261,7 @@ body:not([data-mode="menu"]) .game-ui {
     }
     #toastBanner {
         bottom: auto;
-        top: 3.5rem;
+        top: 4.25rem;
     }
 }
 /* Upright phones in a game: suggest turning the phone (the menus work either way) */

@@ -11,7 +11,6 @@ export function setGravityState(enabled, quiet = false) {
     state.gravityEnabled = enabled;
     clearRewindHistory();
     const btn = document.getElementById('gravityToggleBtn');
-    const btnText = document.getElementById('gravityBtnText');
     const badge = document.getElementById('modeStatusBadge');
 
     // The level corner's Go button: Stop while gravity runs
@@ -34,7 +33,9 @@ export function setGravityState(enabled, quiet = false) {
         applyGravityDirection(state.gravityDir, false);
         btn.classList.remove('bg-indigo-500', 'hover:bg-indigo-400', 'shadow-indigo-500/30');
         btn.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'shadow-emerald-500/30', 'gravity-active-glow');
-        btnText.textContent = 'Gravity Active';
+        setIcon('gravityIcon', 'pause', 'w-7 h-7 fill-current');
+        btn.title = 'Turn off gravity (Space)';
+        btn.setAttribute('aria-label', 'Turn off gravity');
         badge.textContent = 'PHYSICS LIVE';
         badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
         if (!quiet) showToast('Gravity Activated! Watch your creation come alive.');
@@ -43,7 +44,9 @@ export function setGravityState(enabled, quiet = false) {
         engine.gravity.y = 0;
         btn.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'shadow-emerald-500/30', 'gravity-active-glow');
         btn.classList.add('bg-indigo-500', 'hover:bg-indigo-400', 'shadow-indigo-500/30');
-        btnText.textContent = 'Turn On Gravity';
+        setIcon('gravityIcon', 'play', 'w-7 h-7 fill-current translate-x-0.5');
+        btn.title = 'Turn on gravity (Space)';
+        btn.setAttribute('aria-label', 'Turn on gravity');
         badge.textContent = '0G DRAWING';
         badge.className = 'px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300';
         if (!quiet) showToast('0G Drawing Mode — Objects frozen in mid-air.');

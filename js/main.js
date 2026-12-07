@@ -18,6 +18,7 @@ import { pauseScreen } from './ui/screens/pause.js';
 import { playScreen } from './ui/screens/play.js';
 import { sandboxScreen } from './ui/screens/sandbox.js';
 import { selectTool } from './ui/tools.js';
+import { initTopBar } from './ui/topbar.js';
 
 function bootstrap() {
     lucide.createIcons();
@@ -37,6 +38,7 @@ function bootstrap() {
     registerScreen('options', optionsScreen);
     registerScreen('pause', pauseScreen);
     initScreens();
+    initTopBar();
     requestAnimationFrame(renderLoop);
 }
 

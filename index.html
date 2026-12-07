@@ -29,95 +29,108 @@
     <!-- Full-Viewport Physics & Drawing Canvas -->
     <canvas id="worldCanvas"></canvas>
 
-    <!-- Top Floating Header: Gravity Control & Scene Actions -->
-    <header class="game-ui fixed top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl glass-panel max-w-[96vw] overflow-x-auto no-scrollbar">
-        <!-- Menu (pause) -->
-        <button id="menuBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-200 transition-all active:scale-95 shrink-0 cursor-pointer" title="Menu (Esc)">
-            <i data-lucide="menu" class="w-4 h-4"></i>
-        </button>
+    <!-- Top Header across the page: Gravity Control & Scene Actions. The round gravity button sits in the
+         middle, the rest in the two halves; what doesn't fit moves into the "more" menu at the right end,
+         least needed first (data-overflow: lower goes first; js/ui/topbar.js) -->
+    <header id="topBar" class="game-ui fixed top-4 left-4 right-4 z-30 grid grid-cols-[minmax(0,1fr)_4.75rem_minmax(0,1fr)] items-center px-3 py-2 rounded-2xl glass-panel">
+        <div id="topBarLeft" class="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden pr-1">
+            <!-- Menu (pause) -->
+            <button id="menuBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-200 transition-all active:scale-95 shrink-0 cursor-pointer" title="Menu (Esc)">
+                <i data-lucide="menu" class="w-4 h-4"></i>
+            </button>
 
-        <!-- Brand Badge -->
-        <div class="hidden md:flex items-center gap-2 pr-2 border-r border-white/10 shrink-0">
-            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
-                <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+            <!-- Brand Badge -->
+            <div class="hidden md:flex items-center gap-2 pr-2 border-r border-white/10 shrink-0" data-overflow="0" data-overflow-hide>
+                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+                </div>
+                <span class="font-bold text-sm tracking-tight text-white">Gravity Sketch</span>
             </div>
-            <span class="font-bold text-sm tracking-tight text-white">Gravity Sketch</span>
+
+            <!-- Reset Pose (Rewind to drawn positions) -->
+            <button id="resetPoseBtn" data-overflow="10" data-label="Reset Pose" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Reset Pose</span>
+            </button>
+
+            <!-- Undo Last Stroke/Object -->
+            <button id="undoBtn" data-overflow="9" data-label="Undo" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Undo Last Drawn Item (Ctrl+Z)">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+            </button>
+
+            <!-- Redo what was undone -->
+            <button id="redoBtn" data-overflow="8" data-label="Redo" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">
+                <i data-lucide="redo-2" class="w-4 h-4"></i>
+            </button>
+
+            <!-- Clear Canvas -->
+            <button id="clearBtn" data-overflow="7" data-label="Clear" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
         </div>
 
-        <!-- Primary Gravity Toggle Button -->
-        <button id="gravityToggleBtn" class="editor-hidden flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 active:scale-95 shrink-0 cursor-pointer">
-            <i id="gravityIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
-            <span id="gravityBtnText">Turn On Gravity</span>
-        </button>
-
-        <!-- Gravity Direction Quick Selector -->
-        <div id="gravityDirGroup" class="editor-hidden flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0">
-            <button data-dir="down" class="grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer" title="Normal Downward Gravity">
-                <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
-            </button>
-            <button data-dir="zero" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Zero-G Float (Collisions On, No Gravity)">
-                <i data-lucide="orbit" class="w-3.5 h-3.5"></i>
-            </button>
-            <button data-dir="up" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Inverted Ceiling Gravity">
-                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+        <!-- Gravity on and off: a round play / pause button, bigger than the bar -->
+        <div class="relative self-stretch">
+            <button id="gravityToggleBtn" class="editor-hidden gravity-orb absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-full transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 ring-4 ring-zinc-950/70 active:scale-95 cursor-pointer" title="Turn on gravity (Space)" aria-label="Turn on gravity">
+                <i id="gravityIcon" data-lucide="play" class="w-7 h-7 fill-current translate-x-0.5"></i>
             </button>
         </div>
 
-        <!-- Fun Impulse / Shake Button -->
-        <button id="pulseBtn" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
-            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
-            <span class="hidden lg:inline">Pulse</span>
-        </button>
+        <div id="topBarRight" class="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden pl-1">
+            <div class="flex-1"></div>
+            <!-- Gravity Direction Quick Selector -->
+            <div id="gravityDirGroup" class="editor-hidden flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0" data-overflow="13" data-label="Gravity">
+                <button data-dir="down" class="grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer" title="Normal Downward Gravity">
+                    <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                </button>
+                <button data-dir="zero" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Zero-G Float (Collisions On, No Gravity)">
+                    <i data-lucide="orbit" class="w-3.5 h-3.5"></i>
+                </button>
+                <button data-dir="up" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Inverted Ceiling Gravity">
+                    <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
 
-        <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
+            <!-- Fun Impulse / Shake Button -->
+            <button id="pulseBtn" data-overflow="12" data-label="Pulse" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span class="hidden lg:inline">Pulse</span>
+            </button>
 
-        <!-- Reset Pose (Rewind to drawn positions) -->
-        <button id="resetPoseBtn" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
-            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">Reset Pose</span>
-        </button>
+            <div class="h-5 w-[1px] bg-white/10 shrink-0" data-overflow="6" data-overflow-hide></div>
 
-        <!-- Undo Last Stroke/Object -->
-        <button id="undoBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Undo Last Drawn Item (Ctrl+Z)">
-            <i data-lucide="undo-2" class="w-4 h-4"></i>
-        </button>
-
-        <!-- Redo what was undone -->
-        <button id="redoBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">
-            <i data-lucide="redo-2" class="w-4 h-4"></i>
-        </button>
-
-        <!-- Clear Canvas -->
-        <button id="clearBtn" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-        </button>
-
-        <div class="h-5 w-[1px] bg-white/10 shrink-0"></div>
-
-        <!-- Save, Load, Share & Audio -->
-        <button id="exportBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
-            <i data-lucide="download" class="w-3.5 h-3.5"></i>
-            <span class="hidden xl:inline">Save</span>
-        </button>
-        <button id="importBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
-            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-            <span class="hidden xl:inline">Load</span>
-        </button>
-        <button id="shareLinkBtn" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
-            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
-            <span class="hidden xl:inline">Share</span>
-        </button>
-        <button id="audioToggleBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Toggle Musical Collision Chimes">
-            <i id="audioIcon" data-lucide="volume-x" class="w-4 h-4 text-zinc-500"></i>
-        </button>
-        <button id="optionsBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Options">
-            <i data-lucide="settings" class="w-4 h-4"></i>
-        </button>
+            <!-- Save, Load, Share & Audio -->
+            <button id="exportBtn" data-overflow="5" data-label="Save" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span class="hidden xl:inline">Save</span>
+            </button>
+            <button id="importBtn" data-overflow="4" data-label="Load" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span class="hidden xl:inline">Load</span>
+            </button>
+            <button id="shareLinkBtn" data-overflow="3" data-label="Share link" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                <span class="hidden xl:inline">Share</span>
+            </button>
+            <button id="audioToggleBtn" data-overflow="2" data-label="Sound" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Toggle Musical Collision Chimes">
+                <i id="audioIcon" data-lucide="volume-x" class="w-4 h-4 text-zinc-500"></i>
+            </button>
+            <button id="optionsBtn" data-overflow="1" data-label="Options" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Options">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+            </button>
+            <div id="topBarMoreWrap" class="hidden shrink-0">
+                <button id="topBarMoreBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 cursor-pointer" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">
+                    <i data-lucide="ellipsis" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
         <input id="importFileInput" type="file" accept=".json,application/json" class="hidden">
     </header>
+    <!-- The top bar's "more" menu: the buttons that don't fit move in here -->
+    <div id="topBarMenu" class="game-ui hidden fixed z-40 flex-col gap-1 p-1.5 rounded-2xl glass-panel min-w-[11rem]" role="menu"></div>
 
     <!-- Left Floating Toolbar: Brushes & Tools -->
-    <aside id="leftToolbar" class="game-ui fixed left-4 top-20 sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-7rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
+    <aside id="leftToolbar" class="game-ui fixed left-4 top-20 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-6rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
         <!-- The level editor's own tools (editor only) -->
         <div class="editor-only flex sm:flex-col gap-1.5 shrink-0">
             <button data-tool="ball" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Golden Ball (the one the player must get to the goal)">
