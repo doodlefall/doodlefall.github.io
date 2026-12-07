@@ -1,6 +1,7 @@
 // Entry point: starts everything in order, then the screen the address bar asks for.
 import { renderLoop } from './loop.js';
 import { initMatterPatches } from './core/matter-patches.js';
+import { initPerfMeter } from './core/perf.js';
 import { initPointerInput } from './input/pointer.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
@@ -49,4 +50,5 @@ initRewind();
 initPointerInput();
 initCollisions();
 initUiBindings();
+initPerfMeter();
 window.addEventListener('load', bootstrap);

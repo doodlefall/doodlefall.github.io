@@ -2,6 +2,7 @@
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { ctx } from './core/canvas.js';
 import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
+import { perf, perfAdd, perfFrame } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
@@ -81,6 +82,7 @@ export function renderLoop(now) {
 
     const allBodiesNow = Composite.allBodies(world);
 
+    let steps = 0;
     if (state.gravityEnabled && !state.timePaused && !state.menuPaused) {
         const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
         engine.positionIterations = solver.position;
@@ -88,7 +90,6 @@ export function renderLoop(now) {
 
         accumulator += clampedDelta * state.timeScale;
         const physicsStart = performance.now();
-        let steps = 0;
         while (accumulator >= FIXED_DT) {
             physicsStep();
             accumulator -= FIXED_DT;
@@ -99,6 +100,7 @@ export function renderLoop(now) {
                 break;
             }
         }
+        perfAdd('physics', performance.now() - physicsStart);
     } else {
         accumulator = 0;
     }
@@ -115,6 +117,7 @@ export function renderLoop(now) {
         state.shake = 0;
     }
 
+    const drawStart = perf.on ? performance.now() : 0;
     drawLetterbox();
     ctx.save();
     useWorldTransform(ctx);
@@ -143,6 +146,10 @@ export function renderLoop(now) {
         ctx.fillRect(0, 0, WORLD.w, WORLD.h);
     }
     ctx.restore();
+    if (perf.on) {
+        perfAdd('draw', performance.now() - drawStart);
+        perfFrame(rawDelta, steps, allBodiesNow.length - arenaBounds.length);
+    }
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
     if (state.challenge && frameCounter % 6 === 0) updateChallengeClock();
 

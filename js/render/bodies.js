@@ -1,6 +1,7 @@
 // Drawing rigid bodies, strokes, fluids and trails.
 import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
+import { perf, perfAdd, perfNote } from '../core/perf.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { surfaceSkin } from '../terrain/surfaces.js';
@@ -80,7 +81,13 @@ export function drawPhysicsBodies() {
     }
 
     // Water, acid and lava as one liquid surface (low graphics: plain droplets); sand stays as grains
-    const loose = droplets.length > 0 && !lowGraphics() ? drawLiquids(droplets) : droplets;
+    let loose = droplets;
+    if (droplets.length > 0 && !lowGraphics()) {
+        const liquidsStart = perf.on ? performance.now() : 0;
+        loose = drawLiquids(droplets);
+        if (perf.on) perfAdd('liquids', performance.now() - liquidsStart);
+    }
+    if (perf.on) perfNote('drops', droplets.length);
     const fluidBatches = new Map();
     loose.forEach(b => {
         const key = b.customMeta.color || '#38bdf8';
