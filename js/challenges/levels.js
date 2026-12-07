@@ -58,7 +58,7 @@ export function makeCrate(x, y, w, h, fragile = 1) {
 }
 
 // Shorthands for building a level in play-area offsets: points are [x, y] pairs
-function kit(P) {
+export function kit(P) {
     const at = ([x, y]) => P(x, y);
     return {
         wall: (pts, thickness = 16) => createStrokeRigidBody(pts.map(at), thickness, LEVEL_COLOR, true),

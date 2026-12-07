@@ -7,6 +7,7 @@ import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factorie
 import { createSoftBodyJelly } from '../physics/jelly.js';
 import { linkCollisionGroups } from '../physics/queries.js';
 import { clearCanvas } from './editing.js';
+import { buildMaterialPreset } from './material-presets.js';
 import { autoSaveScene } from './serialize.js';
 import { setGravityState } from './simulation.js';
 import { showToast } from '../ui/toast.js';
@@ -19,7 +20,11 @@ export function loadPresetContraption(presetName) {
     const cx = w / 2;
     const cy = h / 2;
 
-    if (presetName === 'car') {
+    const materials = buildMaterialPreset(presetName);
+    if (materials) {
+        Composite.add(world, materials.list);
+        showToast(materials.toast);
+    } else if (presetName === 'car') {
         // Ramp & Landing
         const ramp = createStrokeRigidBody([
             { x: cx - 320, y: cy + 80 },

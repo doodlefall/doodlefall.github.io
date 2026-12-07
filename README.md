@@ -37,7 +37,18 @@ Modules only declare things when imported; anything with side effects lives in a
 
 - Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
-- Picking a preset in the sandbox's preset menu loads it straight away.
+- Picking a preset in the sandbox's preset menu loads it straight away. The Materials presets each set off a
+  chain reaction once gravity is on:
+  - **Bonfire Tower**: lava lights a wooden tower and the fire climbs; a burning pole drops a bucket of water
+    into the lava.
+  - **Demolition Row**: a drop of lava lights a row of TNT that goes off one by one, through glass panes and
+    balloons, into a wooden fort.
+  - **Black Hole Buffet**: one of every material slides into a black hole, and each one breaks its own way.
+  - **Fire & Ice**: ice on a hot metal grate melts and drips into lava, which turns to stone. The hot metal
+    lights wooden crates, and a coal furnace burns beside them.
+  - **Balloon Ride**: balloons lift a stone into the spikes, then it drops through a glass table into lava.
+  - **Acid Lab**: lava burns through a shelf, and the stone on it smashes a beaker of acid over test samples
+    of each material.
 - **Esc** (or the menu button; the pause button in a level) pauses the game: resume, retry or restart the level,
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.

@@ -1,0 +1,249 @@
+// Preset scenes that show off materials: press Gravity and watch them react (scene/presets.js loads them).
+// Built with the level kit (challenges/levels.js) around the world's centre: points are [x, y] offsets.
+import { Constraint } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { WORLD } from '../core/view.js';
+import { recordPoseSnapshot } from '../physics/body-utils.js';
+import { createPrimitiveShape } from '../physics/factories.js';
+import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { kit, makeSpikes } from '../challenges/levels.js';
+
+const CX = WORLD.w / 2;
+const CY = WORLD.h / 2;
+const P = (x, y) => ({ x: CX + x, y: CY + y });
+
+function ball(x, y, r, material) {
+    const c = P(x, y);
+    const body = createPrimitiveShape('circle', c.x, c.y, r * 2, r * 2, MATERIALS[material].color, false);
+    return applyMaterial(body, material);
+}
+
+// A balloon on a string: tied to a body (at a point on it), or to a fixed point when body is null
+function balloonOn(x, y, r, body, at) {
+    const b = ball(x, y, r, 'balloon');
+    const c = b.position;
+    const end = body ? { x: body.position.x + at.x, y: body.position.y + at.y } : P(at.x, at.y);
+    const string = Constraint.create({
+        bodyA: b,
+        pointA: { x: 0, y: r * 0.9 },
+        ...(body ? { bodyB: body, pointB: at } : { pointB: end }),
+        length: Math.hypot(end.x - c.x, end.y - c.y - r * 0.9),
+        stiffness: 0.9,
+        damping: 0.05,
+        customMeta: { jointType: 'rod', color: '#e4e4e7' }
+    });
+    return [b, string];
+}
+
+function wood(K, x, y, w, h) {
+    return K.block(x, y, w, h, 'wood');
+}
+
+export const MATERIAL_PRESETS = {
+    // Lava lights the bottom of a wooden tower, the fire spreads up it and up a wooden pole, and when the
+    // pole is gone the bucket of water it held up tips into the lava: steam and stone
+    bonfire: {
+        toast: 'Loaded Bonfire Tower — Turn On Gravity and watch the fire climb!',
+        build() {
+            const K = kit(P);
+            const bodies = [
+                K.plank([[-420, 300], [420, 300]], 'stone', true, 18),
+                // The lava pit under the tower
+                K.plank([[-110, 210], [-110, 292], [110, 292], [110, 210]], 'stone', true, 16),
+                ...K.pool(-101, 199, 101, 284, 'lava')
+            ];
+            // The tower: floors of wooden planks on wooden posts, the first one lying on the lava
+            let y = 195;
+            for (let floor = 0; floor < 5; floor++) {
+                const w = 240 - floor * 26;
+                bodies.push(wood(K, 0, y, w, 14));
+                bodies.push(wood(K, -w / 2 + 12, y - 37, 14, 60));
+                bodies.push(wood(K, w / 2 - 12, y - 37, 14, 60));
+                y -= 74;
+            }
+            bodies.push(wood(K, 0, y, 120, 14));
+            // A stone bucket of water up top rests on a stone bracket and on a fixed wooden pole beside the
+            // tower. The pole catches fire from the bottom floor; when it burns away, the bucket tips over
+            // and pours into the lava.
+            const floorY = y - 20;
+            bodies.push(
+                K.plank([[126, 188], [126, floorY + 9]], 'wood', true, 14),
+                K.plank([[178, floorY + 8], [206, floorY + 8]], 'stone', true, 12),
+                K.plank([[70, floorY - 80], [70, floorY - 4], [192, floorY - 4], [192, floorY - 80]], 'stone', false, 12),
+                ...K.pool(78, floorY - 70, 184, floorY - 11, 'water')
+            );
+            return { bodies };
+        }
+    },
+
+    // A drop of lava lights the first TNT; the row goes off one after another through glass, balloons
+    // and a wooden fort
+    demolition: {
+        toast: 'Loaded Demolition Row — Turn On Gravity to light the fuse!',
+        build() {
+            const K = kit(P);
+            const bodies = [K.plank([[-560, 260], [560, 260]], 'stone', true, 18)];
+            const xs = [-470, -360, -250, -140, -30, 80];
+            xs.forEach((x, i) => {
+                bodies.push(K.tnt(x, 233));
+                // A glass pane after each one, and a balloon tied to the ground
+                if (i < xs.length - 1) {
+                    bodies.push(K.block(x + 55, 216, 10, 70, 'glass'));
+                    bodies.push(...balloonOn(x + 55, 80, 18, null, { x: x + 55, y: 250 }));
+                }
+            });
+            // A few drops of lava right over the first TNT
+            bodies.push(...K.pool(-484, 150, -456, 205, 'lava'));
+            // The wooden fort at the end, with a glass window and a stone on top
+            const fx = 210;
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 3; col++) {
+                    const glass = row === 2 && col === 1;
+                    bodies.push(K.block(fx - 60 + col * 60, 228 - row * 44, 56, 40, glass ? 'glass' : 'wood'));
+                }
+            }
+            bodies.push(K.block(fx, 228 - 4 * 44 + 4, 70, 40, 'stone'));
+            bodies.push(ball(fx + 160, 236, 18, 'rubber'), ball(fx + 210, 236, 18, 'rubber'));
+            return { bodies };
+        }
+    },
+
+    // One of every material slides down into a black hole: watch each break its own way
+    buffet: {
+        toast: 'Loaded Black Hole Buffet — Turn On Gravity: glass breaks first, metal last!',
+        build() {
+            const K = kit(P);
+            const bodies = [
+                K.plank([[-520, -150], [-150, 80]], 'stone', true, 16),
+                K.plank([[520, -150], [150, 80]], 'stone', true, 16)
+            ];
+            // Left ramp, top to bottom; right ramp the same
+            const left = [['glass', 70, 40], ['ice', 64, 44], ['coal', 54, 46], ['stone', 66, 44]];
+            const right = [['wood', 90, 34], ['tnt', 44, 44], ['rubber', 72, 40], ['metal', 76, 36]];
+            const along = (side, i, h) => {
+                const t = 0.16 + i * 0.21;
+                const x = side * (520 - 370 * t);
+                const y = -150 + 230 * t - h / 2 - 12;
+                return [x, y];
+            };
+            left.forEach(([m, w, h], i) => {
+                const [x, y] = along(-1, i, h);
+                const b = K.block(x, y, w, h, m);
+                bodies.push(b);
+            });
+            right.forEach(([m, w, h], i) => {
+                const [x, y] = along(1, i, h);
+                bodies.push(K.block(x, y, w, h, m));
+            });
+            // A drawn stroke across the middle: the core bites through it and leaves torn ends
+            bodies.push(K.plank([[-120, -230], [120, -230]], 'wood', false, 14));
+            bodies.push(...balloonOn(0, -60, 20, null, { x: 0, y: 240 }));
+            return {
+                bodies,
+                wells: [{ x: 0, y: 150, mode: 'pull', strength: 0.8 }]
+            };
+        }
+    },
+
+    // Ice on a hot metal grate over lava melts and drips into the lava, which hisses into stone; the hot
+    // metal beam carries the heat across and sets wooden crates alight, and a coal furnace burns beside it
+    fireAndIce: {
+        toast: 'Loaded Fire & Ice — Turn On Gravity: ice melts, lava turns to stone, the crate catches fire!',
+        build() {
+            const K = kit(P);
+            const bodies = [
+                K.plank([[-460, 280], [460, 280]], 'stone', true, 18),
+                // The lava tray
+                K.plank([[-340, 170], [-340, 272], [-120, 272], [-120, 170]], 'metal', true, 14),
+                ...K.pool(-332, 184, -128, 265, 'lava'),
+                // The grate just over it, and the beam from it to the crate's shelf
+                K.plank([[-330, 172], [-247, 172]], 'metal', true, 10),
+                K.plank([[-219, 172], [-130, 172]], 'metal', true, 10),
+                K.plank([[-130, 172], [200, 172]], 'metal', true, 10),
+                K.plank([[200, 172], [330, 172]], 'stone', true, 14),
+                K.block(-270, 140, 60, 50, 'ice'),
+                K.block(-195, 140, 56, 50, 'ice'),
+                K.block(-232, 92, 64, 40, 'ice'),
+                wood(K, 160, 146, 54, 42),
+                wood(K, 260, 146, 54, 42),
+                // A coal furnace on the right: lava lights the coal, which burns long and hot
+                K.plank([[330, 100], [330, 272], [440, 272], [440, 100]], 'stone', true, 12),
+                K.block(360, 254, 40, 32, 'coal'),
+                K.block(406, 254, 40, 32, 'coal'),
+                ...K.pool(360, 210, 412, 236, 'lava')
+            ];
+            return { bodies };
+        }
+    },
+
+    // Balloons lift a stone off a glass table up into the spikes; they pop, and the stone drops back through
+    // the glass into the lava under it
+    balloonRide: {
+        toast: 'Loaded Balloon Ride — Turn On Gravity: up, up... and down!',
+        build() {
+            const K = kit(P);
+            const cargo = K.block(-220, 102, 50, 40, 'stone');
+            const bodies = [
+                K.plank([[-460, 270], [460, 270]], 'stone', true, 18),
+                // The glass table over the lava pit, with the stone on it
+                K.plank([[-340, 140], [-340, 262], [-100, 262], [-100, 140]], 'stone', true, 14),
+                ...K.pool(-332, 200, -108, 255, 'lava'),
+                K.block(-220, 128, 290, 12, 'glass', true),
+                cargo,
+                // Two big balloons side by side, so they reach the spikes together
+                ...balloonOn(-266, -30, 40, cargo, { x: -20, y: -20 }),
+                ...balloonOn(-174, -30, 40, cargo, { x: 20, y: -20 }),
+                wood(K, -310, 100, 36, 44),
+                ball(-130, 102, 18, 'rubber'),
+                // Spikes in the ceiling right over it
+                makeSpikes([P(-330, -340), P(-110, -340)])
+            ];
+            return { bodies };
+        }
+    },
+
+    // Lava burns through the wooden shelf holding a stone, the stone drops onto a beaker of acid and smashes
+    // it, and the acid pours over the test samples: it eats wood fast, metal slowly, ice and rubber too,
+    // and can't touch stone or glass
+    acidLab: {
+        toast: 'Loaded Acid Lab — Turn On Gravity: what can acid eat?',
+        build() {
+            const K = kit(P);
+            const bodies = [
+                K.plank([[-460, 290], [460, 290]], 'stone', true, 18),
+                // The beaker on a narrow stand, and over it a stone on a wooden shelf with lava on it
+                K.plank([[0, 40], [0, -100]], 'stone', true, 14),
+                K.plank([[-46, -100], [46, -100]], 'stone', true, 14),
+                K.plank([[-60, -200], [-60, -110], [60, -110], [60, -200]], 'glass', false, 8),
+                ...K.pool(-53, -190, 53, -116, 'acid'),
+                K.plank([[-85, -330], [102, -330]], 'wood', true, 12),
+                K.block(0, -357, 150, 42, 'stone'),
+                ...K.pool(78, -362, 98, -337, 'lava'),
+                // What the acid falls on, in a stone trough
+                K.plank([[-260, 180], [-260, 282], [260, 282], [260, 180]], 'stone', true, 14),
+                wood(K, -200, 252, 56, 46),
+                K.block(-130, 252, 56, 46, 'metal'),
+                K.block(-60, 252, 56, 46, 'stone'),
+                K.block(10, 252, 56, 46, 'ice'),
+                K.block(80, 252, 56, 46, 'glass'),
+                ball(150, 252, 22, 'rubber'),
+                wood(K, 210, 252, 50, 46)
+            ];
+            return { bodies };
+        }
+    }
+};
+
+// Build a material preset into the world: returns the bodies and constraints, and places its black holes
+export function buildMaterialPreset(name) {
+    const preset = MATERIAL_PRESETS[name];
+    if (!preset) return null;
+    const { bodies, wells = [] } = preset.build();
+    wells.forEach(w => {
+        const at = P(w.x, w.y);
+        state.attractors.push({ x: at.x, y: at.y, mode: w.mode, strength: w.strength, swallow: true });
+    });
+    const list = bodies.filter(Boolean);
+    list.forEach(b => { if (b.position) recordPoseSnapshot(b); });
+    return { list, toast: preset.toast };
+}
