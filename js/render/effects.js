@@ -131,7 +131,8 @@ export function drawChallengeGoal() {
     const c = state.challenge;
     if (!c) return;
     if (c.carZone) drawCarZone(c.carZone);
-    drawGoalZone(c.goal, c.solved, c.solved ? 'SOLVED' : 'GOAL');
+    const left = c.chimes.filter(b => !b.customMeta.chimeLit).length;
+    drawGoalZone(c.goal, c.solved, c.solved ? 'SOLVED' : (left > 0 ? `RING ${left} ♪` : 'GOAL'));
 }
 
 // A car level's start area: cars may only be dropped in here

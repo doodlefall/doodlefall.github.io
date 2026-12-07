@@ -176,6 +176,7 @@ export function eraseAtPoint(pt) {
     // 1. Check thrusters near pointer
     for (let i = state.thrusters.length - 1; i >= 0; i--) {
         const t = state.thrusters[i];
+        if (t.levelLocked && state.challenge) continue; // a level's own rockets stay
         const wp = localToWorld(t.body, t.localPos);
         if (Math.hypot(wp.x - pt.x, wp.y - pt.y) <= radius + 8) {
             state.thrusters.splice(i, 1);

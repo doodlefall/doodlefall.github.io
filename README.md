@@ -231,9 +231,9 @@ and dust and splinters spiral into the core after it.
 
 ## Challenges
 
-Play (on the main menu) has forty-five puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in nine packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
-total). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+Play (on the main menu) has ninety-five puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in nineteen packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
+total, then 8 more for each pack after that, up to 140 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
@@ -241,6 +241,28 @@ with a black hole, steer balloons into spikes so their stone smashes a glass tab
 its acid eats a wooden gate. Road Trip hands you a car: drop it in the green START area (a car level takes
 cars nowhere else) and drive the ball home: push it into a cup with a buggy, over a hill with a monster truck,
 through crates with a plowing bus, across a rock garden with a rover, and over a spike pit with a rocket.
+
+The next ten packs each build on one more part of the game:
+
+- **Water & Sand**: pour water or sand. Float a raft up a well, fill a pit or a seesaw's bucket with sand, crack
+  hot glass with water and turn lava to stone.
+- **Sketchbook**: freehand ink and spray. Ink a bridge, a lever or a row of dominoes; spray shapes into a pit.
+- **Rope & Pulley**: ropes and joints. In these levels a rope ties on to whatever its ends touch (in the sandbox,
+  the chain panel's **Tie Ends** does the same). Tie a rope bridge or a wrecking ball, burn a wooden rope, pin a
+  seesaw, build a motor car.
+- **Jelly Jam**: jelly bounces, soaks up a fall, and acid and lava can't touch it.
+- **Liftoff**: thrusters. Some levels bring their own rocket that fires on Go and can't be erased; in others
+  your rockets fire only while you hold W. A rocket can't go on the golden ball itself.
+- **Topsy-Turvy**: the level sets gravity: pointing up, switched off, or flipping over every four seconds.
+  Leaving the level puts the sandbox's gravity back.
+- **Music Box**: chimes. Every chime in the level has to ring before the goal counts (the bar shows ♪ 2/4, and
+  the goal reads RING); in Do-Re-Mi they ring in order, and a wrong one puts them all out.
+- **Off-Road**: the car on land the level lays down with the Terrain tool, the same every time: hills, dunes,
+  an ice lake, a suspension bridge and a mountain with a tunnel.
+- **Stunt Show**: the car and one more tool: a stunt park, a kicker you build, a portal the ball (not the car)
+  goes through, a volcano to put out with water, and a stone wall to blow up.
+- **Grand Tour**: two or three tools in every level, from a raft and a rope to a craft flown through a portal
+  with no gravity.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 
@@ -262,7 +284,9 @@ starts the clock and the pickups over.
   The level sets the tools up too (acid or lava for the liquid, what your pieces are made of, a white hole
   instead of a black one, a stronger pull), since the inspector is hidden in levels.
 - Red spikes pop the ball. Press Retry to try again.
-- Some levels place their own black holes, white holes and portals; the eraser and the grab tool leave those alone.
+- Some levels place their own black holes, white holes, portals and rockets; the eraser and the grab tool leave
+  those alone.
+- The pause menu lists what is special about a level: its gravity, its chimes, rockets on W, ropes that tie on.
 - The ball is too dense for a black hole to swallow, so a black hole only pulls it.
 
 ## Level editor

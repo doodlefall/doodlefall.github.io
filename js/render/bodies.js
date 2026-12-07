@@ -204,11 +204,25 @@ function drawRigidBody(b, meta) {
                 ctx.stroke();
                 meta.flash = Math.max(0, flash - 0.06);
             }
-            ctx.fillStyle = 'rgba(9,9,11,0.8)';
+            // A level's chime: dim until rung, then ringed in gold. One rung in order shows its number.
+            const chime = meta.chime && state.challenge;
+            if (chime && meta.chimeLit) {
+                ctx.lineWidth = meta.thickness + 6;
+                ctx.strokeStyle = 'rgba(250,204,21,0.6)';
+                ctx.globalCompositeOperation = 'destination-over';
+                ctx.stroke();
+                ctx.globalCompositeOperation = 'source-over';
+            } else if (chime) {
+                ctx.lineWidth = meta.thickness;
+                ctx.strokeStyle = 'rgba(9,9,11,0.55)';
+                ctx.stroke();
+            }
+            ctx.fillStyle = chime && !meta.chimeLit ? 'rgba(244,244,245,0.85)' : 'rgba(9,9,11,0.8)';
             ctx.font = '600 10px "JetBrains Mono", monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(meta.note, 0, 0.5);
+            const label = meta.chimeOrder ? `${meta.chimeOrder} · ${meta.note}` : meta.note;
+            ctx.fillText(chime && !meta.chimeOrder ? `♪ ${label}` : label, 0, 0.5);
         }
 
         ctx.restore();

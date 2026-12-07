@@ -146,6 +146,7 @@ export function selectTool(toolName) {
     togglePanel('terrainOptions', toolName === 'terrain');
     togglePanel('jointOptions', toolName === 'joint');
     togglePanel('thrusterOptions', toolName === 'thruster');
+    togglePanel('chainOptions', toolName === 'chain');
     togglePanel('bombOptions', toolName === 'bomb');
     togglePanel('blackholeOptions', toolName === 'blackhole');
     togglePanel('portalOptions', toolName === 'portal');

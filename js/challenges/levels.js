@@ -1,158 +1,26 @@
-// The challenge levels and the golden hero ball.
-import { Bodies, Body, Constraint, REALISTIC_DENSITY } from '../core/engine.js';
-import { state } from '../core/state.js';
-import { WORLD } from '../core/view.js';
-import { recordPoseSnapshot } from '../physics/body-utils.js';
+// The challenge levels: the first nine packs here, the later packs in challenges/levels/.
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
-import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
-import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { carDefaults } from '../tools/car.js';
+import { CUP_COLOR, LEVEL_COLOR, kit, makeHero } from './kit.js';
+import { GRAND_TOUR } from './levels/grand-tour.js';
+import { JELLY_JAM } from './levels/jelly-jam.js';
+import { LIFTOFF } from './levels/liftoff.js';
+import { MUSIC_BOX } from './levels/music-box.js';
+import { OFF_ROAD } from './levels/off-road.js';
+import { ROPE_PULLEY } from './levels/rope-pulley.js';
+import { SKETCHBOOK } from './levels/sketchbook.js';
+import { STUNT_SHOW } from './levels/stunt-show.js';
+import { TOPSY_TURVY } from './levels/topsy-turvy.js';
+import { WATER_SAND } from './levels/water-sand.js';
 
-// Offsets are in a ~700 x 480 box around the open middle of the screen (between the toolbars)
-// Where a level's 700 x 480 box sits in the world frame: clear of the tool rail on the left, the
-// toolbar on top and the inspector on the right. The same on every screen.
-export function challengePlayArea() {
-    const left = 80;
-    const right = WORLD.w - 280;
-    const top = 90;
-    return { X: (left + right) / 2, Y: (top + WORLD.h) / 2, k: 1 };
-}
-
-const HERO_AIR_FRICTION = 0.004;
-
-export function makeHero(x, y) {
-    const hero = Bodies.circle(x, y, 15, {
-        restitution: 0.25,
-        friction: 0.25,
-        frictionAir: state.gravityEnabled ? HERO_AIR_FRICTION : 0.14,
-        density: REALISTIC_DENSITY,
-        customMeta: { color: '#facc15', isHero: true, acidProof: true, airFriction: HERO_AIR_FRICTION }
-    });
-    // Roll like a real ball: the normal air drag and Matter's 4x spin inertia make balls crawl down slopes
-    Body.setInertia(hero, (hero.mass * 15 * 15) / 2);
-    hero.sleepThreshold = Infinity; // a slow start on a gentle slope must not put it to sleep
-    recordPoseSnapshot(hero);
-    return hero;
-}
-
-const LEVEL_COLOR = '#818cf8';
-const CUP_COLOR = '#a78bfa';
-const HAZARD_COLOR = '#ef4444';
-const WOOD_COLOR = '#b45309';
-export const SPIKE_THICKNESS = 12;
-
-// Red spikes along a line of world points: they pop the ball
-export function makeSpikes(points) {
-    const body = createStrokeRigidBody(points, SPIKE_THICKNESS, HAZARD_COLOR, true);
-    if (body) body.customMeta.hazard = true;
-    return body;
-}
-
-// A wooden crate centred on (x, y): loose, and acid eats it (fragile times faster)
-export function makeCrate(x, y, w, h, fragile = 1) {
-    const body = createPrimitiveShape('rectangle', x, y, w, h, WOOD_COLOR, false);
-    if (!body) return null;
-    body.customMeta.isGate = true;
-    applyMaterial(body, 'wood');
-    if (fragile !== 1) body.customMeta.fragile = fragile;
-    return body;
-}
-
-// Shorthands for building a level in play-area offsets: points are [x, y] pairs
-export function kit(P) {
-    const at = ([x, y]) => P(x, y);
-    return {
-        wall: (pts, thickness = 16) => createStrokeRigidBody(pts.map(at), thickness, LEVEL_COLOR, true),
-        cup: pts => createStrokeRigidBody(pts.map(at), 14, CUP_COLOR, true),
-        spikes: pts => makeSpikes(pts.map(at)),
-        crate(x, y, w, h, fragile = 1) {
-            const c = P(x, y);
-            return makeCrate(c.x, c.y, w, h, fragile);
-        },
-        hero(x, y) {
-            const c = P(x, y);
-            return makeHero(c.x, c.y);
-        },
-        // A loose wooden cage, size x size, with walls t thick: one body, so a black hole bites it apart
-        cage(x, y, size, t) {
-            const c = P(x, y);
-            const h = size / 2;
-            const parts = [
-                Bodies.rectangle(c.x, c.y - h + t / 2, size, t),
-                Bodies.rectangle(c.x, c.y + h - t / 2, size, t),
-                Bodies.rectangle(c.x - h + t / 2, c.y, t, size - 2 * t),
-                Bodies.rectangle(c.x + h - t / 2, c.y, t, size - 2 * t)
-            ];
-            const body = Body.create({ parts, friction: 0.6, density: REALISTIC_DENSITY });
-            body.customMeta = { color: WOOD_COLOR, isGate: true };
-            return applyMaterial(body, 'wood');
-        },
-        // A block of a material centred on (x, y); loose unless fixed
-        block(x, y, w, h, material, fixed = false) {
-            const c = P(x, y);
-            const body = createPrimitiveShape('rectangle', c.x, c.y, w, h, MATERIALS[material].color, fixed);
-            return applyMaterial(body, material);
-        },
-        // A plank of a material along points (fixed unless told otherwise)
-        plank(pts, material, fixed = true, thickness = 14) {
-            const body = createStrokeRigidBody(pts.map(at), thickness, MATERIALS[material].color, fixed);
-            return applyMaterial(body, material);
-        },
-        tnt(x, y, size = 36) {
-            return this.block(x, y, size, size, 'tnt');
-        },
-        // A pool of liquid filling the box from (x0, y0) to (x1, y1), drop by drop: a list of bodies
-        pool(x0, y0, x1, y1, kind) {
-            const type = FLUID_TYPES[kind];
-            const r = 14 * type.radius;
-            const step = r * 2 + 0.6;
-            const drops = [];
-            for (let y = y1 - r; y >= y0 + r; y -= step) {
-                for (let x = x0 + r; x <= x1 - r; x += step) {
-                    const c = P(x, y);
-                    drops.push(makeFluidDrop(c.x, c.y, kind, r, 0.12));
-                }
-            }
-            return drops;
-        },
-        // A balloon on a string, tied to a point on a body (at: offset from its centre), or to the fixed
-        // point at when body is null: [balloon, string]
-        balloon(x, y, r, body = null, at = { x: 0, y: 0 }) {
-            const c = P(x, y);
-            const b = applyMaterial(createPrimitiveShape('circle', c.x, c.y, r * 2, r * 2, MATERIALS.balloon.color, false), 'balloon');
-            const end = body ? { x: body.position.x + at.x, y: body.position.y + at.y } : P(at.x, at.y);
-            const string = Constraint.create({
-                bodyA: b,
-                pointA: { x: 0, y: r * 0.9 },
-                ...(body ? { bodyB: body, pointB: at } : { pointB: end }),
-                length: Math.hypot(end.x - c.x, end.y - c.y - r * 0.9),
-                stiffness: 0.9,
-                damping: 0.05,
-                customMeta: { jointType: 'rod', color: '#e4e4e7' }
-            });
-            return [b, string];
-        },
-        // Pin a body's centre to a fixed point so it can only rotate (seesaws, flaps)
-        pin(body) {
-            const c = { x: body.position.x, y: body.position.y };
-            return Constraint.create({
-                bodyA: body,
-                pointA: { x: 0, y: 0 },
-                pointB: c,
-                length: 0,
-                stiffness: 1,
-                customMeta: { jointType: 'pin', color: '#f43f5e' }
-            });
-        }
-    };
-}
+export * from './kit.js';
 
 // Each level: id (stable, keys the saved progress), title, difficulty (1-5), hint, pieces (the most the
 // player may use), par (use no more for a star), pickups (star pickups, [x, y] play-area offsets), tools
 // (the only ones on the toolbar, with grab and the eraser), toolSettings (what the tools are set to, as the
 // inspector is hidden in levels: fluidType, wellStrength...), and build(P), which returns the level's
 // bodies, hero, goal, wells and portals.
-export const CHALLENGES = [
+const FIRST_PACKS = [
     {
         id: 'bridge-the-gap',
         title: 'Bridge the Gap',
@@ -1320,4 +1188,9 @@ export const CHALLENGES = [
             };
         }
     }
+];
+
+export const CHALLENGES = [
+    ...FIRST_PACKS, ...WATER_SAND, ...SKETCHBOOK, ...ROPE_PULLEY, ...JELLY_JAM, ...LIFTOFF, ...TOPSY_TURVY,
+    ...MUSIC_BOX, ...OFF_ROAD, ...STUNT_SHOW, ...GRAND_TOUR
 ];

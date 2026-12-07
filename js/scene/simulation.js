@@ -53,7 +53,7 @@ export function setGravityState(enabled, quiet = false) {
     }
 }
 
-export function applyGravityDirection(dir, autoActivate = true) {
+export function applyGravityDirection(dir, autoActivate = true, quiet = false) {
     state.gravityDir = dir;
     document.querySelectorAll('.grav-dir-btn').forEach(btn => {
         const active = btn.dataset.dir === dir;
@@ -75,11 +75,11 @@ export function applyGravityDirection(dir, autoActivate = true) {
     } else if (dir === 'zero') {
         engine.gravity.x = 0;
         engine.gravity.y = 0;
-        showToast('Zero-G Float Mode — Collisions active without gravity!');
+        if (!quiet) showToast('Zero-G Float Mode — Collisions active without gravity!');
     } else if (dir === 'up') {
         engine.gravity.x = 0;
         engine.gravity.y = -REALISTIC_GRAVITY_Y;
-        showToast('Inverted Ceiling Gravity!');
+        if (!quiet) showToast('Inverted Ceiling Gravity!');
     }
 }
 

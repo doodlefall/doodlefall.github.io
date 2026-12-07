@@ -7,8 +7,8 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { kit, makeSpikes } from '../challenges/levels.js';
-import { buildTerrain, fitPlan } from '../terrain/build.js';
-import { planTerrain, profile, surfaceAt } from '../terrain/generate.js';
+import { surfaceAt } from '../terrain/generate.js';
+import { terrainStretch } from '../terrain/stretch.js';
 import { buildCar, carDefaults } from '../tools/car.js';
 
 const CX = WORLD.w / 2;
@@ -23,17 +23,6 @@ function ball(x, y, r, material) {
 
 function wood(K, x, y, w, h) {
     return K.block(x, y, w, h, 'wood');
-}
-
-// One stretch of terrain from x0 to x1, as the Terrain tool would lay it (its props kept off `clear`, an
-// x-range a car stands on): returns its bodies, joints included, and its surface points
-function terrainStretch(kind, x0, x1, y0, y1, surface, { height, seed, roughness = 0.45, lava = false, loose = false, clear = null }) {
-    const points = profile(kind, x0, x1, y0, y1, { height, roughness, seed });
-    const plan = fitPlan(planTerrain(kind, points, { ponds: true, props: true, seed, lava }), { loose });
-    if (clear) plan.props = plan.props.filter(p => p.x < clear[0] || p.x > clear[1]);
-    const { ground, drops, props, bridge } = buildTerrain(plan, surface);
-    const span = bridge ? [...bridge.fixed, ...bridge.loose, ...bridge.constraints] : [];
-    return { bodies: [...ground, ...span, ...props.flat(), ...drops], points };
 }
 
 export const MATERIAL_PRESETS = {

@@ -360,6 +360,17 @@
                 <p class="text-[10px] text-zinc-400 leading-snug">Click on any object and drag in the direction you want it pushed. Hold <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> or <kbd class="px-1 bg-white/10 rounded text-zinc-200 font-mono-code">↑</kbd> to boost manual thrusters!</p>
             </div>
 
+            <!-- Rope Sub-options -->
+            <div id="chainOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Rope</label>
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-zinc-300">Tie Ends</span>
+                    <input id="chainAnchorToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">A rope drawn from or to something is tied to it: to the spot, if it is fixed, or to the object itself if it is loose.</p>
+            </div>
+
             <!-- Terrain Sub-options -->
             <div id="terrainOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Terrain</label>
@@ -550,6 +561,7 @@
         </div>
         <div id="challengePieces" class="flex items-center gap-1 shrink-0" title="Pieces left"></div>
         <span id="challengePickups" class="hidden text-sm leading-none text-amber-300 tracking-tight shrink-0" title="Star pickups"></span>
+        <span id="challengeChimes" class="hidden text-xs font-semibold leading-none text-sky-300 font-mono-code shrink-0" title="Chimes rung"></span>
         <span class="flex items-center gap-1 text-[11px] font-mono-code text-sky-300 shrink-0" title="Time with gravity on">
             <i data-lucide="timer" class="w-3.5 h-3.5"></i><span id="challengeTime">0:00.0</span>
         </span>

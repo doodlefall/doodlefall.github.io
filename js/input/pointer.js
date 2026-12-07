@@ -214,6 +214,10 @@ function handlePointerDown(e) {
             showToast('Click directly on a dynamic shape to mount a rocket thruster!');
             return;
         }
+        if (state.challenge && hit.customMeta && hit.customMeta.isHero) {
+            showToast('Rockets can’t go on the golden ball: mount one on something that carries it');
+            return;
+        }
         state.thrusterStart = {
             x: pt.x,
             y: pt.y,
@@ -247,8 +251,36 @@ function handlePointerDown(e) {
     } else if (tool === 'chain') {
         state.chainBranches = mirrorsOf(pt).map(() => []);
         state.chainLastPt = pt;
+        state.chainTies = [];
+        // With Tie ends on, a rope started on something is tied to it (one tie per kaleidoscope copy)
+        state.chainStartTies = state.chainAnchor ? mirrorsOf(pt).map(p => ({ pt: p, body: bodyToTieTo(p, []) })) : [];
         addChainNodes(pt);
     }
+}
+
+// What a rope end drawn at pt ties onto: the body there, or within a few pixels (a bead can't sit inside
+// it, so the rope starts just beside it). Never the rope's own beads, liquid or the challenge ball.
+function bodyToTieTo(pt, ownBeads) {
+    const offsets = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [-7, 7], [7, -7], [-7, -7]];
+    for (const [dx, dy] of offsets) {
+        const b = getUserBodyAtPoint({ x: pt.x + dx, y: pt.y + dy });
+        const meta = b && b.customMeta;
+        if (!b || ownBeads.includes(b) || (meta && (meta.isFluid || meta.isHero || meta.isJellyNode))) continue;
+        return b;
+    }
+    return null;
+}
+
+// Tie a rope's end bead to the point it was drawn from: to the world if the body there is fixed, to the
+// body itself if it is loose (Matter keeps pointB turning with the body from here on)
+function tieRopeEnd(bead, at, body) {
+    const length = Math.hypot(bead.position.x - at.x, bead.position.y - at.y);
+    const customMeta = { color: state.activeStrokeColor, jointType: 'chain', ropeTie: true };
+    const c = body.isStatic
+        ? Constraint.create({ bodyA: bead, pointB: { x: at.x, y: at.y }, length, stiffness: 0.85, damping: 0.05, customMeta })
+        : Constraint.create({ bodyA: bead, bodyB: body, pointB: { x: at.x - body.position.x, y: at.y - body.position.y }, length, stiffness: 0.85, damping: 0.05, customMeta });
+    Composite.add(world, c);
+    state.chainTies.push(c);
 }
 
 function makeChainNode(p) {
@@ -280,6 +312,8 @@ function addChainNodes(pt) {
         }
         Composite.add(world, added);
         branch.push(node);
+        const tie = !prev && state.chainStartTies[i];
+        if (tie && tie.body) tieRopeEnd(node, tie.pt, tie.body);
     });
 }
 
@@ -521,12 +555,23 @@ function handlePointerUpInner(e) {
         terrainPointerUp(pt, addDrawn); // terrain ignores the kaleidoscope: one landscape at a time
     } else if (tool === 'chain') {
         const nodes = state.chainBranches.flat();
+        // Tie ends: the far end ties onto whatever the rope was drawn to
+        if (state.chainAnchor) {
+            mirrorsOf(pt).forEach((p, i) => {
+                const branch = state.chainBranches[i] || [];
+                const last = branch[branch.length - 1];
+                const body = last && branch.length > 1 && bodyToTieTo(p, branch);
+                if (body) tieRopeEnd(last, p, body);
+            });
+        }
         if (nodes.length > 0) {
             const set = new Set(nodes);
             const links = Composite.allConstraints(world).filter(c => set.has(c.bodyA) && set.has(c.bodyB));
-            state.actionHistory.push({ bodies: nodes, constraints: links });
+            state.actionHistory.push({ bodies: nodes, constraints: [...links, ...(state.chainTies || [])] });
         }
         state.chainBranches = [];
+        state.chainTies = [];
+        state.chainStartTies = [];
     }
 
     autoSaveScene();

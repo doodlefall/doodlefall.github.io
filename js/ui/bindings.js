@@ -268,6 +268,9 @@ export function initUiBindings() {
     document.getElementById('thrusterAutoToggle').addEventListener('change', e => {
         state.thrusterAuto = e.target.checked;
     });
+    document.getElementById('chainAnchorToggle').addEventListener('change', e => {
+        state.chainAnchor = e.target.checked;
+    });
 
     // Bomb, gravity well & note block options
     const OPTION_ON = 'py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';

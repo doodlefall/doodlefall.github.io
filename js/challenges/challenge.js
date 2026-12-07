@@ -23,7 +23,9 @@ const FREE_TOOLS = ['grab', 'eraser'];
 // these defaults), and leaving the level brings back the sandbox's own.
 const LEVEL_TOOL_DEFAULTS = {
     brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', wellMode: 'pull', wellStrength: 1,
-    wellSwallow: true, car: carDefaults('buggy')
+    wellSwallow: true, car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
+    motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
+    gravityDir: 'down'
 };
 let sandboxToolSettings = null;
 
@@ -32,6 +34,7 @@ function useLevelToolSettings(overrides) {
         sandboxToolSettings = Object.fromEntries(Object.keys(LEVEL_TOOL_DEFAULTS).map(k => [k, state[k]]));
     }
     Object.assign(state, LEVEL_TOOL_DEFAULTS, overrides || {});
+    applyGravityDirection(state.gravityDir, false, true); // a level may point gravity up, or switch it off
     window.dispatchEvent(new CustomEvent('gravity-sketch:tool-settings'));
 }
 
@@ -39,6 +42,7 @@ function restoreSandboxToolSettings() {
     if (!sandboxToolSettings) return;
     Object.assign(state, sandboxToolSettings);
     sandboxToolSettings = null;
+    applyGravityDirection(state.gravityDir, false, true);
     window.dispatchEvent(new CustomEvent('gravity-sketch:tool-settings'));
 }
 
@@ -79,6 +83,13 @@ export function loadChallenge(index) {
     (built.portals || []).forEach(pp => {
         state.portals.push({ id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k });
     });
+    // Rockets already mounted on the level's bodies: localPos from the body's centre, localDir the push
+    (built.thrusters || []).forEach(t => {
+        state.thrusters.push({
+            body: t.body, localPos: t.localPos || { x: 0, y: 0 }, localDir: t.localDir, power: t.power || 1,
+            autoFire: t.autoFire !== false, color: '#f97316'
+        });
+    });
     const g = P(built.goal.x, built.goal.y);
     const z = built.carZone && P(built.carZone.x, built.carZone.y);
     beginChallenge({
@@ -87,7 +98,8 @@ export function loadChallenge(index) {
         pieces: level.pieces,
         par: level.par,
         tools: level.tools,
-        toolSettings: level.toolSettings,
+        toolSettings: { ...level.toolSettings, gravityDir: level.gravityDir || 'down' },
+        gravityFlip: level.gravityFlip || 0,
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
         carZone: z ? { x: z.x, y: z.y, w: built.carZone.w * area.k, h: built.carZone.h * area.k } : null,
         pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
@@ -105,7 +117,6 @@ export function loadCustomLevel(def, levelId, prefix = '') {
     if (!meta || !deserializeScene(def)) return false; // also clears the canvas and turns gravity off
     const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
     const hero = bodies.find(b => b.customMeta && b.customMeta.isHero) || null;
-    applyGravityDirection(meta.gravityDir || 'down', false);
     beginChallenge({
         index: null,
         custom: true,
@@ -115,7 +126,7 @@ export function loadCustomLevel(def, levelId, prefix = '') {
         pieces: meta.pieces,
         par: meta.par,
         tools: meta.tools,
-        toolSettings: meta.toolSettings,
+        toolSettings: { ...meta.toolSettings, gravityDir: meta.gravityDir || 'down' },
         goal: meta.goal,
         pickups: meta.pickups || [],
         hero,
@@ -136,6 +147,7 @@ function beginChallenge(spec) {
     // Wells and portals that belong to the level: the eraser and the grab tool leave them alone
     state.attractors.forEach(w => { w.levelLocked = true; });
     state.portals.forEach(pp => { pp.levelLocked = true; });
+    state.thrusters.forEach(t => { t.levelLocked = true; });
     state.actionHistory = [];
     state.redoStack = [];
     useLevelToolSettings(spec.toolSettings);
@@ -158,10 +170,17 @@ function beginChallenge(spec) {
         // Moving pieces, and fixed ones that can burn, melt or break away
         levelBodies: bodies.filter(b => !b.isStatic || (b.customMeta && b.customMeta.material)),
         levelConstraints: spec.constraints || [],
+        levelThrusters: [...state.thrusters],
         tools: spec.tools && spec.tools.length > 0 ? spec.tools : null,
         solved: false,
-        insideSteps: 0
+        insideSteps: 0,
+        // Chimes the level wants rung before the goal counts; chimesInOrder: rung 1, 2, 3...
+        chimes: bodies.filter(b => b.customMeta && b.customMeta.chime),
+        chimesInOrder: bodies.some(b => b.customMeta && b.customMeta.chimeOrder > 0),
+        startGravityDir: state.gravityDir,
+        gravityFlip: spec.gravityFlip || 0 // steps between flips of gravity, down and up (0: never)
     };
+    state.challenge.chimes.forEach(b => { b.customMeta.chimeLit = false; });
     const hud = document.getElementById('challengeHud');
     hud.classList.remove('hidden');
     hud.classList.add('flex');
@@ -207,13 +226,16 @@ export function retryChallenge() {
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
     if (lostConstraints.length > 0) Composite.add(world, lostConstraints);
+    c.levelThrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     resetMaterialState(Composite.allBodies(world));
     resetAllPoses();
     c.solved = false;
     c.insideSteps = 0;
     c.steps = 0;
+    if (c.gravityFlip) applyGravityDirection(c.startGravityDir, false, true);
     c.result = null;
     c.pickups.forEach(p => { p.taken = false; });
+    c.chimes.forEach(b => { b.customMeta.chimeLit = false; });
     updateChallengeHud();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
 }
@@ -237,6 +259,33 @@ export function challengeAllowsTool(tool) {
     if (!c || !c.tools || FREE_TOOLS.includes(tool) || c.tools.includes(tool)) return true;
     showToast(`This level only allows: ${c.tools.map(toolLabel).join(', ')}`);
     return false;
+}
+
+function chimesLeft(c) {
+    return c.chimes.filter(b => !b.customMeta.chimeLit).length;
+}
+
+// Something rang one of the level's chimes: it lights up. In a level that wants them in order, the next one
+// lights; a wrong one puts them all out again (and lights itself if it is the first).
+export function ringChime(block) {
+    const c = state.challenge;
+    const meta = block.customMeta;
+    if (!c || c.solved || !state.gravityEnabled || !c.chimes.includes(block) || meta.chimeLit) return;
+    if (c.chimesInOrder) {
+        const unlit = c.chimes.filter(b => !b.customMeta.chimeLit);
+        const next = Math.min(...unlit.map(b => b.customMeta.chimeOrder));
+        if (meta.chimeOrder !== next) {
+            const any = c.chimes.some(b => b.customMeta.chimeLit);
+            c.chimes.forEach(b => { b.customMeta.chimeLit = false; });
+            if (meta.chimeOrder === 1) meta.chimeLit = true;
+            if (any) showToast('Wrong note: start again from 1');
+            updateChallengeHud();
+            return;
+        }
+    }
+    meta.chimeLit = true;
+    if (chimesLeft(c) === 0) playToneNote('C6', 0.5, '16n');
+    updateChallengeHud();
 }
 
 // The golden ball touched a hazard
@@ -339,12 +388,20 @@ export function checkChallengeGoal() {
         return;
     }
     c.steps++;
+    if (c.gravityFlip && state.gravityEnabled && c.steps % c.gravityFlip === 0) flipGravity();
     if (c.pickups.length > 0) collectPickups(c, hero);
     const p = hero.position;
     const g = c.goal;
-    const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h;
+    const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h && chimesLeft(c) === 0;
     c.insideSteps = inside ? c.insideSteps + 1 : 0;
     if (c.insideSteps > 45) challengeSolved();
+}
+
+// A flip-flop level turns gravity over every few seconds
+function flipGravity() {
+    applyGravityDirection(state.gravityDir === 'up' ? 'down' : 'up', false, true);
+    playToneNote(state.gravityDir === 'up' ? 'G4' : 'C4', 0.4, '16n');
+    showToast(state.gravityDir === 'up' ? '⇧ Gravity flipped: up' : '⇩ Gravity flipped: down');
 }
 
 function challengeSolved() {
@@ -399,6 +456,14 @@ export function updateChallengeHud() {
     pickupBox.classList.toggle('hidden', c.pickups.length === 0);
     pickupBox.textContent = c.pickups.map(p => (p.taken ? '★' : '☆')).join('');
     pickupBox.title = `Star pickups: ${c.pickups.filter(p => p.taken).length} of ${c.pickups.length} collected`;
+    const chimeBox = document.getElementById('challengeChimes');
+    if (chimeBox) {
+        const rung = c.chimes.length - chimesLeft(c);
+        chimeBox.classList.toggle('hidden', c.chimes.length === 0);
+        chimeBox.textContent = `♪ ${rung}/${c.chimes.length}`;
+        chimeBox.title = `Chimes rung${c.chimesInOrder ? ' in order' : ''}: ${rung} of ${c.chimes.length}. `
+            + 'Ring them all, then reach the goal.';
+    }
     updateChallengeClock();
     const status = document.getElementById('challengeStatus');
     status.classList.toggle('hidden', !c.solved);

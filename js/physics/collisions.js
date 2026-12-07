@@ -1,5 +1,5 @@
 // What happens on impact: sparks, chimes, note blocks, corrosion and challenge spikes.
-import { popHero } from '../challenges/challenge.js';
+import { popHero, ringChime } from '../challenges/challenge.js';
 import { playCollisionNote } from '../audio/audio.js';
 import { Events, engine } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -43,7 +43,10 @@ export function initCollisions() {
                 const hitter = noteBlock === parentA ? parentB : parentA;
                 const hitSpeed = Math.hypot(hitter.velocity.x, hitter.velocity.y);
                 const minSpeed = hitter.customMeta && hitter.customMeta.isFluid ? 3 : 0.8;
-                if (hitSpeed > minSpeed) ringNoteBlock(noteBlock, hitSpeed);
+                if (hitSpeed > minSpeed) {
+                    ringNoteBlock(noteBlock, hitSpeed);
+                    if (noteBlock.customMeta.chime) ringChime(noteBlock);
+                }
             } else if (impactSpeed > 2.6) {
                 const effectiveMass = bodyA.isStatic ? bodyB.mass : (bodyB.isStatic ? bodyA.mass : Math.min(bodyA.mass, bodyB.mass));
                 playCollisionNote(impactSpeed, effectiveMass);

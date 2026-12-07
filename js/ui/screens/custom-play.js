@@ -3,12 +3,10 @@
 //   #mine/<id>         a level from My Levels; keeps its best score there
 //   #playlevel=<code>  a level from a share link; back goes to its card
 import { loadCustomLevel } from '../../challenges/challenge.js';
-import { state } from '../../core/state.js';
 import { levelProblems, sanitizeLevelDef } from '../../editor/level.js';
 import { decodeLevel } from '../../editor/share.js';
 import { getLevel, markTested, recordLevelBest } from '../../editor/store.js';
 import { clearCanvas } from '../../scene/editing.js';
-import { applyGravityDirection } from '../../scene/simulation.js';
 import { goTo } from '../screens.js';
 import { showToast } from '../toast.js';
 import { resultsCard, showResultsOnSolve } from './play.js';
@@ -87,8 +85,7 @@ function customPlayScreen(kind) {
                 window.removeEventListener('gravity-sketch:level-solved', onSolved);
                 window.removeEventListener('gravity-sketch:leave-custom', goBack);
                 leaveLevel = null;
-                clearCanvas(true); // also leaves the challenge
-                if (state.gravityDir !== 'down') applyGravityDirection('down', false); // the level's own setting
+                clearCanvas(true); // also leaves the challenge, which puts back the sandbox's gravity
             };
         }
     };

@@ -61,6 +61,9 @@ export const state = {
     kaleidoscope: false, // mirror every brush around the centre
     chainBranches: [], // ropes being drawn, one per kaleidoscope mirror
     chainLastPt: null,
+    chainAnchor: false, // Tie ends: a rope drawn from or to something is tied to it
+    chainStartTies: [], // what each rope being drawn ties onto at its start
+    chainTies: [], // the ties made for the ropes being drawn
     wallStart: null,
     shapeStart: null,
     jointStart: null,

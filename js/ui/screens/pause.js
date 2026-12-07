@@ -18,6 +18,24 @@ function presetPicker() {
         <div data-presets class="hidden flex-col gap-1.5">${groups}</div>`;
 }
 
+// What is special about this level, one short line each: its gravity, its chimes, rockets on W, tied ropes
+function levelNotes(c) {
+    const level = c.level;
+    const set = level.toolSettings || {};
+    const notes = [];
+    if (level.gravityFlip) notes.push(`Gravity flips over every ${Math.round(level.gravityFlip / 60)} seconds`);
+    else if (level.gravityDir === 'up') notes.push('Gravity points up in this level');
+    else if (level.gravityDir === 'zero') notes.push('No gravity in this level: things keep going once pushed');
+    if (c.chimes && c.chimes.length) {
+        notes.push(c.chimesInOrder ? 'Ring the chimes in order (1, 2, 3...), then reach the goal'
+            : 'Ring every chime (♪ on the bar), then reach the goal');
+    }
+    const rockets = (c.tools && c.tools.includes('thruster')) || (c.levelThrusters && c.levelThrusters.length);
+    if (rockets && set.thrusterAuto === false) notes.push('Hold W: fire rockets');
+    if (c.tools && c.tools.includes('chain') && set.chainAnchor) notes.push('Ropes tie on to whatever their ends touch');
+    return notes;
+}
+
 export const pauseScreen = {
     overlay: true,
     mount(layer) {
@@ -58,6 +76,7 @@ export const pauseScreen = {
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
                 ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · hold R: rewind · Esc: pause</p>` : ''}
+                ${inLevel ? levelNotes(c).map(n => `<p class="text-[11px] text-sky-300/80 text-center">${escapeHtml(n)}</p>`).join('') : ''}
                 ${inLevel && c.tools && c.tools.includes('car') ? `<p class="text-[11px] text-zinc-500 text-center">A / D: drive · S: brake · W: booster · H: honk</p>` : ''}
                 ${where === 'sandbox' ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · right-drag: move · hold W: thrusters · A / D: drive cars · hold R: rewind · Esc: pause</p>` : ''}
             </div>
