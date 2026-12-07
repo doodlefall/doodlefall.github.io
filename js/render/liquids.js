@@ -3,53 +3,45 @@
 // and lit as if its slopes were a real surface: a light from the top left gives the edges a glossy bevel
 // and a shine. Water is clear and glossy, acid glows and bubbles, lava glows under a dark crust with embers,
 // and sand is matte with grains in it.
+// The graphics card draws the surface where it can (render/liquids-gl.js). This module puts that picture on
+// the canvas with the grains, bubbles and embers over it, and where WebGL is missing it works the surface
+// out itself, pixel by pixel.
 import { ctx } from '../core/canvas.js';
+import { perfNote } from '../core/perf.js';
+import { lowGraphics } from '../core/settings.js';
 import { view } from '../core/view.js';
+import {
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
+} from './liquid-looks.js';
+import { renderLiquidsGl, warmUpLiquidsGl } from './liquids-gl.js';
 
-const LEVEL = 0.45; // field level where the surface is (0..1)
-const RIM = 0.1; // the band above it that is drawn in the rim colour
-const FEATHER = 0.12; // the band below it that fades out, so the edge is smooth
-const MAX_PIXELS = 450000; // per kind and frame; a wider spread is drawn coarser
-const MAX_SCREEN_DENSITY = 1; // field pixels per CSS pixel, at most: smoothing covers high-DPI screens
+// On the canvas:
+const MAX_PIXELS = 450000; // per group of droplets and frame; a wider spread is drawn coarser
 const CLUSTER = 48; // world units: droplets this close share one field; others get their own
-
-// Colours are [r, g, b, a]: rim (the edge), body (just inside) and core (deep inside).
-// blob: how far a droplet's blob reaches, in droplet radii (smaller: a lumpier edge).
-// diffuse, spec, shine: how strongly the slopes are shaded, how bright the shine is and how tight.
-const LOOKS = {
-    water: {
-        rim: [186, 230, 253, 0.8], body: [56, 189, 248, 0.5], core: [12, 105, 210, 0.74],
-        blob: 2.6, diffuse: 0.45, spec: 0.95, shine: 28
-    },
-    acid: {
-        rim: [217, 249, 157, 0.95], body: [163, 230, 53, 0.82], core: [77, 124, 15, 0.94],
-        blob: 2.6, diffuse: 0.4, spec: 0.7, shine: 22, glow: [163, 230, 53], bubbles: true
-    },
-    lava: {
-        rim: [110, 22, 18, 0.97], body: [220, 66, 10, 0.98], core: [251, 146, 60, 1],
-        blob: 2.5, diffuse: 0.3, spec: 0.35, shine: 14, glow: [249, 115, 22], embers: true
-    },
-    sand: {
-        rim: [180, 125, 40, 0.98], body: [234, 179, 8, 1], core: [214, 158, 46, 1],
-        blob: 2.0, diffuse: 0.55, spec: 0.08, shine: 8, grains: true
-    }
-};
-
-// A light from the top left, and the half-way vector for the shine (the viewer looks straight in)
-const LIGHT = norm3(-0.45, -0.75, 0.55);
-const HALF = norm3(LIGHT[0], LIGHT[1], LIGHT[2] + 1);
+const GLOW_REACH = 14; // world units of room around a glowing liquid
 const FLAT_DIFFUSE = LIGHT[2];
-const HEIGHT = 9; // how steep the field's slopes look
 
-function norm3(x, y, z) {
-    const l = Math.hypot(x, y, z);
-    return [x / l, y / l, z / l];
+// 'auto': the graphics card when it can; 'canvas': always the canvas (to compare the two)
+let renderer = 'auto';
+let lastUsed = 'none';
+export function setLiquidRenderer(mode) {
+    renderer = mode;
 }
 
-// Acid and lava glow: the surface shrunk to a few pixels and stretched back, which blurs it (a canvas blur
-// filter costs far more), under the liquid itself
-const GLOW_SHRINK = 8;
-const GLOW_REACH = 14; // world units of room around a glowing liquid
+// Which one drew the liquids last: 'webgl', 'canvas' or 'none' (nothing drawn yet)
+export function lastLiquidRenderer() {
+    return lastUsed;
+}
+
+// Gets the graphics card ready once the page has settled, so the first drop doesn't start with a hitch
+// (low graphics draws plain droplets and needs none of it)
+export function initLiquids() {
+    const warmUp = () => {
+        if (!lowGraphics()) warmUpLiquidsGl();
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(warmUp, { timeout: 3000 });
+    else setTimeout(warmUp, 500);
+}
 
 export function isSurfaceLiquid(kind) {
     return !!LOOKS[kind];
@@ -92,9 +84,7 @@ function blobSprite(radiusPx) {
     sprite.width = sprite.height = size;
     const g = sprite.getContext('2d');
     const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, key);
-    grad.addColorStop(0, 'rgba(255,255,255,0.75)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,0.36)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    BLOB.forEach((alpha, i) => grad.addColorStop(i / 2, `rgba(255,255,255,${alpha})`));
     g.fillStyle = grad;
     g.fillRect(0, 0, size, size);
     blobs.set(key, sprite);
@@ -206,15 +196,20 @@ function drawLiquid(kind, list) {
         glowCtx.imageSmoothingEnabled = true;
         glowCtx.imageSmoothingQuality = 'medium';
         glowCtx.drawImage(surface, 0, 0, w, h, 0, 0, gw, gh);
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = GLOW_ALPHA;
         ctx.drawImage(glow, 0, 0, gw, gh, x0, y0, gw * GLOW_SHRINK * cell, gh * GLOW_SHRINK * cell);
     }
     ctx.globalAlpha = 1;
     ctx.drawImage(surface, 0, 0, w, h, x0, y0, w * cell, h * cell);
-    if (look.grains) drawGrains(list);
-    if (look.bubbles || look.embers) drawSparkles(list, look);
+    drawExtras(list, look);
     ctx.restore();
     return true;
+}
+
+// What is drawn over a liquid's surface, droplet by droplet
+function drawExtras(list, look) {
+    if (look.grains) drawGrains(list);
+    if (look.bubbles || look.embers) drawSparkles(list, look);
 }
 
 // Sand: each grain shows as a fleck, lighter or darker, that moves with it
@@ -268,7 +263,25 @@ export function drawLiquids(droplets) {
         if (!list) byKind.set(kind, (list = []));
         list.push(b);
     }
+    if (byKind.size === 0) return rest;
+
+    // The graphics card draws every kind it has a layer for, in one picture of the world
+    const picture = renderer === 'auto' ? renderLiquidsGl(byKind) : null;
+    if (picture) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        const { x, y, w, h, cellX, cellY } = picture;
+        if (w > 0 && h > 0) ctx.drawImage(picture.canvas, x, y, w, h, x * cellX, y * cellY, w * cellX, h * cellY);
+        GL_LAYERS.forEach(kind => {
+            if (byKind.has(kind)) drawExtras(byKind.get(kind), LOOKS[kind]);
+        });
+        ctx.restore();
+    }
+    lastUsed = picture ? 'webgl' : 'canvas';
+    perfNote('liquids', lastUsed);
     byKind.forEach((list, kind) => {
+        if (picture && GL_LAYERS.includes(kind)) return;
         clusters(list).forEach(group => {
             if (!drawLiquid(kind, group)) rest.push(...group);
         });

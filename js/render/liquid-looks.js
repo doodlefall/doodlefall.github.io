@@ -1,0 +1,51 @@
+// How the liquid surface looks, shared by the two ways of drawing it: on the graphics card
+// (render/liquids-gl.js) and on the canvas (render/liquids.js).
+
+export const LEVEL = 0.45; // field level where the surface is (0..1)
+export const RIM = 0.1; // the band above it that is drawn in the rim colour
+export const FEATHER = 0.12; // the band below it that fades out, so the edge is smooth
+export const MAX_SCREEN_DENSITY = 1; // field pixels per CSS pixel, at most: smoothing covers high-DPI screens
+
+// Colours are [r, g, b, a]: rim (the edge), body (just inside) and core (deep inside).
+// blob: how far a droplet's blob reaches, in droplet radii (smaller: a lumpier edge).
+// diffuse, spec, shine: how strongly the slopes are shaded, how bright the shine is and how tight.
+export const LOOKS = {
+    water: {
+        rim: [186, 230, 253, 0.8], body: [56, 189, 248, 0.5], core: [12, 105, 210, 0.74],
+        blob: 2.6, diffuse: 0.45, spec: 0.95, shine: 28
+    },
+    acid: {
+        rim: [217, 249, 157, 0.95], body: [163, 230, 53, 0.82], core: [77, 124, 15, 0.94],
+        blob: 2.6, diffuse: 0.4, spec: 0.7, shine: 22, glow: true, bubbles: true
+    },
+    lava: {
+        rim: [110, 22, 18, 0.97], body: [220, 66, 10, 0.98], core: [251, 146, 60, 1],
+        blob: 2.5, diffuse: 0.3, spec: 0.35, shine: 14, glow: true, embers: true
+    },
+    sand: {
+        rim: [180, 125, 40, 0.98], body: [234, 179, 8, 1], core: [214, 158, 46, 1],
+        blob: 2.0, diffuse: 0.55, spec: 0.08, shine: 8, grains: true
+    }
+};
+
+// On the graphics card the kinds are laid over each other in this order, each in its own colour channel of
+// the field (so four at most; a kind that isn't listed is drawn on the canvas)
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water'];
+
+// A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
+export const BLOB = [0.75, 0.36, 0];
+
+// A light from the top left, and the half-way vector for the shine (the viewer looks straight in)
+export const LIGHT = norm3(-0.45, -0.75, 0.55);
+export const HALF = norm3(LIGHT[0], LIGHT[1], LIGHT[2] + 1);
+export const HEIGHT = 9; // how steep the field's slopes look
+
+// Acid and lava glow: the surface shrunk this many times and stretched back, which blurs it, drawn under
+// the liquid itself
+export const GLOW_SHRINK = 8;
+export const GLOW_ALPHA = 0.85;
+
+function norm3(x, y, z) {
+    const l = Math.hypot(x, y, z);
+    return [x / l, y / l, z / l];
+}

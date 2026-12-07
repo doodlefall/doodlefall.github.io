@@ -30,13 +30,31 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
   codes and level previews.
-- `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop.
+- `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop. The liquid
+  surface is drawn by the graphics card (`liquids-gl.js`, WebGL) and put on the canvas by `liquids.js`, which
+  also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`.
+- `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes the game doesn't load (see Measuring speed).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
   `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
   `#playlevel=<code>`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
 
 Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
+
+## Measuring speed
+
+Add `?perf` to the address (`http://localhost:8000/?perf#sandbox`) or press **F2** for the frame meter: frames
+per second, and how long each frame spends on physics, on liquids and on the rest of the drawing. The times
+are the script's own, so a slow frame with small numbers under it means the graphics card is the limit.
+
+`js/dev/bench.js` has fixed scenes to compare a change against. Import it from the browser console on the
+Sandbox screen (building a scene clears the sandbox):
+
+```
+const bench = await import('/js/dev/bench.js');
+bench.benchScene('pour');           // build one and watch the meter
+console.table(bench.benchRun());    // or time them all: liquids on the canvas and with WebGL, physics, bodies
+```
 
 ## Controls
 
@@ -92,7 +110,8 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
   of a material react their own way (see Materials).
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
-  glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. Low graphics
+  glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. The graphics
+  card draws it (WebGL); a browser without WebGL gets the same surface, worked out more slowly. Low graphics
   quality draws plain droplets instead.
 
 ## Cars

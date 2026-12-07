@@ -1,0 +1,413 @@
+// Liquids on the graphics card (WebGL): the surface render/liquids.js used to work out pixel by pixel in
+// script, with no pixels read back. Three passes over a picture of the whole world frame:
+//   1. the field: every droplet's soft blob, added up, each kind of liquid in its own colour channel
+//   2. the glow under acid and lava: their surface, shrunk to an eighth (stretched back in pass 3)
+//   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other
+// render/liquids.js draws the picture onto the canvas, and draws the liquids itself where WebGL is missing.
+import { WORLD, view } from '../core/view.js';
+import {
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
+} from './liquid-looks.js';
+
+const MAX_SIDE = 4096; // pixels: a wider screen gets a coarser picture
+const FLOATS_PER_DROP = 30; // 6 corners of: x, y, corner x, corner y, layer
+const CORNERS = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]; // a square as two triangles
+const CHANNELS = 'rgba';
+const GLOW_LAYERS = GL_LAYERS.map((kind, i) => (LOOKS[kind].glow ? i : -1)).filter(i => i >= 0);
+
+const num = x => (Number.isInteger(x) ? `${x}.` : `${x}`);
+const vec3 = v => `vec3(${v.map(num).join(', ')})`;
+
+const FIELD_VERTEX = `
+attribute vec2 a_pos;
+attribute vec2 a_corner;
+attribute float a_layer;
+uniform vec2 u_world;
+varying vec2 v_corner;
+varying vec4 v_channel;
+void main() {
+    v_corner = a_corner;
+    v_channel = vec4(lessThan(abs(vec4(a_layer) - vec4(0., 1., 2., 3.)), vec4(0.5)));
+    gl_Position = vec4(a_pos.x / u_world.x * 2. - 1., 1. - a_pos.y / u_world.y * 2., 0., 1.);
+}`;
+
+const FIELD_FRAGMENT = `
+precision mediump float;
+varying vec2 v_corner;
+varying vec4 v_channel;
+void main() {
+    float t = length(v_corner);
+    float a = t < 0.5 ? mix(${num(BLOB[0])}, ${num(BLOB[1])}, t * 2.) : mix(${num(BLOB[1])}, ${num(BLOB[2])}, t * 2. - 1.);
+    gl_FragColor = v_channel * (t < 1. ? a : 0.);
+}`;
+
+const SCREEN_VERTEX = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    gl_Position = vec4(a_pos, 0., 1.);
+}`;
+
+// One layer's surface laid over what is there so far (c), from the field (f) and its differences (dx, dy)
+const layerLine = i => {
+    const ch = CHANNELS[i];
+    return `    c = over(c, surface(f.${ch}, vec2(dx.${ch}, dy.${ch}), u_rim[${i}], u_body[${i}], u_core[${i}], u_shading[${i}]));`;
+};
+
+const SURFACE_COMMON = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D u_field;
+uniform vec2 u_texel; // one field pixel
+uniform vec2 u_slope; // a field difference across two pixels, as a slope (across, down)
+uniform vec4 u_rim[4];
+uniform vec4 u_body[4];
+uniform vec4 u_core[4];
+uniform vec3 u_shading[4]; // diffuse, spec, shine
+varying vec2 v_uv;
+const float LEVEL = ${num(LEVEL)};
+const float RIM = ${num(RIM)};
+const float FEATHER = ${num(FEATHER)};
+const vec3 LIGHT = ${vec3(LIGHT)};
+const vec3 HALF = ${vec3(HALF)};
+
+// One liquid's colour at a point (not premultiplied): f is its field there, d the field's difference across
+// two pixels. Coloured by depth; inside the edge, lit with the field as a height map.
+vec4 surface(float f, vec2 d, vec4 rim, vec4 body, vec4 core, vec3 shading) {
+    if (f < LEVEL - FEATHER) return vec4(0.);
+    if (f < LEVEL) return vec4(rim.rgb, rim.a * pow((f - LEVEL + FEATHER) / FEATHER, 1.5));
+    vec4 c = f < LEVEL + RIM ? rim : mix(body, core, min(1., (f - LEVEL - RIM) / (1. - LEVEL - RIM)));
+    vec3 n = normalize(vec3(-d * u_slope, 1.));
+    float lit = 1. + shading.x * (dot(n, LIGHT) - LIGHT.z) * 2.;
+    float s = max(0., pow(max(dot(n, HALF), 0.), shading.z) - pow(HALF.z, shading.z)) * shading.y;
+    return clamp(vec4(c.rgb * lit + s, max(c.a, s)), 0., 1.);
+}
+
+// src (not premultiplied) over dst (premultiplied)
+vec4 over(vec4 dst, vec4 src) {
+    return vec4(src.rgb * src.a, src.a) + dst * (1. - src.a);
+}
+
+void fieldAt(vec2 uv, out vec4 f, out vec4 dx, out vec4 dy) {
+    f = texture2D(u_field, uv);
+    dx = texture2D(u_field, uv + vec2(u_texel.x, 0.)) - texture2D(u_field, uv - vec2(u_texel.x, 0.));
+    // The world's y runs down, the picture's up
+    dy = texture2D(u_field, uv - vec2(0., u_texel.y)) - texture2D(u_field, uv + vec2(0., u_texel.y));
+}`;
+
+// Each glow pixel covers GLOW_SHRINK x GLOW_SHRINK field pixels: the average of 4 x 4 samples across them
+const GLOW_FRAGMENT = `${SURFACE_COMMON}
+uniform vec2 u_glowScale; // how much more of the field the glow picture covers than there is (it is rounded up)
+
+vec4 glowing(vec2 uv) {
+    vec4 f; vec4 dx; vec4 dy;
+    fieldAt(uv, f, dx, dy);
+    vec4 c = vec4(0.);
+${GLOW_LAYERS.map(layerLine).join('\n')}
+    return c;
+}
+
+void main() {
+    vec2 uv = v_uv * u_glowScale;
+    vec4 sum = vec4(0.);
+    for (int j = 0; j < 4; j++) {
+        for (int i = 0; i < 4; i++) {
+            sum += glowing(uv + (vec2(float(i), float(j)) - 1.5) * ${num(GLOW_SHRINK / 4)} * u_texel);
+        }
+    }
+    gl_FragColor = sum / 16.;
+}`;
+
+const GLOW_UNDER = `    if (u_glowAlpha > 0.) {
+        vec2 g = v_uv / u_glowScale;
+        vec2 o = u_glowTexel * 0.25;
+        vec4 glow = (texture2D(u_glow, g + o) + texture2D(u_glow, g - o)
+            + texture2D(u_glow, g + vec2(o.x, -o.y)) + texture2D(u_glow, g + vec2(-o.x, o.y))) * 0.25 * u_glowAlpha;
+        c = glow + c * (1. - glow.a);
+    }`;
+
+const SURFACE_FRAGMENT = `${SURFACE_COMMON}
+uniform sampler2D u_glow;
+uniform vec2 u_glowScale;
+uniform vec2 u_glowTexel; // one glow pixel
+uniform float u_glowAlpha; // 0: nothing glows
+
+void main() {
+    vec4 f; vec4 dx; vec4 dy;
+    fieldAt(v_uv, f, dx, dy);
+    vec4 c = vec4(0.);
+${GL_LAYERS.map((kind, i) => (i === GLOW_LAYERS[0] ? `${GLOW_UNDER}\n` : '') + layerLine(i)).join('\n')}
+    gl_FragColor = c;
+}`;
+
+let canvas = null;
+let gl = null;
+let status = 'new'; // 'new' (not set up, or the context came back), 'ready', 'lost' or 'none' (no WebGL here)
+let r = null; // programs, buffers and pictures, while ready
+let verts = new Float32Array(FLOATS_PER_DROP * 512);
+const onePixel = new Uint8Array(4);
+
+function compile(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'shader');
+    return shader;
+}
+
+function program(vertex, fragment, uniforms) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragment));
+    gl.bindAttribLocation(p, 0, 'a_pos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program');
+    const at = { program: p };
+    uniforms.forEach(name => { at[name] = gl.getUniformLocation(p, name); });
+    return at;
+}
+
+// A picture to draw into and read from as a texture
+function target() {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, frame, w: 0, h: 0 };
+}
+
+function sizeTarget(t, w, h) {
+    if (t.w === w && t.h === h) return;
+    gl.bindTexture(gl.TEXTURE_2D, t.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    t.w = w;
+    t.h = h;
+}
+
+// The looks as the shaders take them: colours 0..1, a row per layer
+function looksTo(p) {
+    const colours = key => new Float32Array(GL_LAYERS.flatMap(kind => {
+        const c = LOOKS[kind][key];
+        return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]];
+    }));
+    gl.useProgram(p.program);
+    gl.uniform4fv(p['u_rim[0]'], colours('rim'));
+    gl.uniform4fv(p['u_body[0]'], colours('body'));
+    gl.uniform4fv(p['u_core[0]'], colours('core'));
+    gl.uniform3fv(p['u_shading[0]'], new Float32Array(GL_LAYERS.flatMap(kind => {
+        const look = LOOKS[kind];
+        return [look.diffuse, look.spec, look.shine];
+    })));
+    gl.uniform1i(p.u_field, 0);
+}
+
+function setUp() {
+    if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.addEventListener('webglcontextlost', e => {
+            e.preventDefault();
+            status = 'lost';
+            r = null;
+        });
+        canvas.addEventListener('webglcontextrestored', () => { status = 'new'; });
+        // No software WebGL: drawing on the canvas is the better fallback
+        gl = canvas.getContext('webgl', {
+            alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
+            failIfMajorPerformanceCaveat: true
+        });
+        if (!gl) throw new Error('no WebGL');
+    }
+    const shared = ['u_field', 'u_texel', 'u_slope', 'u_rim[0]', 'u_body[0]', 'u_core[0]', 'u_shading[0]', 'u_glowScale'];
+    r = {
+        field: program(FIELD_VERTEX, FIELD_FRAGMENT, ['u_world']),
+        glow: GLOW_LAYERS.length > 0 ? program(SCREEN_VERTEX, GLOW_FRAGMENT, shared) : null,
+        surface: program(SCREEN_VERTEX, SURFACE_FRAGMENT, [...shared, 'u_glow', 'u_glowTexel', 'u_glowAlpha']),
+        drops: gl.createBuffer(),
+        screen: gl.createBuffer(),
+        fieldPicture: target(),
+        glowPicture: target(),
+        maxSide: Math.min(MAX_SIDE, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+    };
+    r.field.a_corner = gl.getAttribLocation(r.field.program, 'a_corner');
+    r.field.a_layer = gl.getAttribLocation(r.field.program, 'a_layer');
+    // One triangle that covers the whole picture
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.screen);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    if (r.glow) looksTo(r.glow);
+    looksTo(r.surface);
+    gl.uniform1i(r.surface.u_glow, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    if (gl.isContextLost()) throw new Error('context lost');
+}
+
+function ready() {
+    if (status === 'new') {
+        try {
+            setUp();
+            status = 'ready';
+        } catch (e) {
+            console.warn('Liquids are drawn on the canvas instead of with WebGL:', e.message);
+            status = gl && gl.isContextLost() ? 'lost' : 'none';
+            r = null;
+        }
+    }
+    return status === 'ready' && !gl.isContextLost();
+}
+
+function drawScreen() {
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.screen);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// Draws these liquids (a map of kind to droplets; only the GL_LAYERS kinds) into a picture of the world.
+// Returns where they are in it: { canvas, x, y, w, h } in the picture's pixels (w or h 0: nothing in view)
+// and cellX, cellY, world units per pixel. Returns null where WebGL can't be used (now, or at all).
+export function renderLiquidsGl(byKind) {
+    if (!ready()) return null;
+    const density = Math.min(view.dpr, MAX_SCREEN_DENSITY) * view.scale;
+    let w = Math.ceil(WORLD.w * density);
+    let h = Math.ceil(WORLD.h * density);
+    if (Math.max(w, h) > r.maxSide) {
+        const k = r.maxSide / Math.max(w, h);
+        w = Math.floor(w * k);
+        h = Math.floor(h * k);
+    }
+    if (w < GLOW_SHRINK || h < GLOW_SHRINK) return null;
+    const cellX = WORLD.w / w;
+    const cellY = WORLD.h / h;
+
+    // The droplets as squares, and the box they all fit in
+    let count = 0;
+    let glows = false;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    GL_LAYERS.forEach((kind, layer) => {
+        const list = byKind.get(kind);
+        if (!list || list.length === 0) return;
+        if (LOOKS[kind].glow) glows = true;
+        const blob = LOOKS[kind].blob;
+        if ((count + list.length) * FLOATS_PER_DROP > verts.length) {
+            const grown = new Float32Array(Math.max(verts.length * 2, (count + list.length) * FLOATS_PER_DROP));
+            grown.set(verts.subarray(0, count * FLOATS_PER_DROP));
+            verts = grown;
+        }
+        for (const b of list) {
+            const x = b.position.x;
+            const y = b.position.y;
+            const rad = b.circleRadius * blob;
+            if (x - rad < minX) minX = x - rad;
+            if (y - rad < minY) minY = y - rad;
+            if (x + rad > maxX) maxX = x + rad;
+            if (y + rad > maxY) maxY = y + rad;
+            let o = count++ * FLOATS_PER_DROP;
+            for (const [cx, cy] of CORNERS) {
+                verts[o++] = x + cx * rad;
+                verts[o++] = y + cy * rad;
+                verts[o++] = cx;
+                verts[o++] = cy;
+                verts[o++] = layer;
+            }
+        }
+    });
+    // In pixels, with room for the glow to spread
+    const room = glows ? GLOW_SHRINK * 2 : 1;
+    const x0 = Math.max(0, Math.floor(minX / cellX) - room);
+    const y0 = Math.max(0, Math.floor(minY / cellY) - room);
+    const x1 = Math.min(w, Math.ceil(maxX / cellX) + room);
+    const y1 = Math.min(h, Math.ceil(maxY / cellY) + room);
+    const out = { canvas, x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), cellX, cellY };
+    if (count === 0 || out.w === 0 || out.h === 0) {
+        out.w = out.h = 0;
+        return out;
+    }
+
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    }
+    const gw = Math.ceil(w / GLOW_SHRINK);
+    const gh = Math.ceil(h / GLOW_SHRINK);
+    gl.activeTexture(gl.TEXTURE0);
+    sizeTarget(r.fieldPicture, w, h);
+    sizeTarget(r.glowPicture, gw, gh);
+
+    // 1. The field
+    gl.bindFramebuffer(gl.FRAMEBUFFER, r.fieldPicture.frame);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(r.field.program);
+    gl.uniform2f(r.field.u_world, WORLD.w, WORLD.h);
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.drops);
+    gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, count * FLOATS_PER_DROP), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(r.field.a_corner);
+    gl.enableVertexAttribArray(r.field.a_layer);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(r.field.a_corner, 2, gl.FLOAT, false, 20, 8);
+    gl.vertexAttribPointer(r.field.a_layer, 1, gl.FLOAT, false, 20, 16);
+    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+    gl.disableVertexAttribArray(r.field.a_corner);
+    gl.disableVertexAttribArray(r.field.a_layer);
+    gl.disable(gl.BLEND);
+
+    gl.bindTexture(gl.TEXTURE_2D, r.fieldPicture.texture);
+    const shared = p => {
+        gl.useProgram(p.program);
+        gl.uniform2f(p.u_texel, 1 / w, 1 / h);
+        gl.uniform2f(p.u_slope, HEIGHT / (2 * cellX), HEIGHT / (2 * cellY));
+        gl.uniform2f(p.u_glowScale, (gw * GLOW_SHRINK) / w, (gh * GLOW_SHRINK) / h);
+    };
+
+    // 2. The glow, only around the liquid (the picture's y runs up)
+    if (glows) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, r.glowPicture.frame);
+        gl.viewport(0, 0, gw, gh);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.SCISSOR_TEST);
+        const gx0 = Math.floor(x0 / GLOW_SHRINK);
+        const gy0 = Math.floor((h - y1) / GLOW_SHRINK);
+        gl.scissor(gx0, gy0, Math.ceil(x1 / GLOW_SHRINK) - gx0, Math.ceil((h - y0) / GLOW_SHRINK) - gy0);
+        shared(r.glow);
+        drawScreen();
+        gl.disable(gl.SCISSOR_TEST);
+    }
+
+    // 3. The surface
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(x0, h - y1, out.w, out.h);
+    shared(r.surface);
+    gl.uniform2f(r.surface.u_glowTexel, 1 / gw, 1 / gh);
+    gl.uniform1f(r.surface.u_glowAlpha, glows ? GLOW_ALPHA : 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, r.glowPicture.texture);
+    drawScreen();
+    gl.disable(gl.SCISSOR_TEST);
+    return out;
+}
+
+// Sets WebGL up ahead of the first drop: building the shaders takes long enough to show as a hitch
+export function warmUpLiquidsGl() {
+    ready();
+}
+
+// For timing (dev/bench.js): wait until the graphics card has finished what renderLiquidsGl asked for
+export function finishLiquidsGl() {
+    if (status === 'ready') gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+}
