@@ -1,7 +1,9 @@
 // Turning a terrain plan into bodies: fixed strokes along the surface, made of the chosen surface, plus
 // water (or lava) in its dips, loose sand on its crests, an ice lake's slab, snow on peaks and the props:
-// trees, rocks, crates, speed bumps and coal seams, all made of the game's materials.
-import { Body, Composite, world } from '../core/engine.js';
+// trees, rocks, crates, speed bumps and coal seams, and a suspension bridge, all made of the game's materials.
+import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
@@ -309,9 +311,124 @@ function buildProps(plan) {
     return props;
 }
 
+// ---- The suspension bridge --------------------------------------------------------------------------
+const PLANK_T = 12; // deck plank thickness (the factory's smallest rectangle)
+const PLANK_GAP = 3;
+const MAX_PLANKS = 20;
+const TOWER_H = 110;
+const TOWER_INSET = 14; // px the towers stand back from the cliff edges
+const CABLE_R = 4;
+const CABLE_CLEAR = 30; // px the cable's lowest point stays above the deck
+const STEEL = '#94a3b8';
+const HANGER = '#cbd5e1';
+const HANGER_BREAK = 30; // px a hanger may stretch before it snaps (a joint made breakable snaps at 18)
+
+const rot = (v, a) => ({ x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) });
+const offset = (body, p) => ({ x: p.x - body.position.x, y: p.y - body.position.y });
+
+function link(bodyA, pointA, bodyB, pointB, length, meta, stiffness = 0.9) {
+    return Constraint.create({ bodyA, pointA, bodyB, pointB, length, stiffness, damping: 0.05, customMeta: meta });
+}
+
+// Two wooden towers on the cliff edges, a deck of loose wooden planks hung between them, and a steel cable
+// sagging from tower top to tower top with hangers down to the deck. The planks and cable share one
+// collision group, so they don't jam on each other. The towers are scenery (cars pass them) but hold
+// everything up: burn one and its side of the bridge falls. Hangers snap under too much weight.
+function buildBridge(br) {
+    const dx = br.x1 - br.x0;
+    const dy = br.y1 - br.y0;
+    const len = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const u = { x: dx / len, y: dy / len };
+    const n = Math.max(3, Math.min(MAX_PLANKS, Math.round(len / 44)));
+    const step = len / n;
+    const plankLen = step - PLANK_GAP;
+    const group = state.nextCollisionGroup--;
+    const grouped = b => {
+        b.collisionFilter.group = group;
+        b.parts.forEach(p => { p.collisionFilter.group = group; });
+        return b;
+    };
+    const constraints = [];
+
+    const tower = (x, yTop) => wood(createStrokeRigidBody([{ x, y: yTop + 6 }, { x, y: yTop - TOWER_H }], 10, MATERIALS.wood.color, true));
+    const left = tower(br.x0 - TOWER_INSET, br.y0);
+    const right = tower(br.x1 + TOWER_INSET, br.y1);
+    if (!left || !right) return null;
+
+    // The deck: its top runs from one cliff top to the other
+    const along = s => ({ x: br.x0 + u.x * s, y: br.y0 + u.y * s });
+    const down = rot({ x: 0, y: PLANK_T / 2 }, angle);
+    const planks = [];
+    for (let i = 0; i < n; i++) {
+        const c = along(step * (i + 0.5));
+        const body = createPrimitiveShape('rectangle', c.x + down.x, c.y + down.y, plankLen, PLANK_T, MATERIALS.wood.color, false);
+        if (!body) return null;
+        applyMaterial(body, 'wood');
+        Body.setAngle(body, angle);
+        planks.push(grouped(body));
+    }
+    // Each plank's end corners (top, bottom), as offsets from its centre in the world's frame
+    const corner = (end, side) => rot({ x: (end * plankLen) / 2, y: (side * PLANK_T) / 2 }, angle);
+    const hidden = { jointType: 'chain', hidden: true };
+    for (let i = 0; i + 1 < n; i++) {
+        for (const side of [-1, 1]) constraints.push(link(planks[i], corner(1, side), planks[i + 1], corner(-1, side), PLANK_GAP, { ...hidden }));
+    }
+    // The end planks hang from the towers, top and bottom corners
+    for (const side of [-1, 1]) {
+        const a = planks[0];
+        const z = planks[n - 1];
+        const pa = corner(-1, side);
+        const pz = corner(1, side);
+        constraints.push(link(a, pa, left, offset(left, { x: a.position.x + pa.x, y: a.position.y + pa.y }), 0, { ...hidden }, 1));
+        constraints.push(link(z, pz, right, offset(right, { x: z.position.x + pz.x, y: z.position.y + pz.y }), 0, { ...hidden }, 1));
+    }
+
+    // The cable: a sag from tower top to tower top, its lowest point CABLE_CLEAR above the middle of the deck
+    const a = { x: left.position.x, y: br.y0 - TOWER_H };
+    const b = { x: right.position.x, y: br.y1 - TOWER_H };
+    const midDeck = (br.y0 + br.y1) / 2;
+    const sag = midDeck - CABLE_CLEAR - (a.y + b.y) / 2;
+    const m = Math.max(5, Math.min(14, Math.round(len / 50)));
+    const nodes = [];
+    for (let k = 1; k <= m; k++) {
+        const t = k / (m + 1);
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t + sag * 4 * t * (1 - t);
+        const node = Bodies.circle(x, y, CABLE_R, {
+            friction: 0.4,
+            frictionAir: 0.02,
+            density: REALISTIC_DENSITY,
+            customMeta: { color: STEEL, isChainNode: true, radius: CABLE_R }
+        });
+        recordPoseSnapshot(node);
+        nodes.push(grouped(setScenery(node)));
+    }
+    const steel = { jointType: 'chain', color: STEEL };
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    constraints.push(link(nodes[0], { x: 0, y: 0 }, left, offset(left, a), dist(nodes[0].position, a), { ...steel }));
+    for (let k = 0; k + 1 < m; k++) constraints.push(link(nodes[k], { x: 0, y: 0 }, nodes[k + 1], { x: 0, y: 0 }, dist(nodes[k].position, nodes[k + 1].position), { ...steel }));
+    constraints.push(link(nodes[m - 1], { x: 0, y: 0 }, right, offset(right, b), dist(nodes[m - 1].position, b), { ...steel }));
+
+    // Hangers from every other cable node straight down to the plank under it
+    for (let k = 0; k < m; k += 2) {
+        const node = nodes[k];
+        const s = (node.position.x - br.x0) / u.x;
+        const i = Math.max(0, Math.min(n - 1, Math.floor(s / step)));
+        const plank = planks[i];
+        const across = s - step * (i + 0.5); // along the plank from its centre
+        const at = rot({ x: Math.max(-plankLen / 2 + 2, Math.min(plankLen / 2 - 2, across)), y: -PLANK_T / 2 }, angle);
+        const top = { x: plank.position.x + at.x, y: plank.position.y + at.y };
+        constraints.push(link(node, { x: 0, y: 0 }, plank, at, dist(node.position, top),
+            { jointType: 'chain', color: HANGER, breakStress: HANGER_BREAK }, 0.7));
+    }
+    return { fixed: [left, right], loose: [...planks, ...nodes], constraints };
+}
+
 // Everything a fitted plan (see fitPlan) needs. ground: the fixed ground, slab and snow (checked for overlap
 // before building); drops: water, lava and sand; props: trees, rocks and the rest, a list of bodies for each
-// (so a tree can be left out whole if it would land in something); note: why some water was left out
+// (so a tree can be left out whole if it would land in something); bridge: { fixed, loose, constraints } or
+// null; note: why some water was left out
 export function buildTerrain(plan, surface) {
     const ground = buildGround(plan.points, surface);
     if (plan.slab) {
@@ -329,5 +446,6 @@ export function buildTerrain(plan, surface) {
         drops = [...grains, ...water].map(p => makeFluidDrop(p.x, p.y, p.kind, dropRadius(p.kind)));
         if (plan.partial) note = 'Big ponds are only partly filled, to keep the game smooth';
     }
-    return { ground, drops, props: buildProps(plan), note };
+    const bridge = plan.bridge ? buildBridge(plan.bridge) : null;
+    return { ground, drops, props: buildProps(plan), bridge, note };
 }

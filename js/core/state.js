@@ -45,6 +45,7 @@ export const state = {
     terrainPonds: true, // water in the dips
     terrainLoose: false, // loose sand grains on the crests
     terrainProps: true, // trees, rocks, crates and coal seams
+    terrainLava: false, // ponds hold lava instead of water
 
     terrainDrag: null,
     driveInput: 0, // -1 left (A / ←), 1 right (D / →)

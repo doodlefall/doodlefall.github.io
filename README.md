@@ -23,8 +23,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
-  volcanoes, drawn ground, the dips that hold ponds, snow lines and where props go), surfaces (`surfaces.js`)
-  and turning a plan into ground strokes, ponds, loose sand, ice, snow and props within the budgets (`build.js`).
+  volcanoes, cliffs and ravines, drawn ground, the dips that hold ponds, snow lines and where props and a
+  bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes, ponds, loose sand, ice, snow,
+  props and the suspension bridge within the budgets (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -128,6 +129,11 @@ landscape before you let go, ponds, ice, snow and props included. Kinds:
   water and pines on the banks. Cars slide across it; heat melts the slab into the lake.
 - **Mountains**: tall, sharp stone peaks (up to 48°) with snow on top (white ice: lava melts it), a tarn in a
   valley, pines, loose boulders on the ledges, and a seam of coal blocks set into one face.
+- **Bridge**: two stone cliffs with a river in the ravine between them and a wooden suspension bridge across.
+  Two wooden towers stand on the cliff edges; the deck is a row of loose planks hung between them, and a steel
+  cable sags from tower top to tower top with hangers down to the deck. Cars cross it and it sags under them.
+  The hangers (pink, like any breakable joint) snap if pulled too far, and fire brings it down: burn a tower
+  and its side of the deck falls. A drag shorter than about 350 px makes just the ravine.
 - **Volcano**: one stone cone in the middle of the drag, with a crater of lava at the top. Pour water in and
   the lava turns to obsidian. The drag's width sets how big it can get: a narrow one makes a small cone.
 - **Draw**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so the
@@ -144,7 +150,8 @@ In the panel:
   kind.
 - **Height** and **Roughness** shape the land; the **Seed** picks one landscape out of many (the dice rolls a
   new one), and the same settings always give the same land.
-- **Ponds** fills dips with water (an ice lake always has its water, a volcano its lava). **Loose sand** adds
+- **Ponds** fills dips with water (an ice lake always has its water, a volcano its lava). **Lava** fills
+  ponds and the river under a bridge with lava instead (an ice lake keeps its water). **Loose sand** adds
   the loose grains; Dunes turn it on, the other kinds off (Draw leaves it as it is). **Props** adds the trees,
   rocks, crates, speed bump and coal seam (snow stays on the peaks either way).
 - **Fill width** lays the chosen kind across the whole world in one click.
@@ -155,8 +162,9 @@ lake's slab comes down with it), and a toast says so. Once the world holds over 
 dry.
 
 A landscape is one undo step. Its ground can't be laid through something loose: move or erase that first. A
-tree or rock that would land in something is left out quietly. Terrain may cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
-keep terrain, its surface, its shape and its props (leaf colours and see-through trees too). Levels don't offer the Terrain tool to the player, but the level editor
+tree, rock or bridge that would land in something is left out quietly. Terrain may cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
+keep terrain, its surface, its shape and its props (leaf colours and see-through trees too), and a bridge
+with all its joints. Levels don't offer the Terrain tool to the player, but the level editor
 can build with it.
 
 ## Materials

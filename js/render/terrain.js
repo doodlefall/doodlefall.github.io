@@ -204,6 +204,36 @@ function tracePond(pts, pond) {
     ctx.closePath();
 }
 
+// A bridge's towers, deck and cable (as terrain/build.js lays them out)
+function ghostBridge(br) {
+    const h = 110;
+    const ax = br.x0 - 14;
+    const bx = br.x1 + 14;
+    const sag = (br.y0 + br.y1) / 2 - 30 - (br.y0 + br.y1 - 2 * h) / 2;
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = '#d4d4d8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ax, br.y0);
+    ctx.lineTo(ax, br.y0 - h);
+    ctx.moveTo(bx, br.y1);
+    ctx.lineTo(bx, br.y1 - h);
+    for (let k = 0; k <= 24; k++) {
+        const t = k / 24;
+        const x = ax + (bx - ax) * t;
+        const y = br.y0 - h + (br.y1 - br.y0) * t + sag * 4 * t * (1 - t);
+        if (k) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = '#b45309';
+    ctx.beginPath();
+    ctx.moveTo(br.x0, br.y0 + 6);
+    ctx.lineTo(br.x1, br.y1 + 6);
+    ctx.stroke();
+}
+
 // Faint outlines of the trees, rocks and the rest a release would add
 function ghostProps(props) {
     ctx.globalAlpha = 0.45;
@@ -298,6 +328,7 @@ export function drawTerrainGhost() {
             ctx.stroke();
         });
         ghostProps(plan.props || []);
+        if (plan.bridge) ghostBridge(plan.bridge);
     } else if (state.terrainDrag) {
         // Still too short, or a drawn line just started: show the raw drag
         const raw = state.terrainKind === 'draw' ? state.terrainDrag.raw : [state.terrainDrag.start, state.terrainDrag.end];

@@ -9,8 +9,13 @@ const BOTTOM = WORLD.h - 20; // ...or sinks below this
 const EASE_MIN = 90; // px at each end where the hills ease into the base line, so terrain starts where you pressed
 const slope = deg => Math.tan((deg * Math.PI) / 180);
 // Steep enough to be fun, gentle enough for cars: a road is gentler, a lake's banks steeper
-const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38), mountains: slope(48), volcano: slope(40) };
+const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38), mountains: slope(48), volcano: slope(40), bridge: slope(72) };
 export const GROUND_HALF = 13; // half the ground stroke's thickness (terrain/build.js): water sits on top of it
+
+// How wide a bridge's ravine is for a span: no more than 20 planks can cross it
+export function bridgeGap(span) {
+    return Math.min(800, span * 0.4);
+}
 
 // Smooth 1D value noise: random heights at every lattice point, eased in between. -1..1
 function valueNoise(rand) {
@@ -100,6 +105,24 @@ function shapeOf(kind, { height, roughness, seed }, depth, span) {
             }
         };
     }
+    if (kind === 'bridge') {
+        // Two cliffs with a ravine between them: tops that run flat into the edges (for the towers), steep
+        // walls, and a rough floor
+        const gap = bridgeGap(span);
+        // Walls no steeper than the slope limit (a smoothstep is 1.5 times steeper than a ramp at its middle),
+        // so capping never pushes them into the cliff tops; a narrow ravine comes out V-shaped
+        const wall = Math.max(Math.min(60, gap * 0.15), (1.5 * depth) / (MAX_SLOPE.bridge * 0.95));
+        const floor = fbm(seed + 31, 0.6);
+        return {
+            peak: height * 0.12,
+            lift: (x, t) => {
+                const d = gap / 2 - Math.abs(t - 0.5) * span; // px into the gap from the nearer edge (< 0: on a cliff)
+                if (d <= 0) return height * 0.12 * wave(x / 300) * Math.min(1, -d / 120);
+                const s = Math.min(1, d / wall);
+                return -depth * (0.85 + 0.15 * floor(x / 120)) * s * s * (3 - 2 * s);
+            }
+        };
+    }
     if (kind === 'mountains') {
         // Ridged noise: sharp peaks where the noise crosses its middle and wide valleys between, on a slow swell
         const swell = fbm(seed + 5, 0.15);
@@ -146,8 +169,8 @@ export function profile(kind, x0, x1, yStart, yEnd, { height = 160, roughness = 
     const span = x1 - x0;
     if (span < SAMPLE_STEP * 2) return [];
     const count = Math.max(2, Math.round(span / SAMPLE_STEP));
-    // A lake can only be as deep as there is room under its banks
-    const depth = Math.max(0, Math.min(height * 0.7, BOTTOM - Math.max(yStart, yEnd) - 30));
+    // A lake (or a ravine) can only be as deep as there is room under its banks
+    const depth = Math.max(0, Math.min(height * (kind === 'bridge' ? 1.2 : 0.7), BOTTOM - Math.max(yStart, yEnd) - 30));
     const shape = shapeOf(kind, { height, roughness, seed }, depth, span);
     const maxSlope = MAX_SLOPE[kind] || MAX_SLOPE.hills;
     // Wide enough that the ease itself is no steeper than the slope limit (a sine ease is π/2 times steeper
@@ -278,7 +301,8 @@ const PROPS = {
     road: { crate: 3, bump: 1 },
     icelake: { pine: 4 },
     mountains: { coal: 1, pine: 3, rock: 4 }, // the seam first: it needs a face, and the others fit round it
-    volcano: { rock: 4 }
+    volcano: { rock: 4 },
+    bridge: { pine: 2, rock: 2 }
 };
 // slope: the steepest ground each stands on (rise over run; coal wants a face at least min steep);
 // gap: px it keeps from other props
@@ -367,10 +391,31 @@ function planProps(kind, points, ponds, seed) {
 // What a landscape will hold besides its ground: ponds in its dips (an ice lake's water, a volcano's lava),
 // an ice lake's slab, a mountain range's snow and the props. opts.ponds: whether to fill dips with water;
 // opts.props: whether to dress it; opts.seed: which trees and rocks go where.
-const POND_COUNT = { hills: 1, dunes: 2, draw: 2, mountains: 1 };
+const POND_COUNT = { hills: 1, dunes: 2, draw: 2, mountains: 1, bridge: 1 };
 
-export function planTerrain(kind, points, { ponds = true, props = true, seed = 1 } = {}) {
-    const plan = { kind, points, ponds: [], slab: null, snow: [], props: [] };
+// Where a bridge goes over a ravine: from the left cliff's edge to the right one's, at the top of the ground
+function planBridge(points) {
+    const x0 = points[0].x;
+    const span = points[points.length - 1].x - x0;
+    const mid = x0 + span / 2;
+    const gap = bridgeGap(span);
+    if (gap < 140) return null; // a shorter drag makes just the ravine
+    // Walk from each cliff top toward the middle while the ground stays level with it
+    const edge = dir => {
+        let x = mid - (dir * gap) / 2 - dir * 24;
+        const top = surfaceAt(points, x);
+        if (top === null) return null;
+        while (Math.abs(x - mid) > 10 && surfaceAt(points, x + dir * 2) <= top + 4) x += dir * 2;
+        return { x, y: top - GROUND_HALF };
+    };
+    const a = edge(1); // the left cliff, walking right
+    const b = edge(-1); // the right cliff, walking left
+    if (!a || !b || b.x - a.x < 120 || Math.abs(b.y - a.y) > (b.x - a.x) * 0.5) return null;
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+}
+
+export function planTerrain(kind, points, { ponds = true, props = true, seed = 1, lava = false } = {}) {
+    const plan = { kind, points, ponds: [], slab: null, snow: [], props: [], bridge: null };
     if (points.length < 3) return plan;
     if (kind === 'icelake') {
         const lake = dips(points, { minDepth: 8, minWidth: 60 })[0];
@@ -384,9 +429,25 @@ export function planTerrain(kind, points, { ponds = true, props = true, seed = 1
         const crater = dips(points, { minDepth: 8, minWidth: 24 }).sort((a, b) => a.floorY - b.floorY)[0];
         if (crater) plan.ponds.push({ ...crater, fluid: 'lava' });
     } else if (ponds && POND_COUNT[kind]) {
-        plan.ponds = dips(points).slice(0, POND_COUNT[kind]);
+        plan.ponds = dips(points).slice(0, POND_COUNT[kind]).map(p => (lava ? { ...p, fluid: 'lava' } : p));
+    }
+    if (kind === 'bridge') {
+        plan.bridge = planBridge(points);
+        // The river fills the ravine between the cliff edges (its floor's bumps would split it into puddles
+        // for dips), and keeps well under the deck: lava would set it alight
+        plan.ponds = [];
+        const br = plan.bridge;
+        if (br && ponds) {
+            const floorY = Math.max(...points.filter(p => p.x > br.x0 && p.x < br.x1).map(p => p.y)) - GROUND_HALF;
+            const waterY = Math.max(br.y0, br.y1) + 50;
+            if (floorY - waterY > 8) {
+                plan.ponds.push({ x0: br.x0, x1: br.x1, waterY, floorY, depth: floorY - waterY, width: br.x1 - br.x0, ...(lava ? { fluid: 'lava' } : {}) });
+            }
+        }
     }
     if (kind === 'mountains') plan.snow = snowRuns(points);
-    if (props) plan.props = planProps(kind, points, plan.ponds, seed);
+    // Props keep off the ponds, and off the bridge and its towers
+    const keepOff = plan.bridge ? [...plan.ponds, { x0: plan.bridge.x0 - 50, x1: plan.bridge.x1 + 50 }] : plan.ponds;
+    if (props) plan.props = planProps(kind, points, keepOff, seed);
     return plan;
 }
