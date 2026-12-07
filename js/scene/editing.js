@@ -105,6 +105,7 @@ export function redoLastAction() {
     if (entry.attractor) state.attractors.push(entry.attractor);
     if (entry.portal) state.portals.push(entry.portal);
     if (entry.thruster && present.has(entry.thruster.body)) state.thrusters.push(entry.thruster);
+    (entry.thrusters || []).forEach(t => { if (present.has(t.body)) state.thrusters.push(t); });
     state.actionHistory.push(entry);
     wakeAllBodies();
     showToast('Redid last action');
@@ -211,8 +212,12 @@ export function eraseAtPoint(pt) {
     const hitBody = getUserBodyAtPoint(pt, true);
     if (hitBody && !isLockedInChallenge(hitBody)) {
         const jg = state.jellyGroups.find(g => g.nodes.includes(hitBody));
+        const meta = hitBody.customMeta || {};
         if (jg) {
             removeEntities(jg.nodes, [], jg, null);
+        } else if (meta.carLook && meta.carLook.type !== 'trailer') {
+            // A car's body takes the whole car with it (erasing near an axle or the hitch takes just that joint)
+            removeEntities(Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.car === meta.car), [], null, null);
         } else {
             removeEntities([hitBody], [], null, null);
         }

@@ -20,7 +20,8 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
-- `js/input/`, `js/tools/`: pointer handling per tool, and creating joints and thrusters.
+- `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
+  car types, building, driving).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -53,6 +54,7 @@ Modules only declare things when imported; anything with side effects lives in a
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
+- Cars: **D** / **→** drives right, **A** / **←** left (in the air they tilt the car instead), **S** / **↓** brakes, **H** honks.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
 - Sound starts muted; the speaker button in the top bar turns it on. With sound on, buttons tick softly and the
@@ -80,6 +82,29 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
   glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. Low graphics
   quality draws plain droplets instead.
+
+## Cars
+
+The Car tool (the car button, under the thruster) drops a ready-made car. Click to drop one facing right, or
+drag: the drag sets which way it faces and stretches the body. A ghost shows where it will go, and a car that
+would land inside something is refused like any other drawing. In the brush panel:
+
+- **Type**: Racer (low and fast), Buggy (roll cage, springy), Monster (huge bouncy wheels), Bus (long, heavy,
+  three axles), Rover (six small wheels on springs) and Rocket (a racer with a booster). Picking a type resets
+  the options below to its own.
+- **Rear and front wheel** sizes (8 to 50 px): a small front and a big rear makes a dragster.
+- **Engine**: top speed. **Suspension**: Stiff, Springy or Bouncy.
+- **Drive**: Keys (A / D drive, S brakes; with no key held the wheels roll freely) or Auto (always driving,
+  the way it faces).
+- **Tyres**: Grippy, Rubber (bouncy), Metal (heavy), Ice (slides) or Wood (burns).
+- **Extras**: a Booster (a rocket on the back, fired with W), a Trailer on a hitch, a Plow on the front, and
+  two Balloons on the roof.
+- The Material picker sets what the body is made of, with all its reactions: a wooden car burns, a glass one
+  shatters in a crash, a balloon one floats.
+
+Wheels have spokes and a hub, so you can see them turn; bodies have windows and a headlight that flashes when
+you honk. Spinning wheels kick up dust and engines puff exhaust. A car's parts never collide with each other,
+and undo, the eraser, rewind, saving and share links handle a whole car, booster and trailer included.
 
 ## Materials
 
@@ -130,14 +155,16 @@ and dust and splinters spiral into the core after it.
 
 ## Challenges
 
-Play (on the main menu) has forty puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in eight packs of five; stars open the later packs (5, 12, 20, 30, 36, 44 and 52 stars in
+Play (on the main menu) has forty-five puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in nine packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
 total). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
 with a black hole, steer balloons into spikes so their stone smashes a glass table, and drop metal on a beaker so
-its acid eats a wooden gate.
+its acid eats a wooden gate. Road Trip hands you a car: drop it in the green START area (a car level takes
+cars nowhere else) and drive the ball home: push it into a cup with a buggy, over a hill with a monster truck,
+through crates with a plowing bus, across a rock garden with a rover, and over a spike pit with a rocket.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 

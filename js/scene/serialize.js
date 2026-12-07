@@ -96,7 +96,7 @@ const roundPoint = p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10)
 // keep its convex parts, unturned and around its position
 function hullOf(b, meta) {
     if (b.circleRadius || meta.isStroke || meta.shapeKind || meta.isHero || meta.isFluid) return null;
-    if (!meta.rough && !meta.derived) return null;
+    if (!meta.rough && !meta.derived && !meta.carLook) return null;
     const cos = Math.cos(-b.angle);
     const sin = Math.sin(-b.angle);
     const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];

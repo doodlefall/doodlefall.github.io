@@ -17,6 +17,7 @@ import { bodiesTouch, jellyEnclosesScene, overlapsScene } from '../physics/overl
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
 import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
+import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
@@ -111,8 +112,10 @@ function addDrawn(items) {
     }
     const constraints = accepted.flatMap(a => a.constraints || []);
     const jellyGroups = accepted.map(a => a.jellyGroup).filter(Boolean);
+    const thrusters = accepted.flatMap(a => a.thrusters || []);
     Composite.add(world, [...bodies, ...constraints]);
-    state.actionHistory.push({ bodies, constraints, jellyGroups });
+    state.thrusters.push(...thrusters);
+    state.actionHistory.push({ bodies, constraints, jellyGroups, thrusters });
     return accepted;
 }
 
@@ -235,6 +238,8 @@ function handlePointerDown(e) {
         state.shapeStart = pt;
     } else if (tool === 'note') {
         state.noteStart = pt;
+    } else if (tool === 'car') {
+        state.carStart = pt;
     } else if (tool === 'chain') {
         state.chainBranches = mirrorsOf(pt).map(() => []);
         state.chainLastPt = pt;
@@ -496,6 +501,16 @@ function handlePointerUpInner(e) {
         }).filter(Boolean));
         if (added.length > 0) ringNoteBlock(added[0].bodies[0], 5);
         state.noteStart = null;
+    } else if (tool === 'car' && state.carStart) {
+        // Kaleidoscope copies face the other way every other time
+        const { at, facing, length } = carPlacement(state.carStart, pt);
+        const zone = state.challenge && state.challenge.carZone;
+        if (zone && !(at.x >= zone.x && at.x <= zone.x + zone.w && at.y >= zone.y && at.y <= zone.y + zone.h)) {
+            showToast('Drop your car inside the green START area');
+        } else {
+            addDrawn(mirrorsOf(at).map((p, i) => buildCar(state.car, p, i % 2 ? -facing : facing, length)));
+        }
+        state.carStart = null;
     } else if (tool === 'chain') {
         const nodes = state.chainBranches.flat();
         if (nodes.length > 0) {

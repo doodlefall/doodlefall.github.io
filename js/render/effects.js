@@ -130,7 +130,27 @@ function drawGoalZone(g, solved, label) {
 export function drawChallengeGoal() {
     const c = state.challenge;
     if (!c) return;
+    if (c.carZone) drawCarZone(c.carZone);
     drawGoalZone(c.goal, c.solved, c.solved ? 'SOLVED' : 'GOAL');
+}
+
+// A car level's start area: cars may only be dropped in here
+function drawCarZone(z) {
+    ctx.save();
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(52,211,153,0.6)';
+    ctx.fillStyle = 'rgba(52,211,153,0.06)';
+    ctx.beginPath();
+    ctx.roundRect(z.x, z.y, z.w, z.h, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(52,211,153,0.9)';
+    ctx.font = '700 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('START', z.x + z.w / 2, z.y - 6);
+    ctx.restore();
 }
 
 // A five-pointed star path around (0, 0)

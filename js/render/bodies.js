@@ -3,6 +3,7 @@ import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
 import { drawCrackFlash, drawFires, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 
@@ -134,6 +135,8 @@ function stretchNearWell(b, meta) {
 function drawRigidBody(b, meta) {
     const color = meta.color || '#818cf8';
     const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
+    if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
+    if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     if (meta.material && drawMaterialBody(b, meta, meltFade)) return;
     ctx.save();
 

@@ -17,7 +17,9 @@ import {
 import { setIcon } from './icons.js';
 import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
+import { initCarPanel } from './car-panel.js';
 import { selectTool, setKaleidoscope } from './tools.js';
+import { anyCar, flashHeadlights } from '../tools/car.js';
 
 // Phones, and short windows: the panels fold up and move out of the way (css/styles.css matches this)
 const SMALL_SCREEN = '(max-height: 520px), (max-width: 640px)';
@@ -227,6 +229,7 @@ export function initUiBindings() {
     });
 
     initMaterialPicker();
+    initCarPanel();
     // A level sets the tools up, and leaving it brings back the sandbox's own choices
     window.addEventListener('gravity-sketch:tool-settings', syncMaterialPicker);
 
@@ -388,6 +391,18 @@ export function initUiBindings() {
         if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
             state.boostKeyHeld = true;
         }
+        // Cars: A / D (or ← / →) drive, S (or ↓) brakes, H honks
+        if (!typingInField() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (setDriveKey(e.key, true)) {
+                e.preventDefault(); // the arrows would also move a focused slider
+                if (document.activeElement && document.activeElement.type === 'range') document.activeElement.blur();
+            }
+            if ((e.key === 'h' || e.key === 'H') && !e.repeat && anyCar()) {
+                flashHeadlights();
+                playToneNote('E3', 0.9, '8n');
+                setTimeout(() => playToneNote('G3', 0.9, '8n'), 110);
+            }
+        }
         if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
             e.preventDefault();
             // The editor builds the level frozen; Test runs it
@@ -418,7 +433,34 @@ export function initUiBindings() {
         if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
             state.boostKeyHeld = false;
         }
+        setDriveKey(e.key, false);
     });
+    // Letting go of everything when the window loses focus: no car keeps driving on its own
+    window.addEventListener('blur', () => {
+        state.driveKeys.left = state.driveKeys.right = false;
+        state.driveInput = 0;
+        state.brakeHeld = false;
+        state.boostKeyHeld = false;
+    });
+}
+
+// Typing into a text box (not a slider or a checkbox, which keep focus after a click)
+function typingInField() {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.tagName === 'INPUT') return !['range', 'checkbox', 'radio', 'button', 'color'].includes(el.type);
+    return el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
+}
+
+// Returns true when the key is one of the driving keys
+function setDriveKey(key, down) {
+    const k = key.length === 1 ? key.toLowerCase() : key;
+    if (k === 'a' || k === 'ArrowLeft') state.driveKeys.left = down;
+    else if (k === 'd' || k === 'ArrowRight') state.driveKeys.right = down;
+    else if (k === 's' || k === 'ArrowDown') state.brakeHeld = down;
+    else return false;
+    state.driveInput = (state.driveKeys.right ? 1 : 0) - (state.driveKeys.left ? 1 : 0);
+    return true;
 }
 
 // The inspector's Material chips: Plain plus every material. Exported so a level's settings can show theirs.

@@ -49,6 +49,11 @@ export const TOOL_META = {
         desc: 'Click on a dynamic shape and drag in the thrust direction to mount a rocket.',
         cursor: 'crosshair'
     },
+    car: {
+        title: 'Car',
+        desc: 'Click to drop a car, or drag to set which way it faces and how long it is. Drive with A / D, brake with S.',
+        cursor: 'crosshair'
+    },
     grab: {
         title: 'Grab & Move / Fling',
         desc: 'Drag objects anywhere in 0G, or toss and fling them when gravity is active.',
@@ -131,7 +136,8 @@ export function selectTool(toolName) {
     togglePanel('sprayOptions', toolName === 'spray');
     togglePanel('jellyOptions', toolName === 'jelly');
     togglePanel('fluidOptions', toolName === 'fluid');
-    togglePanel('materialOptions', MATERIAL_TOOLS.includes(toolName) || toolName === 'crate');
+    togglePanel('materialOptions', MATERIAL_TOOLS.includes(toolName) || toolName === 'crate' || toolName === 'car');
+    togglePanel('carOptions', toolName === 'car');
     togglePanel('jointOptions', toolName === 'joint');
     togglePanel('thrusterOptions', toolName === 'thruster');
     togglePanel('bombOptions', toolName === 'bomb');

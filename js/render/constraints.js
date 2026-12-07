@@ -10,7 +10,7 @@ export function drawConstraintsAndThrusters() {
         const c = constraints[i];
         if (c === mouseConstraint.constraint) continue;
         const meta = c.customMeta || {};
-        if (meta.jointType === 'jelly') continue;
+        if (meta.jointType === 'jelly' || meta.axle || meta.hidden) continue; // a car's wheel draws its own hub
 
         const pA = Constraint.pointAWorld(c);
         const pB = Constraint.pointBWorld(c);

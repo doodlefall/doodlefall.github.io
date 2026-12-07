@@ -3,6 +3,7 @@ import { Body, Composite, Constraint, Sleeping, world } from '../core/engine.js'
 import { state } from '../core/state.js';
 import { wakeBody } from './body-utils.js';
 import { localToWorld } from './queries.js';
+import { driveCarAxle, stepCars } from '../tools/car.js';
 
 export function stepMotorsThrustersAndBreakables() {
     const constraints = Composite.allConstraints(world);
@@ -25,8 +26,11 @@ export function stepMotorsThrustersAndBreakables() {
         const meta = c.customMeta;
         if (!meta) continue;
 
-        // Motorized pin axle spin
-        if (meta.jointType === 'pin' && meta.motorEnabled) {
+        // A car's axle: driven with the keys (or always, in Auto), braked, or rolling freely
+        if (meta.drive) {
+            driveCarAxle(c, meta);
+        } else if (meta.jointType === 'pin' && meta.motorEnabled) {
+            // Motorized pin axle spin
             const targetAngVel = meta.motorSpeed * 0.045;
             wakeBody(c.bodyA);
             wakeBody(c.bodyB);
@@ -64,6 +68,8 @@ export function stepMotorsThrustersAndBreakables() {
             }
         }
     }
+
+    stepCars();
 
     if (broken.length > 0) {
         Composite.remove(world, broken);

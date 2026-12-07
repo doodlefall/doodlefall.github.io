@@ -1,8 +1,51 @@
 // Drawing tool previews, ghosts and sparks.
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
-import { mirrorPath } from '../input/pointer.js';
+import { mirrorPath, mirrorsOf } from '../input/pointer.js';
+import { carLayout, carPlacement } from '../tools/car.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
+
+// A dashed ghost of the car(s) a release would place (one per kaleidoscope copy)
+function drawCarGhost(start, end) {
+    const { at, facing, length } = carPlacement(start, end);
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1.5;
+    mirrorsOf(at).forEach((p, i) => {
+        const lay = carLayout(state.car, p, i % 2 ? -facing : facing, length);
+        ctx.strokeStyle = lay.color;
+        ctx.fillStyle = lay.color;
+        const polys = [...lay.parts, ...(lay.trailer ? lay.trailer.parts : [])];
+        polys.forEach(poly => {
+            ctx.beginPath();
+            poly.forEach((v, k) => (k ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+            ctx.closePath();
+            ctx.globalAlpha = 0.15;
+            ctx.fill();
+            ctx.globalAlpha = 0.8;
+            ctx.stroke();
+        });
+        ctx.strokeStyle = '#e4e4e7';
+        [...lay.wheels, ...(lay.trailer ? [lay.trailer.wheel] : [])].forEach(w => {
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+            ctx.stroke();
+        });
+        // Which way it will drive
+        const nose = lay.facing > 0 ? Math.max(...lay.parts.flat().map(v => v.x)) : Math.min(...lay.parts.flat().map(v => v.x));
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e4e4e7';
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(nose + lay.facing * 14, p.y);
+        ctx.lineTo(nose + lay.facing * 4, p.y - 6);
+        ctx.lineTo(nose + lay.facing * 4, p.y + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.setLineDash([5, 5]);
+    });
+    ctx.restore();
+}
 
 export function drawInteractivePreviewsAndParticles() {
     // 1. Live stroke / jelly / wall previews while drawing (one per kaleidoscope copy)
@@ -50,6 +93,7 @@ export function drawInteractivePreviewsAndParticles() {
             ctx.strokeRect(state.shapeStart.x, state.shapeStart.y, dx, dy);
         }
         ctx.restore();
+        if (state.activeTool === 'car' && state.carStart) drawCarGhost(state.carStart, state.pointerPos);
     }
 
     // 1b. Ghost of what a click would place
@@ -68,6 +112,8 @@ export function drawInteractivePreviewsAndParticles() {
             ctx.beginPath();
             ctx.arc(gp.x, gp.y, 22 + state.brushSize, 0, Math.PI * 2);
             ctx.stroke();
+        } else if (state.activeTool === 'car') {
+            drawCarGhost(gp, gp);
         } else if (state.activeTool === 'blackhole') {
             const pull = (state.wellMode === 'pull') !== state.shiftHeld;
             ctx.strokeStyle = pull ? 'rgba(192,132,252,0.7)' : 'rgba(165,243,252,0.7)';

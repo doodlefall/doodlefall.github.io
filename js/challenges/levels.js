@@ -6,6 +6,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { carDefaults } from '../tools/car.js';
 
 // Offsets are in a ~700 x 480 box around the open middle of the screen (between the toolbars)
 // Where a level's 700 x 480 box sits in the world frame: clear of the tool rail on the left, the
@@ -1189,6 +1190,143 @@ export const CHALLENGES = [
                 ],
                 hero,
                 goal: { x: 137, y: 95, w: 116, h: 58 }
+            };
+        }
+    },
+    // ---- Road Trip: drop a car in the green START area and drive it (A / D, S brakes, W boosts) ----
+    {
+        id: 'test-drive',
+        title: 'Test Drive',
+        difficulty: 1,
+        hint: 'Drop the buggy in the green area, turn on gravity, and hold D to push the ball into the cup.',
+        pieces: 2,
+        par: 1,
+        pickups: [[80, 127]],
+        tools: ['car'],
+        toolSettings: { car: carDefaults('buggy') },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-40, 127);
+            return {
+                bodies: [
+                    K.wall([[-400, 40], [-400, 150], [180, 150]]),
+                    K.cup([[200, 150], [200, 214], [320, 214], [320, 90]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 207, y: 150, w: 106, h: 57 },
+                carZone: { x: -390, y: 40, w: 220, h: 100 }
+            };
+        }
+    },
+    {
+        id: 'hill-climb',
+        title: 'Hill Climb',
+        difficulty: 2,
+        hint: 'The ball waits on top of the hill. Big wheels climb; give it the gas.',
+        pieces: 2,
+        par: 1,
+        pickups: [[100, 95]],
+        tools: ['car'],
+        toolSettings: { car: carDefaults('monster') },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(-10, 47);
+            return {
+                bodies: [
+                    K.wall([[-420, 40], [-420, 150], [-190, 150], [-60, 70], [40, 70], [150, 150], [200, 150]]),
+                    K.cup([[215, 150], [215, 214], [335, 214], [335, 80]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 222, y: 150, w: 106, h: 57 },
+                carZone: { x: -410, y: 30, w: 200, h: 110 }
+            };
+        }
+    },
+    {
+        id: 'bulldozer',
+        title: 'Bulldozer',
+        difficulty: 2,
+        hint: 'Crates are in the way. The bus is heavy and has a plow: shove the lot into the pit.',
+        pieces: 2,
+        par: 1,
+        pickups: [[80, 127]],
+        tools: ['car'],
+        toolSettings: { car: { ...carDefaults('bus'), plow: true } },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(20, 127);
+            return {
+                bodies: [
+                    K.wall([[-420, 20], [-420, 150], [120, 150]]),
+                    K.cup([[140, 150], [140, 224], [330, 224], [330, 80]]),
+                    K.crate(-140, 120, 44, 44),
+                    K.crate(-140, 76, 44, 44),
+                    K.crate(-90, 120, 44, 44),
+                    hero
+                ],
+                hero,
+                goal: { x: 147, y: 150, w: 176, h: 67 },
+                carZone: { x: -410, y: 20, w: 200, h: 120 }
+            };
+        }
+    },
+    {
+        id: 'rock-garden',
+        title: 'Rock Garden',
+        difficulty: 3,
+        hint: 'Six wheels on springs crawl over rocks. Slow and steady.',
+        pieces: 2,
+        par: 1,
+        pickups: [[165, 127]],
+        tools: ['car'],
+        toolSettings: { car: carDefaults('rover') },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(110, 127);
+            // Fixed rocks of different heights, and a couple of loose stones between them
+            const rocks = [[-215, 26, 14], [-165, 34, 22], [-110, 22, 16], [-60, 40, 26], [-5, 26, 18], [45, 30, 14]]
+                .map(([x, w, h]) => K.block(x, 142 - h / 2, w, h, 'stone', true));
+            return {
+                bodies: [
+                    K.wall([[-420, 40], [-420, 150], [200, 150]]),
+                    ...rocks,
+                    K.block(-138, 134, 16, 16, 'stone'),
+                    K.block(20, 135, 18, 14, 'stone'),
+                    K.cup([[215, 150], [215, 214], [335, 214], [335, 80]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 222, y: 150, w: 106, h: 57 },
+                carZone: { x: -410, y: 40, w: 160, h: 100 }
+            };
+        }
+    },
+    {
+        id: 'rocket-jump',
+        title: 'Rocket Jump',
+        difficulty: 4,
+        hint: 'Too far to jump on wheels alone. Hold W to fire the booster before the ramp.',
+        pieces: 2,
+        par: 1,
+        pickups: [[170, 87]],
+        tools: ['car'],
+        toolSettings: { car: carDefaults('rocket') },
+        build(P) {
+            const K = kit(P);
+            const hero = K.hero(120, 87);
+            return {
+                bodies: [
+                    K.wall([[-420, 20], [-420, 130], [-170, 130], [-90, 90]]),
+                    K.spikes([[-70, 230], [60, 230]]),
+                    K.wall([[70, 110], [200, 110]]),
+                    K.cup([[215, 110], [215, 174], [335, 174], [335, 50]]),
+                    hero
+                ],
+                hero,
+                goal: { x: 222, y: 110, w: 106, h: 57 },
+                carZone: { x: -410, y: 10, w: 200, h: 110 }
             };
         }
     }

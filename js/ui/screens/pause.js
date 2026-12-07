@@ -58,7 +58,8 @@ export const pauseScreen = {
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
                 ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · hold R: rewind · Esc: pause</p>` : ''}
-                ${where === 'sandbox' ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · right-drag: move · hold W: thrusters · hold R: rewind · Esc: pause</p>` : ''}
+                ${inLevel && c.tools && c.tools.includes('car') ? `<p class="text-[11px] text-zinc-500 text-center">A / D: drive · S: brake · W: booster · H: honk</p>` : ''}
+                ${where === 'sandbox' ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · right-drag: move · hold W: thrusters · A / D: drive cars · hold R: rewind · Esc: pause</p>` : ''}
             </div>
         </div>`;
         drawIcons();

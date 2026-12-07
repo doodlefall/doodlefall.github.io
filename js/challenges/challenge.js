@@ -14,6 +14,7 @@ import { burstSparks, consumeBodies } from '../toys/common.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META, selectTool } from '../ui/tools.js';
+import { carDefaults } from '../tools/car.js';
 
 // Tools that never cost a piece and are always allowed
 const FREE_TOOLS = ['grab', 'eraser'];
@@ -22,7 +23,7 @@ const FREE_TOOLS = ['grab', 'eraser'];
 // these defaults), and leaving the level brings back the sandbox's own.
 const LEVEL_TOOL_DEFAULTS = {
     brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', wellMode: 'pull', wellStrength: 1,
-    wellSwallow: true
+    wellSwallow: true, car: carDefaults('buggy')
 };
 let sandboxToolSettings = null;
 
@@ -79,6 +80,7 @@ export function loadChallenge(index) {
         state.portals.push({ id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k });
     });
     const g = P(built.goal.x, built.goal.y);
+    const z = built.carZone && P(built.carZone.x, built.carZone.y);
     beginChallenge({
         index,
         level,
@@ -87,6 +89,7 @@ export function loadChallenge(index) {
         tools: level.tools,
         toolSettings: level.toolSettings,
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
+        carZone: z ? { x: z.x, y: z.y, w: built.carZone.w * area.k, h: built.carZone.h * area.k } : null,
         pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
         hero: built.hero,
         bodies,
@@ -150,6 +153,7 @@ function beginChallenge(spec) {
         steps: 0, // physics steps with gravity on: the level's clock
         result: null,
         goal: { ...spec.goal },
+        carZone: spec.carZone || null, // where cars may be dropped (car levels)
         hero: spec.hero,
         // Moving pieces, and fixed ones that can burn, melt or break away
         levelBodies: bodies.filter(b => !b.isStatic || (b.customMeta && b.customMeta.material)),

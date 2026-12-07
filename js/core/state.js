@@ -30,6 +30,15 @@ export const state = {
     thrustPower: 1.0,
     thrusterAuto: true,
     boostKeyHeld: false,
+    // The Car tool's options (tools/car.js carDefaults) and the keys that drive cars
+    car: {
+        type: 'racer', rear: 14, front: 12, suspension: 'stiff', engine: 7, drive: 'keys', tyre: 'grippy',
+        booster: false, trailer: false, plow: false, balloons: false
+    },
+    carStart: null,
+    driveInput: 0, // -1 left (A / ←), 1 right (D / →)
+    driveKeys: { left: false, right: false },
+    brakeHeld: false, // S / ↓
     // Drawing & interaction tracking
     isDrawing: false,
     isQuickGrabbing: false,
