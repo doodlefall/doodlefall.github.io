@@ -23,9 +23,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
-  volcanoes, cliffs and ravines, drawn ground, the dips that hold ponds, snow lines and where props and a
-  bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes, ponds, loose sand, ice, snow,
-  props and the suspension bridge within the budgets (`build.js`).
+  volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips
+  and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes, ponds,
+  loose sand, ice, strips, props and the suspension bridge within the budgets (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -54,6 +54,9 @@ Modules only declare things when imported; anything with side effects lives in a
   - **Balloon Ride**: balloons lift a stone into the spikes, then it drops through a glass table into lava.
   - **Acid Lab**: lava burns through a shelf, and the stone on it smashes a beaker of acid over test samples
     of each material.
+  - **Road Trip**: a monster truck at the start of a landscape made with the Terrain tool: hills, a suspension
+    bridge over a lava river, then dunes. Turn gravity on and drive with A / D (S brakes). It is the same
+    every time.
 - **Esc** (or the menu button; the pause button in a level) pauses the game: resume, retry or restart the level,
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
@@ -134,6 +137,10 @@ landscape before you let go, ponds, ice, snow and props included. Kinds:
   cable sags from tower top to tower top with hangers down to the deck. Cars cross it and it sags under them.
   The hangers (pink, like any breakable joint) snap if pulled too far, and fire brings it down: burn a tower
   and its side of the deck falls. A drag shorter than about 350 px makes just the ravine.
+- **Stunt Park**: smooth asphalt ramps to drive left to right: a run-up, a kicker that curves up to its lip,
+  a pit (with water or lava in it when Ponds or Lava is on), a landing ramp, a flat with a row of TNT, a
+  rubber hump that throws cars into the air, and a tall glass pane at the end to knock down (a hard enough hit
+  shatters it). A wide drag gives the biggest jump; Fill width makes one most cars clear.
 - **Volcano**: one stone cone in the middle of the drag, with a crater of lava at the top. Pour water in and
   the lava turns to obsidian. The drag's width sets how big it can get: a narrow one makes a small cone.
 - **Draw**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so the
@@ -153,13 +160,17 @@ In the panel:
 - **Ponds** fills dips with water (an ice lake always has its water, a volcano its lava). **Lava** fills
   ponds and the river under a bridge with lava instead (an ice lake keeps its water). **Loose sand** adds
   the loose grains; Dunes turn it on, the other kinds off (Draw leaves it as it is). **Props** adds the trees,
-  rocks, crates, speed bump and coal seam (snow stays on the peaks either way).
+  rocks, crates, speed bump, coal seam, TNT and glass (snow stays on the peaks, and rubber on a stunt park's
+  hump, either way).
 - **Fill width** lays the chosen kind across the whole world in one click.
 
 Water, lava and sand are bodies like any other, so one landscape brings at most 350 drops, 150 of them loose
 sand, and at most 25 loose props. A pond too big for that fills from the bottom up and stops lower (an ice
 lake's slab comes down with it), and a toast says so. Once the world holds over 1500 drops, new terrain comes
 dry.
+
+The ground takes heat like its material does (wooden ground burns, snow melts) but doesn't pass it on: a
+stretch of ground is one body, so a lava pond would otherwise warm every tree and tower along it.
 
 A landscape is one undo step. Its ground can't be laid through something loose: move or erase that first. A
 tree, rock or bridge that would land in something is left out quietly. Terrain may cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links

@@ -9,13 +9,17 @@ const BOTTOM = WORLD.h - 20; // ...or sinks below this
 const EASE_MIN = 90; // px at each end where the hills ease into the base line, so terrain starts where you pressed
 const slope = deg => Math.tan((deg * Math.PI) / 180);
 // Steep enough to be fun, gentle enough for cars: a road is gentler, a lake's banks steeper
-const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38), mountains: slope(48), volcano: slope(40), bridge: slope(72) };
+const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38), mountains: slope(48), volcano: slope(40), bridge: slope(72), stunt: slope(80) };
 export const GROUND_HALF = 13; // half the ground stroke's thickness (terrain/build.js): water sits on top of it
 
 // How wide a bridge's ravine is for a span: no more than 20 planks can cross it
 export function bridgeGap(span) {
     return Math.min(800, span * 0.4);
 }
+
+// A stunt park's layout, left to right, as shares of its span: a run-up, a kicker ramp up to its lip, a pit,
+// a landing ramp back down, a flat stretch (TNT), a rubber hump and a last flat (a glass pane)
+export const STUNT = { kick: 0.1, lip: 0.3, land: 0.365, landEnd: 0.56, hump: 0.68, humpEnd: 0.84 };
 
 // Smooth 1D value noise: random heights at every lattice point, eased in between. -1..1
 function valueNoise(rand) {
@@ -120,6 +124,42 @@ function shapeOf(kind, { height, roughness, seed }, depth, span) {
                 if (d <= 0) return height * 0.12 * wave(x / 300) * Math.min(1, -d / 120);
                 const s = Math.min(1, d / wall);
                 return -depth * (0.85 + 0.15 * floor(x / 120)) * s * s * (3 - 2 * s);
+            }
+        };
+    }
+    if (kind === 'stunt') {
+        // Made, not grown: smooth ramps with no noise. The kicker curves up ever steeper to its lip (never
+        // past about 36 degrees), the pit drops below the base line, and the landing ramp starts a little
+        // lower than the lip, so a fast enough car clears the gap.
+        const L = STUNT;
+        const lip = Math.min(height * 0.6, (L.lip - L.kick) * span * 0.45);
+        const landing = lip * 0.75;
+        const pit = Math.min(60, depth);
+        const most = MAX_SLOPE.stunt * 0.95;
+        const gapW = (L.land - L.lip) * span;
+        // Walls no steeper than the limit (smoothsteps), squeezed to fit a narrow pit (capping evens them out)
+        let wallA = (1.5 * (lip + pit)) / most;
+        let wallB = (1.5 * (landing + pit)) / most;
+        const squeeze = Math.min(1, gapW / (wallA + wallB));
+        wallA *= squeeze;
+        wallB *= squeeze;
+        const hump = Math.min(height * 0.3, (L.humpEnd - L.hump) * span * 0.25);
+        const ss = s => s * s * (3 - 2 * s);
+        return {
+            peak: lip,
+            lift: (x, t) => {
+                if (t < L.kick) return 0;
+                if (t < L.lip) return lip * ((t - L.kick) / (L.lip - L.kick)) ** 1.6;
+                if (t < L.land) {
+                    const a = (t - L.lip) * span;
+                    const b = (L.land - t) * span;
+                    if (a < wallA) return lip - (lip + pit) * ss(a / wallA);
+                    if (b < wallB) return landing - (landing + pit) * ss(b / wallB);
+                    return -pit;
+                }
+                if (t < L.landEnd) return (landing * (1 + Math.cos((Math.PI * (t - L.land)) / (L.landEnd - L.land)))) / 2;
+                if (t >= L.hump && t < L.humpEnd) return hump * Math.sin((Math.PI * (t - L.hump)) / (L.humpEnd - L.hump)) ** 2;
+                return 0;
             }
         };
     }
@@ -389,7 +429,7 @@ function planProps(kind, points, ponds, seed) {
 }
 
 // What a landscape will hold besides its ground: ponds in its dips (an ice lake's water, a volcano's lava),
-// an ice lake's slab, a mountain range's snow and the props. opts.ponds: whether to fill dips with water;
+// an ice lake's slab, a mountain range's snow, a stunt park's rubber and the props. opts.ponds: whether to fill dips with water;
 // opts.props: whether to dress it; opts.seed: which trees and rocks go where.
 const POND_COUNT = { hills: 1, dunes: 2, draw: 2, mountains: 1, bridge: 1 };
 
@@ -414,8 +454,44 @@ function planBridge(points) {
     return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
 }
 
+// A stunt park's pit pond, the rubber on its hump, and its TNT and glass (props: at set places, not random)
+function planStunt(plan, { ponds, props, lava }) {
+    const { points } = plan;
+    const x0 = points[0].x;
+    const span = points[points.length - 1].x - x0;
+    const at = t => x0 + span * t;
+    const top = x => surfaceAt(points, x) - GROUND_HALF;
+    // The pit holds water (or lava) up to a good way under its lower rim
+    const mid = at((STUNT.lip + STUNT.land) / 2);
+    const floorY = top(mid);
+    const rim = Math.max(top(at(STUNT.lip)), top(at(STUNT.land)));
+    const waterY = floorY - Math.min(90, (floorY - rim) * 0.6);
+    if (ponds && floorY - waterY > 10) {
+        let a = mid;
+        while (a > at(STUNT.lip) && top(a - 2) > waterY) a -= 2;
+        let b = mid;
+        while (b < at(STUNT.land) && top(b + 2) > waterY) b += 2;
+        if (b - a > 16) plan.ponds.push({ x0: a, x1: b, waterY, floorY, depth: floorY - waterY, width: b - a, ...(lava ? { fluid: 'lava' } : {}) });
+    }
+    const hump = points.filter(p => p.x >= at(STUNT.hump) && p.x <= at(STUNT.humpEnd));
+    if (hump.length >= 3) plan.strips.push({ surface: 'rubber', points: hump });
+    if (!props) return;
+    // A row of TNT on the flat after the landing, apart so they don't stick together, then a glass pane
+    const flatA = at(STUNT.landEnd) + 20;
+    const flatB = at(STUNT.hump) - 20;
+    const n = Math.max(0, Math.min(3, Math.floor((flatB - flatA) / 50)));
+    const c = (flatA + flatB) / 2;
+    for (let i = 0; i < n; i++) {
+        const x = c + (i - (n - 1) / 2) * 50;
+        plan.props.push({ type: 'tnt', x, y: top(x), s: 34 });
+    }
+    const gx = at((STUNT.humpEnd + 1) / 2);
+    if (at(1) - gx > 40) plan.props.push({ type: 'glass', x: gx, y: top(gx), w: 14, h: 96 });
+}
+
 export function planTerrain(kind, points, { ponds = true, props = true, seed = 1, lava = false } = {}) {
-    const plan = { kind, points, ponds: [], slab: null, snow: [], props: [], bridge: null };
+    // strips: thin ground lying on the ground, { surface, points } (a mountain's snow, a stunt park's rubber)
+    const plan = { kind, points, ponds: [], slab: null, strips: [], props: [], bridge: null };
     if (points.length < 3) return plan;
     if (kind === 'icelake') {
         const lake = dips(points, { minDepth: 8, minWidth: 60 })[0];
@@ -445,7 +521,11 @@ export function planTerrain(kind, points, { ponds = true, props = true, seed = 1
             }
         }
     }
-    if (kind === 'mountains') plan.snow = snowRuns(points);
+    if (kind === 'mountains') plan.strips = snowRuns(points).map(run => ({ surface: 'snow', points: run }));
+    if (kind === 'stunt') {
+        planStunt(plan, { ponds, props, lava });
+        return plan;
+    }
     // Props keep off the ponds, and off the bridge and its towers
     const keepOff = plan.bridge ? [...plan.ponds, { x0: plan.bridge.x0 - 50, x1: plan.bridge.x1 + 50 }] : plan.ponds;
     if (props) plan.props = planProps(kind, points, keepOff, seed);

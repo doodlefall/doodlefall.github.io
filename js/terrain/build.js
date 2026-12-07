@@ -1,6 +1,7 @@
 // Turning a terrain plan into bodies: fixed strokes along the surface, made of the chosen surface, plus
-// water (or lava) in its dips, loose sand on its crests, an ice lake's slab, snow on peaks and the props:
-// trees, rocks, crates, speed bumps and coal seams, and a suspension bridge, all made of the game's materials.
+// water (or lava) in its dips, loose sand on its crests, an ice lake's slab, snow on peaks, rubber on a stunt
+// park's hump and the props: trees, rocks, crates, speed bumps, coal seams, TNT and glass, and a suspension
+// bridge, all made of the game's materials.
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -22,8 +23,8 @@ export const TERRAIN_DROP_BUDGET = 350;
 const GRAIN_BUDGET = 150; // of those, loose sand grains
 const WORLD_FLUID_LIMIT = 1500;
 const BASE_SIZE = 14; // drops are sized like the liquid tool's at the default brush size (as kit.pool does)
-const PROP_BUDGET = 25; // loose props (rocks, crates) per landscape
-const SNOW_THICKNESS = 10;
+const PROP_BUDGET = 25; // loose props (rocks, crates, TNT, glass) per landscape
+const STRIP_THICKNESS = 10; // snow and rubber strips
 
 // The ground along these points (left to right): a list of fixed stroke bodies whose ends overlap, so
 // nothing catches on a seam. Each one carries customMeta.terrain, which the renderer fills under.
@@ -169,10 +170,11 @@ function fluidsInWorld() {
     return n;
 }
 
-// Snow along a mountain's peaks: thin fixed ice lying on the ground, not filled under
-function buildSnow(run) {
-    const top = run.map(p => ({ x: p.x, y: p.y - GROUND_HALF + SNOW_THICKNESS / 2 - 2 }));
-    return buildGround(top, 'snow', SNOW_THICKNESS).map(body => {
+// A thin fixed strip lying on the ground, not filled under: snow along a mountain's peaks, rubber on a
+// stunt park's hump
+function buildStrip(strip) {
+    const top = strip.points.map(p => ({ x: p.x, y: p.y - GROUND_HALF + STRIP_THICKNESS / 2 - 2 }));
+    return buildGround(top, strip.surface, STRIP_THICKNESS).map(body => {
         body.customMeta.terrain.fill = false;
         return body;
     });
@@ -288,7 +290,7 @@ function coalSeam(points, p) {
 }
 
 // The plan's props as bodies, one list per prop (a tree is its trunk and leaves), loose ones (rocks,
-// crates) within the budget
+// crates, TNT, glass) within the budget
 function buildProps(plan) {
     const props = [];
     let loose = 0;
@@ -301,9 +303,10 @@ function buildProps(plan) {
         else if (p.type === 'coal') bodies = coalSeam(plan.points, p);
         else if (loose < PROP_BUDGET) {
             loose++;
-            bodies = [p.type === 'rock'
-                ? looseBlock(plan.points, 'pentagon', p.x, p.s, p.s, 'stone', p.angle)
-                : looseBlock(plan.points, 'rectangle', p.x, p.s, p.s, 'wood')];
+            if (p.type === 'rock') bodies = [looseBlock(plan.points, 'pentagon', p.x, p.s, p.s, 'stone', p.angle)];
+            else if (p.type === 'tnt') bodies = [looseBlock(plan.points, 'rectangle', p.x, p.s, p.s, 'tnt')];
+            else if (p.type === 'glass') bodies = [looseBlock(plan.points, 'rectangle', p.x, p.w, p.h, 'glass')];
+            else bodies = [looseBlock(plan.points, 'rectangle', p.x, p.s, p.s, 'wood')];
         }
         if (!bodies || bodies.some(b => !b)) continue; // all of a prop or none of it
         props.push(bodies);
@@ -425,7 +428,7 @@ function buildBridge(br) {
     return { fixed: [left, right], loose: [...planks, ...nodes], constraints };
 }
 
-// Everything a fitted plan (see fitPlan) needs. ground: the fixed ground, slab and snow (checked for overlap
+// Everything a fitted plan (see fitPlan) needs. ground: the fixed ground, slab and strips (checked for overlap
 // before building); drops: water, lava and sand; props: trees, rocks and the rest, a list of bodies for each
 // (so a tree can be left out whole if it would land in something); bridge: { fixed, loose, constraints } or
 // null; note: why some water was left out
@@ -435,7 +438,7 @@ export function buildTerrain(plan, surface) {
         const slab = buildSlab(plan.slab);
         if (slab) ground.push(slab);
     }
-    for (const run of plan.snow || []) ground.push(...buildSnow(run));
+    for (const strip of plan.strips || []) ground.push(...buildStrip(strip));
     const grains = plan.grains || [];
     const water = plan.water || [];
     let drops = [];

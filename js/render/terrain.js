@@ -261,8 +261,10 @@ function ghostProps(props) {
         } else if (p.type === 'rock') {
             ctx.moveTo(p.x + p.s / 2, p.y - p.s / 2);
             ctx.arc(p.x, p.y - p.s / 2, p.s / 2, 0, Math.PI * 2);
-        } else if (p.type === 'crate') {
+        } else if (p.type === 'crate' || p.type === 'tnt') {
             ctx.rect(p.x - p.s / 2, p.y - p.s, p.s, p.s);
+        } else if (p.type === 'glass') {
+            ctx.rect(p.x - p.w / 2, p.y - p.h, p.w, p.h);
         } else if (p.type === 'bump') {
             ctx.moveTo(p.x - p.w / 2, p.y);
             ctx.quadraticCurveTo(p.x, p.y - 14, p.x + p.w / 2, p.y);
@@ -303,7 +305,7 @@ export function drawTerrainGhost() {
         ctx.strokeStyle = '#e4e4e7';
         ctx.stroke();
         ctx.setLineDash([]);
-        // Its ponds (a volcano's lava), an ice lake's slab, snow and props
+        // Its ponds (a volcano's lava), an ice lake's slab, snow or rubber strips and props
         ctx.globalAlpha = 0.35;
         plan.ponds.forEach(pond => {
             ctx.fillStyle = pond.fluid === 'lava' ? '#f97316' : '#38bdf8';
@@ -321,10 +323,10 @@ export function drawTerrainGhost() {
         }
         ctx.globalAlpha = 0.7;
         ctx.lineWidth = 6;
-        ctx.strokeStyle = surfaceColor('snow');
-        (plan.snow || []).forEach(run => {
+        (plan.strips || []).forEach(strip => {
+            ctx.strokeStyle = surfaceColor(strip.surface);
             ctx.beginPath();
-            run.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - GROUND_HALF) : ctx.moveTo(p.x, p.y - GROUND_HALF)));
+            strip.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - GROUND_HALF) : ctx.moveTo(p.x, p.y - GROUND_HALF)));
             ctx.stroke();
         });
         ghostProps(plan.props || []);

@@ -385,11 +385,14 @@ function touchWater(b, meta, mat, water) {
     }
 }
 
-// Heat passes from the hotter body to the colder, as fast as the worse conductor of the two allows
+// Heat passes from the hotter body to the colder, as fast as the worse conductor of the two allows.
+// Terrain ground takes heat (wooden ground burns, snow melts) but doesn't pass it on: a whole stretch of
+// ground is one body, so lava in a pond would otherwise warm every tree and tower along it.
 function conduct(a, ma, matA, b, mb, matB) {
     const ha = ma.heat || 0;
     const hb = mb.heat || 0;
     if (Math.abs(ha - hb) < 0.005) return;
+    if ((ha > hb ? ma : mb).terrain && !burning.has(ha > hb ? a : b)) return;
     const flow = (ha - hb) * Math.min(matA.conduct, matB.conduct);
     if (!burning.has(a)) ma.heat = Math.max(0, ha - flow);
     if (!burning.has(b)) mb.heat = Math.max(0, hb + flow);
@@ -427,7 +430,8 @@ function radiate(all) {
         const mat = meta.material ? MATERIALS[meta.material] : null;
         if (!mat) continue;
         const heat = meta.heat || 0;
-        if (heat >= 0.3) sources.push([b, heat]);
+        // Warm terrain ground doesn't glow along its whole length (see conduct); burning ground does
+        if (heat >= 0.3 && (!meta.terrain || burning.has(b))) sources.push([b, heat]);
         if (!burning.has(b)) targets.push([b, meta, mat]);
     }
     if (!sources.length || !targets.length) return;

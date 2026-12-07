@@ -1,11 +1,15 @@
 // Preset scenes that show off materials: press Gravity and watch them react (scene/presets.js loads them).
 // Built with the level kit (challenges/levels.js) around the world's centre: points are [x, y] offsets.
+// Road Trip is built with the Terrain tool's own generator instead, in world coordinates.
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { kit, makeSpikes } from '../challenges/levels.js';
+import { buildTerrain, fitPlan } from '../terrain/build.js';
+import { planTerrain, profile, surfaceAt } from '../terrain/generate.js';
+import { buildCar, carDefaults } from '../tools/car.js';
 
 const CX = WORLD.w / 2;
 const CY = WORLD.h / 2;
@@ -19,6 +23,17 @@ function ball(x, y, r, material) {
 
 function wood(K, x, y, w, h) {
     return K.block(x, y, w, h, 'wood');
+}
+
+// One stretch of terrain from x0 to x1, as the Terrain tool would lay it (its props kept off `clear`, an
+// x-range a car stands on): returns its bodies, joints included, and its surface points
+function terrainStretch(kind, x0, x1, y0, y1, surface, { height, seed, roughness = 0.45, lava = false, loose = false, clear = null }) {
+    const points = profile(kind, x0, x1, y0, y1, { height, roughness, seed });
+    const plan = fitPlan(planTerrain(kind, points, { ponds: true, props: true, seed, lava }), { loose });
+    if (clear) plan.props = plan.props.filter(p => p.x < clear[0] || p.x > clear[1]);
+    const { ground, drops, props, bridge } = buildTerrain(plan, surface);
+    const span = bridge ? [...bridge.fixed, ...bridge.loose, ...bridge.constraints] : [];
+    return { bodies: [...ground, ...span, ...props.flat(), ...drops], points };
 }
 
 export const MATERIAL_PRESETS = {
@@ -181,6 +196,24 @@ export const MATERIAL_PRESETS = {
                 makeSpikes([P(-330, -340), P(-110, -340)])
             ];
             return { bodies };
+        }
+    },
+
+    // Hills, then a suspension bridge over a lava river, then dunes, with a monster truck at the start.
+    // Built from a fixed seed, so it is the same every time.
+    roadTrip: {
+        toast: 'Loaded Road Trip — Turn On Gravity, then drive with A / D (S brakes)',
+        build() {
+            const carX = 120;
+            const hills = terrainStretch('hills', -20, 460, 690, 620, 'earth', { height: 110, seed: 12, clear: [carX - 100, carX + 100] });
+            const bridge = terrainStretch('bridge', 460, 1140, 620, 620, 'stone', { height: 160, seed: 4, lava: true });
+            const dunes = terrainStretch('dunes', 1140, WORLD.w + 20, 620, 700, 'sand', { height: 90, seed: 9, loose: true });
+            // The truck, wheels just over the ground (not in the material picked for drawing)
+            const picked = state.material;
+            state.material = null;
+            const truck = buildCar(carDefaults('monster'), { x: carX, y: surfaceAt(hills.points, carX) - 13 - 46 }, 1);
+            state.material = picked;
+            return { bodies: [...hills.bodies, ...bridge.bodies, ...dunes.bodies, ...truck.bodies, ...truck.constraints] };
         }
     },
 

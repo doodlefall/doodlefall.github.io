@@ -31,7 +31,8 @@ export const PRESET_GROUPS = [
             ['buffet', 'Black Hole Buffet'],
             ['fireAndIce', 'Fire & Ice'],
             ['balloonRide', 'Balloon Ride'],
-            ['acidLab', 'Acid Lab']
+            ['acidLab', 'Acid Lab'],
+            ['roadTrip', 'Road Trip']
         ]
     }
 ];

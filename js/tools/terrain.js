@@ -34,6 +34,10 @@ export const TERRAIN_KINDS = {
         label: 'Bridge', emoji: '🌉', surface: 'stone', loose: false,
         hint: 'Two stone cliffs with a river below and a wooden suspension bridge across. Its hangers snap under too much weight, and fire brings it down.'
     },
+    stunt: {
+        label: 'Stunt Park', emoji: '🏁', surface: 'asphalt', loose: false,
+        hint: 'Drive it left to right: a kicker ramp over a pit, a landing ramp, a row of TNT, a rubber hump that throws you up and a tall glass pane to knock down.'
+    },
     volcano: {
         label: 'Volcano', emoji: '🌋', surface: 'stone', loose: false,
         hint: 'One stone cone with a crater of lava at the top. Pour water in and the lava turns to obsidian.'
