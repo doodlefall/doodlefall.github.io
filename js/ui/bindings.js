@@ -484,12 +484,12 @@ function setDriveKey(key, down) {
 }
 
 // The inspector's Material chips: Plain plus every material. Exported so a level's settings can show theirs.
-const CHIP_ON = 'material-chip flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
-const CHIP_OFF = 'material-chip flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
+const CHIP_ON = 'flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
+const CHIP_OFF = 'flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
 const PLAIN_HINT = 'bounce and friction come from the sliders.';
 
 export function syncMaterialPicker() {
-    document.querySelectorAll('.material-chip').forEach(chip => {
+    document.querySelectorAll('#materialChips button').forEach(chip => {
         chip.className = (chip.dataset.material || null) === (state.material || null) ? CHIP_ON : CHIP_OFF;
     });
     const hint = document.getElementById('materialHint');
