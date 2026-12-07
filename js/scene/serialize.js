@@ -9,7 +9,7 @@ import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factorie
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
-import { GROUND_EPSILON } from '../terrain/build.js';
+import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
 import { applySurface } from '../terrain/surfaces.js';
 import { clearCanvas } from './editing.js';
 import { setGravityState } from './simulation.js';
@@ -256,7 +256,7 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
@@ -265,8 +265,9 @@ export function deserializeScene(data) {
                 applySurface(body, meta.terrain.surface); // terrain ground: Earth's grip, or its material
             } else if (MATERIALS[material]) {
                 applyMaterial(body, material);
-                if (meta.obsidian || material === 'balloon') body.customMeta.color = color;
+                if (meta.obsidian || meta.leaf || material === 'balloon') body.customMeta.color = color;
             }
+            if (meta.scenery) setScenery(body); // a terrain tree: things pass through it
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
                 body.sleepThreshold = Infinity;
             }

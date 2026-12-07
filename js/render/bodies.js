@@ -46,12 +46,18 @@ export function drawPhysicsBodies() {
         }
     }
 
+    // Scenery first (terrain trees), so cars and everything else pass in front of it
+    for (let i = 0; i < bodies.length; i++) {
+        const meta = bodies[i].customMeta;
+        if (meta && meta.scenery) drawRigidBody(bodies[i], meta);
+    }
+
     // Draw each rigid body (fluid droplets are drawn together below)
     const droplets = [];
     for (let i = 0; i < bodies.length; i++) {
         const b = bodies[i];
         const meta = b.customMeta || {};
-        if (meta.isArenaBound || meta.isJellyNode) continue;
+        if (meta.isArenaBound || meta.isJellyNode || meta.scenery) continue;
         if (meta.isFluid && b.circleRadius) {
             droplets.push(b);
             continue;

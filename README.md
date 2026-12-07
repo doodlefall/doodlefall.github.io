@@ -22,9 +22,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
-- `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads and lake basins, drawn ground, and
-  finding the dips that hold ponds), surfaces (`surfaces.js`) and turning a shape into ground strokes, ponds,
-  loose sand and ice within the drop budget (`build.js`).
+- `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
+  volcanoes, drawn ground, the dips that hold ponds, snow lines and where props go), surfaces (`surfaces.js`)
+  and turning a plan into ground strokes, ponds, loose sand, ice, snow and props within the budgets (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -116,17 +116,25 @@ under it, down to the bottom of the world.
 
 Drag across the world: the ground starts where you press and ends where you let go, and the heights of those
 two points set the ground level at each end, so a slanted drag makes a slope. A dashed ghost shows the exact
-landscape before you let go, ponds and ice included. Kinds:
+landscape before you let go, ponds, ice, snow and props included. Kinds:
 
-- **Hills**: rolling earth, with a pond in the deepest dip. Slopes stay at 35° or gentler, so cars can climb.
+- **Hills**: rolling earth, with a pond in the deepest dip, trees and a few loose rocks. Slopes stay at 35° or
+  gentler, so cars can climb.
 - **Dunes**: sand dunes with gentle windward slopes and steep lee faces (32° at most), loose sand on the upper
-  slopes for wheels to kick up, and an oasis in each of the two deepest hollows.
-- **Road**: asphalt with a dashed yellow centre line and low rolls. Its grade follows the drag, kept at 18° or
-  gentler.
-- **Ice Lake**: a flat-bottomed basin between two banks, with water in it and a fixed slab of ice lying on the
-  water. Cars slide across it; heat melts the slab into the lake.
+  slopes for wheels to kick up, an oasis in each of the two deepest hollows, and palms, by the water first.
+- **Road**: asphalt with a dashed yellow centre line and low rolls, wooden crates to smash and a rubber speed
+  bump. Its grade follows the drag, kept at 18° or gentler.
+- **Ice Lake**: a flat-bottomed basin between two banks, with water in it, a fixed slab of ice lying on the
+  water and pines on the banks. Cars slide across it; heat melts the slab into the lake.
+- **Mountains**: tall, sharp stone peaks (up to 48°) with snow on top (white ice: lava melts it), a tarn in a
+  valley, pines, loose boulders on the ledges, and a seam of coal blocks set into one face.
+- **Volcano**: one stone cone in the middle of the drag, with a crater of lava at the top. Pour water in and
+  the lava turns to obsidian. The drag's width sets how big it can get: a narrow one makes a small cone.
 - **Draw**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so the
-  ground never folds over itself. Water pools in its two deepest dips.
+  ground never folds over itself. Water pools in its two deepest dips, with trees and rocks around.
+
+Trees (oaks, pines and palms) are scenery: wooden, so lava or fire burns them, but fixed and see-through to
+everything else, so a car drives past instead of hitting a trunk. They are drawn behind everything.
 
 In the panel:
 
@@ -136,17 +144,19 @@ In the panel:
   kind.
 - **Height** and **Roughness** shape the land; the **Seed** picks one landscape out of many (the dice rolls a
   new one), and the same settings always give the same land.
-- **Ponds** fills dips with water (an ice lake always has its water). **Loose sand** adds the loose grains;
-  Dunes turn it on, the other kinds off (Draw leaves it as it is).
+- **Ponds** fills dips with water (an ice lake always has its water, a volcano its lava). **Loose sand** adds
+  the loose grains; Dunes turn it on, the other kinds off (Draw leaves it as it is). **Props** adds the trees,
+  rocks, crates, speed bump and coal seam (snow stays on the peaks either way).
 - **Fill width** lays the chosen kind across the whole world in one click.
 
-Water and sand are bodies like any other, so one landscape brings at most 350 drops, 150 of them loose sand.
-A pond too big for that fills from the bottom up and stops lower (an ice lake's slab comes down with it), and a
-toast says so. Once the world holds over 1500 drops, new terrain comes dry.
+Water, lava and sand are bodies like any other, so one landscape brings at most 350 drops, 150 of them loose
+sand, and at most 25 loose props. A pond too big for that fills from the bottom up and stops lower (an ice
+lake's slab comes down with it), and a toast says so. Once the world holds over 1500 drops, new terrain comes
+dry.
 
-A landscape is one undo step. It can't be laid through something loose: move or erase that first. Terrain may
-cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
-keep terrain, its surface and its shape. Levels don't offer the Terrain tool to the player, but the level editor
+A landscape is one undo step. Its ground can't be laid through something loose: move or erase that first. A
+tree or rock that would land in something is left out quietly. Terrain may cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
+keep terrain, its surface, its shape and its props (leaf colours and see-through trees too). Levels don't offer the Terrain tool to the player, but the level editor
 can build with it.
 
 ## Materials

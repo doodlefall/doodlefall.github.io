@@ -9,7 +9,7 @@ const BOTTOM = WORLD.h - 20; // ...or sinks below this
 const EASE_MIN = 90; // px at each end where the hills ease into the base line, so terrain starts where you pressed
 const slope = deg => Math.tan((deg * Math.PI) / 180);
 // Steep enough to be fun, gentle enough for cars: a road is gentler, a lake's banks steeper
-const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38) };
+const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38), mountains: slope(48), volcano: slope(40) };
 export const GROUND_HALF = 13; // half the ground stroke's thickness (terrain/build.js): water sits on top of it
 
 // Smooth 1D value noise: random heights at every lattice point, eased in between. -1..1
@@ -66,7 +66,7 @@ const clampY = y => Math.max(TOP, Math.min(BOTTOM, y));
 // Each kind's shape: lift(x, t) is how far the ground rises above the base line at world x (t: 0..1 along
 // the span; negative digs below the line), and peak is about the most it rises (for easing the ends).
 // The world's own x drives the noise, so a landscape keeps its shape wherever its span starts.
-function shapeOf(kind, { height, roughness, seed }, depth) {
+function shapeOf(kind, { height, roughness, seed }, depth, span) {
     const wave = fbm(seed, roughness);
     if (kind === 'dunes') {
         // Crests with a long gentle windward side and a short steep lee side, unevenly spaced, some taller
@@ -100,6 +100,40 @@ function shapeOf(kind, { height, roughness, seed }, depth) {
             }
         };
     }
+    if (kind === 'mountains') {
+        // Ridged noise: sharp peaks where the noise crosses its middle and wide valleys between, on a slow swell
+        const swell = fbm(seed + 5, 0.15);
+        const wavelength = 460 - roughness * 160;
+        const top = height * 2.2;
+        return {
+            peak: top,
+            lift: x => {
+                const ridge = 1 - Math.abs(2 * wave(x / wavelength) - 1);
+                return top * (0.25 * swell(x / 900) + 0.75 * ridge ** 2.2);
+            }
+        };
+    }
+    if (kind === 'volcano') {
+        // One cone in the middle of the span with a crater at the top, and low foothills either side. A
+        // narrow drag makes a lower cone: one too steep for the slope limit would be flattened, crater and all.
+        const half = 0.38 * span;
+        const rim = 0.28; // the crater's radius, as a share of the cone's half-width
+        const power = 1.15; // flanks a little steeper near the top
+        const most = MAX_SLOPE.volcano * 0.8;
+        const top = Math.min(height * 1.8, (most * (1 - rim) * half) / power);
+        const crater = Math.min(70, top * 0.3, (MAX_SLOPE.volcano * 0.9 * rim * half * 2) / Math.PI);
+        return {
+            peak: top,
+            lift: (x, t) => {
+                const d = (Math.abs(t - 0.5) * span) / half;
+                const foot = height * 0.08 * wave(x / 260);
+                if (d >= 1) return foot;
+                // The crater's walls curve in gently, so the slope limit doesn't flatten it away
+                const cone = d <= rim ? top - crater * (1 + Math.cos((Math.PI * d) / rim)) / 2 : top * ((1 - d) / (1 - rim)) ** power;
+                return Math.max(cone, foot);
+            }
+        };
+    }
     const wavelength = 380 - roughness * 120; // px per noise unit: rougher land has shorter hills
     return { peak: height, lift: x => height * wave(x / wavelength) };
 }
@@ -114,7 +148,7 @@ export function profile(kind, x0, x1, yStart, yEnd, { height = 160, roughness = 
     const count = Math.max(2, Math.round(span / SAMPLE_STEP));
     // A lake can only be as deep as there is room under its banks
     const depth = Math.max(0, Math.min(height * 0.7, BOTTOM - Math.max(yStart, yEnd) - 30));
-    const shape = shapeOf(kind, { height, roughness, seed }, depth);
+    const shape = shapeOf(kind, { height, roughness, seed }, depth, span);
     const maxSlope = MAX_SLOPE[kind] || MAX_SLOPE.hills;
     // Wide enough that the ease itself is no steeper than the slope limit (a sine ease is π/2 times steeper
     // than a straight ramp), but never more than a third of the span each side
@@ -215,12 +249,128 @@ export function dips(points, { minDepth = 12, minWidth = 40 } = {}) {
     return kept;
 }
 
-// What a landscape will hold besides its ground: ponds in its dips, and for an ice lake the slab of ice
-// over its basin. opts.ponds: whether to fill dips with water at all (an ice lake always has its water).
-const POND_COUNT = { hills: 1, dunes: 2, draw: 2 };
+// Snow on a mountain range: the runs of surface points above its snow line (none on low land)
+function snowRuns(points) {
+    const ys = points.map(p => p.y);
+    const high = Math.min(...ys);
+    const low = Math.max(...ys);
+    if (low - high < 80) return [];
+    const line = high + (low - high) * 0.28;
+    const runs = [];
+    let run = [];
+    for (const p of points) {
+        if (p.y <= line) {
+            run.push(p);
+            continue;
+        }
+        if (run.length >= 3) runs.push(run);
+        run = [];
+    }
+    if (run.length >= 3) runs.push(run);
+    return runs.slice(0, 6);
+}
 
-export function planTerrain(kind, points, { ponds = true } = {}) {
-    const plan = { kind, points, ponds: [], slab: null };
+// What each kind is dressed with, at full width (fewer on a shorter span)
+const PROPS = {
+    hills: { tree: 3, rock: 3 },
+    draw: { tree: 2, rock: 2 },
+    dunes: { palm: 2 },
+    road: { crate: 3, bump: 1 },
+    icelake: { pine: 4 },
+    mountains: { coal: 1, pine: 3, rock: 4 }, // the seam first: it needs a face, and the others fit round it
+    volcano: { rock: 4 }
+};
+// slope: the steepest ground each stands on (rise over run; coal wants a face at least min steep);
+// gap: px it keeps from other props
+const PROP_RULES = {
+    tree: { slope: 0.45, gap: 70 },
+    pine: { slope: 0.6, gap: 50 },
+    palm: { slope: 0.45, gap: 60 },
+    rock: { slope: 0.3, gap: 60 },
+    crate: { slope: 0.15, gap: 130 },
+    bump: { slope: 0.08, gap: 160 },
+    coal: { slope: 1.1, min: 0.35, gap: 120 }
+};
+
+function shuffle(list, rand) {
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+}
+
+// One prop's description at x: { type, x, y (the top of the ground there), ...its size }. terrain/build.js
+// turns it into bodies, and the ghost draws its outline.
+function describeProp(type, kind, x, points, rand) {
+    const y = surfaceAt(points, x) - GROUND_HALF;
+    if (type === 'tree') return { type, x, y, h: 40 + rand() * 30, r: 16 + rand() * 10 };
+    if (type === 'pine') return { type, x, y, h: 60 + rand() * 40 };
+    if (type === 'palm') return { type, x, y, h: 60 + rand() * 30, lean: (rand() - 0.5) * 0.5 };
+    if (type === 'rock') return { type, x, y, s: kind === 'mountains' ? 22 + rand() * 16 : 14 + rand() * 10, angle: rand() * Math.PI * 2 };
+    if (type === 'crate') return { type, x, y, s: 28 + rand() * 10 };
+    if (type === 'bump') return { type, x, y, w: 64 };
+    return { type, x, y, n: 3 + Math.floor(rand() * 2) }; // a coal seam of n blocks running down the face
+}
+
+// Trees, rocks, crates and the rest for a kind, on spots gentle enough for each, clear of ponds and each other
+function planProps(kind, points, ponds, seed) {
+    const want = PROPS[kind];
+    if (!want || points.length < 3) return [];
+    // Clear of the ends (and of the tool rail when the land runs off the left edge)
+    const margin = Math.min(100, (points[points.length - 1].x - points[0].x) * 0.12);
+    const x0 = points[0].x + margin;
+    const x1 = points[points.length - 1].x - margin;
+    if (x1 - x0 < 120) return [];
+    const rand = rng(seed * 1.37 + 0.71);
+    const scale = Math.max(0.3, Math.min(1.4, (x1 - x0) / 1200));
+    const ys = points.map(p => p.y);
+    const high = Math.min(...ys);
+    const low = Math.max(...ys);
+    const wet = x => ponds.some(p => x > p.x0 - 30 && x < p.x1 + 30);
+    const slopeAt = x => Math.abs(surfaceAt(points, x + 6) - surfaceAt(points, x - 6)) / 12;
+    const taken = [];
+    const props = [];
+    for (const [type, n] of Object.entries(want)) {
+        const rule = PROP_RULES[type];
+        let spots = [];
+        for (let x = x0; x <= x1; x += 8) {
+            const s = slopeAt(x);
+            if (s > rule.slope || s < (rule.min || 0) || wet(x)) continue;
+            // A coal seam shows in a face partway up, not at the foot or the summit
+            if (type === 'coal') {
+                const y = surfaceAt(points, x);
+                if (y < high + (low - high) * 0.2 || y > high + (low - high) * 0.85) continue;
+            }
+            spots.push(x);
+        }
+        if (type === 'palm' && ponds.length > 0) {
+            // Palms grow by the water first, then wherever there is room
+            const byWater = x => ponds.some(p => Math.min(Math.abs(x - p.x0), Math.abs(x - p.x1)) < 110);
+            spots = [...shuffle(spots.filter(byWater), rand), ...shuffle(spots.filter(x => !byWater(x)), rand)];
+        } else {
+            shuffle(spots, rand);
+        }
+        const count = Math.max(1, Math.round(n * scale));
+        let placed = 0;
+        for (const x of spots) {
+            if (placed >= count) break;
+            if (taken.some(t => Math.abs(t - x) < rule.gap)) continue;
+            taken.push(x);
+            placed++;
+            props.push(describeProp(type, kind, x, points, rand));
+        }
+    }
+    return props;
+}
+
+// What a landscape will hold besides its ground: ponds in its dips (an ice lake's water, a volcano's lava),
+// an ice lake's slab, a mountain range's snow and the props. opts.ponds: whether to fill dips with water;
+// opts.props: whether to dress it; opts.seed: which trees and rocks go where.
+const POND_COUNT = { hills: 1, dunes: 2, draw: 2, mountains: 1 };
+
+export function planTerrain(kind, points, { ponds = true, props = true, seed = 1 } = {}) {
+    const plan = { kind, points, ponds: [], slab: null, snow: [], props: [] };
     if (points.length < 3) return plan;
     if (kind === 'icelake') {
         const lake = dips(points, { minDepth: 8, minWidth: 60 })[0];
@@ -229,8 +379,14 @@ export function planTerrain(kind, points, { ponds = true } = {}) {
             // The ice rests on both banks, its underside at the water line
             plan.slab = { x0: lake.x0 - 18, x1: lake.x1 + 18, y: lake.waterY - 6 };
         }
-        return plan;
+    } else if (kind === 'volcano') {
+        // Lava in the crater: the highest hollow
+        const crater = dips(points, { minDepth: 8, minWidth: 24 }).sort((a, b) => a.floorY - b.floorY)[0];
+        if (crater) plan.ponds.push({ ...crater, fluid: 'lava' });
+    } else if (ponds && POND_COUNT[kind]) {
+        plan.ponds = dips(points).slice(0, POND_COUNT[kind]);
     }
-    if (ponds && POND_COUNT[kind]) plan.ponds = dips(points).slice(0, POND_COUNT[kind]);
+    if (kind === 'mountains') plan.snow = snowRuns(points);
+    if (props) plan.props = planProps(kind, points, plan.ponds, seed);
     return plan;
 }

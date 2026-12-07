@@ -204,6 +204,45 @@ function tracePond(pts, pond) {
     ctx.closePath();
 }
 
+// Faint outlines of the trees, rocks and the rest a release would add
+function ghostProps(props) {
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#d4d4d8';
+    ctx.beginPath();
+    for (const p of props) {
+        if (p.type === 'tree' || p.type === 'pine' || p.type === 'palm') {
+            const top = p.y - p.h;
+            const lean = p.type === 'palm' ? p.lean * p.h : 0;
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + lean, top + (p.type === 'tree' ? 0 : p.h * 0.3));
+            if (p.type === 'tree') {
+                ctx.moveTo(p.x + p.r, top - p.r * 0.35);
+                ctx.arc(p.x, top - p.r * 0.35, p.r, 0, Math.PI * 2);
+            } else if (p.type === 'pine') {
+                ctx.moveTo(p.x, top);
+                ctx.lineTo(p.x - p.h * 0.3, p.y - p.h * 0.22);
+                ctx.lineTo(p.x + p.h * 0.3, p.y - p.h * 0.22);
+                ctx.closePath();
+            } else {
+                ctx.moveTo(p.x + lean - 30, top + 14);
+                ctx.quadraticCurveTo(p.x + lean, top - 14, p.x + lean + 30, top + 14);
+            }
+        } else if (p.type === 'rock') {
+            ctx.moveTo(p.x + p.s / 2, p.y - p.s / 2);
+            ctx.arc(p.x, p.y - p.s / 2, p.s / 2, 0, Math.PI * 2);
+        } else if (p.type === 'crate') {
+            ctx.rect(p.x - p.s / 2, p.y - p.s, p.s, p.s);
+        } else if (p.type === 'bump') {
+            ctx.moveTo(p.x - p.w / 2, p.y);
+            ctx.quadraticCurveTo(p.x, p.y - 14, p.x + p.w / 2, p.y);
+        } else if (p.type === 'coal') {
+            ctx.rect(p.x - 12, p.y + 6, 24, 14);
+        }
+    }
+    ctx.stroke();
+}
+
 export function drawTerrainGhost() {
     const plan = terrainPlanPreview();
     const pts = plan ? plan.points : [];
@@ -234,10 +273,10 @@ export function drawTerrainGhost() {
         ctx.strokeStyle = '#e4e4e7';
         ctx.stroke();
         ctx.setLineDash([]);
-        // Its ponds, and an ice lake's slab
+        // Its ponds (a volcano's lava), an ice lake's slab, snow and props
         ctx.globalAlpha = 0.35;
-        ctx.fillStyle = '#38bdf8';
         plan.ponds.forEach(pond => {
+            ctx.fillStyle = pond.fluid === 'lava' ? '#f97316' : '#38bdf8';
             tracePond(pts, pond);
             ctx.fill();
         });
@@ -250,6 +289,15 @@ export function drawTerrainGhost() {
             ctx.lineTo(plan.slab.x1, plan.slab.y);
             ctx.stroke();
         }
+        ctx.globalAlpha = 0.7;
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = surfaceColor('snow');
+        (plan.snow || []).forEach(run => {
+            ctx.beginPath();
+            run.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - GROUND_HALF) : ctx.moveTo(p.x, p.y - GROUND_HALF)));
+            ctx.stroke();
+        });
+        ghostProps(plan.props || []);
     } else if (state.terrainDrag) {
         // Still too short, or a drawn line just started: show the raw drag
         const raw = state.terrainKind === 'draw' ? state.terrainDrag.raw : [state.terrainDrag.start, state.terrainDrag.end];

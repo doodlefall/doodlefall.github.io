@@ -12,19 +12,27 @@ import { showToast } from '../ui/toast.js';
 export const TERRAIN_KINDS = {
     hills: {
         label: 'Hills', emoji: '⛰️', surface: 'earth', loose: false,
-        hint: 'Drag across the world: rolling hills from where you press to where you let go, with a pond in the deepest dip.'
+        hint: 'Drag across the world: rolling hills from where you press to where you let go, with a pond in the deepest dip, trees and rocks.'
     },
     dunes: {
         label: 'Dunes', emoji: '🏜️', surface: 'sand', loose: true,
-        hint: 'Sand dunes with gentle windward slopes and steep lee faces, loose sand on the crests and an oasis or two in the hollows.'
+        hint: 'Sand dunes with gentle windward slopes and steep lee faces, loose sand on the crests and an oasis or two with palms.'
     },
     road: {
         label: 'Road', emoji: '🛣️', surface: 'asphalt', loose: false,
-        hint: 'A road with low rolls. Its grade follows your drag, kept gentle enough to drive up.'
+        hint: 'A road with low rolls, wooden crates to smash and a rubber speed bump. Its grade follows your drag, kept gentle enough to drive up.'
     },
     icelake: {
         label: 'Ice Lake', emoji: '🧊', surface: 'earth', loose: false,
-        hint: 'A lake between two banks with a slab of ice across it. Cars slide over it; heat melts it into the water.'
+        hint: 'A lake between two banks with a slab of ice across it and pines on the banks. Cars slide over it; heat melts it into the water.'
+    },
+    mountains: {
+        label: 'Mountains', emoji: '🏔️', surface: 'stone', loose: false,
+        hint: 'Tall, steep stone peaks with snow on top, boulders on the ledges, pines and a coal seam in one face.'
+    },
+    volcano: {
+        label: 'Volcano', emoji: '🌋', surface: 'stone', loose: false,
+        hint: 'One stone cone with a crater of lava at the top. Pour water in and the lava turns to obsidian.'
     },
     draw: {
         label: 'Draw', emoji: '✏️', surface: null, loose: null,
@@ -36,6 +44,7 @@ export const TERRAIN_KIND_NAMES = Object.keys(TERRAIN_KINDS);
 const MIN_SPAN = 60; // px: a shorter drag makes nothing
 const FILL_BASE = 0.8; // Fill width puts the base line this far down the world
 const FILL_LAKE_BASE = 0.62; // ...higher for a lake, so there is room for its basin
+const FILL_PEAK_BASE = 0.88; // ...lower for mountains and a volcano, so they have room to rise
 
 function options() {
     return { height: state.terrainHeight, roughness: state.terrainRoughness, seed: state.terrainSeed };
@@ -43,7 +52,8 @@ function options() {
 
 // Ponds, ice and loose sand for a surface, with its water fitted into the drop budget
 function planFor(kind, points) {
-    return fitPlan(planTerrain(kind, points, { ponds: state.terrainPonds }), { loose: state.terrainLoose });
+    const opts = { ponds: state.terrainPonds, props: state.terrainProps, seed: state.terrainSeed };
+    return fitPlan(planTerrain(kind, points, opts), { loose: state.terrainLoose });
 }
 
 // Picking a kind brings its own surface and loose sand (Draw keeps whatever was picked)
@@ -88,7 +98,8 @@ export function terrainPlanPreview() {
     const drag = state.terrainDrag;
     if (!drag) return null;
     const key = [state.terrainKind, drag.start.x, drag.start.y, drag.end.x, drag.end.y, drag.raw.length,
-        state.terrainHeight, state.terrainRoughness, state.terrainSeed, state.terrainPonds, state.terrainLoose].join(',');
+        state.terrainHeight, state.terrainRoughness, state.terrainSeed, state.terrainPonds, state.terrainLoose,
+        state.terrainProps].join(',');
     if (planCache.key !== key) {
         const points = terrainPreview();
         planCache = { key, plan: points.length >= 2 ? planFor(state.terrainKind, points) : null };
@@ -99,13 +110,15 @@ export function terrainPlanPreview() {
 // Build a plan, unless its ground would land inside something loose. Once built it says done (when given
 // a message), or why some water was left out, which matters more.
 function placePlan(plan, addDrawn, done = null) {
-    const { ground, drops, note } = buildTerrain(plan, state.terrainSurface);
+    const { ground, drops, props, note } = buildTerrain(plan, state.terrainSurface);
     if (ground.length === 0) return false;
     if (overlapsScene(ground)) {
         showToast('Something loose is in the way: move it or erase it first');
         return false;
     }
-    const built = addDrawn([{ bodies: [...ground, ...drops], constraints: [] }]).length > 0;
+    // A tree or rock that would land in something already there is simply left out, all of it
+    const clear = props.filter(bodies => !overlapsScene(bodies)).flat();
+    const built = addDrawn([{ bodies: [...ground, ...clear, ...drops], constraints: [] }]).length > 0;
     if (built && (note || done)) showToast(note || done);
 }
 
@@ -126,7 +139,8 @@ export function terrainPointerUp(pt, addDrawn) {
 // so it makes hills)
 export function fillTerrainWidth(addDrawn) {
     const kind = state.terrainKind === 'draw' ? 'hills' : state.terrainKind;
-    const y = WORLD.h * (kind === 'icelake' ? FILL_LAKE_BASE : FILL_BASE);
+    const base = kind === 'icelake' ? FILL_LAKE_BASE : kind === 'mountains' || kind === 'volcano' ? FILL_PEAK_BASE : FILL_BASE;
+    const y = WORLD.h * base;
     // The ends run off the world's edges, so there is nothing to ease into
     const points = profile(kind, -20, WORLD.w + 20, y, y, { ...options(), easeEnds: false });
     const plan = planFor(kind, points);

@@ -27,9 +27,11 @@ export const SURFACES = {
     wood: { material: 'wood', fill: '#78350f', hint: 'Boardwalk ground. It burns: lava or fire eats it away.' },
     metal: { material: 'metal', fill: '#475569', hint: 'Smooth metal: less grip, and it carries heat a long way.' },
     glass: { material: 'glass', fill: '#0c4a6e', hint: 'See-through ground that shatters under a hard landing.' },
-    coal: { material: 'coal', fill: '#1c1917', hint: 'A coal seam: hard to light, then it burns long and hot.' }
+    coal: { material: 'coal', fill: '#1c1917', hint: 'A coal seam: hard to light, then it burns long and hot.' },
+    // Not in the picker: the snow Mountains lay on their peaks, white ice that melts like ice does
+    snow: { label: 'Snow', emoji: '❄️', material: 'ice', color: '#f1f5f9', fill: '#0e7490', hidden: true, hint: 'Snow on the peaks.' }
 };
-export const SURFACE_NAMES = Object.keys(SURFACES);
+export const SURFACE_NAMES = Object.keys(SURFACES).filter(n => !SURFACES[n].hidden);
 
 export function surfaceLabel(name) {
     const s = SURFACES[name] || SURFACES.earth;

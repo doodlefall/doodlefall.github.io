@@ -51,7 +51,7 @@ export const TOOL_META = {
     },
     terrain: {
         title: 'Terrain',
-        desc: 'Drag across the world to lay down hills, dunes, a road or an ice lake, or draw the ground line yourself. The earth fills in underneath.',
+        desc: 'Drag across the world to lay down hills, dunes, a road, an ice lake, mountains or a volcano, or draw the ground line yourself. The earth fills in underneath.',
         cursor: 'crosshair'
     },
     car: {

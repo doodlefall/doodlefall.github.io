@@ -187,7 +187,11 @@ function drawStroke(b, meta, mat, fade) {
         ctx.setLineDash(dash || []);
         ctx.stroke();
     };
-    switch (name) {
+    switch (meta.leaf ? 'leaf' : name) {
+        case 'leaf':
+            // A palm frond: a pale rib down the middle
+            line(Math.max(1, t * 0.25), 'rgba(236,252,203,0.45)');
+            break;
         case 'wood':
             line(t * 0.55, 'rgba(120,53,15,0.45)');
             line(Math.max(1, t * 0.12), 'rgba(69,26,3,0.5)', [14, 7, 4, 7]);
@@ -241,7 +245,8 @@ function drawSolid(b, meta, mat, fade) {
         ctx.rotate(b.angle);
         const e = localExtent(b);
         const rand = bodyRng(b.id);
-        PAINTERS[name] && PAINTERS[name](e, rand, meta, b);
+        const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
+        if (painter) painter(e, rand, meta, b);
         const char = charOf(meta);
         if (char > 0) {
             ctx.fillStyle = `rgba(28,25,23,${0.75 * char})`;
@@ -294,6 +299,10 @@ function speckles(e, rand, count, colors, size) {
 }
 
 const PAINTERS = {
+    // Leaves (wooden, so they burn, but green): light and dark dabs of foliage
+    leaf(e, rand) {
+        speckles(e, rand, Math.min(26, Math.round((e.w * e.h) / 70)), ['rgba(190,242,100,0.35)', 'rgba(5,46,22,0.35)'], 2.4);
+    },
     wood(e, rand) {
         // Grain along the long side, slightly wavy, and a knot or two on bigger pieces
         const along = e.w >= e.h;

@@ -1,8 +1,10 @@
 // Turning a terrain plan into bodies: fixed strokes along the surface, made of the chosen surface, plus
-// water in its dips, loose sand on its crests and an ice lake's slab.
-import { Composite, world } from '../core/engine.js';
-import { createStrokeRigidBody } from '../physics/factories.js';
+// water (or lava) in its dips, loose sand on its crests, an ice lake's slab, snow on peaks and the props:
+// trees, rocks, crates, speed bumps and coal seams, all made of the game's materials.
+import { Body, Composite, world } from '../core/engine.js';
+import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
+import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { GROUND_HALF, surfaceAt } from './generate.js';
 import { applySurface, surfaceColor } from './surfaces.js';
 
@@ -18,10 +20,12 @@ export const TERRAIN_DROP_BUDGET = 350;
 const GRAIN_BUDGET = 150; // of those, loose sand grains
 const WORLD_FLUID_LIMIT = 1500;
 const BASE_SIZE = 14; // drops are sized like the liquid tool's at the default brush size (as kit.pool does)
+const PROP_BUDGET = 25; // loose props (rocks, crates) per landscape
+const SNOW_THICKNESS = 10;
 
 // The ground along these points (left to right): a list of fixed stroke bodies whose ends overlap, so
 // nothing catches on a seam. Each one carries customMeta.terrain, which the renderer fills under.
-export function buildGround(points, surface) {
+export function buildGround(points, surface, thickness = GROUND_THICKNESS) {
     if (points.length < 2) return [];
     // Few, long chunks for wide terrain rather than many short ones
     const per = Math.max(CHUNK_POINTS, Math.ceil((points.length - 1) / MAX_CHUNKS) + 1);
@@ -29,7 +33,7 @@ export function buildGround(points, surface) {
     for (let start = 0; start < points.length - 1; start += per - 1) {
         const chunk = points.slice(start, start + per);
         if (chunk.length < 2) break;
-        const body = createStrokeRigidBody(chunk, GROUND_THICKNESS, surfaceColor(surface), true, GROUND_EPSILON);
+        const body = createStrokeRigidBody(chunk, thickness, surfaceColor(surface), true, GROUND_EPSILON);
         if (!body) continue;
         applySurface(body, surface);
         bodies.push(body);
@@ -48,19 +52,20 @@ function groundTop(points, x, r) {
     return top;
 }
 
-const WATER_R = BASE_SIZE * FLUID_TYPES.water.radius;
-const SAND_R = BASE_SIZE * FLUID_TYPES.sand.radius;
+const dropRadius = kind => BASE_SIZE * FLUID_TYPES[kind].radius;
+const SAND_R = dropRadius('sand');
 
-// Where a pond's drops go: rows from the bottom up to its water line, each a list of { x, y }
+// Where a pond's drops go: rows from the bottom up to its water line, each a list of { x, y, kind }
 function pondRows(points, pond) {
-    const r = WATER_R;
+    const kind = pond.fluid || 'water';
+    const r = dropRadius(kind);
     const step = r * 2 + 0.6;
     const rows = [];
     for (let y = pond.floorY - r - 1; y >= pond.waterY + r; y -= step) {
         const row = [];
         for (let x = pond.x0 + r; x <= pond.x1 - r; x += step) {
             const top = groundTop(points, x, r * 0.8);
-            if (top !== null && y + r + 1 <= top) row.push({ x, y });
+            if (top !== null && y + r + 1 <= top) row.push({ x, y, kind });
         }
         if (row.length > 0) rows.push(row);
     }
@@ -93,7 +98,7 @@ function looseSpots(points, budget) {
         const slope = Math.abs((surfaceAt(points, x + 4) || y) - (surfaceAt(points, x - 4) || y)) / 8;
         if (slope > 0.65) continue; // past sand's angle of repose (about 33°) they would only slide off
         const top = groundTop(points, x, r);
-        if (top !== null) spots.push({ x, y: top - r - 1 });
+        if (top !== null) spots.push({ x, y: top - r - 1, kind: 'sand' });
     }
     return spots;
 }
@@ -133,7 +138,8 @@ export function fitPlan(plan, { loose = false } = {}) {
             ponds.push(pond);
         } else {
             const top = kept[kept.length - 1];
-            ponds.push({ ...pond, waterY: top[0].y - WATER_R - 0.5, x0: top[0].x - WATER_R, x1: top[top.length - 1].x + WATER_R });
+            const r = dropRadius(pond.fluid || 'water');
+            ponds.push({ ...pond, waterY: top[0].y - r - 0.5, x0: top[0].x - r, x1: top[top.length - 1].x + r });
         }
     }
     let slab = plan.slab;
@@ -161,14 +167,158 @@ function fluidsInWorld() {
     return n;
 }
 
-// Everything a fitted plan (see fitPlan) needs. ground: the fixed bodies (checked for overlap before
-// building); drops: water and sand; note: why some water was left out, if it was
+// Snow along a mountain's peaks: thin fixed ice lying on the ground, not filled under
+function buildSnow(run) {
+    const top = run.map(p => ({ x: p.x, y: p.y - GROUND_HALF + SNOW_THICKNESS / 2 - 2 }));
+    return buildGround(top, 'snow', SNOW_THICKNESS).map(body => {
+        body.customMeta.terrain.fill = false;
+        return body;
+    });
+}
+
+// Trees are scenery: fixed, and things pass through them (a car isn't stopped dead by a trunk), but heat
+// still reaches them, so they burn. Leaves keep their own green over wood's colour, saved and loaded too.
+export function setScenery(body) {
+    body.isSensor = true;
+    body.parts.forEach(part => { part.isSensor = true; });
+    body.customMeta.scenery = true;
+    return body;
+}
+
+const LEAVES = ['#15803d', '#16a34a', '#166534'];
+const PALM_LEAF = '#65a30d';
+
+function wood(body, leaf = null) {
+    if (!body) return null;
+    applyMaterial(body, 'wood');
+    if (leaf) {
+        body.customMeta.leaf = true;
+        body.customMeta.color = leaf;
+    }
+    return setScenery(body);
+}
+
+const woodStroke = (pts, thickness, leaf = null) => wood(createStrokeRigidBody(pts, thickness, MATERIALS.wood.color, true), leaf);
+const leafBall = (x, y, r, leaf) => wood(createPrimitiveShape('circle', x, y, r * 2, r * 2, leaf, true), leaf);
+
+// An upward triangle whose base is centred on (x, y): the factory's triangles point left, so it is turned
+function leafTier(x, y, R, leaf) {
+    const body = createPrimitiveShape('triangle', x, y - R / 2, R / 0.58, R / 0.58, leaf, true);
+    if (body) Body.setAngle(body, -Math.PI / 6);
+    return wood(body, leaf);
+}
+
+function tree(p) {
+    const top = p.y - p.h;
+    return [
+        woodStroke([{ x: p.x, y: p.y + 6 }, { x: p.x, y: top }], 8),
+        leafBall(p.x - p.r * 0.75, top + p.r * 0.15, p.r * 0.72, LEAVES[1]),
+        leafBall(p.x + p.r * 0.75, top + p.r * 0.2, p.r * 0.68, LEAVES[2]),
+        leafBall(p.x, top - p.r * 0.35, p.r, LEAVES[0])
+    ];
+}
+
+function pine(p) {
+    const base = p.y - p.h * 0.22;
+    const low = p.h * 0.34;
+    const high = p.h * 0.26;
+    return [
+        woodStroke([{ x: p.x, y: p.y + 6 }, { x: p.x, y: base - low * 0.5 }], 7),
+        leafTier(p.x, base, low, LEAVES[2]),
+        leafTier(p.x, base - low * 0.8, high, LEAVES[0])
+    ];
+}
+
+function palm(p) {
+    const tx = p.x + p.lean * p.h;
+    const ty = p.y - p.h;
+    const trunk = woodStroke([{ x: p.x, y: p.y + 6 }, { x: p.x + p.lean * p.h * 0.35, y: p.y - p.h * 0.5 }, { x: tx, y: ty }], 7);
+    // Fronds fan out from the top and droop at their tips
+    const fronds = [-2.8, -2.2, -1.57, -0.95, -0.35].map(a => {
+        const len = 34 + Math.abs(Math.cos(a)) * 8;
+        const dx = Math.cos(a);
+        return woodStroke([
+            { x: tx, y: ty },
+            { x: tx + dx * len * 0.55, y: ty + Math.sin(a) * len * 0.55 - 4 },
+            { x: tx + dx * len, y: ty + Math.sin(a) * len * 0.4 + len * 0.3 }
+        ], 5, PALM_LEAF);
+    });
+    return [trunk, ...fronds];
+}
+
+// A loose block of a material resting on the ground at x (above the highest point under it)
+function looseBlock(points, kind, x, w, h, material, angle = 0) {
+    const reach = Math.max(w, h) * 0.56; // a little past the factory's pentagon radius, whatever its turn
+    const top = groundTop(points, x, reach);
+    if (top === null) return null;
+    const body = createPrimitiveShape(kind, x, top - reach - 1, w, h, MATERIALS[material].color, false);
+    if (!body) return null;
+    applyMaterial(body, material);
+    if (angle) Body.setAngle(body, angle);
+    return body;
+}
+
+// A rubber hump across a road
+function bump(points, p) {
+    const at = x => surfaceAt(points, x) - GROUND_HALF;
+    const pts = [{ x: p.x - p.w / 2, y: at(p.x - p.w / 2) + 4 }, { x: p.x, y: at(p.x) - 4 }, { x: p.x + p.w / 2, y: at(p.x + p.w / 2) + 4 }];
+    const body = createStrokeRigidBody(pts, 10, MATERIALS.rubber.color, true);
+    return body ? applyMaterial(body, 'rubber') : null;
+}
+
+// Coal blocks set into a mountain face, one after another down the slope, poking out of the stone
+function coalSeam(points, p) {
+    const blocks = [];
+    const dir = (surfaceAt(points, p.x + 6) || 0) > (surfaceAt(points, p.x - 6) || 0) ? 1 : -1; // downhill
+    for (let i = 0, x = p.x; i < p.n; i++) {
+        const y = surfaceAt(points, x);
+        const ahead = surfaceAt(points, x + 6);
+        const behind = surfaceAt(points, x - 6);
+        if (y === null || ahead === null || behind === null) break;
+        const angle = Math.atan2(ahead - behind, 12);
+        const body = createPrimitiveShape('rectangle', x, y - 2, 24, 14, MATERIALS.coal.color, true);
+        if (!body) break;
+        Body.setAngle(body, angle);
+        blocks.push(applyMaterial(body, 'coal'));
+        x += dir * 23 * Math.cos(angle);
+    }
+    return blocks;
+}
+
+// The plan's props as bodies, one list per prop (a tree is its trunk and leaves), loose ones (rocks,
+// crates) within the budget
+function buildProps(plan) {
+    const props = [];
+    let loose = 0;
+    for (const p of plan.props || []) {
+        let bodies;
+        if (p.type === 'tree') bodies = tree(p);
+        else if (p.type === 'pine') bodies = pine(p);
+        else if (p.type === 'palm') bodies = palm(p);
+        else if (p.type === 'bump') bodies = [bump(plan.points, p)];
+        else if (p.type === 'coal') bodies = coalSeam(plan.points, p);
+        else if (loose < PROP_BUDGET) {
+            loose++;
+            bodies = [p.type === 'rock'
+                ? looseBlock(plan.points, 'pentagon', p.x, p.s, p.s, 'stone', p.angle)
+                : looseBlock(plan.points, 'rectangle', p.x, p.s, p.s, 'wood')];
+        }
+        if (!bodies || bodies.some(b => !b)) continue; // all of a prop or none of it
+        props.push(bodies);
+    }
+    return props;
+}
+
+// Everything a fitted plan (see fitPlan) needs. ground: the fixed ground, slab and snow (checked for overlap
+// before building); drops: water, lava and sand; props: trees, rocks and the rest, a list of bodies for each
+// (so a tree can be left out whole if it would land in something); note: why some water was left out
 export function buildTerrain(plan, surface) {
     const ground = buildGround(plan.points, surface);
     if (plan.slab) {
         const slab = buildSlab(plan.slab);
         if (slab) ground.push(slab);
     }
+    for (const run of plan.snow || []) ground.push(...buildSnow(run));
     const grains = plan.grains || [];
     const water = plan.water || [];
     let drops = [];
@@ -176,11 +326,8 @@ export function buildTerrain(plan, surface) {
     if (grains.length + water.length > 0 && fluidsInWorld() > WORLD_FLUID_LIMIT) {
         note = 'The world already holds a lot of water and sand, so this one comes dry';
     } else {
-        drops = [
-            ...grains.map(p => makeFluidDrop(p.x, p.y, 'sand', SAND_R)),
-            ...water.map(p => makeFluidDrop(p.x, p.y, 'water', WATER_R))
-        ];
+        drops = [...grains, ...water].map(p => makeFluidDrop(p.x, p.y, p.kind, dropRadius(p.kind)));
         if (plan.partial) note = 'Big ponds are only partly filled, to keep the game smooth';
     }
-    return { ground, drops, note };
+    return { ground, drops, props: buildProps(plan), note };
 }

@@ -1,5 +1,5 @@
 // The Terrain tool's inspector panel: kind and surface chips, height and roughness sliders, the seed and its
-// dice, the Ponds and Loose sand toggles, and Fill width. Everything lands in state.terrain*, which the tool builds from.
+// dice, the Ponds, Loose sand and Props toggles, and Fill width. Everything lands in state.terrain*, which the tool builds from.
 import { state } from '../core/state.js';
 import { addDrawn } from '../input/pointer.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -13,7 +13,8 @@ const CHIP_OFF = 'flex items-center justify-center h-8 rounded-lg text-lg bg-whi
 const MAX_SEED = 99999;
 const TOGGLES = [
     ['terrainPonds', '💧 Ponds', 'Water in the dips (an ice lake always has its water)'],
-    ['terrainLoose', '⏳ Loose sand', 'Loose sand grains on the crests, for wheels to kick up']
+    ['terrainLoose', '⏳ Loose sand', 'Loose sand grains on the crests, for wheels to kick up'],
+    ['terrainProps', '🌲 Props', 'Trees, rocks, crates, speed bumps and coal seams']
 ];
 
 function buttons(containerId, entries, cls) {
