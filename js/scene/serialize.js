@@ -8,6 +8,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
+import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
 import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
 import { applySurface } from '../terrain/surfaces.js';
@@ -256,7 +257,7 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
@@ -267,6 +268,7 @@ export function deserializeScene(data) {
                 applyMaterial(body, material);
                 if (meta.obsidian || meta.leaf || material === 'balloon') body.customMeta.color = color;
             }
+            applyTuned(body); // what the Select tool changed, on top of the material
             if (meta.scenery) setScenery(body); // a terrain tree: things pass through it
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
                 body.sleepThreshold = Infinity;

@@ -216,6 +216,10 @@
 
         <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
 
+        <button data-tool="select" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Select (click, shift-click, or drag a box) and change what's selected">
+            <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
+        </button>
+
         <button data-tool="grab" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Grab & Move/Fling Objects (Works in 0G & Gravity!)">
             <i data-lucide="hand" class="w-5 h-5"></i>
         </button>
@@ -469,6 +473,48 @@
             </div>
 
             <!-- Note Block Sub-options -->
+            <!-- Select tool: the selection's properties (ui/select-panel.js) -->
+            <div id="selectOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <div class="flex items-center justify-between">
+                    <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Selection</label>
+                    <span id="selectCount" class="text-[11px] font-mono-code text-sky-300"></span>
+                </div>
+                <p id="selectEmpty" class="text-[10px] text-zinc-400 leading-snug">Nothing selected. Click an object, shift-click to add more, or drag a box across several.</p>
+                <div id="selectProps" class="hidden flex-col gap-2">
+                    <span class="text-xs text-zinc-300">Material</span>
+                    <div id="selectMaterials" class="grid grid-cols-5 gap-1"></div>
+                    <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                        <span class="text-xs text-zinc-300">Fixed in place</span>
+                        <input id="selectFixedToggle" type="checkbox" class="sr-only peer">
+                        <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-indigo-500"></div>
+                    </label>
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Bounciness</span>
+                        <span id="selectBounceVal" class="text-xs font-mono-code text-pink-300"></span>
+                    </div>
+                    <input id="selectBounceSlider" type="range" min="0" max="1.2" step="0.05" value="0.65">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Friction</span>
+                        <span id="selectFrictionVal" class="text-xs font-mono-code text-amber-300"></span>
+                    </div>
+                    <input id="selectFrictionSlider" type="range" min="0" max="1" step="0.05" value="0.15">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-zinc-300">Weight</span>
+                        <span id="selectWeightVal" class="text-xs font-mono-code text-emerald-300"></span>
+                    </div>
+                    <input id="selectWeightSlider" type="range" min="-1" max="1" step="0.05" value="0">
+                    <label class="flex items-center justify-between">
+                        <span id="selectColorLabel" class="text-xs text-zinc-300">Colour</span>
+                        <input id="selectColor" type="color" value="#38bdf8" class="w-10 h-6 rounded bg-transparent cursor-pointer" aria-label="Colour of the selection">
+                    </label>
+                    <div class="grid grid-cols-2 gap-1.5 pt-1">
+                        <button id="selectDeselectBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer">Deselect</button>
+                        <button id="selectDeleteBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-red-500/70 hover:bg-red-500 text-white cursor-pointer" title="Delete (or Backspace)">Delete</button>
+                    </div>
+                    <p id="selectHint" class="text-[10px] text-zinc-400 leading-snug"></p>
+                </div>
+            </div>
+
             <div id="noteOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Note Pitch</label>
                 <div class="grid grid-cols-4 gap-1.5">

@@ -73,6 +73,8 @@ export const state = {
     grabPrevPos: { x: 0, y: 0 },
     grabVelocity: { x: 0, y: 0 },
     grabbedToy: null, // a black/white hole or portal end being dragged
+    selection: [], // the Select tool's selected bodies (tools/select.js)
+    selectDrag: null, // { mode: 'move' | 'box', ... } while the Select tool drags
     pointerPos: { x: 0, y: 0 },
     // History & Entity registries
     actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }

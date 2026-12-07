@@ -19,6 +19,7 @@ import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
+import { selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
@@ -167,6 +168,11 @@ function handlePointerDown(e) {
     if (tool === 'eraser') {
         state.isDrawing = true;
         eraseAtPoint(pt);
+        return;
+    }
+
+    if (tool === 'select') {
+        selectPointerDown(pt, state.shiftHeld || e.shiftKey);
         return;
     }
 
@@ -349,6 +355,11 @@ function handlePointerMove(e) {
         return;
     }
 
+    if (state.selectDrag) {
+        selectPointerMove(pt);
+        return;
+    }
+
     // Active object grabbing (either Grab tool or right-click quick-grab)
     if (state.grabbedBody) {
         const targetX = pt.x - state.grabOffset.x;
@@ -464,6 +475,11 @@ function handlePointerUpInner(e) {
     if (state.editorDrag) {
         editorPointerUp(pt, addDrawn);
         autoSaveScene();
+        return;
+    }
+
+    if (state.selectDrag) {
+        selectPointerUp();
         return;
     }
 

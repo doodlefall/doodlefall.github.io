@@ -19,6 +19,7 @@ import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { initCarPanel } from './car-panel.js';
 import { initTerrainPanel } from './terrain-panel.js';
+import { deleteSelection, initSelectPanel, selectAll } from './select-panel.js';
 import { selectTool, setKaleidoscope } from './tools.js';
 import { anyCar, flashHeadlights } from '../tools/car.js';
 
@@ -231,6 +232,7 @@ export function initUiBindings() {
 
     initMaterialPicker();
     initCarPanel();
+    initSelectPanel();
     initTerrainPanel();
     // A level sets the tools up, and leaving it brings back the sandbox's own choices
     window.addEventListener('gravity-sketch:tool-settings', syncMaterialPicker);
@@ -412,6 +414,17 @@ export function initUiBindings() {
             e.preventDefault();
             // The editor builds the level frozen; Test runs it
             if (state.mode !== 'editor') setGravityState(!state.gravityEnabled);
+        }
+        // The Select tool: Delete (or Backspace) removes the selection, Ctrl+A selects everything
+        if (state.activeTool === 'select' && !typingInField()) {
+            if ((e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) {
+                e.preventDefault();
+                deleteSelection();
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+                e.preventDefault();
+                selectAll();
+            }
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();

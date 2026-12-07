@@ -10,6 +10,7 @@ import { autoSaveScene } from './serialize.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 import { resetMaterialState } from '../physics/materials.js';
+import { redoEdits, undoEdits } from '../tools/select.js';
 
 // Returns the joints that went with the removed bodies
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
@@ -66,6 +67,8 @@ export function undoLastAction() {
         if (entry.jellyGroups) state.jellyGroups = state.jellyGroups.filter(g => !entry.jellyGroups.includes(g));
         if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
+        if (entry.edits) undoEdits(entry);
+        if (entry.deleted) restoreDeleted(entry.deleted);
         refundChallengePiece(entry);
         const h = state.actionHistory;
         state.redoStack.push({ entry, orphans, historyLen: h.length, historyTop: h[h.length - 1] });
@@ -106,6 +109,8 @@ export function redoLastAction() {
     if (entry.portal) state.portals.push(entry.portal);
     if (entry.thruster && present.has(entry.thruster.body)) state.thrusters.push(entry.thruster);
     (entry.thrusters || []).forEach(t => { if (present.has(t.body)) state.thrusters.push(t); });
+    if (entry.edits) redoEdits(entry);
+    if (entry.deleted) removeDeleted(entry.deleted);
     state.actionHistory.push(entry);
     wakeAllBodies();
     showToast('Redid last action');
@@ -139,6 +144,43 @@ export function clearCanvas(silent = false) {
         showToast('Canvas Cleared');
         autoSaveScene();
     }
+}
+
+// Removes bodies as the eraser would (a jelly goes whole, a car's body takes the car with it), as one undo
+// step: Undo puts them back with their joints, jellies and rockets
+export function removeBodies(bodies) {
+    const out = new Set(bodies.filter(b => !isLockedInChallenge(b)));
+    for (const b of [...out]) {
+        const meta = b.customMeta || {};
+        if (meta.carLook && meta.carLook.type !== 'trailer') {
+            Composite.allBodies(world).forEach(o => { if (o.customMeta && o.customMeta.car === meta.car) out.add(o); });
+        }
+    }
+    const jellyGroups = state.jellyGroups.filter(g => g.nodes.some(n => out.has(n)));
+    jellyGroups.forEach(g => g.nodes.forEach(n => out.add(n)));
+    if (out.size === 0) return 0;
+    const deleted = { bodies: [...out], constraints: [], jellyGroups, thrusters: state.thrusters.filter(t => out.has(t.body)) };
+    deleted.constraints = removeDeleted(deleted);
+    state.actionHistory.push({ bodies: [], constraints: [], deleted });
+    autoSaveScene();
+    return out.size;
+}
+
+function removeDeleted(deleted) {
+    const joints = removeEntities(deleted.bodies, deleted.constraints, null, null);
+    state.jellyGroups = state.jellyGroups.filter(g => !deleted.jellyGroups.includes(g));
+    return joints;
+}
+
+function restoreDeleted(deleted) {
+    Composite.add(world, deleted.bodies);
+    deleted.bodies.forEach(recordPoseSnapshot);
+    const present = new Set(Composite.allBodies(world));
+    const joints = deleted.constraints.filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
+    if (joints.length > 0) Composite.add(world, joints);
+    deleted.jellyGroups.forEach(g => { if (!state.jellyGroups.includes(g)) state.jellyGroups.push(g); });
+    deleted.thrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
+    wakeAllBodies();
 }
 
 export function eraseAtPoint(pt) {

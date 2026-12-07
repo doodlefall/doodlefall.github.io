@@ -18,6 +18,7 @@ import {
 } from './render/effects.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
+import { drawSelection } from './tools/select.js';
 import { drawTerrain } from './render/terrain.js';
 import { collectConstrainedBodies } from './toys/common.js';
 import { stepPortals } from './toys/portals.js';
@@ -133,6 +134,7 @@ export function renderLoop(now) {
     drawEditorOverlay();
     drawConstraintsAndThrusters();
     drawInteractivePreviewsAndParticles();
+    drawSelection();
     drawShockwaves();
     ctx.translate(-shakeX, -shakeY);
     if (state.timePaused) {

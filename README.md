@@ -61,6 +61,11 @@ Modules only declare things when imported; anything with side effects lives in a
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
+- The **Select** tool (the arrow, at the bottom of the toolbar) changes things already drawn. Click an object,
+  shift-click to add or drop one, or drag across empty space to box-select many (**Ctrl+A** selects everything).
+  The panel sets the selection's material, whether it is fixed in place, its bounciness, friction, weight and
+  colour; every change is one Ctrl+Z. Drag a selected object to move the whole selection, and **Delete** removes
+  it (Ctrl+Z brings it back). A jelly is selected whole; the golden ball and drops of liquid can't be selected.
 - Cars: **D** / **→** drives right, **A** / **←** left (in the air they tilt the car instead), **S** / **↓** brakes, **H** honks.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.

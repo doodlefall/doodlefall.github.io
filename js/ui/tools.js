@@ -2,6 +2,7 @@
 import { canvas } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { MATERIAL_TOOLS } from '../physics/materials.js';
+import { clearSelection } from '../tools/select.js';
 
 export const TOOL_META = {
     freehand: {
@@ -58,6 +59,11 @@ export const TOOL_META = {
         title: 'Car',
         desc: 'Click to drop a car, or drag to set which way it faces and how long it is. Drive with A / D, brake with S.',
         cursor: 'crosshair'
+    },
+    select: {
+        title: 'Select',
+        desc: 'Click an object to change it. Shift-click adds or drops one; drag across empty space to box-select many. Drag a selected object to move the lot; Delete removes them, Ctrl+A selects all.',
+        cursor: 'default'
     },
     grab: {
         title: 'Grab & Move / Fling',
@@ -118,6 +124,7 @@ export const TOOL_META = {
 };
 
 export function selectTool(toolName) {
+    if (toolName !== 'select') clearSelection();
     state.activeTool = toolName;
     canvas.style.cursor = TOOL_META[toolName].cursor;
 
@@ -151,6 +158,7 @@ export function selectTool(toolName) {
     togglePanel('blackholeOptions', toolName === 'blackhole');
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('noteOptions', toolName === 'note');
+    togglePanel('selectOptions', toolName === 'select');
 }
 
 // Kaleidoscope is a mode on top of the current brush, not a tool of its own
