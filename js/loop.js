@@ -18,6 +18,7 @@ import {
 } from './render/effects.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
+import { drawTerrain } from './render/terrain.js';
 import { collectConstrainedBodies } from './toys/common.js';
 import { stepPortals } from './toys/portals.js';
 import { REWIND_EVERY_STEPS, recordRewindSnapshot, stepRewindPlayback, updateRewindUi } from './toys/rewind.js';
@@ -122,6 +123,7 @@ export function renderLoop(now) {
     ctx.clip();
     ctx.translate(shakeX, shakeY);
     drawBackgroundGrid();
+    drawTerrain();
     drawWellsAndPortals();
     drawChallengeGoal();
     drawEditorGoal();

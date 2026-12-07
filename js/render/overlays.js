@@ -3,6 +3,7 @@ import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { mirrorPath, mirrorsOf } from '../input/pointer.js';
 import { carLayout, carPlacement } from '../tools/car.js';
+import { drawTerrainGhost } from './terrain.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 
 // A dashed ghost of the car(s) a release would place (one per kaleidoscope copy)
@@ -95,6 +96,8 @@ export function drawInteractivePreviewsAndParticles() {
         ctx.restore();
         if (state.activeTool === 'car' && state.carStart) drawCarGhost(state.carStart, state.pointerPos);
     }
+    // The Terrain tool's ghost, while dragging and while hovering
+    if (state.activeTool === 'terrain') drawTerrainGhost();
 
     // 1b. Ghost of what a click would place
     if (!state.isDrawing && !state.grabbedBody && state.pointerInCanvas) {

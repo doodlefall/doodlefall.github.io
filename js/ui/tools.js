@@ -49,6 +49,11 @@ export const TOOL_META = {
         desc: 'Click on a dynamic shape and drag in the thrust direction to mount a rocket.',
         cursor: 'crosshair'
     },
+    terrain: {
+        title: 'Terrain',
+        desc: 'Drag across the world to lay down hills, or draw the ground line yourself. The earth fills in underneath.',
+        cursor: 'crosshair'
+    },
     car: {
         title: 'Car',
         desc: 'Click to drop a car, or drag to set which way it faces and how long it is. Drive with A / D, brake with S.',
@@ -138,6 +143,7 @@ export function selectTool(toolName) {
     togglePanel('fluidOptions', toolName === 'fluid');
     togglePanel('materialOptions', MATERIAL_TOOLS.includes(toolName) || toolName === 'crate' || toolName === 'car');
     togglePanel('carOptions', toolName === 'car');
+    togglePanel('terrainOptions', toolName === 'terrain');
     togglePanel('jointOptions', toolName === 'joint');
     togglePanel('thrusterOptions', toolName === 'thruster');
     togglePanel('bombOptions', toolName === 'bomb');

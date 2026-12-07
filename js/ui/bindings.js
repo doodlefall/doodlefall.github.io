@@ -18,6 +18,7 @@ import { setIcon } from './icons.js';
 import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { initCarPanel } from './car-panel.js';
+import { initTerrainPanel } from './terrain-panel.js';
 import { selectTool, setKaleidoscope } from './tools.js';
 import { anyCar, flashHeadlights } from '../tools/car.js';
 
@@ -230,6 +231,7 @@ export function initUiBindings() {
 
     initMaterialPicker();
     initCarPanel();
+    initTerrainPanel();
     // A level sets the tools up, and leaving it brings back the sandbox's own choices
     window.addEventListener('gravity-sketch:tool-settings', syncMaterialPicker);
 

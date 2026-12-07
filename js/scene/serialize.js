@@ -9,6 +9,8 @@ import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factorie
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
+import { GROUND_EPSILON } from '../terrain/build.js';
+import { applySurface } from '../terrain/surfaces.js';
 import { clearCanvas } from './editing.js';
 import { setGravityState } from './simulation.js';
 import { newPortalId } from '../toys/portals.js';
@@ -226,7 +228,10 @@ export function deserializeScene(data) {
                 x: sb.x + (lp.x * cos - lp.y * sin),
                 y: sb.y + (lp.x * sin + lp.y * cos)
             }));
-            body = createStrokeRigidBody(worldPts, meta.thickness || 14, color, sb.isStatic);
+            // Terrain was simplified less than a drawn stroke: rebuild it the same way, or it loses its curves
+            body = meta.terrain
+                ? createStrokeRigidBody(worldPts, meta.thickness || 14, color, sb.isStatic, GROUND_EPSILON)
+                : createStrokeRigidBody(worldPts, meta.thickness || 14, color, sb.isStatic);
         } else if (sb.circleRadius) {
             body = Bodies.circle(sb.x, sb.y, sb.circleRadius, {
                 isStatic: sb.isStatic,
@@ -251,12 +256,14 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
             const material = meta.material || (meta.isGate ? 'wood' : null);
-            if (MATERIALS[material]) {
+            if (meta.terrain && meta.isStroke) {
+                applySurface(body, meta.terrain.surface); // terrain ground: Earth's grip, or its material
+            } else if (MATERIALS[material]) {
                 applyMaterial(body, material);
                 if (meta.obsidian || material === 'balloon') body.customMeta.color = color;
             }

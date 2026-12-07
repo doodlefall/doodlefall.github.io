@@ -138,6 +138,7 @@ function drawRigidBody(b, meta) {
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     if (meta.material && drawMaterialBody(b, meta, meltFade)) return;
+    if (meta.terrain && meta.isStroke) return; // Earth ground: render/terrain.js draws its grass
     ctx.save();
 
     // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)

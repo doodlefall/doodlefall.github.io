@@ -52,11 +52,11 @@ function simplifyPolyline(points, epsilon) {
     return [p1, p2];
 }
 
-// Creates a smooth compound rigid body from a drawn polyline
-export function createStrokeRigidBody(rawPoints, thickness, color, isStatic = false) {
+// Creates a smooth compound rigid body from a drawn polyline. epsilon: how far the simplified line may
+// stray from the drawn one (by default it grows with the thickness; terrain keeps its curves with less)
+export function createStrokeRigidBody(rawPoints, thickness, color, isStatic = false, epsilon = Math.max(3.5, thickness * 0.35)) {
     if (rawPoints.length < 2) return null;
 
-    const epsilon = Math.max(3.5, thickness * 0.35);
     let pts = simplifyPolyline(rawPoints, epsilon);
     // Cap segments to prevent solver jitter on ultra-long strokes
     if (pts.length > 29) {

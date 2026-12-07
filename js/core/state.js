@@ -36,6 +36,13 @@ export const state = {
         booster: false, trailer: false, plow: false, balloons: false
     },
     carStart: null,
+    // The Terrain tool's options (tools/terrain.js, terrain/surfaces.js) and the drag in progress
+    terrainKind: 'hills',
+    terrainSurface: 'earth',
+    terrainHeight: 160,
+    terrainRoughness: 0.45,
+    terrainSeed: 7,
+    terrainDrag: null,
     driveInput: 0, // -1 left (A / ←), 1 right (D / →)
     driveKeys: { left: false, right: false },
     brakeHeld: false, // S / ↓

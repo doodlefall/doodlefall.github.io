@@ -19,6 +19,7 @@ import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
+import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
 import { createNoteBlock, ringNoteBlock } from '../toys/notes.js';
@@ -82,8 +83,9 @@ export function mirrorPath(points) {
 
 // Add what a drawing tool made, as one undo step, unless it would land inside something.
 // items: [{ bodies, constraints, jellyGroup }]. Kaleidoscope copies that cross each other are kept,
-// but they don't collide with each other, so they don't blow apart.
-function addDrawn(items) {
+// but they don't collide with each other, so they don't blow apart. Exported for buttons that build
+// things (the Terrain panel's Fill width).
+export function addDrawn(items) {
     const accepted = [];
     let blocked = 0;
     for (const item of items) {
@@ -240,6 +242,8 @@ function handlePointerDown(e) {
         state.noteStart = pt;
     } else if (tool === 'car') {
         state.carStart = pt;
+    } else if (tool === 'terrain') {
+        terrainPointerDown(pt);
     } else if (tool === 'chain') {
         state.chainBranches = mirrorsOf(pt).map(() => []);
         state.chainLastPt = pt;
@@ -368,6 +372,8 @@ function handlePointerMove(e) {
             addChainNodes(pt);
             state.chainLastPt = pt;
         }
+    } else if (tool === 'terrain') {
+        terrainPointerMove(pt);
     }
 }
 
@@ -511,6 +517,8 @@ function handlePointerUpInner(e) {
             addDrawn(mirrorsOf(at).map((p, i) => buildCar(state.car, p, i % 2 ? -facing : facing, length)));
         }
         state.carStart = null;
+    } else if (tool === 'terrain') {
+        terrainPointerUp(pt, addDrawn); // terrain ignores the kaleidoscope: one landscape at a time
     } else if (tool === 'chain') {
         const nodes = state.chainBranches.flat();
         if (nodes.length > 0) {

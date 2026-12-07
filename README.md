@@ -21,7 +21,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   thrusters, the arena walls.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
-  car types, building, driving).
+  car types, building, driving) and terrain (`js/tools/terrain.js`).
+- `js/terrain/`: terrain shapes (`generate.js`: seeded hills, drawn ground), surfaces (`surfaces.js`) and turning
+  a shape into ground strokes (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -105,6 +107,27 @@ would land inside something is refused like any other drawing. In the brush pane
 Wheels have spokes and a hub, so you can see them turn; bodies have windows and a headlight that flashes when
 you honk. Spinning wheels kick up dust and engines puff exhaust. A car's parts never collide with each other,
 and undo, the eraser, rewind, saving and share links handle a whole car, booster and trailer included.
+
+## Terrain
+
+The Terrain tool (the mountain button, under the platform) lays down ground to drive on. The earth fills in
+under it, down to the bottom of the world.
+
+- **Hills**: drag across the world. The ground starts where you press and ends where you let go, and the
+  heights of those two points set the ground level at each end, so a slanted drag makes a slope. A dashed ghost
+  shows the exact hills before you let go. Slopes stay at 35° or gentler, so cars can climb them.
+- **Draw ground**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so
+  the ground never folds over itself.
+- **Surface**: Earth (grippy dirt with grass on top), Stone, Ice (slippery, melts near heat) or Rubber
+  (bouncy). The materials keep all their reactions.
+- **Height** and **Roughness** shape the hills; the **Seed** picks one landscape out of many (the dice rolls a
+  new one), and the same settings always give the same hills.
+- **Fill width** lays hills across the whole world in one click.
+
+A landscape is one undo step. It can't be laid through something loose: move or erase that first. Terrain may
+cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
+keep terrain, its surface and its shape. Levels don't offer the Terrain tool to the player, but the level editor
+can build with it.
 
 ## Materials
 
