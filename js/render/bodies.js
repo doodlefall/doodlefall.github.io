@@ -139,6 +139,60 @@ function stretchNearWell(b, meta) {
     return best;
 }
 
+// Spikes: a dark strip with sharp teeth standing out on both sides, evenly spaced along the whole line
+const SPIKE_GAP = 11; // px from one tooth to the next
+function drawSpikes(meta, meltFade) {
+    const pts = meta.localPoints;
+    const half = SPIKE_GAP / 2;
+    const tall = meta.thickness * 0.85;
+    const teeth = [];
+    let carry = half;
+    for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1];
+        const len = Math.hypot(pts[k].x - a.x, pts[k].y - a.y);
+        if (len < 0.01) continue;
+        const ux = (pts[k].x - a.x) / len;
+        const uy = (pts[k].y - a.y) / len;
+        for (let d = carry; d <= len; d += SPIKE_GAP) teeth.push({ x: a.x + ux * d, y: a.y + uy * d, ux, uy });
+        carry = carry > len ? carry - len : SPIKE_GAP - ((len - carry) % SPIKE_GAP);
+    }
+    ctx.globalAlpha = meltFade;
+    ctx.lineJoin = 'miter';
+    for (const side of [1, -1]) {
+        ctx.beginPath();
+        for (const t of teeth) {
+            ctx.moveTo(t.x - t.ux * half, t.y - t.uy * half);
+            ctx.lineTo(t.x - t.uy * tall * side, t.y + t.ux * tall * side);
+            ctx.lineTo(t.x + t.ux * half, t.y + t.uy * half);
+        }
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.stroke();
+        // A lit face on one side of each tooth
+        ctx.beginPath();
+        for (const t of teeth) {
+            ctx.moveTo(t.x - t.ux * half * 0.6, t.y - t.uy * half * 0.6);
+            ctx.lineTo(t.x - t.uy * tall * side * 0.92, t.y + t.ux * tall * side * 0.92);
+        }
+        ctx.strokeStyle = 'rgba(254,226,226,0.85)';
+        ctx.stroke();
+    }
+    // The strip they stand on
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+    ctx.lineWidth = Math.max(3, meta.thickness * 0.4);
+    ctx.strokeStyle = '#3f1d1d';
+    ctx.stroke();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(248,113,113,0.7)';
+    ctx.stroke();
+}
+
 function drawRigidBody(b, meta) {
     const color = meta.color || '#818cf8';
     const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
@@ -156,6 +210,11 @@ function drawRigidBody(b, meta) {
         ctx.globalAlpha = meltFade;
         ctx.translate(b.position.x, b.position.y);
         ctx.rotate(b.angle);
+        if (meta.hazard) {
+            drawSpikes(meta, meltFade);
+            ctx.restore();
+            return;
+        }
         const torn = meta.frayed && (meta.frayed[0] || meta.frayed[1]);
         ctx.lineCap = torn ? 'butt' : 'round';
         ctx.lineJoin = 'round';
@@ -182,14 +241,7 @@ function drawRigidBody(b, meta) {
         ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
         ctx.stroke();
 
-        if (meta.hazard) {
-            // Spikes: a bright dashed core along the red stroke
-            ctx.lineWidth = Math.max(2, meta.thickness * 0.3);
-            ctx.strokeStyle = 'rgba(254,202,202,0.95)';
-            ctx.setLineDash([3, 4]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-        } else if (b.isStatic && !meta.note) {
+        if (b.isStatic && !meta.note) {
             ctx.setLineDash([4, 6]);
             ctx.lineWidth = 1.5;
             ctx.strokeStyle = 'rgba(0,0,0,0.45)';
