@@ -1,6 +1,5 @@
 // Preset scenes that show off materials: press Gravity and watch them react (scene/presets.js loads them).
 // Built with the level kit (challenges/levels.js) around the world's centre: points are [x, y] offsets.
-import { Constraint } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -16,23 +15,6 @@ function ball(x, y, r, material) {
     const c = P(x, y);
     const body = createPrimitiveShape('circle', c.x, c.y, r * 2, r * 2, MATERIALS[material].color, false);
     return applyMaterial(body, material);
-}
-
-// A balloon on a string: tied to a body (at a point on it), or to a fixed point when body is null
-function balloonOn(x, y, r, body, at) {
-    const b = ball(x, y, r, 'balloon');
-    const c = b.position;
-    const end = body ? { x: body.position.x + at.x, y: body.position.y + at.y } : P(at.x, at.y);
-    const string = Constraint.create({
-        bodyA: b,
-        pointA: { x: 0, y: r * 0.9 },
-        ...(body ? { bodyB: body, pointB: at } : { pointB: end }),
-        length: Math.hypot(end.x - c.x, end.y - c.y - r * 0.9),
-        stiffness: 0.9,
-        damping: 0.05,
-        customMeta: { jointType: 'rod', color: '#e4e4e7' }
-    });
-    return [b, string];
 }
 
 function wood(K, x, y, w, h) {
@@ -89,7 +71,7 @@ export const MATERIAL_PRESETS = {
                 // A glass pane after each one, and a balloon tied to the ground
                 if (i < xs.length - 1) {
                     bodies.push(K.block(x + 55, 216, 10, 70, 'glass'));
-                    bodies.push(...balloonOn(x + 55, 80, 18, null, { x: x + 55, y: 250 }));
+                    bodies.push(...K.balloon(x + 55, 80, 18, null, { x: x + 55, y: 250 }));
                 }
             });
             // A few drops of lava right over the first TNT
@@ -137,7 +119,7 @@ export const MATERIAL_PRESETS = {
             });
             // A drawn stroke across the middle: the core bites through it and leaves torn ends
             bodies.push(K.plank([[-120, -230], [120, -230]], 'wood', false, 14));
-            bodies.push(...balloonOn(0, -60, 20, null, { x: 0, y: 240 }));
+            bodies.push(...K.balloon(0, -60, 20, null, { x: 0, y: 240 }));
             return {
                 bodies,
                 wells: [{ x: 0, y: 150, mode: 'pull', strength: 0.8 }]
@@ -191,8 +173,8 @@ export const MATERIAL_PRESETS = {
                 K.block(-220, 128, 290, 12, 'glass', true),
                 cargo,
                 // Two big balloons side by side, so they reach the spikes together
-                ...balloonOn(-266, -30, 40, cargo, { x: -20, y: -20 }),
-                ...balloonOn(-174, -30, 40, cargo, { x: 20, y: -20 }),
+                ...K.balloon(-266, -30, 40, cargo, { x: -20, y: -20 }),
+                ...K.balloon(-174, -30, 40, cargo, { x: 20, y: -20 }),
                 wood(K, -310, 100, 36, 44),
                 ball(-130, 102, 18, 'rubber'),
                 // Spikes in the ceiling right over it

@@ -129,11 +129,14 @@ and dust and splinters spiral into the core after it.
 
 ## Challenges
 
-Play (on the main menu) has thirty-five puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in seven packs of five; stars open the later packs (5, 12, 20, 30, 36 and 44 stars in total).
-Event Horizon is about black holes biting things apart; Material World gives each level one material to use
-(wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
-with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons.
+Play (on the main menu) has forty puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in eight packs of five; stars open the later packs (5, 12, 20, 30, 36, 44 and 52 stars in
+total). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
+with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
+builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
+with a black hole, steer balloons into spikes so their stone smashes a glass table, and drop metal on a beaker so
+its acid eats a wooden gate.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 
