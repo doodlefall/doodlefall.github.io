@@ -2,8 +2,21 @@
 import { restartChallenge, retryChallenge } from '../../challenges/challenge.js';
 import { leaveLevel } from './custom-play.js';
 import { state } from '../../core/state.js';
+import { PRESET_GROUPS, loadPresetContraption } from '../../scene/presets.js';
 import { closeScreen, currentBase, goTo } from '../screens.js';
-import { BTN, BTN_PRIMARY, drawIcons, escapeHtml, icon } from './kit.js';
+import { BTN, BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
+
+// The sandbox's presets: a button that opens a list of them, each one loading straight away
+function presetPicker() {
+    const groups = PRESET_GROUPS.map(g => `
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mt-1">${escapeHtml(g.title)}</p>
+        <div class="grid grid-cols-2 gap-1.5">
+            ${g.presets.map(([name, title]) => `<button data-preset="${name}" class="${BTN_SMALL} text-center">${escapeHtml(title)}</button>`).join('')}
+        </div>`).join('');
+    return `
+        <button data-act="presets" class="${BTN}" aria-expanded="false">${icon('wand-2', 'w-4 h-4 text-amber-400')}Load a preset</button>
+        <div data-presets class="hidden flex-col gap-1.5">${groups}</div>`;
+}
 
 export const pauseScreen = {
     overlay: true,
@@ -36,6 +49,7 @@ export const pauseScreen = {
                 </div>
                 <div class="flex flex-col gap-2.5">
                     <button data-act="resume" class="${BTN_PRIMARY}">${icon('play', 'w-5 h-5')}Resume</button>
+                    ${where === 'sandbox' ? presetPicker() : ''}
                     ${inLevel ? `<button data-act="retry" class="${BTN}" title="Snap everything back and keep your pieces">${icon('rotate-ccw', 'w-4 h-4')}Retry</button>` : ''}
                     ${inLevel ? `<button data-act="restart" class="${BTN}" title="Start over without your pieces">${icon('refresh-ccw', 'w-4 h-4')}Restart level</button>` : ''}
                     <button data-act="options" class="${BTN}">${icon('settings', 'w-4 h-4')}Options</button>
@@ -44,12 +58,23 @@ export const pauseScreen = {
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
                 ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · hold R: rewind · Esc: pause</p>` : ''}
+                ${where === 'sandbox' ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · right-drag: move · hold W: thrusters · hold R: rewind · Esc: pause</p>` : ''}
             </div>
         </div>`;
         drawIcons();
+        layer.querySelectorAll('[data-preset]').forEach(el => el.addEventListener('click', () => {
+            closeScreen();
+            loadPresetContraption(el.dataset.preset);
+        }));
         layer.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => {
             const act = el.dataset.act;
-            if (act === 'resume') closeScreen();
+            if (act === 'presets') {
+                const list = layer.querySelector('[data-presets]');
+                const open = list.classList.contains('hidden');
+                list.classList.toggle('hidden', !open);
+                list.classList.toggle('flex', open);
+                el.setAttribute('aria-expanded', String(open));
+            } else if (act === 'resume') closeScreen();
             else if (act === 'retry') {
                 closeScreen();
                 retryChallenge();

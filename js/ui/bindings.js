@@ -8,7 +8,6 @@ import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
 import { clearCanvas, redoLastAction, undoLastAction } from '../scene/editing.js';
-import { loadPresetContraption } from '../scene/presets.js';
 import { autoSaveScene, deserializeScene, serializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState, triggerPulseImpulse } from '../scene/simulation.js';
 import {
@@ -148,11 +147,6 @@ export function initUiBindings() {
         }
     });
 
-    // Preset Gallery: picking a preset loads it straight away
-    document.getElementById('presetSelect').addEventListener('change', e => {
-        loadPresetContraption(e.target.value);
-        e.target.blur(); // so Space toggles gravity again instead of reopening the menu
-    });
 
     // Inspector Collapse Toggle: it starts folded on small screens, where it would cover the world
     let inspectorExpanded = !window.matchMedia(SMALL_SCREEN).matches;
@@ -162,7 +156,8 @@ export function initUiBindings() {
         setIcon('inspectorChevron', inspectorExpanded ? 'chevron-down' : 'chevron-up', 'w-4 h-4');
     };
     showInspector();
-    document.getElementById('toggleInspectorBtn').addEventListener('click', () => {
+    // The whole header folds it (the chevron button inside it too: its click bubbles up here)
+    document.getElementById('inspectorHeader').addEventListener('click', () => {
         inspectorExpanded = !inspectorExpanded;
         showInspector();
     });

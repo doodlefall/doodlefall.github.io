@@ -12,6 +12,30 @@ import { autoSaveScene } from './serialize.js';
 import { setGravityState } from './simulation.js';
 import { showToast } from '../ui/toast.js';
 
+// The presets, as the sandbox's pause menu lists them: [name, title] in groups
+export const PRESET_GROUPS = [
+    {
+        title: 'Sandbox',
+        presets: [
+            ['starter', 'Fun Starter Bowl'],
+            ['car', 'Motorized Car & Ramp'],
+            ['cradle', "Musical Newton's Cradle"],
+            ['catapult', 'Trebuchet Catapult']
+        ]
+    },
+    {
+        title: 'Materials',
+        presets: [
+            ['bonfire', 'Bonfire Tower'],
+            ['demolition', 'Demolition Row'],
+            ['buffet', 'Black Hole Buffet'],
+            ['fireAndIce', 'Fire & Ice'],
+            ['balloonRide', 'Balloon Ride'],
+            ['acidLab', 'Acid Lab']
+        ]
+    }
+];
+
 export function loadPresetContraption(presetName) {
     clearCanvas(true);
     setGravityState(false);

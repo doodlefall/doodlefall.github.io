@@ -173,6 +173,7 @@ export function updateRewindUi(force) {
     lastRewindUiKey = key;
     bar.classList.toggle('hidden', !show);
     bar.classList.toggle('flex', show);
+    document.body.classList.toggle('rewind-shown', show);
     if (!show) return;
     const slider = document.getElementById('rewindSlider');
     slider.max = String(Math.max(0, len - 1));

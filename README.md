@@ -37,7 +37,7 @@ Modules only declare things when imported; anything with side effects lives in a
 
 - Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
-- Picking a preset in the sandbox's preset menu loads it straight away. The Materials presets each set off a
+- Pause the sandbox (Esc or the menu button) and pick Load a preset: a preset loads straight away. The Materials presets each set off a
   chain reaction once gravity is on:
   - **Bonfire Tower**: lava lights a wooden tower and the fire climbs; a burning pole drops a bucket of water
     into the lava.
@@ -54,7 +54,7 @@ Modules only declare things when imported; anything with side effects lives in a
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
 - Right-click drag moves any object; **W** / **↑** fires manual thrusters.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
-- Hold **R** (or the rewind button) to run time backwards; the bar at the bottom scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
+- Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
 - Sound starts muted; the speaker button in the top bar turns it on. With sound on, buttons tick softly and the
   results card's stars chime; Options can turn the clicks off.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.

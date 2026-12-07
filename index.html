@@ -206,13 +206,13 @@
 
     <!-- Right Floating Inspector Drawer: Brush & Physics Properties -->
     <aside id="inspectorPanel" class="game-ui fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
-        <!-- Drawer Header -->
-        <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+        <!-- Drawer Header: a click anywhere on it folds or unfolds the panel -->
+        <div id="inspectorHeader" class="flex items-center justify-between border-b border-white/10 pb-2.5 cursor-pointer select-none group">
             <div class="flex items-center gap-2">
                 <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-400"></i>
                 <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Brush & Physics</span>
             </div>
-            <button id="toggleInspectorBtn" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer" title="Collapse/Expand Panel">
+            <button id="toggleInspectorBtn" class="text-zinc-400 group-hover:text-white p-1 rounded-lg group-hover:bg-white/10 cursor-pointer" title="Collapse/Expand Panel">
                 <i id="inspectorChevron" data-lucide="chevron-down" class="w-4 h-4"></i>
             </button>
         </div>
@@ -460,32 +460,6 @@
         </div>
     </aside>
 
-    <!-- Bottom Left Helper Hint & Preset Contraption Gallery -->
-    <div class="game-ui sandbox-only fixed bottom-4 left-4 z-20 flex items-center gap-2 max-w-[90vw] overflow-x-auto no-scrollbar">
-        <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel text-xs font-medium text-zinc-300 shrink-0">
-            <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i>
-            <select id="presetSelect" title="Pick a preset to load it" class="bg-transparent text-zinc-200 text-xs font-semibold focus:outline-none cursor-pointer">
-                <optgroup label="Sandbox" class="bg-zinc-900 text-zinc-400">
-                    <option value="starter" class="bg-zinc-900 text-zinc-200">Preset: Fun Starter Bowl</option>
-                    <option value="car" class="bg-zinc-900 text-zinc-200">Preset: Motorized Car & Ramp</option>
-                    <option value="cradle" class="bg-zinc-900 text-zinc-200">Preset: Musical Newton's Cradle</option>
-                    <option value="catapult" class="bg-zinc-900 text-zinc-200">Preset: Trebuchet Catapult</option>
-                </optgroup>
-                <optgroup label="Materials" class="bg-zinc-900 text-zinc-400">
-                    <option value="bonfire" class="bg-zinc-900 text-zinc-200">Preset: Bonfire Tower</option>
-                    <option value="demolition" class="bg-zinc-900 text-zinc-200">Preset: Demolition Row</option>
-                    <option value="buffet" class="bg-zinc-900 text-zinc-200">Preset: Black Hole Buffet</option>
-                    <option value="fireAndIce" class="bg-zinc-900 text-zinc-200">Preset: Fire &amp; Ice</option>
-                    <option value="balloonRide" class="bg-zinc-900 text-zinc-200">Preset: Balloon Ride</option>
-                    <option value="acidLab" class="bg-zinc-900 text-zinc-200">Preset: Acid Lab</option>
-                </optgroup>
-            </select>
-        </div>
-        <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] text-zinc-400 shrink-0">
-            <span>Draw in 0G, right-click drag to move, hold <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">W</kbd> for thrusters, <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">R</kbd> to rewind, or <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code">Space</kbd> for Gravity!</span>
-        </div>
-    </div>
-
     <!-- Challenge Mode HUD -->
     <div id="challengeHud" class="game-ui hidden fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-20 items-center gap-3 px-4 py-2 rounded-2xl glass-panel max-w-[92vw]">
         <i data-lucide="flag" class="w-4 h-4 text-amber-400 shrink-0"></i>
@@ -509,18 +483,18 @@
         </button>
     </div>
 
-    <!-- Rewind Time Bar (shows while physics runs) -->
-    <div id="rewindBar" class="game-ui hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-2 rounded-2xl glass-panel w-[min(560px,92vw)]">
-        <button id="rewindHoldBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (or hold R)">
-            <i data-lucide="rewind" class="w-4 h-4"></i>
+    <!-- Rewind Time Bar (shows while physics runs): upright at the right edge, now at the top, the past below -->
+    <div id="rewindBar" class="game-ui hidden fixed right-2 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1 px-1 py-1.5 rounded-xl glass-panel w-10 h-[min(280px,62vh)]">
+        <button id="rewindResumeBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i>
         </button>
-        <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="flex-1" title="Scrub through the last 10 seconds">
-        <span id="rewindLabel" class="text-[11px] font-mono-code text-sky-300 w-12 text-right shrink-0">live</span>
-        <button id="rewindReplayBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
-            <i data-lucide="turtle" class="w-4 h-4"></i>
+        <button id="rewindReplayBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
+            <i data-lucide="turtle" class="w-3.5 h-3.5"></i>
         </button>
-        <button id="rewindResumeBtn" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
-            <i data-lucide="play" class="w-4 h-4"></i>
+        <span id="rewindLabel" class="text-[9px] font-mono-code text-sky-300 w-full text-center shrink-0">live</span>
+        <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="flex-1 my-1" title="Scrub through the last 10 seconds">
+        <button id="rewindHoldBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (or hold R)">
+            <i data-lucide="rewind" class="w-3.5 h-3.5 -rotate-90"></i>
         </button>
     </div>
 
