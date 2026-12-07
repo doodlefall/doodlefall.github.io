@@ -428,6 +428,97 @@ function planProps(kind, points, ponds, seed) {
     return props;
 }
 
+// ---- Tunnels ------------------------------------------------------------------------------------------
+export const TUNNEL_CLEAR = 100; // px of headroom between the tunnel's floor and its ceiling (a monster truck fits)
+const TUNNEL_RISE = TUNNEL_CLEAR + 2 * GROUND_HALF; // from the floor stroke's centre line to the ceiling's
+const TUNNEL_COVER = 40; // px the peak's surface keeps above the ceiling's, at least
+// Walking down from a peak, climbing back up this much means the next mountain: far feet make a long tunnel,
+// near ones (the bottom of the next valley) a short one that misses a lower peak further down the slope
+const FOOT_REBOUNDS = [90, 45, 20];
+const TUNNEL_GRADE = 0.3; // the steepest floor (rise over run)
+export const TUNNEL_KINDS = ['mountains', 'volcano'];
+
+// Walk from point i toward dir down to the foot of the slope: the lowest point before the land climbs
+// rebound px back up (or the end of the land)
+function footOf(points, i, dir, rebound) {
+    let low = i;
+    for (let k = i + dir; k >= 0 && k < points.length; k += dir) {
+        if (points[k].y >= points[low].y) low = k;
+        else if (points[low].y - points[k].y > rebound) break;
+    }
+    return points[low];
+}
+
+// A tunnel through one peak: a straight floor from slope to slope, and a ceiling TUNNEL_RISE above it. The
+// surface is cut away where it runs between the two (the portals: x0..c0 and c1..x1), and the rock above
+// the ceiling (c0..c1) is kept. The floor runs between the peak's feet, raised up the slopes as far as the
+// rock over it allows when that makes the portals shorter: the best tunnel is long, under rock, with short
+// cuttings. Returns { x0, x1, c0, c1, floor: [a, b], ceiling: [a, b] }, or null if no peak is tall enough.
+export function planTunnel(points) {
+    if (points.length < 5) return null;
+    let best = null;
+    // Out from the peak to where the surface drops under the ceiling, then under the floor; in between, it
+    // must not climb back over the ceiling (the cut would leave a hole in a second hill)
+    const walk = (p, end, dir, floorAt) => {
+        const next = x => ((x + dir * 2 - end) * dir > 0 ? end : x + dir * 2); // stop at the foot
+        let x = p.x;
+        while (x !== end && surfaceAt(points, next(x)) < floorAt(next(x)) - TUNNEL_RISE) x = next(x);
+        const c = x;
+        while (x !== end && surfaceAt(points, next(x)) < floorAt(next(x))) {
+            x = next(x);
+            if (surfaceAt(points, x) < floorAt(x) - TUNNEL_RISE) return null;
+        }
+        return { c, x };
+    };
+    for (let i = 1; i < points.length - 1; i++) {
+        const p = points[i];
+        if (!(p.y <= points[i - 1].y && p.y < points[i + 1].y)) continue;
+        for (const rebound of FOOT_REBOUNDS) {
+            const L = footOf(points, i, -1, rebound);
+            const R = footOf(points, i, 1, rebound);
+            if (R.x - L.x < 200 || Math.abs(R.y - L.y) > (R.x - L.x) * TUNNEL_GRADE) continue;
+            const feet = x => L.y + ((R.y - L.y) * (x - L.x)) / (R.x - L.x);
+            const room = feet(p.x) - TUNNEL_RISE - p.y - TUNNEL_COVER; // how far the floor may rise
+            for (let up = 0; up <= room; up += 6) {
+                const floorAt = x => feet(x) - up;
+                const a = walk(p, L.x, -1, floorAt);
+                const b = walk(p, R.x, 1, floorAt);
+                if (!a || !b || b.c - a.c < 60) continue;
+                const score = b.c - a.c - (a.c - a.x) - (b.x - b.c);
+                if (best && score <= best.score) continue;
+                best = {
+                    score,
+                    x0: a.x, x1: b.x, c0: a.c, c1: b.c,
+                    floor: [{ x: a.x, y: floorAt(a.x) }, { x: b.x, y: floorAt(b.x) }],
+                    ceiling: [{ x: a.c, y: floorAt(a.c) - TUNNEL_RISE }, { x: b.c, y: floorAt(b.c) - TUNNEL_RISE }]
+                };
+            }
+        }
+    }
+    return best;
+}
+
+// The space a tunnel opens up, as a polygon: the old surface over the portals, the ceiling under the rock,
+// and back along the floor. Drawn in shadow, so the mountain keeps its outline with the tunnel in it.
+export function tunnelHollow(points, t) {
+    const at = x => ({ x, y: surfaceAt(points, x) });
+    const between = (a, b) => points.filter(p => p.x > a + 1 && p.x < b - 1);
+    return [
+        at(t.x0), ...between(t.x0, t.c0), { ...t.ceiling[0] }, { ...t.ceiling[1] }, ...between(t.c1, t.x1), at(t.x1),
+        { ...t.floor[1] }, { ...t.floor[0] }
+    ];
+}
+
+// The surface with a tunnel's portals cut out: { left, cap, right }, each a list of points (left and right
+// may be empty when the tunnel runs out at an end of the land)
+export function tunnelPieces(points, t) {
+    const at = x => ({ x, y: surfaceAt(points, x) });
+    const between = (a, b) => points.filter(p => p.x > a + 1 && p.x < b - 1);
+    const left = t.x0 > points[0].x + 1 ? [...between(-Infinity, t.x0), at(t.x0)] : [];
+    const right = t.x1 < points[points.length - 1].x - 1 ? [at(t.x1), ...between(t.x1, Infinity)] : [];
+    return { left, cap: [at(t.c0), ...between(t.c0, t.c1), at(t.c1)], right };
+}
+
 // What a landscape will hold besides its ground: ponds in its dips (an ice lake's water, a volcano's lava),
 // an ice lake's slab, a mountain range's snow, a stunt park's rubber and the props. opts.ponds: whether to fill dips with water;
 // opts.props: whether to dress it; opts.seed: which trees and rocks go where.
@@ -489,10 +580,14 @@ function planStunt(plan, { ponds, props, lava }) {
     if (at(1) - gx > 40) plan.props.push({ type: 'glass', x: gx, y: top(gx), w: 14, h: 96 });
 }
 
-export function planTerrain(kind, points, { ponds = true, props = true, seed = 1, lava = false } = {}) {
+export function planTerrain(kind, points, { ponds = true, props = true, seed = 1, lava = false, tunnel = false } = {}) {
     // strips: thin ground lying on the ground, { surface, points } (a mountain's snow, a stunt park's rubber)
-    const plan = { kind, points, ponds: [], slab: null, strips: [], props: [], bridge: null };
+    const plan = { kind, points, ponds: [], slab: null, strips: [], props: [], bridge: null, tunnel: null };
     if (points.length < 3) return plan;
+    if (tunnel && TUNNEL_KINDS.includes(kind)) plan.tunnel = planTunnel(points);
+    // Nothing may pool or stand in a tunnel's portals, where the surface is cut away
+    const portals = plan.tunnel ? [{ x0: plan.tunnel.x0 - 30, x1: plan.tunnel.c0 + 30 }, { x0: plan.tunnel.c1 - 30, x1: plan.tunnel.x1 + 30 }] : [];
+    const dry = pond => !portals.some(q => pond.x0 < q.x1 && pond.x1 > q.x0);
     if (kind === 'icelake') {
         const lake = dips(points, { minDepth: 8, minWidth: 60 })[0];
         if (lake) {
@@ -502,10 +597,10 @@ export function planTerrain(kind, points, { ponds = true, props = true, seed = 1
         }
     } else if (kind === 'volcano') {
         // Lava in the crater: the highest hollow
-        const crater = dips(points, { minDepth: 8, minWidth: 24 }).sort((a, b) => a.floorY - b.floorY)[0];
+        const crater = dips(points, { minDepth: 8, minWidth: 24 }).filter(dry).sort((a, b) => a.floorY - b.floorY)[0];
         if (crater) plan.ponds.push({ ...crater, fluid: 'lava' });
     } else if (ponds && POND_COUNT[kind]) {
-        plan.ponds = dips(points).slice(0, POND_COUNT[kind]).map(p => (lava ? { ...p, fluid: 'lava' } : p));
+        plan.ponds = dips(points).filter(dry).slice(0, POND_COUNT[kind]).map(p => (lava ? { ...p, fluid: 'lava' } : p));
     }
     if (kind === 'bridge') {
         plan.bridge = planBridge(points);
@@ -527,7 +622,7 @@ export function planTerrain(kind, points, { ponds = true, props = true, seed = 1
         return plan;
     }
     // Props keep off the ponds, and off the bridge and its towers
-    const keepOff = plan.bridge ? [...plan.ponds, { x0: plan.bridge.x0 - 50, x1: plan.bridge.x1 + 50 }] : plan.ponds;
+    const keepOff = [...plan.ponds, ...portals, ...(plan.bridge ? [{ x0: plan.bridge.x0 - 50, x1: plan.bridge.x1 + 50 }] : [])];
     if (props) plan.props = planProps(kind, points, keepOff, seed);
     return plan;
 }

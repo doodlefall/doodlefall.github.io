@@ -53,7 +53,7 @@ export function surfaceSkin(name) {
 }
 
 // Give a ground body its surface: a material's grip, bounce and reactions, or the surface's own.
-// An ice slab over a lake has no earth under it: it keeps fill: false.
+// An ice slab over a lake has no earth under it: it keeps fill: false (so does a tunnel's ceiling).
 export function applySurface(body, name) {
     const s = SURFACES[name] || SURFACES.earth;
     const meta = body.customMeta || (body.customMeta = {});
@@ -64,12 +64,14 @@ export function applySurface(body, name) {
     if (s.material) {
         applyMaterial(body, s.material);
         if (s.color) meta.color = s.color;
-        return body;
+    } else {
+        delete meta.material;
+        meta.color = s.color;
+        body.friction = s.friction;
+        body.frictionStatic = s.frictionStatic;
+        body.restitution = s.restitution;
     }
-    delete meta.material;
-    meta.color = s.color;
-    body.friction = s.friction;
-    body.frictionStatic = s.frictionStatic;
-    body.restitution = s.restitution;
+    // A tunnel's ceiling is the underside of the rock: no grass, sand ripples or road markings on it
+    if (old.ceiling && s.skin) meta.color = s.fill;
     return body;
 }

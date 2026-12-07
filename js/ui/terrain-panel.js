@@ -1,5 +1,5 @@
 // The Terrain tool's inspector panel: kind and surface chips, height and roughness sliders, the seed and its
-// dice, the Ponds, Loose sand, Props and Lava toggles, and Fill width. Everything lands in state.terrain*, which the tool builds from.
+// dice, the Ponds, Loose sand, Props, Lava and Tunnel toggles, and Fill width. Everything lands in state.terrain*, which the tool builds from.
 import { state } from '../core/state.js';
 import { addDrawn } from '../input/pointer.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -15,7 +15,8 @@ const TOGGLES = [
     ['terrainPonds', '💧 Ponds', 'Water in the dips (an ice lake always has its water)'],
     ['terrainLoose', '⏳ Loose sand', 'Loose sand grains on the crests, for wheels to kick up'],
     ['terrainProps', '🌲 Props', 'Trees, rocks, crates, speed bumps and coal seams'],
-    ['terrainLava', '🔥 Lava', 'Ponds and the river under a bridge hold lava instead of water (an ice lake keeps its water)']
+    ['terrainLava', '🔥 Lava', 'Ponds and the river under a bridge hold lava instead of water (an ice lake keeps its water)'],
+    ['terrainTunnel', '🚇 Tunnel', 'A tunnel through a mountain peak or under a volcano, when one is tall enough']
 ];
 
 function buttons(containerId, entries, cls) {

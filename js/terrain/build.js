@@ -8,7 +8,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
-import { GROUND_HALF, surfaceAt } from './generate.js';
+import { GROUND_HALF, surfaceAt, tunnelHollow, tunnelPieces } from './generate.js';
 import { applySurface, surfaceColor } from './surfaces.js';
 
 export const GROUND_THICKNESS = GROUND_HALF * 2; // thick enough that fast wheels don't tunnel through
@@ -428,12 +428,41 @@ function buildBridge(br) {
     return { fixed: [left, right], loose: [...planks, ...nodes], constraints };
 }
 
+// ---- Tunnels -------------------------------------------------------------------------------------------
+// The ground with a tunnel through it: the land either side, a straight floor from portal to portal (which
+// carries the tunnel's hollow, drawn in shadow), the rock over the tunnel (filled down to the ceiling, not to
+// the bottom) and the ceiling itself, a stroke with no fill. Shapes the renderer needs are kept in the
+// body's own frame (customMeta.terrain.below and .hollow), so they move with it and survive saving.
+function buildTunnelGround(points, t, surface) {
+    const { left, cap, right } = tunnelPieces(points, t);
+    const [a, b] = t.ceiling;
+    const ceilAt = x => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+    const local = (body, p) => ({ x: p.x - body.position.x, y: p.y - body.position.y });
+    const rock = buildGround(cap, surface).map(body => {
+        // The chunk's ends, from its points (it is not turned)
+        const xs = body.customMeta.localPoints.map(p => p.x + body.position.x);
+        const x0 = Math.min(...xs);
+        const x1 = Math.max(...xs);
+        body.customMeta.terrain.below = [local(body, { x: x1, y: ceilAt(x1) }), local(body, { x: x0, y: ceilAt(x0) })];
+        return body;
+    });
+    const floor = buildGround(t.floor.map(p => ({ ...p })), surface);
+    const hollow = tunnelHollow(points, t);
+    floor.forEach(body => { body.customMeta.terrain.hollow = hollow.map(p => local(body, p)); });
+    const ceiling = buildGround(t.ceiling.map(p => ({ ...p })), surface).map(body => {
+        body.customMeta.terrain.fill = false;
+        body.customMeta.terrain.ceiling = true;
+        return applySurface(body, surface); // a ceiling under Earth or Sand is plain rock-coloured
+    });
+    return [...buildGround(left, surface), ...floor, ...buildGround(right, surface), ...rock, ...ceiling];
+}
+
 // Everything a fitted plan (see fitPlan) needs. ground: the fixed ground, slab and strips (checked for overlap
 // before building); drops: water, lava and sand; props: trees, rocks and the rest, a list of bodies for each
 // (so a tree can be left out whole if it would land in something); bridge: { fixed, loose, constraints } or
 // null; note: why some water was left out
 export function buildTerrain(plan, surface) {
-    const ground = buildGround(plan.points, surface);
+    const ground = plan.tunnel ? buildTunnelGround(plan.points, plan.tunnel, surface) : buildGround(plan.points, surface);
     if (plan.slab) {
         const slab = buildSlab(plan.slab);
         if (slab) ground.push(slab);

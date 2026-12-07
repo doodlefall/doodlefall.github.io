@@ -146,6 +146,8 @@ function drawRigidBody(b, meta) {
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     // Earth, Sand and Asphalt ground: render/terrain.js draws their grass, ripples and road markings
     if (meta.terrain && meta.isStroke && surfaceSkin(meta.terrain.surface)) return;
+    // ...and a tunnel's ceiling, the rock's underside in shadow
+    if (meta.terrain && meta.isStroke && meta.terrain.ceiling) return;
     if (meta.material && drawMaterialBody(b, meta, meltFade)) return;
     ctx.save();
 

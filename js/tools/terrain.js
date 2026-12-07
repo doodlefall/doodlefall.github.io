@@ -28,7 +28,7 @@ export const TERRAIN_KINDS = {
     },
     mountains: {
         label: 'Mountains', emoji: '🏔️', surface: 'stone', loose: false,
-        hint: 'Tall, steep stone peaks with snow on top, boulders on the ledges, pines and a coal seam in one face.'
+        hint: 'Tall, steep stone peaks with snow on top, a tunnel through one tall enough, boulders on the ledges, pines and a coal seam in one face.'
     },
     bridge: {
         label: 'Bridge', emoji: '🌉', surface: 'stone', loose: false,
@@ -40,7 +40,7 @@ export const TERRAIN_KINDS = {
     },
     volcano: {
         label: 'Volcano', emoji: '🌋', surface: 'stone', loose: false,
-        hint: 'One stone cone with a crater of lava at the top. Pour water in and the lava turns to obsidian.'
+        hint: 'One stone cone with a crater of lava at the top and a tunnel under it. Pour water in and the lava turns to obsidian.'
     },
     draw: {
         label: 'Draw', emoji: '✏️', surface: null, loose: null,
@@ -61,7 +61,7 @@ function options() {
 
 // Ponds, ice and loose sand for a surface, with its water fitted into the drop budget
 function planFor(kind, points) {
-    const opts = { ponds: state.terrainPonds, props: state.terrainProps, seed: state.terrainSeed, lava: state.terrainLava };
+    const opts = { ponds: state.terrainPonds, props: state.terrainProps, seed: state.terrainSeed, lava: state.terrainLava, tunnel: state.terrainTunnel };
     return fitPlan(planTerrain(kind, points, opts), { loose: state.terrainLoose });
 }
 
@@ -108,7 +108,7 @@ export function terrainPlanPreview() {
     if (!drag) return null;
     const key = [state.terrainKind, drag.start.x, drag.start.y, drag.end.x, drag.end.y, drag.raw.length,
         state.terrainHeight, state.terrainRoughness, state.terrainSeed, state.terrainPonds, state.terrainLoose,
-        state.terrainProps, state.terrainLava].join(',');
+        state.terrainProps, state.terrainLava, state.terrainTunnel].join(',');
     if (planCache.key !== key) {
         const points = terrainPreview();
         planCache = { key, plan: points.length >= 2 ? planFor(state.terrainKind, points) : null };

@@ -23,9 +23,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
-  volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips
-  and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes, ponds,
-  loose sand, ice, strips, props and the suspension bridge within the budgets (`build.js`).
+  volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
+  tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
+  ponds, loose sand, ice, strips, tunnels, props and the suspension bridge within the budgets (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -141,6 +141,10 @@ landscape before you let go, ponds, ice, snow and props included. Kinds:
   a pit (with water or lava in it when Ponds or Lava is on), a landing ramp, a flat with a row of TNT, a
   rubber hump that throws cars into the air, and a tall glass pane at the end to knock down (a hard enough hit
   shatters it). A wide drag gives the biggest jump; Fill width makes one most cars clear.
+- **Tunnels**: with **Tunnel** on, Mountains get a tunnel through one peak tall enough for it (not every
+  range has one: a taller, rougher one more often does), and a Volcano one under its crater. A straight road
+  runs through the rock with 100 px of headroom; where the slopes are lower than the ceiling they are cut
+  away, and the tunnel is drawn in shadow inside the mountain's outline.
 - **Volcano**: one stone cone in the middle of the drag, with a crater of lava at the top. Pour water in and
   the lava turns to obsidian. The drag's width sets how big it can get: a narrow one makes a small cone.
 - **Draw**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so the
@@ -161,7 +165,7 @@ In the panel:
   ponds and the river under a bridge with lava instead (an ice lake keeps its water). **Loose sand** adds
   the loose grains; Dunes turn it on, the other kinds off (Draw leaves it as it is). **Props** adds the trees,
   rocks, crates, speed bump, coal seam, TNT and glass (snow stays on the peaks, and rubber on a stunt park's
-  hump, either way).
+  hump, either way). **Tunnel** cuts a tunnel through Mountains and under a Volcano (on by default).
 - **Fill width** lays the chosen kind across the whole world in one click.
 
 Water, lava and sand are bodies like any other, so one landscape brings at most 350 drops, 150 of them loose
@@ -174,8 +178,8 @@ stretch of ground is one body, so a lava pond would otherwise warm every tree an
 
 A landscape is one undo step. Its ground can't be laid through something loose: move or erase that first. A
 tree, rock or bridge that would land in something is left out quietly. Terrain may cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links
-keep terrain, its surface, its shape and its props (leaf colours and see-through trees too), and a bridge
-with all its joints. Levels don't offer the Terrain tool to the player, but the level editor
+keep terrain, its surface, its shape and its props (leaf colours and see-through trees too), tunnels, and a
+bridge with all its joints. Levels don't offer the Terrain tool to the player, but the level editor
 can build with it.
 
 ## Materials

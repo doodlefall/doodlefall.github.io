@@ -46,6 +46,7 @@ export const state = {
     terrainLoose: false, // loose sand grains on the crests
     terrainProps: true, // trees, rocks, crates and coal seams
     terrainLava: false, // ponds hold lava instead of water
+    terrainTunnel: true, // mountains and a volcano get a tunnel through a peak
 
     terrainDrag: null,
     driveInput: 0, // -1 left (A / ←), 1 right (D / →)
