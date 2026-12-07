@@ -8,7 +8,7 @@
 // Broken edges are drawn rough (render/materials.js): the outline is roughened inwards only, so what is
 // drawn stays inside the body that collides.
 import { playFxNote } from '../audio/audio.js';
-import { Body, Composite, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { consumeBodies } from '../toys/common.js';
@@ -67,9 +67,19 @@ function tidy(poly) {
 }
 
 const MIN_PIECE = 10; // px²: smaller crumbs are dust, not pieces
+const MIN_THICKNESS = 1.5; // px: thinner slivers are dust too (the solver can't push them out from under things)
+
+// How thick a convex poly is, about: its area over its longest span
+function thickness(poly) {
+    let span = 0;
+    for (let i = 0; i < poly.length; i++) {
+        for (let j = i + 1; j < poly.length; j++) span = Math.max(span, Math.hypot(poly[i].x - poly[j].x, poly[i].y - poly[j].y));
+    }
+    return span > 0 ? polyArea(poly) / span : 0;
+}
 
 function keep(poly) {
-    return poly.length >= 3 && polyArea(poly) > MIN_PIECE;
+    return poly.length >= 3 && polyArea(poly) > MIN_PIECE && thickness(poly) >= MIN_THICKNESS;
 }
 
 // A line {nx, ny, c}: the points with p·n = c. Splits poly into its two sides.
@@ -436,6 +446,37 @@ export function breakDebris(name, pt, color, well, scale = 1) {
             });
         }
     });
+}
+
+// ---- Crumbs caught under heavy things ------------------------------------------------------------
+// A small broken-off piece pressed deep into something much heavier can't be pushed out: the solver keeps
+// trying every step and throws the heavy body about instead. Such a crumb is crushed to dust.
+const CRUMB_AREA = 150; // px²: pieces this small can be crushed
+const CRUSH_MASS_RATIO = 25; // by something this many times heavier
+const CRUSH_DEPTH = 2; // px of overlap: resting contact stays well under this
+
+export function crushCrumbs() {
+    if (state.stepCounter % 2 !== 0) return;
+    const pairs = engine.pairs.list;
+    let crushed = null;
+    for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i];
+        if (!pair.isActive || pair.isSensor || pair.collision.depth < CRUSH_DEPTH) continue;
+        const a = pair.bodyA.parent;
+        const b = pair.bodyB.parent;
+        for (const [s, o] of [[a, b], [b, a]]) {
+            const m = s.customMeta;
+            if (!m || !m.derived || m.isFluid || m.consumed || s.isStatic || s.area > CRUMB_AREA) continue;
+            if (o.isStatic || o.mass < s.mass * CRUSH_MASS_RATIO) continue;
+            (crushed || (crushed = new Set())).add(s);
+        }
+    }
+    if (!crushed) return;
+    crushed.forEach(s => {
+        const m = s.customMeta;
+        breakDebris(m.material || 'plain', s.position, m.color || '#a78bfa', null, 0.3);
+    });
+    consumeBodies([...crushed], false);
 }
 
 // Break body b into pieces its material's way. at: where the break starts; pull: the way it is pulled
