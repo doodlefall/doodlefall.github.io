@@ -16,7 +16,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 
 - `index.html`: the page markup; `css/styles.css`: the few styles Tailwind doesn't cover.
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
-- `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups.
+- `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups
+  (`matter-patches.js`: faster replacements for parts of Matter 0.19.0 that give exactly the same results;
+  under any other Matter version they stay off).
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
@@ -35,7 +37,8 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`. The backdrop and
   the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
   `resolution.js` sets how sharp the canvas is.
-- `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes the game doesn't load (see Measuring speed).
+- `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes and the physics checker, which the game
+  doesn't load (see Measuring speed).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
   `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
@@ -60,6 +63,22 @@ const bench = await import('/js/dev/bench.js');
 bench.benchScene('pour');           // build one and watch the meter
 console.table(bench.benchRun());    // or time them all: liquids on the canvas and with WebGL, physics, bodies
 ```
+
+`js/dev/simcheck.js` is for changes to the physics that should only make it faster. It builds the benchmark
+scenes and every preset the same way each time and gives each a fingerprint: a hash of every body's
+position, angle and speed, to the last bit, after each 100 steps. Such a change must leave every fingerprint
+as it was:
+
+```
+const sim = await import('/js/dev/simcheck.js');
+localStorage.simBefore = JSON.stringify(sim.simFingerprints());   // then make the change and reload
+sim.simDifferences(JSON.parse(localStorage.simBefore), sim.simFingerprints());   // [] when nothing moved differently
+console.table(sim.simTimes());      // milliseconds per step in each scene: median, p95, slowest
+```
+
+Step times swing with whatever else the computer is doing, often by more than the change being measured, so
+don't compare a run from before a change with one from after. Serve a copy of the old code from a
+sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on them in turns.
 
 ## Controls
 

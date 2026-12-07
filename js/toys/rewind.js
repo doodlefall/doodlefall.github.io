@@ -12,6 +12,7 @@ const REPLAY_RATE = 0.125; // snapshots per frame: 0.25x speed at 60 fps
 let worldVersion = 0;
 let snapshotBodies = null;
 let snapshotVersion = -1;
+let spareData = null;
 let lastRewindUiKey = '';
 
 export function recordRewindSnapshot() {
@@ -21,7 +22,9 @@ export function recordRewindSnapshot() {
         snapshotVersion = worldVersion;
     }
     const bodies = snapshotBodies;
-    const data = new Float32Array(bodies.length * 6);
+    // The array of the snapshot that last dropped off the far end is filled again, when it is the right size
+    const data = spareData && spareData.length === bodies.length * 6 ? spareData : new Float32Array(bodies.length * 6);
+    spareData = null;
     for (let i = 0, o = 0; i < bodies.length; i++, o += 6) {
         const b = bodies[i];
         data[o] = b.position.x;
@@ -33,7 +36,7 @@ export function recordRewindSnapshot() {
     }
     // Heat, fires and fuses too (static bodies included: a burnt bridge comes back)
     state.history.push({ bodies, data, mat: materialSnapshot() });
-    if (state.history.length > REWIND_MAX) state.history.shift();
+    if (state.history.length > REWIND_MAX) spareData = state.history.shift().data;
 }
 
 // index may be fractional: positions are blended between neighbouring snapshots for smooth slow-mo
@@ -107,6 +110,7 @@ export function clearRewindHistory() {
     state.rewindHeld = false;
     state.replaying = false;
     snapshotBodies = null;
+    spareData = null;
     updateRewindUi(true);
 }
 

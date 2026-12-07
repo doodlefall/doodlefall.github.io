@@ -455,6 +455,13 @@ const CRUMB_AREA = 150; // px²: pieces this small can be crushed
 const CRUSH_MASS_RATIO = 25; // by something this many times heavier
 const CRUSH_DEPTH = 2; // px of overlap: resting contact stays well under this
 
+// Is s a crumb, pressed into something heavy enough (o) to crush it?
+function isCrushedBy(s, o) {
+    const m = s.customMeta;
+    if (!m || !m.derived || m.isFluid || m.consumed || s.isStatic || s.area > CRUMB_AREA) return false;
+    return !(o.isStatic || o.mass < s.mass * CRUSH_MASS_RATIO);
+}
+
 export function crushCrumbs() {
     if (state.stepCounter % 2 !== 0) return;
     const pairs = engine.pairs.list;
@@ -464,12 +471,8 @@ export function crushCrumbs() {
         if (!pair.isActive || pair.isSensor || pair.collision.depth < CRUSH_DEPTH) continue;
         const a = pair.bodyA.parent;
         const b = pair.bodyB.parent;
-        for (const [s, o] of [[a, b], [b, a]]) {
-            const m = s.customMeta;
-            if (!m || !m.derived || m.isFluid || m.consumed || s.isStatic || s.area > CRUMB_AREA) continue;
-            if (o.isStatic || o.mass < s.mass * CRUSH_MASS_RATIO) continue;
-            (crushed || (crushed = new Set())).add(s);
-        }
+        if (isCrushedBy(a, b)) (crushed || (crushed = new Set())).add(a);
+        if (isCrushedBy(b, a)) (crushed || (crushed = new Set())).add(b);
     }
     if (!crushed) return;
     crushed.forEach(s => {

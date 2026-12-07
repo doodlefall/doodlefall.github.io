@@ -48,6 +48,10 @@ let lastBodyCount = -1;
 // One simulation step plus everything the new toys do around it
 export function physicsStep() {
     const all = Composite.allBodies(world);
+    // Fewer solver passes once the scene is crowded
+    const solver = all.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
+    engine.positionIterations = solver.position;
+    engine.velocityIterations = solver.velocity;
     applyGravityWells(all);
     applyBalloonLift(all);
     stepMotorsThrustersAndBreakables();
@@ -89,10 +93,6 @@ export function renderLoop(now) {
 
     let steps = 0;
     if (state.gravityEnabled && !state.timePaused && !state.menuPaused) {
-        const solver = allBodiesNow.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
-        engine.positionIterations = solver.position;
-        engine.velocityIterations = solver.velocity;
-
         accumulator += clampedDelta * state.timeScale;
         const physicsStart = performance.now();
         while (accumulator >= FIXED_DT) {
