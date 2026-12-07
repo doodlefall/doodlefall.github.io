@@ -8,10 +8,18 @@ export const WORLD = Object.freeze({ w: 1600, h: 900 });
 // dpr: canvas pixels per screen pixel
 export const view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 
+// The most canvas pixels per screen pixel: render/resolution.js lowers it for low graphics, and while the
+// graphics card can't keep up
+export const MAX_DPR = 2;
+let dprLimit = MAX_DPR;
+export function setDprLimit(limit) {
+    dprLimit = limit;
+}
+
 export function fitViewToWindow() {
     const sw = window.innerWidth;
     const sh = window.innerHeight;
-    view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    view.dpr = Math.min(window.devicePixelRatio || 1, dprLimit);
     view.scale = Math.min(sw / WORLD.w, sh / WORLD.h);
     view.ox = (sw - WORLD.w * view.scale) / 2;
     view.oy = (sh - WORLD.h * view.scale) / 2;

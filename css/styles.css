@@ -160,6 +160,19 @@ body[data-mode="editor"] .editor-hidden {
 body[data-mode="menu"] #worldCanvas {
     filter: blur(3px) brightness(0.5) saturate(1.15);
 }
+/* Low graphics (Options): nothing is blurred, which is the page's dearest effect on a slow graphics card.
+   The panels turn nearly solid instead, and the world behind the menu is only dimmed */
+body[data-graphics="low"] * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body[data-graphics="low"] .glass-panel {
+    background: rgba(24, 24, 27, 0.95);
+}
+body[data-graphics="low"][data-mode="menu"] #worldCanvas {
+    filter: none;
+    opacity: 0.5;
+}
 @keyframes screenLeave {
     to { opacity: 0; transform: scale(0.985); }
 }

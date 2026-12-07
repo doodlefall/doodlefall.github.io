@@ -45,8 +45,9 @@ export function perfFrame(frameMs, steps, bodies) {
         `${Math.round(1000 / frame)} fps   frame ${frame.toFixed(1)} ms (worst ${shown.worst.toFixed(1)})`,
         `physics ${ms(avg('physics'))} ms   ${(shown.steps / n).toFixed(1)} steps a frame`,
         `liquids ${ms(avg('liquids'))} ms   ${notes.liquids || 'none'}`,
-        `drawing ${ms(avg('draw') - avg('liquids'))} ms   everything else`,
-        `bodies ${shown.bodies}   drops ${notes.drops || 0}`
+        `drawing ${ms(Math.max(0, avg('draw') - avg('liquids')))} ms   everything else (backdrop ${notes.backdrop || 'drawn'})`,
+        `bodies ${shown.bodies}   drops ${notes.drops || 0}`,
+        `canvas ${notes.canvas || ''}`
     ].join('\n');
     notes.liquids = '';
     notes.drops = 0;

@@ -2,6 +2,7 @@
 import { DEFAULT_SETTINGS, resetSettings, saveSettings, settings } from '../../core/settings.js';
 import { applySandboxPhysics, setAudioEnabled, setMasterVolume } from '../bindings.js';
 import { resetProgress } from '../../challenges/progress.js';
+import { applyGraphicsQuality } from '../../render/resolution.js';
 import { closeScreen } from '../screens.js';
 import { showToast } from '../toast.js';
 
@@ -91,7 +92,7 @@ function render() {
                             <button data-quality="low" class="${g.quality === 'low' ? SEGMENT_ON : SEGMENT_OFF}">Low</button>
                         </div>
                     </div>
-                    <p class="text-[11px] leading-relaxed text-zinc-500">Low turns off motion trails and uses fewer sparks, for slower phones and laptops.</p>
+                    <p class="text-[11px] leading-relaxed text-zinc-500">Low draws a less sharp picture with no motion trails, fewer sparks and no blur behind the panels, for slower phones and laptops.</p>
                 `)}
                 ${section('atom', 'Sandbox physics', `
                     ${slider('optTimeScale', 'Simulation speed', 'text-sky-300', 0.25, 1.5, 0.05, p.timeScale, speed(p.timeScale))}
@@ -208,6 +209,7 @@ export const optionsScreen = {
         layer.querySelectorAll('[data-quality]').forEach(btn => btn.addEventListener('click', () => {
             settings.graphics.quality = btn.dataset.quality;
             saveSettings();
+            applyGraphicsQuality();
             layer.querySelectorAll('[data-quality]').forEach(b => { b.className = b === btn ? SEGMENT_ON : SEGMENT_OFF; });
         }));
 
@@ -230,6 +232,7 @@ export const optionsScreen = {
             resetSettings();
             setAudioEnabled(DEFAULT_SETTINGS.audio.enabled);
             setMasterVolume(DEFAULT_SETTINGS.audio.volume);
+            applyGraphicsQuality();
             applySandboxPhysics();
             layer.innerHTML = '';
             optionsScreen.mount(layer); // redraw with the default values

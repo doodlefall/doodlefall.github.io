@@ -1,8 +1,8 @@
 // The fixed-timestep physics step and the render loop.
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
-import { ctx } from './core/canvas.js';
+import { canvas, ctx } from './core/canvas.js';
 import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
-import { perf, perfAdd, perfFrame } from './core/perf.js';
+import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
@@ -11,6 +11,7 @@ import { crushCrumbs } from './physics/fracture.js';
 import { applyBalloonLift, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
+import { drawKeptBackdrop, keepBackdrop } from './render/backdrop-cache.js';
 import { drawBackgroundGrid } from './render/background.js';
 import { drawPhysicsBodies } from './render/bodies.js';
 import { drawConstraintsAndThrusters } from './render/constraints.js';
@@ -19,6 +20,7 @@ import {
 } from './render/effects.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
+import { resolutionFrame } from './render/resolution.js';
 import { drawSelection } from './tools/select.js';
 import { drawTerrain } from './render/terrain.js';
 import { collectConstrainedBodies } from './toys/common.js';
@@ -34,6 +36,7 @@ const FIXED_DT = 1000 / 60;
 const MAX_STEPS_PER_FRAME = 3;
 const PHYSICS_BUDGET_MS = 12;
 let lastFrameTime = performance.now();
+let lastScriptMs = 0; // how long the last frame's own work took
 let accumulator = 0;
 
 export function resetAccumulator() {
@@ -79,6 +82,8 @@ export function renderLoop(now) {
     const rawDelta = now - lastFrameTime;
     lastFrameTime = now;
     const clampedDelta = Math.min(rawDelta, 50);
+    const frameStart = performance.now();
+    resolutionFrame(rawDelta, lastScriptMs, frameStart);
 
     const allBodiesNow = Composite.allBodies(world);
 
@@ -118,7 +123,11 @@ export function renderLoop(now) {
     }
 
     const drawStart = perf.on ? performance.now() : 0;
-    drawLetterbox();
+    // The bars, the backdrop and the terrain come from a kept picture when they haven't changed (a shaking
+    // screen draws them itself)
+    const shaking = shakeX !== 0 || shakeY !== 0;
+    const kept = !shaking && drawKeptBackdrop();
+    if (!kept) drawLetterbox();
     ctx.save();
     useWorldTransform(ctx);
     // Nothing is drawn outside the world frame
@@ -126,8 +135,11 @@ export function renderLoop(now) {
     ctx.rect(0, 0, WORLD.w, WORLD.h);
     ctx.clip();
     ctx.translate(shakeX, shakeY);
-    drawBackgroundGrid();
-    drawTerrain();
+    if (!kept) {
+        drawBackgroundGrid();
+        drawTerrain();
+        if (!shaking) keepBackdrop();
+    }
     drawWellsAndPortals();
     drawChallengeGoal();
     drawEditorGoal();
@@ -148,6 +160,8 @@ export function renderLoop(now) {
     ctx.restore();
     if (perf.on) {
         perfAdd('draw', performance.now() - drawStart);
+        perfNote('canvas', `${canvas.width} x ${canvas.height}   sharpness ${view.dpr}`);
+        perfNote('backdrop', kept ? 'kept' : 'drawn');
         perfFrame(rawDelta, steps, allBodiesNow.length - arenaBounds.length);
     }
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
@@ -162,5 +176,6 @@ export function renderLoop(now) {
         }
     }
 
+    lastScriptMs = performance.now() - frameStart;
     requestAnimationFrame(renderLoop);
 }

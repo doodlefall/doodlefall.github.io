@@ -7,6 +7,7 @@ import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
+import { applyGraphicsQuality } from '../render/resolution.js';
 import { clearCanvas, redoLastAction, undoLastAction } from '../scene/editing.js';
 import { autoSaveScene, deserializeScene, serializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState, triggerPulseImpulse } from '../scene/simulation.js';
@@ -57,10 +58,11 @@ export function applySandboxPhysics() {
     }
 }
 
-// Settings that apply from the start: sound and the sandbox's physics
+// Settings that apply from the start: sound, the graphics quality and the sandbox's physics
 export function applyStartupSettings() {
     setAudioEnabled(settings.audio.enabled);
     applyMasterVolume(settings.audio.volume);
+    applyGraphicsQuality();
     applySandboxPhysics();
 }
 

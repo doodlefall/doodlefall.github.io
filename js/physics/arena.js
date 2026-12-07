@@ -6,7 +6,8 @@ import { WORLD, fitViewToWindow, view } from '../core/view.js';
 
 export let arenaBounds = [];
 
-function resizeCanvas() {
+// Fits the canvas to the window (again after the window, or how sharp the canvas is, changes)
+export function resizeCanvas() {
     fitViewToWindow();
     canvas.width = Math.round(window.innerWidth * view.dpr);
     canvas.height = Math.round(window.innerHeight * view.dpr);

@@ -32,7 +32,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   codes and level previews.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop. The liquid
   surface is drawn by the graphics card (`liquids-gl.js`, WebGL) and put on the canvas by `liquids.js`, which
-  also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`.
+  also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`. The backdrop and
+  the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
+  `resolution.js` sets how sharp the canvas is.
 - `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes the game doesn't load (see Measuring speed).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
@@ -44,8 +46,11 @@ Modules only declare things when imported; anything with side effects lives in a
 ## Measuring speed
 
 Add `?perf` to the address (`http://localhost:8000/?perf#sandbox`) or press **F2** for the frame meter: frames
-per second, and how long each frame spends on physics, on liquids and on the rest of the drawing. The times
-are the script's own, so a slow frame with small numbers under it means the graphics card is the limit.
+per second, how long each frame spends on physics, on liquids and on the rest of the drawing, whether the
+backdrop came from its kept picture, and the canvas's size and sharpness (canvas pixels to a screen pixel).
+The times are the script's own, so a slow frame with small numbers under it means the graphics card is the
+limit. When that goes on for a few seconds on a sharp screen, the game draws a less sharp canvas (2, then
+1.5, then 1), keeps it only if frames got faster, and tries the sharper one again later.
 
 `js/dev/bench.js` has fixed scenes to compare a change against. Import it from the browser console on the
 Sandbox screen (building a scene clears the sandbox):
@@ -91,7 +96,7 @@ console.table(bench.benchRun());    // or time them all: liquids on the canvas a
   results card's stars chime; Options can turn the clicks off.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.
 - The world is a fixed 1600 x 900 frame, scaled to fit the window, so scenes, levels and share links look the same on every screen. Scenes saved before this are moved (and shrunk if needed) to fit.
-- Options (the gear button, or `#options`): sound on/off, master volume and interface clicks, the sandbox's starting physics, graphics quality, the controls, and exporting, importing or resetting saved data. Settings are kept in the browser.
+- Options (the gear button, or `#options`): sound on/off, master volume and interface clicks, the sandbox's starting physics, graphics quality (Low draws a less sharp picture with no motion trails, fewer sparks, plain droplets and no blur behind the panels, for slower phones and laptops), the controls, and exporting, importing or resetting saved data. Settings are kept in the browser.
 - Screens fade in and out; with the system's reduce-motion setting on, they switch without animation.
 
 ## Phones

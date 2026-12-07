@@ -216,6 +216,39 @@ function drawRoad(s) {
 
 const SKINS = { grass: drawGrass, sand: drawSand, road: drawRoad };
 
+// A number that changes when what drawTerrain draws would: which ground there is, where it lies, its shape
+// and its surface. render/backdrop-cache.js keeps a picture of the terrain for as long as this stays the same.
+export function terrainKey() {
+    const bodies = Composite.allBodies(world);
+    let key = 0;
+    const mix = v => { key = (Math.imul(key, 31) + Math.round(v * 16)) | 0; };
+    const mixPoints = pts => {
+        mix(pts.length);
+        for (let i = 0; i < pts.length; i++) {
+            mix(pts[i].x);
+            mix(pts[i].y);
+        }
+    };
+    for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
+        const m = b.customMeta;
+        if (!m || !m.terrain || !m.isStroke || m.consumed || !m.localPoints || m.localPoints.length < 2) continue;
+        const t = m.terrain;
+        if (!t.fill && !t.ceiling) continue;
+        mix(b.id);
+        mix(b.position.x);
+        mix(b.position.y);
+        mix(b.angle * 1000);
+        mix(t.fill ? 1 : 2);
+        const surface = t.surface || '';
+        for (let k = 0; k < surface.length; k++) mix(surface.charCodeAt(k));
+        mixPoints(m.localPoints);
+        if (t.below) mixPoints(t.below);
+        if (t.hollow) mixPoints(t.hollow);
+    }
+    return key;
+}
+
 export function drawTerrain() {
     const list = terrainBodies();
     if (list.length === 0) return;
