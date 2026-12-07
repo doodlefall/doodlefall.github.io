@@ -363,9 +363,9 @@
             <!-- Terrain Sub-options -->
             <div id="terrainOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Terrain</label>
-                <div id="terrainKinds" class="grid grid-cols-2 gap-1"></div>
+                <div id="terrainKinds" class="grid grid-cols-3 gap-1"></div>
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 pt-1">Surface</span>
-                <div id="terrainSurfaces" class="grid grid-cols-4 gap-1"></div>
+                <div id="terrainSurfaces" class="grid grid-cols-5 gap-1"></div>
                 <p id="terrainSurfaceHint" class="text-[10px] text-zinc-400 leading-snug"></p>
                 <div id="terrainShapeControls" class="flex flex-col gap-2">
                     <div class="flex justify-between items-center">
@@ -384,7 +384,8 @@
                         <button id="terrainDiceBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-sm cursor-pointer" title="A new random landscape" aria-label="New random seed">🎲</button>
                     </div>
                 </div>
-                <button id="terrainFillBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-lime-600/80 hover:bg-lime-500 text-white cursor-pointer" title="Hills across the whole width of the world">⛰️ Fill width</button>
+                <div id="terrainToggles" class="grid grid-cols-2 gap-1"></div>
+                <button id="terrainFillBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-lime-600/80 hover:bg-lime-500 text-white cursor-pointer" title="The chosen kind across the whole width of the world">↔️ Fill width</button>
                 <p id="terrainKindHint" class="text-[10px] text-zinc-400 leading-snug"></p>
             </div>
 

@@ -7,7 +7,10 @@ export const SAMPLE_STEP = 16; // px between surface points
 const TOP = 60; // the ground never rises above this...
 const BOTTOM = WORLD.h - 20; // ...or sinks below this
 const EASE_MIN = 90; // px at each end where the hills ease into the base line, so terrain starts where you pressed
-const MAX_SLOPE = { hills: Math.tan((35 * Math.PI) / 180) }; // steep enough to be fun, gentle enough for cars
+const slope = deg => Math.tan((deg * Math.PI) / 180);
+// Steep enough to be fun, gentle enough for cars: a road is gentler, a lake's banks steeper
+const MAX_SLOPE = { hills: slope(35), dunes: slope(32), road: slope(18), icelake: slope(38) };
+export const GROUND_HALF = 13; // half the ground stroke's thickness (terrain/build.js): water sits on top of it
 
 // Smooth 1D value noise: random heights at every lattice point, eased in between. -1..1
 function valueNoise(rand) {
@@ -60,20 +63,62 @@ function capSlope(points, max) {
 
 const clampY = y => Math.max(TOP, Math.min(BOTTOM, y));
 
-// The surface from x0 to x1 (either order). yStart and yEnd are the base heights at the two ends; the hills
-// rise up to `height` px above the line between them (easing down to it at the ends unless easeEnds is
-// false). Same inputs, same points.
+// Each kind's shape: lift(x, t) is how far the ground rises above the base line at world x (t: 0..1 along
+// the span; negative digs below the line), and peak is about the most it rises (for easing the ends).
+// The world's own x drives the noise, so a landscape keeps its shape wherever its span starts.
+function shapeOf(kind, { height, roughness, seed }, depth) {
+    const wave = fbm(seed, roughness);
+    if (kind === 'dunes') {
+        // Crests with a long gentle windward side and a short steep lee side, unevenly spaced, some taller
+        const swell = fbm(seed + 11, 0.1);
+        const ripple = fbm(seed + 23, 1);
+        const wavelength = 300 - roughness * 100;
+        return {
+            peak: height,
+            lift: x => {
+                const u = x / wavelength + swell(x / 900) * 1.4;
+                const w = u - Math.floor(u);
+                const crest = w < 0.72 ? Math.sin((Math.PI / 2) * (w / 0.72)) ** 2 : Math.cos((Math.PI / 2) * ((w - 0.72) / 0.28)) ** 2;
+                const amp = 0.45 + 0.55 * swell(x / 500 + 7);
+                return height * amp * crest + roughness * 6 * (ripple(x / 40) - 0.5);
+            }
+        };
+    }
+    if (kind === 'road') {
+        // Long, low rolls: the drag sets the grade
+        const roll = fbm(seed, 0);
+        return { peak: height * 0.18, lift: x => height * 0.18 * roll(x / 520) };
+    }
+    if (kind === 'icelake') {
+        // A basin with a flat bottom across the middle of the span, low wavy banks either side
+        return {
+            peak: height * 0.18,
+            lift: (x, t) => {
+                const d = (t - 0.5) / 0.36;
+                const bowl = Math.abs(d) >= 1 ? 0 : 1 - d ** 4;
+                return -depth * bowl + height * 0.18 * wave(x / 300) * (1 - bowl);
+            }
+        };
+    }
+    const wavelength = 380 - roughness * 120; // px per noise unit: rougher land has shorter hills
+    return { peak: height, lift: x => height * wave(x / wavelength) };
+}
+
+// The surface from x0 to x1 (either order). yStart and yEnd are the base heights at the two ends; the land
+// rises up to about `height` px above the line between them (easing down to it at the ends unless easeEnds
+// is false). Same inputs, same points.
 export function profile(kind, x0, x1, yStart, yEnd, { height = 160, roughness = 0.45, seed = 1, easeEnds = true } = {}) {
     if (x1 < x0) [x0, x1, yStart, yEnd] = [x1, x0, yEnd, yStart];
     const span = x1 - x0;
     if (span < SAMPLE_STEP * 2) return [];
     const count = Math.max(2, Math.round(span / SAMPLE_STEP));
-    const wave = fbm(seed, roughness);
-    const wavelength = 380 - roughness * 120; // px per noise unit: rougher land has shorter hills
+    // A lake can only be as deep as there is room under its banks
+    const depth = Math.max(0, Math.min(height * 0.7, BOTTOM - Math.max(yStart, yEnd) - 30));
+    const shape = shapeOf(kind, { height, roughness, seed }, depth);
     const maxSlope = MAX_SLOPE[kind] || MAX_SLOPE.hills;
     // Wide enough that the ease itself is no steeper than the slope limit (a sine ease is π/2 times steeper
     // than a straight ramp), but never more than a third of the span each side
-    const easeLen = Math.max(EASE_MIN, Math.min(span / 3, (Math.PI / 2) * height * 0.8 / maxSlope));
+    const easeLen = Math.max(EASE_MIN, Math.min(span / 3, (Math.PI / 2) * shape.peak * 0.8 / maxSlope));
     const points = [];
     for (let i = 0; i <= count; i++) {
         const t = i / count;
@@ -81,8 +126,7 @@ export function profile(kind, x0, x1, yStart, yEnd, { height = 160, roughness = 
         const base = yStart + (yEnd - yStart) * t;
         const edge = Math.min(x - x0, x1 - x) / easeLen;
         const ease = !easeEnds || edge >= 1 ? 1 : Math.sin((Math.max(0, edge) * Math.PI) / 2);
-        // The world's own x drives the noise, so a landscape keeps its shape wherever its span starts
-        const lift = height * wave(x / wavelength) * ease;
+        const lift = shape.lift(x, t) * ease;
         points.push({ x, y: clampY(base - lift) });
     }
     capSlope(points, maxSlope);
@@ -109,4 +153,84 @@ export function drawnProfile(raw) {
     if (kept.length < 2) return [];
     kept[0] = { x: kept[0].x, y: clampY(kept[0].y) };
     return dir < 0 ? kept.reverse() : kept;
+}
+
+// The ground's surface height at x, along points sorted left to right (null outside them)
+export function surfaceAt(points, x) {
+    if (points.length < 2 || x < points[0].x || x > points[points.length - 1].x) return null;
+    let lo = 0;
+    let hi = points.length - 1;
+    while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (points[mid].x <= x) lo = mid;
+        else hi = mid;
+    }
+    const a = points[lo];
+    const b = points[hi];
+    return a.y + (b.y - a.y) * ((x - a.x) / ((b.x - a.x) || 1));
+}
+
+// Where the top of the ground crosses height y between points i and j (walking from i toward j)
+function crossing(points, i, j, y) {
+    const step = j > i ? 1 : -1;
+    for (let k = i; k !== j; k += step) {
+        const a = points[k];
+        const b = points[k + step];
+        const ya = a.y - GROUND_HALF;
+        const yb = b.y - GROUND_HALF;
+        if ((ya - y) * (yb - y) <= 0 && ya !== yb) return a.x + (b.x - a.x) * ((y - ya) / (yb - ya));
+    }
+    return points[j].x;
+}
+
+// Hollows that would hold water: { x0, x1, waterY, floorY, depth, width }, biggest first, none overlapping.
+// The water line sits a little under the lower of the two rims.
+export function dips(points, { minDepth = 12, minWidth = 40 } = {}) {
+    const found = [];
+    const seen = new Set();
+    for (let i = 1; i < points.length - 1; i++) {
+        if (!(points[i].y >= points[i - 1].y && points[i].y > points[i + 1].y)) continue;
+        // Walk up both sides to the rims
+        let l = i;
+        while (l > 0 && points[l - 1].y <= points[l].y) l--;
+        let r = i;
+        while (r < points.length - 1 && points[r + 1].y <= points[r].y) r++;
+        const key = l + ':' + r;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const waterY = Math.max(points[l].y, points[r].y) - GROUND_HALF + 5;
+        const floorY = points[i].y - GROUND_HALF;
+        const depth = floorY - waterY;
+        if (depth < minDepth) continue;
+        const x0 = crossing(points, i, l, waterY);
+        const x1 = crossing(points, i, r, waterY);
+        if (x1 - x0 < minWidth) continue;
+        found.push({ x0, x1, waterY, floorY, depth, width: x1 - x0 });
+    }
+    found.sort((a, b) => b.depth * b.width - a.depth * a.width);
+    const kept = [];
+    for (const d of found) {
+        if (!kept.some(k => d.x0 < k.x1 && d.x1 > k.x0)) kept.push(d);
+    }
+    return kept;
+}
+
+// What a landscape will hold besides its ground: ponds in its dips, and for an ice lake the slab of ice
+// over its basin. opts.ponds: whether to fill dips with water at all (an ice lake always has its water).
+const POND_COUNT = { hills: 1, dunes: 2, draw: 2 };
+
+export function planTerrain(kind, points, { ponds = true } = {}) {
+    const plan = { kind, points, ponds: [], slab: null };
+    if (points.length < 3) return plan;
+    if (kind === 'icelake') {
+        const lake = dips(points, { minDepth: 8, minWidth: 60 })[0];
+        if (lake) {
+            plan.ponds.push(lake);
+            // The ice rests on both banks, its underside at the water line
+            plan.slab = { x0: lake.x0 - 18, x1: lake.x1 + 18, y: lake.waterY - 6 };
+        }
+        return plan;
+    }
+    if (ponds && POND_COUNT[kind]) plan.ponds = dips(points).slice(0, POND_COUNT[kind]);
+    return plan;
 }

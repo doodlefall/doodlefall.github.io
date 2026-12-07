@@ -42,6 +42,9 @@ export const state = {
     terrainHeight: 160,
     terrainRoughness: 0.45,
     terrainSeed: 7,
+    terrainPonds: true, // water in the dips
+    terrainLoose: false, // loose sand grains on the crests
+
     terrainDrag: null,
     driveInput: 0, // -1 left (A / ←), 1 right (D / →)
     driveKeys: { left: false, right: false },

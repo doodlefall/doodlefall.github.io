@@ -3,6 +3,7 @@ import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { surfaceSkin } from '../terrain/surfaces.js';
 import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
 import { drawCrackFlash, drawFires, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
@@ -137,8 +138,9 @@ function drawRigidBody(b, meta) {
     const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
+    // Earth, Sand and Asphalt ground: render/terrain.js draws their grass, ripples and road markings
+    if (meta.terrain && meta.isStroke && surfaceSkin(meta.terrain.surface)) return;
     if (meta.material && drawMaterialBody(b, meta, meltFade)) return;
-    if (meta.terrain && meta.isStroke) return; // Earth ground: render/terrain.js draws its grass
     ctx.save();
 
     // 1. Custom Freehand / Wall Stroke (rendered as seamless rounded capsule polyline)

@@ -16,6 +16,22 @@ export const FLUID_TYPES = {
     lava: { color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7 }
 };
 
+// One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.
+export function makeFluidDrop(x, y, kind, r, frictionAir = null) {
+    const type = FLUID_TYPES[kind];
+    const p = Bodies.circle(x, y, r, {
+        restitution: type.restitution,
+        friction: type.friction,
+        frictionStatic: type.frictionStatic,
+        density: REALISTIC_DENSITY * type.density,
+        frictionAir: frictionAir !== null ? frictionAir : state.gravityEnabled ? type.frictionAir : 0.12,
+        customMeta: { color: type.color, isFluid: true, fluidKind: kind, radius: r }
+    });
+    if (type.alwaysAwake) p.sleepThreshold = Infinity;
+    recordPoseSnapshot(p);
+    return p;
+}
+
 export function spawnFluidParticles(x, y) {
     const kind = FLUID_TYPES[state.fluidType] ? state.fluidType : 'water';
     const type = FLUID_TYPES[kind];
@@ -25,22 +41,7 @@ export function spawnFluidParticles(x, y) {
     for (let i = 0; i < type.count; i++) {
         const ox = x + (Math.random() - 0.5) * spread;
         const oy = y + (Math.random() - 0.5) * spread;
-        const p = Bodies.circle(ox, oy, r, {
-            restitution: type.restitution,
-            friction: type.friction,
-            frictionStatic: type.frictionStatic,
-            density: REALISTIC_DENSITY * type.density,
-            frictionAir: state.gravityEnabled ? type.frictionAir : 0.12,
-            customMeta: {
-                color: type.color,
-                isFluid: true,
-                fluidKind: kind,
-                radius: r
-            }
-        });
-        if (type.alwaysAwake) p.sleepThreshold = Infinity;
-        recordPoseSnapshot(p);
-        spawned.push(p);
+        spawned.push(makeFluidDrop(ox, oy, kind, r));
     }
     if (spawned.length > 0) {
         Composite.add(world, spawned);

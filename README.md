@@ -22,8 +22,9 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
-- `js/terrain/`: terrain shapes (`generate.js`: seeded hills, drawn ground), surfaces (`surfaces.js`) and turning
-  a shape into ground strokes (`build.js`).
+- `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads and lake basins, drawn ground, and
+  finding the dips that hold ponds), surfaces (`surfaces.js`) and turning a shape into ground strokes, ponds,
+  loose sand and ice within the drop budget (`build.js`).
 - `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
@@ -113,16 +114,35 @@ and undo, the eraser, rewind, saving and share links handle a whole car, booster
 The Terrain tool (the mountain button, under the platform) lays down ground to drive on. The earth fills in
 under it, down to the bottom of the world.
 
-- **Hills**: drag across the world. The ground starts where you press and ends where you let go, and the
-  heights of those two points set the ground level at each end, so a slanted drag makes a slope. A dashed ghost
-  shows the exact hills before you let go. Slopes stay at 35° or gentler, so cars can climb them.
-- **Draw ground**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so
-  the ground never folds over itself.
-- **Surface**: Earth (grippy dirt with grass on top), Stone, Ice (slippery, melts near heat) or Rubber
-  (bouncy). The materials keep all their reactions.
-- **Height** and **Roughness** shape the hills; the **Seed** picks one landscape out of many (the dice rolls a
-  new one), and the same settings always give the same hills.
-- **Fill width** lays hills across the whole world in one click.
+Drag across the world: the ground starts where you press and ends where you let go, and the heights of those
+two points set the ground level at each end, so a slanted drag makes a slope. A dashed ghost shows the exact
+landscape before you let go, ponds and ice included. Kinds:
+
+- **Hills**: rolling earth, with a pond in the deepest dip. Slopes stay at 35° or gentler, so cars can climb.
+- **Dunes**: sand dunes with gentle windward slopes and steep lee faces (32° at most), loose sand on the upper
+  slopes for wheels to kick up, and an oasis in each of the two deepest hollows.
+- **Road**: asphalt with a dashed yellow centre line and low rolls. Its grade follows the drag, kept at 18° or
+  gentler.
+- **Ice Lake**: a flat-bottomed basin between two banks, with water in it and a fixed slab of ice lying on the
+  water. Cars slide across it; heat melts the slab into the lake.
+- **Draw**: draw the ground line yourself, left to right or right to left. Backtracking is ignored, so the
+  ground never folds over itself. Water pools in its two deepest dips.
+
+In the panel:
+
+- **Surface**: Earth (grippy dirt with grass on top), Sand (the sand particles' grip, with wind ripples),
+  Asphalt (a road), or the materials Stone, Ice, Rubber, Wood, Metal, Glass and Coal, which keep all their
+  reactions: wooden ground burns, ice melts. Picking a kind picks its usual surface; any surface goes with any
+  kind.
+- **Height** and **Roughness** shape the land; the **Seed** picks one landscape out of many (the dice rolls a
+  new one), and the same settings always give the same land.
+- **Ponds** fills dips with water (an ice lake always has its water). **Loose sand** adds the loose grains;
+  Dunes turn it on, the other kinds off (Draw leaves it as it is).
+- **Fill width** lays the chosen kind across the whole world in one click.
+
+Water and sand are bodies like any other, so one landscape brings at most 350 drops, 150 of them loose sand.
+A pond too big for that fills from the bottom up and stops lower (an ice lake's slab comes down with it), and a
+toast says so. Once the world holds over 1500 drops, new terrain comes dry.
 
 A landscape is one undo step. It can't be laid through something loose: move or erase that first. Terrain may
 cross other fixed things. The eraser removes one stretch of ground at a time. Saves, autosave and share links

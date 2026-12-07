@@ -1,24 +1,58 @@
 // The Terrain tool: drag across the world to lay down a landscape (or draw its surface yourself).
-// The drag's ends set where it goes and how high the ground is at each end; a ghost shows the exact shape
-// before you let go. The whole landscape is one undo step.
+// The drag's ends set where it goes and how high the ground is at each end; a ghost shows the exact shape,
+// its ponds and ice before you let go. The whole landscape is one undo step.
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { overlapsScene } from '../physics/overlap.js';
-import { buildGround } from '../terrain/build.js';
-import { drawnProfile, profile } from '../terrain/generate.js';
+import { buildTerrain, fitPlan } from '../terrain/build.js';
+import { drawnProfile, planTerrain, profile } from '../terrain/generate.js';
 import { showToast } from '../ui/toast.js';
 
+// surface: what picking the kind switches the surface to; loose: whether it brings loose sand
 export const TERRAIN_KINDS = {
-    hills: { label: 'Hills', emoji: '⛰️', hint: 'Drag across the world: rolling hills from where you press to where you let go.' },
-    draw: { label: 'Draw ground', emoji: '✏️', hint: 'Draw the ground line yourself, left to right or right to left. The earth fills in under it.' }
+    hills: {
+        label: 'Hills', emoji: '⛰️', surface: 'earth', loose: false,
+        hint: 'Drag across the world: rolling hills from where you press to where you let go, with a pond in the deepest dip.'
+    },
+    dunes: {
+        label: 'Dunes', emoji: '🏜️', surface: 'sand', loose: true,
+        hint: 'Sand dunes with gentle windward slopes and steep lee faces, loose sand on the crests and an oasis or two in the hollows.'
+    },
+    road: {
+        label: 'Road', emoji: '🛣️', surface: 'asphalt', loose: false,
+        hint: 'A road with low rolls. Its grade follows your drag, kept gentle enough to drive up.'
+    },
+    icelake: {
+        label: 'Ice Lake', emoji: '🧊', surface: 'earth', loose: false,
+        hint: 'A lake between two banks with a slab of ice across it. Cars slide over it; heat melts it into the water.'
+    },
+    draw: {
+        label: 'Draw', emoji: '✏️', surface: null, loose: null,
+        hint: 'Draw the ground line yourself, left to right or right to left. The earth fills in under it, and water pools in its dips.'
+    }
 };
 export const TERRAIN_KIND_NAMES = Object.keys(TERRAIN_KINDS);
 
 const MIN_SPAN = 60; // px: a shorter drag makes nothing
 const FILL_BASE = 0.8; // Fill width puts the base line this far down the world
+const FILL_LAKE_BASE = 0.62; // ...higher for a lake, so there is room for its basin
 
 function options() {
     return { height: state.terrainHeight, roughness: state.terrainRoughness, seed: state.terrainSeed };
+}
+
+// Ponds, ice and loose sand for a surface, with its water fitted into the drop budget
+function planFor(kind, points) {
+    return fitPlan(planTerrain(kind, points, { ponds: state.terrainPonds }), { loose: state.terrainLoose });
+}
+
+// Picking a kind brings its own surface and loose sand (Draw keeps whatever was picked)
+export function setTerrainKind(kind) {
+    const k = TERRAIN_KINDS[kind];
+    if (!k) return;
+    state.terrainKind = kind;
+    if (k.surface) state.terrainSurface = k.surface;
+    if (k.loose !== null) state.terrainLoose = k.loose;
 }
 
 export function terrainPointerDown(pt) {
@@ -47,35 +81,54 @@ export function terrainPreview() {
     return profile(state.terrainKind, drag.start.x, drag.end.x, drag.start.y, drag.end.y, options());
 }
 
-// Build ground along the points, unless it would land inside something loose. Returns true when built.
-function placeGround(points, addDrawn) {
-    const bodies = buildGround(points, state.terrainSurface);
-    if (bodies.length === 0) return false;
-    if (overlapsScene(bodies)) {
+// The whole plan a release would build now (surface, ponds, ice), worked out once per drag position
+let planCache = { key: '', plan: null };
+
+export function terrainPlanPreview() {
+    const drag = state.terrainDrag;
+    if (!drag) return null;
+    const key = [state.terrainKind, drag.start.x, drag.start.y, drag.end.x, drag.end.y, drag.raw.length,
+        state.terrainHeight, state.terrainRoughness, state.terrainSeed, state.terrainPonds, state.terrainLoose].join(',');
+    if (planCache.key !== key) {
+        const points = terrainPreview();
+        planCache = { key, plan: points.length >= 2 ? planFor(state.terrainKind, points) : null };
+    }
+    return planCache.plan;
+}
+
+// Build a plan, unless its ground would land inside something loose. Once built it says done (when given
+// a message), or why some water was left out, which matters more.
+function placePlan(plan, addDrawn, done = null) {
+    const { ground, drops, note } = buildTerrain(plan, state.terrainSurface);
+    if (ground.length === 0) return false;
+    if (overlapsScene(ground)) {
         showToast('Something loose is in the way: move it or erase it first');
         return false;
     }
-    return addDrawn([{ bodies, constraints: [] }]).length > 0;
+    const built = addDrawn([{ bodies: [...ground, ...drops], constraints: [] }]).length > 0;
+    if (built && (note || done)) showToast(note || done);
 }
 
 export function terrainPointerUp(pt, addDrawn) {
     if (!state.terrainDrag) return;
     terrainPointerMove(pt);
-    const points = terrainPreview();
+    const plan = terrainPlanPreview();
     state.terrainDrag = null;
-    if (points.length < 2) {
+    planCache = { key: '', plan: null };
+    if (!plan) {
         showToast(state.terrainKind === 'draw' ? 'Draw the ground line across the world' : 'Drag across the world to make terrain');
         return;
     }
-    placeGround(points, addDrawn);
+    placePlan(plan, addDrawn);
 }
 
 // One click: the chosen kind across the whole width of the world (drawn ground has no shape to fill with,
 // so it makes hills)
 export function fillTerrainWidth(addDrawn) {
     const kind = state.terrainKind === 'draw' ? 'hills' : state.terrainKind;
-    const y = WORLD.h * FILL_BASE;
+    const y = WORLD.h * (kind === 'icelake' ? FILL_LAKE_BASE : FILL_BASE);
     // The ends run off the world's edges, so there is nothing to ease into
     const points = profile(kind, -20, WORLD.w + 20, y, y, { ...options(), easeEnds: false });
-    if (placeGround(points, addDrawn)) showToast(`${TERRAIN_KINDS[kind].label} across the world. Ctrl+Z takes them away.`);
+    const plan = planFor(kind, points);
+    placePlan(plan, addDrawn, `${TERRAIN_KINDS[kind].label} across the world. Ctrl+Z takes it away.`);
 }

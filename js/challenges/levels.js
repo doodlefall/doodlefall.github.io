@@ -4,7 +4,7 @@ import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
-import { FLUID_TYPES } from '../physics/fluids.js';
+import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { carDefaults } from '../tools/car.js';
 
@@ -110,17 +110,7 @@ export function kit(P) {
             for (let y = y1 - r; y >= y0 + r; y -= step) {
                 for (let x = x0 + r; x <= x1 - r; x += step) {
                     const c = P(x, y);
-                    const d = Bodies.circle(c.x, c.y, r, {
-                        restitution: type.restitution,
-                        friction: type.friction,
-                        frictionStatic: type.frictionStatic,
-                        density: REALISTIC_DENSITY * type.density,
-                        frictionAir: 0.12,
-                        customMeta: { color: type.color, isFluid: true, fluidKind: kind, radius: r }
-                    });
-                    if (type.alwaysAwake) d.sleepThreshold = Infinity;
-                    recordPoseSnapshot(d);
-                    drops.push(d);
+                    drops.push(makeFluidDrop(c.x, c.y, kind, r, 0.12));
                 }
             }
             return drops;

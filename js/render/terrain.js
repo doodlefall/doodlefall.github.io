@@ -1,5 +1,6 @@
-// Drawing terrain: the earth under each ground stroke (down to the bottom of the world), grass on Earth
-// ground, and the Terrain tool's ghost while you drag. Drawn before the bodies, so everything sits in front.
+// Drawing terrain: the earth under each ground stroke (down to the bottom of the world), the surfaces that
+// draw themselves (Earth's grass, Sand's ripples, Asphalt's road markings), and the Terrain tool's ghost
+// while you drag. Drawn before the bodies, so everything sits in front.
 import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
@@ -7,11 +8,16 @@ import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { rng } from '../physics/fracture.js';
 import { GROUND_THICKNESS } from '../terrain/build.js';
-import { surfaceColor, surfaceFill } from '../terrain/surfaces.js';
-import { terrainPreview } from '../tools/terrain.js';
+import { GROUND_HALF, surfaceAt } from '../terrain/generate.js';
+import { surfaceColor, surfaceFill, surfaceSkin } from '../terrain/surfaces.js';
+import { terrainPlanPreview } from '../tools/terrain.js';
 
 const BOTTOM = WORLD.h + 10;
 const GRASS_TOP = '#84cc16';
+const SAND_TOP = '#fde68a';
+const SAND_RIPPLE = 'rgba(146,64,14,0.35)';
+const ROAD_EDGE = 'rgba(212,212,216,0.75)';
+const ROAD_LINE = '#facc15';
 
 // Mix a #rrggbb colour toward black (k < 0) or white (k > 0)
 function shade(hex, k) {
@@ -35,11 +41,14 @@ function shapesOf(b) {
         y: b.position.y + p.x * sin + p.y * cos
     }));
     if (pts[0].x > pts[pts.length - 1].x) pts.reverse();
+    // A pixel wider on each side, so neighbouring chunks overlap instead of leaving a hairline seam
+    const last = pts[pts.length - 1];
     const fill = new Path2D();
-    fill.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) fill.lineTo(pts[i].x, pts[i].y);
-    fill.lineTo(pts[pts.length - 1].x, BOTTOM);
-    fill.lineTo(pts[0].x, BOTTOM);
+    fill.moveTo(pts[0].x - 1, pts[0].y);
+    for (let i = 0; i < pts.length; i++) fill.lineTo(pts[i].x, pts[i].y);
+    fill.lineTo(last.x + 1, last.y);
+    fill.lineTo(last.x + 1, BOTTOM);
+    fill.lineTo(pts[0].x - 1, BOTTOM);
     fill.closePath();
     const line = new Path2D();
     line.moveTo(pts[0].x, pts[0].y);
@@ -86,6 +95,7 @@ function drawFill(b, s, low) {
     if (low) return;
     // Layers in the ground: the surface line again, deeper down and fainter
     ctx.save();
+    ctx.lineCap = 'butt'; // semi-transparent: round caps would darken where two chunks meet
     ctx.translate(0, 46);
     ctx.lineWidth = 12;
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -105,19 +115,22 @@ function drawFill(b, s, low) {
     ctx.globalAlpha = 1;
 }
 
-// Earth ground draws its own surface: a band of grass with a bright top and tufts (the other surfaces are
-// materials, and render/materials.js draws those strokes)
-function drawGrass(b, s, low) {
-    ctx.lineWidth = GROUND_THICKNESS;
-    ctx.strokeStyle = surfaceColor('earth');
-    ctx.stroke(s.line);
+// The surface line again, moved up or down by dy
+function strokeLine(s, dy, width, style, alpha = 1, dash = null) {
     ctx.save();
-    ctx.translate(0, -GROUND_THICKNESS * 0.32);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = GRASS_TOP;
-    ctx.globalAlpha = 0.85;
+    ctx.translate(0, dy);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.globalAlpha = alpha;
+    if (dash) ctx.setLineDash(dash);
     ctx.stroke(s.line);
     ctx.restore();
+}
+
+// Earth: a band of grass with a bright top and tufts
+function drawGrass(s, low) {
+    strokeLine(s, 0, GROUND_THICKNESS, surfaceColor('earth'));
+    strokeLine(s, -GROUND_THICKNESS * 0.32, 5, GRASS_TOP, 0.85);
     if (low) return;
     ctx.strokeStyle = GRASS_TOP;
     ctx.lineWidth = 1.5;
@@ -134,6 +147,33 @@ function drawGrass(b, s, low) {
     ctx.globalAlpha = 1;
 }
 
+// Sand: a pale band with wind ripples along its top
+function drawSand(s, low) {
+    strokeLine(s, 0, GROUND_THICKNESS, surfaceColor('sand'));
+    strokeLine(s, -GROUND_THICKNESS * 0.34, 4, SAND_TOP, 0.8);
+    if (low) return;
+    ctx.strokeStyle = SAND_RIPPLE;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    s.tufts.forEach((t, i) => {
+        if (i % 2) return;
+        const y = t.y - GROUND_HALF + 7 + (t.h - 4) * 0.8;
+        ctx.moveTo(t.x - 5, y + 1);
+        ctx.quadraticCurveTo(t.x, y - 2, t.x + 5, y + 1);
+    });
+    ctx.stroke();
+}
+
+// Asphalt: a dark road with pale edges and a dashed yellow centre line
+function drawRoad(s) {
+    strokeLine(s, 0, GROUND_THICKNESS, surfaceColor('asphalt'));
+    strokeLine(s, -GROUND_HALF + 2, 2, ROAD_EDGE);
+    strokeLine(s, GROUND_HALF - 3, 2, ROAD_EDGE, 0.5);
+    strokeLine(s, -1, 2.5, ROAD_LINE, 0.9, [18, 14]);
+}
+
+const SKINS = { grass: drawGrass, sand: drawSand, road: drawRoad };
+
 export function drawTerrain() {
     const list = terrainBodies();
     if (list.length === 0) return;
@@ -143,14 +183,30 @@ export function drawTerrain() {
     ctx.lineJoin = 'round';
     const shapes = list.map(b => [b, shapesOf(b)]);
     shapes.forEach(([b, s]) => drawFill(b, s, low));
-    shapes.forEach(([b, s]) => { if (b.customMeta.terrain.surface === 'earth' && !b.customMeta.material) drawGrass(b, s, low); });
+    shapes.forEach(([b, s]) => {
+        const skin = SKINS[surfaceSkin(b.customMeta.terrain.surface)];
+        if (skin) skin(s, low);
+    });
     ctx.restore();
 }
 
 // The dashed ghost of what letting go would build; while not dragging, a dashed line down from the pointer
 // marks where the ground would start
+// Water a pond would hold: from its water line down to the top of the ground
+function tracePond(pts, pond) {
+    ctx.beginPath();
+    ctx.moveTo(pond.x0, pond.waterY);
+    ctx.lineTo(pond.x1, pond.waterY);
+    for (let x = pond.x1; x >= pond.x0; x -= 6) {
+        const y = surfaceAt(pts, x);
+        if (y !== null) ctx.lineTo(x, Math.max(pond.waterY, y - GROUND_HALF));
+    }
+    ctx.closePath();
+}
+
 export function drawTerrainGhost() {
-    const pts = terrainPreview();
+    const plan = terrainPlanPreview();
+    const pts = plan ? plan.points : [];
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -177,6 +233,23 @@ export function drawTerrainGhost() {
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = '#e4e4e7';
         ctx.stroke();
+        ctx.setLineDash([]);
+        // Its ponds, and an ice lake's slab
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#38bdf8';
+        plan.ponds.forEach(pond => {
+            tracePond(pts, pond);
+            ctx.fill();
+        });
+        if (plan.slab) {
+            ctx.globalAlpha = 0.6;
+            ctx.lineWidth = 12;
+            ctx.strokeStyle = surfaceColor('ice');
+            ctx.beginPath();
+            ctx.moveTo(plan.slab.x0, plan.slab.y);
+            ctx.lineTo(plan.slab.x1, plan.slab.y);
+            ctx.stroke();
+        }
     } else if (state.terrainDrag) {
         // Still too short, or a drawn line just started: show the raw drag
         const raw = state.terrainKind === 'draw' ? state.terrainDrag.raw : [state.terrainDrag.start, state.terrainDrag.end];

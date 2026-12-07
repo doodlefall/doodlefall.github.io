@@ -1,16 +1,20 @@
 // The Terrain tool's inspector panel: kind and surface chips, height and roughness sliders, the seed and its
-// dice, and Fill width. Everything lands in state.terrain*, which the tool builds from.
+// dice, the Ponds and Loose sand toggles, and Fill width. Everything lands in state.terrain*, which the tool builds from.
 import { state } from '../core/state.js';
 import { addDrawn } from '../input/pointer.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { SURFACES, SURFACE_NAMES, surfaceLabel } from '../terrain/surfaces.js';
-import { TERRAIN_KINDS, TERRAIN_KIND_NAMES, fillTerrainWidth } from '../tools/terrain.js';
+import { TERRAIN_KINDS, TERRAIN_KIND_NAMES, fillTerrainWidth, setTerrainKind } from '../tools/terrain.js';
 
 const ON = 'py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';
 const OFF = 'py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
 const CHIP_ON = 'flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
 const CHIP_OFF = 'flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
 const MAX_SEED = 99999;
+const TOGGLES = [
+    ['terrainPonds', '💧 Ponds', 'Water in the dips (an ice lake always has its water)'],
+    ['terrainLoose', '⏳ Loose sand', 'Loose sand grains on the crests, for wheels to kick up']
+];
 
 function buttons(containerId, entries, cls) {
     const box = document.getElementById(containerId);
@@ -31,7 +35,8 @@ function buttons(containerId, entries, cls) {
 }
 
 export function syncTerrainPanel() {
-    document.querySelectorAll('#terrainKinds button').forEach(b => { b.className = b.dataset.value === state.terrainKind ? ON : OFF; });
+    document.querySelectorAll('#terrainKinds button').forEach(b => { b.className = (b.dataset.value === state.terrainKind ? ON : OFF) + ' px-1'; });
+    document.querySelectorAll('#terrainToggles button').forEach(b => { b.className = state[b.dataset.value] ? ON : OFF; });
     document.querySelectorAll('#terrainSurfaces button').forEach(b => {
         b.className = b.dataset.value === state.terrainSurface ? CHIP_ON : CHIP_OFF;
     });
@@ -50,7 +55,9 @@ export function syncTerrainPanel() {
 export function initTerrainPanel() {
     if (!document.getElementById('terrainOptions')) return;
     buttons('terrainKinds', TERRAIN_KIND_NAMES.map(k => [k, `${TERRAIN_KINDS[k].emoji} ${TERRAIN_KINDS[k].label}`]), OFF)
-        .forEach(b => b.addEventListener('click', () => { state.terrainKind = b.dataset.value; syncTerrainPanel(); }));
+        .forEach(b => b.addEventListener('click', () => { setTerrainKind(b.dataset.value); syncTerrainPanel(); }));
+    buttons('terrainToggles', TOGGLES, OFF)
+        .forEach(b => b.addEventListener('click', () => { state[b.dataset.value] = !state[b.dataset.value]; syncTerrainPanel(); }));
     buttons('terrainSurfaces', SURFACE_NAMES.map(n => {
         const s = surfaceLabel(n);
         return [n, s.emoji, s.label];
