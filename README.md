@@ -86,7 +86,8 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 Ink, shapes, spray and platforms can be made of a material: pick it in the brush panel (Plain is the old
 behaviour, with bounce and friction from the sliders). Each material has its own weight, grip and bounce, its
 own look, and its own reactions. Heat drives most of them: every material body warms up and cools down, heat
-flows between things that touch, and fire warms what sits just above it.
+flows between things that touch, lava, fire and hot things also warm what is a few pixels away (more the
+closer it is), and fire warms what sits just above it.
 
 | Material | Moves | Reacts |
 |---|---|---|

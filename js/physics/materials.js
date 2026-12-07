@@ -10,7 +10,7 @@ import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { fractureBody } from './fracture.js';
-import { bodiesTouch } from './overlap.js';
+import { gapWithin } from './overlap.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it          ignite: heat at which it catches fire
@@ -83,6 +83,10 @@ const BALLOON_COLORS = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#c084fc', '
 const TICK = 2; // the materials step runs every second physics step; the rates below are per tick
 const COOLING = 0.99; // heat kept per tick by things that aren't burning
 const FLAME_REACH = 24; // fire warms what sits this far above it
+const LINK_GAP = 6; // fixed bodies this close pass heat as if they touched (drawn ends rarely meet exactly)
+const RADIANT_REACH = 20; // lava, fire and hot things warm what is this close, more the closer it is
+const RADIANT_EVERY = 3; // ticks between radiant passes
+const RADIANT = 0.012; // heat per tick a body takes from one source right next to it, at heat 1
 const CHAIN_FUSE = 9; // a blast sets off TNT nearby after this many steps (rows go off one by one)
 const SHATTER_HEAVY_SPEED = 2.5; // a heavy thing landing this fast breaks glass too
 const SHATTER_HEAVY_MASS = 8;
@@ -391,8 +395,8 @@ function conduct(a, ma, matA, b, mb, matB) {
     if (!burning.has(b)) mb.heat = Math.max(0, hb + flow);
 }
 
-// Matter makes no contact pairs between two fixed bodies, so fixed material bodies that touch (a metal
-// beam drawn onto a wooden bridge) are found here, now and then, and pass heat along too
+// Matter makes no contact pairs between two fixed bodies, so fixed material bodies that touch or nearly
+// touch (a metal beam drawn onto a wooden bridge) are found here, now and then, and pass heat along too
 const STATIC_LINK_EVERY = 15; // ticks
 let staticLinks = [];
 
@@ -401,10 +405,45 @@ function findStaticLinks(all) {
     const links = [];
     for (let i = 0; i < fixed.length; i++) {
         for (let j = i + 1; j < fixed.length; j++) {
-            if (bodiesTouch(fixed[i], fixed[j])) links.push([fixed[i], fixed[j]]);
+            if (gapWithin(fixed[i], fixed[j], LINK_GAP) <= LINK_GAP) links.push([fixed[i], fixed[j]]);
         }
     }
     return links;
+}
+
+// Heat across a small gap: lava drops, fires and hot bodies warm material bodies close to them, without
+// touching (ice on a grate over a lava tray, a crate beside a fire). Good conductors take it up faster.
+function radiate(all) {
+    const sources = [];
+    const targets = [];
+    for (let i = 0; i < all.length; i++) {
+        const b = all[i];
+        const meta = b.customMeta;
+        if (!meta || meta.consumed) continue;
+        if (meta.fluidKind === 'lava') {
+            sources.push([b, 1]);
+            continue;
+        }
+        const mat = meta.material ? MATERIALS[meta.material] : null;
+        if (!mat) continue;
+        const heat = meta.heat || 0;
+        if (heat >= 0.3) sources.push([b, heat]);
+        if (!burning.has(b)) targets.push([b, meta, mat]);
+    }
+    if (!sources.length || !targets.length) return;
+    for (const [b, meta, mat] of targets) {
+        const size = Math.min(1, 1600 / Math.max(400, b.area));
+        const take = (0.3 + 0.7 * Math.min(1, mat.conduct * 2)) * size * RADIANT * RADIANT_EVERY;
+        const own = meta.heat || 0;
+        let gain = 0;
+        for (const [src, heat] of sources) {
+            if (src === b || heat <= own) continue;
+            const gap = gapWithin(src, b, RADIANT_REACH);
+            if (gap === Infinity) continue;
+            gain += (heat - own) * (1 - gap / RADIANT_REACH);
+        }
+        if (gain > 0) addHeat(b, take * gain);
+    }
 }
 
 export function stepMaterials() {
@@ -417,6 +456,7 @@ export function stepMaterials() {
         if (!alive(a) || !alive(b)) continue;
         conduct(a, a.customMeta, MATERIALS[a.customMeta.material], b, b.customMeta, MATERIALS[b.customMeta.material]);
     }
+    if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
     const pairs = engine.pairs.list;
     for (let i = 0; i < pairs.length; i++) {
         const pair = pairs[i];

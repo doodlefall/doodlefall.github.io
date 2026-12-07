@@ -24,6 +24,64 @@ export function bodiesTouch(a, b) {
     return false;
 }
 
+// Distance from a point to a convex part's outline: 0 inside it
+function pointGap(pt, part) {
+    const vs = part.vertices;
+    let pos = false;
+    let neg = false;
+    let best = Infinity;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+        const a = vs[j];
+        const b = vs[i];
+        const ex = b.x - a.x;
+        const ey = b.y - a.y;
+        // Inside a convex outline the point is on the same side of every edge
+        const side = ex * (pt.y - a.y) - ey * (pt.x - a.x);
+        if (side > 0) pos = true;
+        else if (side < 0) neg = true;
+        const len = ex * ex + ey * ey || 1;
+        const t = Math.max(0, Math.min(1, ((pt.x - a.x) * ex + (pt.y - a.y) * ey) / len));
+        const dx = a.x + ex * t - pt.x;
+        const dy = a.y + ey * t - pt.y;
+        best = Math.min(best, dx * dx + dy * dy);
+    }
+    return pos && neg ? Math.sqrt(best) : 0;
+}
+
+// How far apart two convex parts are (0 when they touch)
+function partGap(p, q) {
+    if (p.circleRadius) return Math.max(0, pointGap(p.position, q) - p.circleRadius);
+    if (q.circleRadius) return Math.max(0, pointGap(q.position, p) - q.circleRadius);
+    const hit = Matter.Collision.collides(p, q);
+    if (hit && hit.collided) return 0;
+    let best = Infinity;
+    for (const v of p.vertices) best = Math.min(best, pointGap(v, q));
+    for (const v of q.vertices) best = Math.min(best, pointGap(v, p));
+    return best;
+}
+
+// The gap between two bodies, when it is at most reach; Infinity when they are further apart than that
+export function gapWithin(a, b, reach) {
+    const ab = a.bounds;
+    const bb = b.bounds;
+    if (ab.min.x > bb.max.x + reach || ab.max.x < bb.min.x - reach || ab.min.y > bb.max.y + reach || ab.max.y < bb.min.y - reach) {
+        return Infinity;
+    }
+    let best = Infinity;
+    for (const p of convexParts(a)) {
+        for (const q of convexParts(b)) {
+            const pb = p.bounds;
+            const qb = q.bounds;
+            if (pb.min.x > qb.max.x + reach || pb.max.x < qb.min.x - reach || pb.min.y > qb.max.y + reach || pb.max.y < qb.min.y - reach) {
+                continue;
+            }
+            best = Math.min(best, partGap(p, q));
+            if (best === 0) return 0;
+        }
+    }
+    return best <= reach ? best : Infinity;
+}
+
 // Even-odd ray test: works for the concave outlines of stretched jellies too
 function pointInPolygon(pt, poly) {
     let inside = false;
