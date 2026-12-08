@@ -1,8 +1,9 @@
 // Keeping new drawings from being created inside things that are already there.
-// Two solid bodies created on top of each other get shoved apart violently, so drawing tools check first.
-// A drawing that only just overlaps something isn't thrown away for it: it is moved clear (moveClear), and
-// a freehand line keeps the stretch of it that is free (freeStretch).
-import { Body, Composite, world } from '../core/engine.js';
+// Two solid bodies created on top of each other get shoved apart when the world runs, so most drawing
+// tools check first (overlapsScene). A freehand line and the shape tool's shape are let in wherever they
+// are drawn, unless that is inside a jelly (insideJelly): the simulation moves them and what they cross
+// apart.
+import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { outlinesOf } from './jelly.js';
 
@@ -95,15 +96,51 @@ function pointInPolygon(pt, poly) {
     return inside;
 }
 
-function samplePoints(body) {
-    const pts = [body.position];
-    convexParts(body).forEach(p => p.vertices.forEach(v => pts.push(v)));
-    return pts;
+// Do the segments a-b and c-d cross?
+function segmentsCross(a, b, c, d) {
+    const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return (side(c, d, a) > 0) !== (side(c, d, b) > 0) && (side(a, b, c) > 0) !== (side(a, b, d) > 0);
+}
+
+// Does a body reach into the space a ring of points encloses? Its middle or a corner of it lies in there,
+// its outline crosses the ring's (a long thin line right across a small ring has no corner inside), or
+// the ring lies inside the body (a big shape drawn over a whole jelly).
+function reachesInto(body, ring) {
+    if (pointInPolygon(body.position, ring)) return true;
+    for (const part of convexParts(body)) {
+        const vs = part.vertices;
+        if (ring.some(p => pointInPolygon(p, vs))) return true;
+        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+            if (pointInPolygon(vs[i], ring)) return true;
+            for (let k = 0, l = ring.length - 1; k < ring.length; l = k++) {
+                if (segmentsCross(vs[j], vs[i], ring[l], ring[k])) return true;
+            }
+        }
+    }
+    return false;
 }
 
 function ignored(o) {
     const m = o.customMeta || {};
     return m.isFluid || m.isArenaBound || m.consumed;
+}
+
+// A jelly is a ring of beads with empty space inside. Would any of these new bodies (not yet in the world)
+// reach into that space, past the middle of the beads? Nothing could push them out of it again.
+export function insideJelly(newBodies) {
+    const fresh = new Set(newBodies);
+    for (const body of newBodies) {
+        if (ignored(body)) continue;
+        for (const g of state.jellyGroups) {
+            if (body.isStatic && g.nodes.every(n => n.isStatic)) continue;
+            if (g.perimeter.some(n => fresh.has(n))) continue;
+            for (const outline of outlinesOf(g)) {
+                const ring = outline.perimeter.map(n => n.position);
+                if (ring.length >= 3 && reachesInto(body, ring)) return true;
+            }
+        }
+    }
+    return false;
 }
 
 // Would these new bodies (not yet in the world) end up inside something that is?
@@ -117,17 +154,13 @@ export function overlapsScene(newBodies) {
             if (body.isStatic && o.isStatic) continue;
             if (bodiesTouch(body, o)) return true;
         }
-        // A jelly is a ring of beads with empty space inside: that space is taken too
-        for (const g of state.jellyGroups) {
-            if (body.isStatic && g.nodes.every(n => n.isStatic)) continue;
-            if (g.perimeter.some(n => fresh.has(n))) continue;
-            for (const outline of outlinesOf(g)) {
-                const ring = outline.perimeter.map(n => n.position);
-                if (ring.length >= 3 && samplePoints(body).some(p => pointInPolygon(p, ring))) return true;
-            }
-        }
     }
-    return false;
+    return insideJelly(newBodies);
+}
+
+// Is this point under any of these new bodies?
+export function coversPoint(newBodies, pt) {
+    return newBodies.some(b => convexParts(b).some(p => pointInPolygon(pt, p.vertices)));
 }
 
 // A new jelly's own inside must be empty too
@@ -135,119 +168,4 @@ export function jellyEnclosesScene(jellyGroup) {
     const ring = jellyGroup.perimeter.map(n => n.position);
     const fresh = new Set(jellyGroup.nodes);
     return Composite.allBodies(world).some(o => !fresh.has(o) && !ignored(o) && pointInPolygon(o.position, ring));
-}
-
-// ---- Making room for a drawing that only just overlaps something ------------------------------------
-const CLEAR = 0.5; // px left between the two afterwards
-
-// Where a new body is deepest in one that is in the world: how deep, and the way out for the new one
-function deepestOverlap(fresh, other) {
-    if (!boundsOverlap(fresh.bounds, other.bounds)) return null;
-    let worst = null;
-    for (const p of convexParts(fresh)) {
-        for (const q of convexParts(other)) {
-            if (!boundsOverlap(p.bounds, q.bounds)) continue;
-            const hit = Matter.Collision.collides(p, q);
-            if (!hit || !hit.collided || (worst && hit.depth <= worst.depth)) continue;
-            // The shortest way apart is along the normal: the side of it that takes p away from q
-            const away = hit.normal.x * (p.position.x - q.position.x) + hit.normal.y * (p.position.y - q.position.y) < 0 ? -1 : 1;
-            worst = { depth: hit.depth, x: hit.normal.x * away, y: hit.normal.y * away };
-        }
-    }
-    return worst;
-}
-
-// Move new bodies (not yet in the world), all together, out of what they overlap, if that takes no more
-// than `give` px in all: true when they are clear. If it takes more, they stay where they were.
-export function moveClear(newBodies, give) {
-    const fresh = new Set(newBodies);
-    const others = Composite.allBodies(world).filter(o => !fresh.has(o) && !ignored(o));
-    const shift = (x, y) => newBodies.forEach(b => Body.translate(b, { x, y }));
-    let x = 0;
-    let y = 0;
-    // Out of the deepest overlap first, then out of what that pushed them into, and so on
-    for (let turn = 0; turn < 12; turn++) {
-        let worst = null;
-        for (const body of newBodies) {
-            if (ignored(body)) continue;
-            for (const o of others) {
-                if (body.isStatic && o.isStatic) continue;
-                const hit = deepestOverlap(body, o);
-                if (hit && (!worst || hit.depth > worst.depth)) worst = hit;
-            }
-        }
-        if (!worst) {
-            if (!overlapsScene(newBodies)) return true;
-            break; // inside a jelly: there is no short way out of that
-        }
-        const step = worst.depth + CLEAR;
-        if (Math.hypot(x + worst.x * step, y + worst.y * step) > give) break;
-        shift(worst.x * step, worst.y * step);
-        x += worst.x * step;
-        y += worst.y * step;
-    }
-    shift(-x, -y);
-    return false;
-}
-
-// Would a brush of this radius at pt touch anything?
-function brushTouches(pt, radius, others) {
-    for (const o of others) {
-        const b = o.bounds;
-        if (pt.x < b.min.x - radius || pt.x > b.max.x + radius || pt.y < b.min.y - radius || pt.y > b.max.y + radius) continue;
-        for (const part of convexParts(o)) {
-            if (pointGap(pt, part) <= radius) return true;
-        }
-    }
-    for (const g of state.jellyGroups) {
-        for (const outline of outlinesOf(g)) {
-            const ring = outline.perimeter.map(n => n.position);
-            if (ring.length >= 3 && pointInPolygon(pt, ring)) return true;
-        }
-    }
-    return false;
-}
-
-// The longest stretch of a drawn line that a brush of this radius follows without touching anything, as
-// points close together: the part of a freehand line worth keeping when its ends, or a bit in the middle,
-// ran into something. shave: this many more steps off each end that was cut (the body made from the points
-// is a little wider than the brush at a bend). null when under half of the line is left.
-export function freeStretch(points, radius, shave = 0) {
-    const others = Composite.allBodies(world).filter(o => !ignored(o));
-    const step = Math.max(3, radius * 0.6);
-    const dense = [];
-    for (let i = 0; i < points.length - 1; i++) {
-        const a = points[i];
-        const b = points[i + 1];
-        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
-        for (let k = 0; k < n; k++) dense.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-    }
-    dense.push(points[points.length - 1]);
-
-    let best = null;
-    for (let i = 0; i < dense.length; i++) {
-        if (brushTouches(dense[i], radius, others)) continue;
-        let j = i;
-        while (j + 1 < dense.length && !brushTouches(dense[j + 1], radius, others)) j++;
-        const from = i > 0 ? i + shave : i;
-        const to = j < dense.length - 1 ? j - shave : j;
-        if (to > from && (!best || to - from > best.to - best.from)) best = { from, to };
-        i = j;
-    }
-    if (!best || best.to - best.from < (dense.length - 1) / 2) return null;
-    const stretch = dense.slice(best.from, best.to + 1);
-    if (shave === 0) {
-        // A cut end goes on to where the brush first touches, not just to the last step before it
-        const upTo = (free, taken) => {
-            for (let i = 0; i < 4; i++) {
-                const mid = { x: (free.x + taken.x) / 2, y: (free.y + taken.y) / 2 };
-                if (brushTouches(mid, radius, others)) taken = mid;
-                else free = mid;
-            }
-            return free;
-        };
-        if (best.from > 0) stretch.unshift(upTo(dense[best.from], dense[best.from - 1]));
-        if (best.to < dense.length - 1) stretch.push(upTo(dense[best.to], dense[best.to + 1]));
-    }
-    return stretch;
 }
