@@ -128,11 +128,13 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 ## Toys
 
 - **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
-- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. Things made of a material are torn apart before they reach the core (see below). Drag it around with the grab tool.
+- **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. What is left wrapped around the core (a ring, a U, a block bitten through the middle) is pulled in by its nearest part, so nothing is left hovering around the hole. Things made of a material are torn apart before they reach the core (see below). Drag it around with the grab tool.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
-  of a material react their own way (see Materials).
+  of a material react their own way (see Materials). Acid bites as it splashes and goes on eating, more slowly,
+  whatever it lies against, a fixed wooden or metal piece included; water thins it, drop for drop. Lava left on
+  its own cools into stone.
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
   glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. The graphics
   card draws it (WebGL); a browser without WebGL gets the same surface, worked out more slowly. Low graphics
@@ -236,22 +238,35 @@ Ink, shapes, spray and platforms can be made of a material: pick it in the brush
 behaviour, with bounce and friction from the sliders). Each material has its own weight, grip and bounce, its
 own look, and its own reactions. Heat drives most of them: every material body warms up and cools down, heat
 flows between things that touch, lava, fire and hot things also warm what is a few pixels away (more the
-closer it is), and fire warms what sits just above it.
+closer it is), and fire warms what sits just above it. What one thing gives up the other takes, each by its
+size: a small red-hot ball barely warms a big cold slab, and cools fast against it.
 
 | Material | Moves | Reacts |
 |---|---|---|
-| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal); acid eats it |
-| 🔩 Metal | heavy, sinks | carries heat fast and glows red to yellow; never burns; water cools it with steam |
+| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet; acid eats it |
+| 🔩 Metal | heavy, sinks | carries heat fast and glows red to yellow; never burns; water cools it with steam; acid eats it slowly |
 | ⚫ Coal | heavy | hard to light, then burns long and very hot; water puts it out, but it relights easily |
-| 🧊 Ice | slippery, floats | melts near heat into water drops; lava on it freezes into stone |
-| 🔷 Glass | see-through | shatters on a hard hit or a heavy weight, and in blasts; acid can't touch it; hot glass cracks in water |
+| 🧊 Ice | slippery, floats | melts near heat into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
+| 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water |
 | 🟣 Rubber | very bouncy, grippy | burns fast with black smoke; a fixed rubber platform is a trampoline |
 | 🪨 Stone | heavy | barely reacts: acid and lava only warm it |
-| 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; the blast lights, breaks and pops things |
+| 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |
 | 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat and blasts |
 
-Water puts fires out. Lava meeting water leaves a pebble of dark stone. Nothing reacts while gravity is off, so a
-level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what
+How hard a hit is goes by its energy, half the mass times the speed squared: a heavy block breaks a pane at a
+walk, the golden ball has to fall a long way, and rain or sand never breaks one however fast it falls. Thick
+glass takes more than a thin pane, and a pane lying on the ground breaks like one fixed in place. A slab of ice
+on the ground (an ice lake) and a car's tyres don't break. TNT goes by the speed of the knock, so no block of
+it goes off just from being dropped.
+
+Water puts fires out, and a bigger fire takes more of it: each drop boils off and beats the fire down a
+little, while the fire dries itself again. Water soaks wood and TNT (they turn darker), and soaked they won't
+light until they have dried, slowly in the air and fast near heat. Sand smothers a fire once enough grains
+lie on it. Lava meeting water leaves a pebble of dark stone, and so does a splash of lava left on its own
+after about ten seconds: only a pool, where the drops keep each other hot, stays molten. Water on a still
+pool of lava in a fixed basin sets its top into a crust of rock that stays where it is, hot enough to boil off
+the water that follows: a road over the lava, as long as its floor is there. Nothing reacts while
+gravity is off, so a level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what
 burnt, melted or shattered and clears the pieces it broke into. Wooden crates are wood. Saves keep each body's
 material, and broken pieces keep their shape; heat and fire are not saved.
 
@@ -285,15 +300,15 @@ total, then 8 more for each pack after that, up to 140 for the last). Event Hori
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
-with a black hole, steer balloons into spikes so their stone smashes a glass table, and drop metal on a beaker so
-its acid eats a wooden gate. Road Trip hands you a car: drop it in the green START area (a car level takes
+with a black hole, steer a balloon into spikes so its stone smashes a glass table, and drop metal on a sealed
+flask so its acid eats a wooden hatch. Road Trip hands you a car: drop it in the green START area (a car level takes
 cars nowhere else) and drive the ball home: push it into a cup with a buggy, over a hill with a monster truck,
 through crates with a plowing bus, across a rock garden with a rover, and over a spike pit with a rocket.
 
 The next ten packs each build on one more part of the game:
 
 - **Water & Sand**: pour water or sand. Float a raft up a well, fill a pit or a seesaw's bucket with sand, crack
-  hot glass with water and turn lava to stone.
+  hot glass with water and crust over a lava moat for a ball too heavy to float on it.
 - **Sketchbook**: freehand ink and spray. Ink a bridge, a lever or a row of dominoes; spray shapes into a pit.
 - **Rope & Pulley**: ropes and joints. In these levels a rope ties on to whatever its ends touch (in the sandbox,
   the chain panel's **Tie Ends** does the same). Tie a rope bridge or a wrecking ball, burn a wooden rope, pin a

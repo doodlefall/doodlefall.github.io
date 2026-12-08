@@ -3,11 +3,17 @@ import { popHero, ringChime } from '../challenges/challenge.js';
 import { playCollisionNote } from '../audio/audio.js';
 import { Events, engine } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { FLUID_TYPES, corrode } from './fluids.js';
+import { FLUID_TYPES, corrode, mixFluids } from './fluids.js';
 import { materialImpact } from './materials.js';
 import { ringNoteBlock } from '../toys/notes.js';
 
 export const MAX_SPARKS = 400;
+
+// How fast two bodies close in on each other along the contact: a glancing slide counts for little
+function approachSpeed(a, b, collision) {
+    const n = collision.normal;
+    return Math.abs((a.velocity.x - b.velocity.x) * n.x + (a.velocity.y - b.velocity.y) * n.y);
+}
 
 export function initCollisions() {
     Events.on(engine, 'collisionStart', event => {
@@ -28,9 +34,15 @@ export function initCollisions() {
             if (corrosiveA !== corrosiveB) {
                 corrode(corrosiveA ? parentB : parentA, corrosiveA ? parentA : parentB, collision);
             }
+            // Water thins acid
+            if (metaA && metaB && metaA.fluidKind && metaB.fluidKind && metaA.fluidKind !== metaB.fluidKind) {
+                mixFluids(parentA, parentB);
+            }
 
-            // Glass breaks, TNT goes off on a hard hit, balloons pop on spikes and shards
-            materialImpact(parentA, parentB, impactSpeed, collision);
+            // Glass and ice break and TNT goes off on a hard enough hit, balloons pop on spikes and shards
+            if ((metaA && metaA.material) || (metaB && metaB.material)) {
+                materialImpact(parentA, parentB, approachSpeed(parentA, parentB, collision), collision);
+            }
 
             // Challenge spikes pop the golden ball
             if (metaA && metaB && ((metaA.isHero && metaB.hazard) || (metaB.isHero && metaA.hazard))) {

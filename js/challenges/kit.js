@@ -23,12 +23,13 @@ export function challengePlayArea() {
 
 const HERO_AIR_FRICTION = 0.004;
 
-export function makeHero(x, y) {
+// weight: how many times heavier than the usual ball (a level where it has to sink in lava)
+export function makeHero(x, y, weight = 1) {
     const hero = Bodies.circle(x, y, 15, {
         restitution: 0.25,
         friction: 0.25,
         frictionAir: state.gravityEnabled ? HERO_AIR_FRICTION : 0.14,
-        density: REALISTIC_DENSITY,
+        density: REALISTIC_DENSITY * weight,
         customMeta: { color: '#facc15', isHero: true, acidProof: true, airFriction: HERO_AIR_FRICTION }
     });
     // Roll like a real ball: the normal air drag and Matter's 4x spin inertia make balls crawl down slopes
@@ -72,12 +73,13 @@ export function kit(P) {
             const c = P(x, y);
             return makeCrate(c.x, c.y, w, h, fragile);
         },
-        hero(x, y) {
+        hero(x, y, weight = 1) {
             const c = P(x, y);
-            return makeHero(c.x, c.y);
+            return makeHero(c.x, c.y, weight);
         },
-        // A loose wooden cage, size x size, with walls t thick: one body, so a black hole bites it apart
-        cage(x, y, size, t) {
+        // A loose wooden cage, size x size, with walls t thick: one body, so a black hole bites it apart.
+        // angle: how far it is turned (to sit on a slope)
+        cage(x, y, size, t, angle = 0) {
             const c = P(x, y);
             const h = size / 2;
             const parts = [
@@ -87,6 +89,7 @@ export function kit(P) {
                 Bodies.rectangle(c.x + h - t / 2, c.y, t, size - 2 * t)
             ];
             const body = Body.create({ parts, friction: 0.6, density: REALISTIC_DENSITY });
+            if (angle) Body.setAngle(body, angle);
             body.customMeta = { color: WOOD_COLOR, isGate: true };
             return applyMaterial(body, 'wood');
         },
@@ -104,14 +107,18 @@ export function kit(P) {
         tnt(x, y, size = 36) {
             return this.block(x, y, size, size, 'tnt');
         },
-        // A pool of liquid filling the box from (x0, y0) to (x1, y1), drop by drop: a list of bodies
-        pool(x0, y0, x1, y1, kind) {
+        // A pool of liquid filling the box from (x0, y0) to (x1, y1), drop by drop: a list of bodies.
+        // packed: laid the way settled drops lie, each row in the gaps of the one below, so the pool
+        // doesn't slump on Go (for a level where the height of its surface matters)
+        pool(x0, y0, x1, y1, kind, packed = false) {
             const type = FLUID_TYPES[kind];
             const r = 14 * type.radius;
             const step = r * 2 + 0.6;
+            const rise = packed ? step * 0.866 : step;
             const drops = [];
-            for (let y = y1 - r; y >= y0 + r; y -= step) {
-                for (let x = x0 + r; x <= x1 - r; x += step) {
+            let row = 0;
+            for (let y = y1 - r; y >= y0 + r; y -= rise, row++) {
+                for (let x = x0 + r + (packed && row % 2 ? step / 2 : 0); x <= x1 - r; x += step) {
                     const c = P(x, y);
                     drops.push(makeFluidDrop(c.x, c.y, kind, r, 0.12));
                 }

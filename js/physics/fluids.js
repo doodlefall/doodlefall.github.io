@@ -1,6 +1,6 @@
 // Water, sand, acid and lava particles, and how acid and lava melt things.
 import { playFxNote, playHiss } from '../audio/audio.js';
-import { Bodies, Composite, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { materialOf } from './materials.js';
@@ -50,22 +50,83 @@ export function spawnFluidParticles(x, y) {
 }
 
 // ---- Acid & lava -----------------------------------------------------
-export function corrode(victim, drop, collision) {
+// share: 1 for a splash, less for a drop that is just lying there (soakStep)
+export function corrode(victim, drop, collision, share = 1) {
     const meta = victim.customMeta || (victim.customMeta = {});
-    if (victim.isStatic || meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
+    if (meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
     const type = FLUID_TYPES[drop.customMeta.fluidKind];
     // A body with a material: lava heats it instead (physics/materials.js); acid eats some materials
     // faster than others, and glass and stone not at all
     const mat = materialOf(victim);
     if (mat && (drop.customMeta.fluidKind === 'lava' || !mat.acid)) return;
+    // Fixed things are safe (walls, the ground), except fixed pieces of a material acid eats: a wooden gate
+    if (victim.isStatic && (!mat || meta.terrain)) return;
     // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35. Fragile things melt faster.
-    meta.melt = (meta.melt || 0) + (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
-    const pt = collision && collision.supports && collision.supports[0] ? collision.supports[0] : victim.position;
-    burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
-    playHiss();
+    meta.melt = (meta.melt || 0) + share * (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
+    if (share >= 1 || Math.random() < share) {
+        const pt = collision && collision.supports && collision.supports[0] ? collision.supports[0] : victim.position;
+        burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
+        playHiss();
+    }
     if (meta.melt >= 1) state.pendingDissolve.add(victim);
     // Each splash uses up some of the liquid
-    if (Math.random() < (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
+    if (Math.random() < share * (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
+}
+
+// ---- Acid at rest ----------------------------------------------------
+const SOAK_EVERY = 8; // steps between passes
+const SOAK = 0.12; // of a splash, each pass, for every drop lying against a thing
+
+// A splash bites once, as it lands (collisions.js). Acid lying against a thing keeps eating it, slowly: a
+// block at the bottom of a pool goes on dissolving, and a puddle against a wooden gate is through it in a
+// few seconds. (Lava too, on things with no material; a material it heats instead.)
+export function soakStep() {
+    if (state.stepCounter % SOAK_EVERY !== 0 || !state.gravityEnabled) return;
+    const pairs = engine.pairs.list;
+    for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i];
+        if (!pair.isActive) continue;
+        const a = pair.bodyA.parent;
+        const b = pair.bodyB.parent;
+        const ka = a.customMeta && a.customMeta.fluidKind;
+        const kb = b.customMeta && b.customMeta.fluidKind;
+        if (ka && kb) {
+            // Acid and water lying side by side go on mixing where they meet
+            if (ka !== kb) mixFluids(a, b, THIN_AT_REST);
+            continue;
+        }
+        if (!ka && !kb) continue;
+        const drop = ka ? a : b;
+        if (!FLUID_TYPES[ka || kb].corrosion || drop.customMeta.consumed) continue;
+        corrode(ka ? b : a, drop, pair.collision, SOAK);
+    }
+}
+
+// ---- Acid in water ---------------------------------------------------
+const THIN_CHANCE = 0.5; // that a drop of water thins the drop of acid it runs into
+const THIN_AT_REST = 0.1; // and each pass of soakStep, while the two lie against each other
+
+// Two drops of different liquids met. Water thins acid: the two become two drops of water, a little sour,
+// which can't thin any more acid. So a splash of acid is lost in a pond, and a cup of water barely weakens
+// a pool of acid.
+export function mixFluids(a, b, chance = THIN_CHANCE) {
+    const acid = a.customMeta.fluidKind === 'acid' ? a : b.customMeta.fluidKind === 'acid' ? b : null;
+    const water = acid === a ? b : a;
+    if (!acid || water.customMeta.fluidKind !== 'water' || water.customMeta.sour) return;
+    if (acid.customMeta.thinned || water.customMeta.thinned || Math.random() > chance) return;
+    acid.customMeta.thinned = true;
+    water.customMeta.thinned = true;
+    state.pendingDissolve.add(acid);
+    state.pendingDissolve.add(water);
+}
+
+// The drop of sour water a thinned drop turns into, moving the way it was
+function sourWater(drop) {
+    const r = drop.circleRadius || 4;
+    const d = makeFluidDrop(drop.position.x, drop.position.y, 'water', r, drop.frictionAir);
+    Object.assign(d.customMeta, { sour: true, derived: true, wasConsumed: true });
+    Body.setVelocity(d, { x: drop.velocity.x, y: drop.velocity.y });
+    return d;
 }
 
 export function processDissolves() {
@@ -76,5 +137,13 @@ export function processDissolves() {
         burstSparks(b.position.x, b.position.y, 18, ['#d9f99d', '#a3e635', '#fde047', '#71717a'], 3);
     });
     if (melted.length > 0) playFxNote('G3', 0.35, 100);
+    // Thinned drops are replaced, not changed, so Rewind and Retry bring the acid and the water back
+    const thinned = list.filter(b => b.customMeta && b.customMeta.thinned);
+    const sour = [];
+    thinned.forEach(b => {
+        b.customMeta.thinned = false;
+        if (!b.customMeta.consumed) sour.push(sourWater(b));
+    });
     consumeBodies(list, true);
+    if (sour.length > 0) Composite.add(world, sour);
 }

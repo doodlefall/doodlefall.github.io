@@ -160,6 +160,11 @@ function charOf(meta) {
     return meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
 }
 
+// Soaked wood and TNT are darker until they dry: wet, they won't light
+function wetShade(meta) {
+    return `rgba(15,23,42,${(0.4 * Math.min(1, meta.wet)).toFixed(2)})`;
+}
+
 // ---- Strokes (freehand and walls): the material's look along the line ----------------------------
 function drawStroke(b, meta, mat, fade) {
     const t = meta.thickness;
@@ -224,6 +229,7 @@ function drawStroke(b, meta, mat, fade) {
     ctx.setLineDash([]);
     const char = charOf(meta);
     if (char > 0) line(t, `rgba(28,25,23,${0.7 * char})`);
+    if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
     if (heat > 0.3 && !meta.burning) line(t, heatColor(heat, Math.min(0.75, heat - 0.25)));
     if (meta.burning && name === 'coal') line(Math.max(2, t * 0.3), heatColor(1.2, 0.5 + 0.4 * Math.random()), [5, 9]);
@@ -252,6 +258,10 @@ function drawSolid(b, meta, mat, fade) {
             ctx.fillStyle = `rgba(28,25,23,${0.75 * char})`;
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
+        if (meta.wet > 0.05 && !meta.burning) {
+            ctx.fillStyle = wetShade(meta);
+            ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        }
         const heat = meta.heat || 0;
         if (heat > 0.3 && !meta.burning) {
             ctx.fillStyle = heatColor(heat, Math.min(0.7, heat - 0.25));
@@ -270,8 +280,10 @@ function drawSolid(b, meta, mat, fade) {
         ctx.lineWidth = name === 'glass' ? 1.6 : 1.4;
         ctx.strokeStyle = name === 'glass' ? 'rgba(224,242,254,0.9)' : 'rgba(255,255,255,0.75)';
     } else {
-        ctx.lineWidth = b.isStatic ? 2 : 1.4;
-        ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)';
+        // (the crust on a lava pool is fixed too, but its pieces look like loose pebbles)
+        const fixed = b.isStatic && !meta.crust;
+        ctx.lineWidth = fixed ? 2 : 1.4;
+        ctx.strokeStyle = fixed ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)';
     }
     ctx.stroke();
     drawCrackFlash(b, meta);

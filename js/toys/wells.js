@@ -34,12 +34,29 @@ export function applyGravityWells(bodies) {
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic) continue;
-            const dx = well.x - b.position.x;
-            const dy = well.y - b.position.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > WELL_REACH || dist < 0.001) continue;
+            let dx = well.x - b.position.x;
+            let dy = well.y - b.position.y;
+            let dist = Math.hypot(dx, dy);
+            if (dist > WELL_REACH) continue;
+            // A body that wraps around a black hole (a ring, a U, what is left of a block bitten through the
+            // middle) has its centre in the gap, right at the hole: pulled by its centre it would hover there
+            // for good, with none of it in reach of the core. It is pulled by its nearest part instead,
+            // which goes in first: gently, so the rest isn't flung away.
+            let closest = 25; // px: closer in than this, the pull stops growing
+            if (sign > 0 && b.parts.length > 1 && well.x > b.bounds.min.x && well.x < b.bounds.max.x
+                && well.y > b.bounds.min.y && well.y < b.bounds.max.y) {
+                const near = closestPointOnBody(b, well);
+                const gap = Math.hypot(well.x - near.x, well.y - near.y);
+                if (gap > 0.001) {
+                    dx = well.x - near.x;
+                    dy = well.y - near.y;
+                    dist = gap;
+                    closest = 100;
+                }
+            }
+            if (dist < 0.001) continue;
             // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
-            const accel = (worldG * well.strength * 4) / (Math.max(dist, 25) / 100);
+            const accel = (worldG * well.strength * 4) / (Math.max(dist, closest) / 100);
             const f = accel * b.mass;
             const nx = dx / dist;
             const ny = dy / dist;

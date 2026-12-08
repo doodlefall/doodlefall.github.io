@@ -574,24 +574,30 @@ const FIRST_PACKS = [
         id: 'cage-match',
         title: 'Cage Match',
         difficulty: 4,
-        hint: 'The ball is locked in a wooden cage. Haul the whole cage over, and let it come apart in the cup.',
+        hint: 'The ball is locked in a wooden cage, on a road with a gap in it. Haul the whole cage over, and let it come apart in the cup.',
         pieces: 1,
         par: 1,
-        pickups: [[0, -20]],
+        pickups: [[-40, -70]],
         tools: ['blackhole'],
         build(P) {
             const K = kit(P);
-            const hero = K.hero(-220, -95);
+            // The road falls 76 in 260: the cage sits on it, tilted the same. Left alone it slides into the gap.
+            const tilt = Math.atan2(76, 260);
+            const x = -230 + Math.sin(tilt) * 58;
+            const y = -100 + (100 * 76) / 260 - Math.cos(tilt) * 58;
+            const hero = K.hero(x, y);
             return {
                 bodies: [
-                    K.wall([[-330, -40], [-120, -40]]),
-                    K.cage(-220, -95, 100, 14),
+                    K.wall([[-330, -100], [-70, -24]]),
+                    K.wall([[-10, -6.5], [150, 40]]),
+                    K.cage(x, y, 100, 14, tilt),
                     K.spikes([[-330, 200], [140, 200]]),
                     K.cup([[150, 40], [150, 140], [290, 140], [290, 20]]),
                     hero
                 ],
                 hero,
-                goal: { x: 157, y: 60, w: 126, h: 74 }
+                // Tall: the ball circles the hole it is held by
+                goal: { x: 157, y: 40, w: 126, h: 94 }
             };
         }
     },
@@ -867,6 +873,9 @@ const FIRST_PACKS = [
                     K.tnt(-70, -46),
                     K.tnt(35, -46),
                     K.cup([[90, -10], [90, 140], [290, 140], [290, -200]]),
+                    // A guard over the cup's near wall, with a slot for the lid: thrown by the blast, or rolling
+                    // along a lid left askew, the ball stays over the cup
+                    K.wall([[90, -230], [90, -40]]),
                     K.wall([[268, -10], [290, -10]], 14),
                     K.block(182, -26, 190, 16, 'wood'),
                     K.tnt(120, -52),
@@ -908,7 +917,7 @@ const FIRST_PACKS = [
         id: 'bucket-brigade',
         title: 'Bucket Brigade',
         difficulty: 2,
-        hint: 'The bucket rests on a stone bracket and a wooden pole. Wood burns; stone does not.',
+        hint: 'The bucket hangs on a pin, held level by a stone bracket and a wooden pole. Wood burns; stone does not. A splash of lava is enough.',
         pieces: 1,
         par: 1,
         pickups: [[120, 70]],
@@ -917,17 +926,21 @@ const FIRST_PACKS = [
         build(P) {
             const K = kit(P);
             const hero = K.hero(-30, -61);
+            const bucket = K.plank([[-90, -110], [-90, -40], [30, -40], [30, -110]], 'stone', false, 12);
             return {
                 bodies: [
-                    K.plank([[-90, -110], [-90, -40], [30, -40], [30, -110]], 'stone', false, 12),
+                    bucket,
                     K.plank([[-112, -28], [-72, -28]], 'stone', true, 12),
-                    K.plank([[16, 75], [16, -27]], 'wood', true, 14),
-                    // The bucket falls into the pit; the ball tips out over its right wall onto the slope
-                    K.wall([[-140, 10], [-140, 90], [24, 90], [24, 40]]),
-                    K.wall([[34, 60], [200, 140]]),
+                    K.plank([[-20, 104], [-20, -34]], 'wood', true, 14),
+                    // The pole's foot stands in a small tray: lava poured there stays by it, and what is too
+                    // much runs off to the left. The bucket swings down past the tray's right wall and tips
+                    // the ball out onto the slope.
+                    K.wall([[-48, 96], [-48, 110], [0, 110], [0, 80]]),
+                    K.wall([[10, 90], [200, 140]]),
                     K.cup([[210, 150], [210, 230], [320, 230], [320, 130]]),
                     hero
                 ],
+                constraints: [K.pinAt(bucket, -50, -40)],
                 hero,
                 goal: { x: 217, y: 165, w: 96, h: 58 }
             };
@@ -940,7 +953,7 @@ const FIRST_PACKS = [
         hint: 'The lava lights the first TNT on Go, but the gaps are too wide for the blasts to jump. Close them, all the way to the wooden gate.',
         pieces: 3,
         par: 2,
-        pickups: [[225, 10]],
+        pickups: [[195, 5]],
         tools: ['shape'],
         toolSettings: { material: 'tnt', singleShapeType: 'square' },
         build(P) {
@@ -948,11 +961,13 @@ const FIRST_PACKS = [
             const hero = K.hero(300, -103);
             return {
                 bodies: [
-                    K.plank([[-330, -20], [110, -20]], 'stone'),
+                    K.plank([[-330, -20], [150, -20]], 'stone'),
                     K.tnt(-300, -45),
                     K.tnt(-60, -45),
                     ...K.pool(-314, -120, -286, -75, 'lava'),
                     K.wall([[330, -80], [215, -35]]),
+                    // A cell around the ball: the blast that lights the gate can't throw it out
+                    K.wall([[198, -135], [330, -135], [330, -80]], 12),
                     K.plank([[205, -120], [205, -30]], 'wood', true, 14),
                     K.cup([[130, 40], [130, 150], [250, 150], [250, 30]]),
                     hero
@@ -966,25 +981,27 @@ const FIRST_PACKS = [
         id: 'glass-jar',
         title: 'Glass Jar',
         difficulty: 3,
-        hint: 'The ball is sealed in a glass jar. Close to a black hole, glass is the first thing to shatter.',
+        hint: 'The ball is sealed in a glass jar, too tall to pass under the metal bar. Close to a black hole, glass is the first thing to shatter.',
         pieces: 1,
         par: 1,
-        pickups: [[20, -40]],
+        pickups: [[-55, -35]],
         tools: ['blackhole'],
         build(P) {
             const K = kit(P);
             const hero = K.hero(-215, -93);
             return {
                 bodies: [
-                    K.wall([[-330, -60], [-140, -60]]),
+                    K.wall([[-330, -60], [-90, -60]]),
                     K.plank([[-260, -140], [-260, -74], [-170, -74], [-170, -140], [-260, -140]], 'glass', false, 8),
-                    K.block(-110, -95, 30, 50, 'metal', true),
-                    K.spikes([[-330, 200], [110, 200]]),
-                    K.cup([[120, 60], [120, 160], [260, 160], [260, 40]]),
+                    // The jar is too tall for the gap under the bar; the ball is not
+                    K.block(-110, -137, 30, 50, 'metal', true),
+                    K.spikes([[-330, 200], [-90, 200]]),
+                    K.cup([[-70, -10], [-70, 100], [70, 100], [70, -30]]),
                     hero
                 ],
                 hero,
-                goal: { x: 127, y: 80, w: 126, h: 73 }
+                // Tall: the ball circles the hole it is held by
+                goal: { x: -63, y: 0, w: 126, h: 93 }
             };
         }
     },
@@ -992,31 +1009,34 @@ const FIRST_PACKS = [
         id: 'lift-off',
         title: 'Lift Off',
         difficulty: 3,
-        hint: 'Balloons are lifting a stone. Steer them to the spikes over the glass table, and let the stone drop.',
+        hint: 'A balloon is lifting a stone. Steer it under the spikes with a wall, and let the stone drop on the glass.',
         pieces: 1,
         par: 1,
-        pickups: [[-120, -150]],
+        pickups: [[250, 135]],
         tools: ['wall'],
         build(P) {
             const K = kit(P);
-            const hero = K.hero(150, 39);
-            const stone = K.block(-250, 142, 50, 40, 'stone');
-            const [left, leftString] = K.balloon(-292, 70, 40, stone, { x: -20, y: -20 });
-            const [right, rightString] = K.balloon(-208, 70, 40, stone, { x: 20, y: -20 });
+            const hero = K.hero(250, 78);
+            const stone = K.block(-250, 148, 44, 36, 'stone');
+            const [balloon, string] = K.balloon(-250, 56, 60, stone, { x: 0, y: -18 });
+            // A slick balloon: it slides along the wall it is steered with, and the air barely slows it
+            balloon.friction = 0;
+            balloon.frictionStatic = 0;
+            balloon.customMeta.airFriction = 0.015;
             return {
-                constraints: [leftString, rightString],
+                constraints: [string],
                 bodies: [
-                    K.wall([[-330, 170], [40, 170]]),
+                    K.wall([[-330, -260], [-330, 174], [40, 174]]),
                     stone,
-                    left,
-                    right,
-                    K.spikes([[60, -232], [240, -232]]),
-                    K.plank([[70, 50], [150, 60], [230, 50]], 'glass', true, 12),
-                    K.cup([[80, 140], [80, 222], [220, 222], [220, 120]]),
+                    balloon,
+                    K.spikes([[-40, -232], [100, -232]]),
+                    // The ball sits at the low end of the glass, clear of where the stone comes down
+                    K.plank([[20, 88], [250, 97], [290, 92]], 'glass', true, 8),
+                    K.cup([[170, 170], [170, 232], [310, 232], [310, 40]]),
                     hero
                 ],
                 hero,
-                goal: { x: 87, y: 155, w: 126, h: 60 }
+                goal: { x: 177, y: 180, w: 126, h: 45 }
             };
         }
     },
@@ -1024,30 +1044,27 @@ const FIRST_PACKS = [
         id: 'etched',
         title: 'Etched',
         difficulty: 3,
-        hint: 'A wooden gate holds the ball, under a glass beaker of acid. Acid eats wood. Glass breaks under a heavy blow, and your blocks are metal.',
+        hint: 'The ball sits on a wooden hatch, under a sealed glass flask of acid. Acid eats wood. Glass breaks under a heavy blow, and your blocks are metal.',
         pieces: 2,
         par: 1,
-        pickups: [[140, 40]],
+        pickups: [[0, 62]],
         tools: ['shape'],
         toolSettings: { material: 'metal', singleShapeType: 'square' },
         build(P) {
             const K = kit(P);
-            const hero = K.hero(-290, -33);
+            const hero = K.hero(0, 8);
             return {
                 bodies: [
-                    K.wall([[-330, -10], [-60, 20]]),
-                    K.plank([[-80, -60], [-80, 12]], 'wood', true, 14),
-                    // The beaker between two stone walls, right over the gate
-                    K.plank([[-150, -190], [-150, -110]], 'stone', true, 12),
-                    K.plank([[-10, -190], [-10, -110]], 'stone', true, 12),
-                    K.plank([[-136, -180], [-136, -116], [-24, -116], [-24, -180]], 'glass', true, 8),
-                    ...K.pool(-130, -172, -30, -121, 'acid'),
-                    K.wall([[-60, 20], [120, 70]]),
-                    K.cup([[130, 80], [130, 160], [260, 160], [260, 60]]),
+                    K.cup([[-71, -30], [-71, 180], [71, 180], [71, -30]]),
+                    // The hatch the ball sits on, wall to wall
+                    K.plank([[-64, 30], [64, 30]], 'wood', true, 14),
+                    // The flask over it, lid and all: only a blow lets the acid out
+                    K.plank([[-56, -170], [-56, -96], [56, -96], [56, -170], [-56, -170]], 'glass', true, 8),
+                    ...K.pool(-50, -164, 50, -102, 'acid'),
                     hero
                 ],
                 hero,
-                goal: { x: 137, y: 95, w: 116, h: 58 }
+                goal: { x: -63, y: 50, w: 126, h: 123 }
             };
         }
     },

@@ -17,8 +17,9 @@ let lastRewindUiKey = '';
 
 export function recordRewindSnapshot() {
     if (!snapshotBodies || snapshotVersion !== worldVersion) {
-        // Snapshots share one body list until something is added or removed
-        snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic);
+        // Snapshots share one body list until something is added or removed. Fixed things are left out,
+        // except the crust on a lava pool (materials.js), whose pieces come and go like loose things
+        snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic || (b.customMeta && b.customMeta.crust));
         snapshotVersion = worldVersion;
     }
     const bodies = snapshotBodies;
@@ -76,7 +77,8 @@ export function restoreRewindSnapshot(index) {
     }
     // ...and ones that were already gone by then disappear again
     inWorld.forEach(b => {
-        if (!b.isStatic && b.customMeta && b.customMeta.wasConsumed && !inSnap.has(b)) banish.push(b);
+        const meta = b.customMeta;
+        if (meta && meta.wasConsumed && (!b.isStatic || meta.crust) && !inSnap.has(b)) banish.push(b);
     });
     if (revive.length > 0) Composite.add(world, revive);
     if (banish.length > 0) {

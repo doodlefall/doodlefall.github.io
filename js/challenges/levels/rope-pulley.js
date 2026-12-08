@@ -59,7 +59,7 @@ export const ROPE_PULLEY = [
         id: 'cut-the-rope',
         title: 'Cut the Rope',
         difficulty: 2,
-        hint: 'The ball rides in a stone basket on two wooden ropes. Wood burns: cut one, and the basket tips that way.',
+        hint: 'The ball rides on a stone tray hung from two wooden ropes. Wood burns: cut one, and the tray tips that way.',
         pieces: 2,
         par: 1,
         pickups: [[90, 110]],
@@ -68,23 +68,27 @@ export const ROPE_PULLEY = [
         build(P) {
             const K = kit(P);
             const hero = K.hero(0, 20);
-            const basket = K.compound([[0, 40, 90, 10], [-40, 20, 10, 40], [40, 20, 10, 40]], 'stone');
-            const left = K.rope([[-35, -100], [-40, -8]], { material: 'wood', r: 5, ends: [[-35, -110], { body: basket, x: -40, y: 0 }] });
-            const right = K.rope([[35, -100], [40, -8]], { material: 'wood', r: 5, ends: [[35, -110], { body: basket, x: 40, y: 0 }] });
+            // Two low bumps keep the ball in the middle while the tray hangs level; tipped, it rolls over them
+            const tray = K.compound([[0, 40, 160, 10], [-16, 33.5, 6, 3], [16, 33.5, 6, 3]], 'stone');
+            const left = K.rope([[-70, -100], [-70, 22]], { material: 'wood', r: 5, ends: [[-70, -110], { body: tray, x: -70, y: 32 }] });
+            const right = K.rope([[70, -100], [70, 22]], { material: 'wood', r: 5, ends: [[70, -110], { body: tray, x: 70, y: 32 }] });
             return {
                 bodies: [
-                    K.block(-35, -118, 16, 16, 'stone', true),
-                    K.block(35, -118, 16, 16, 'stone', true),
-                    basket,
+                    K.block(-70, -118, 16, 16, 'stone', true),
+                    K.block(70, -118, 16, 16, 'stone', true),
+                    // What the tray's loose end comes down on when a rope goes: a ramp to that side
+                    K.block(-50, 140, 16, 16, 'stone', true),
+                    K.block(50, 140, 16, 16, 'stone', true),
+                    tray,
                     ...left.bodies,
                     ...right.bodies,
-                    K.spikes([[-170, 215], [10, 215]]),
-                    K.cup([[30, 150], [30, 220], [150, 220], [150, 120]]),
+                    K.spikes([[-200, 215], [-10, 215]]),
+                    K.cup([[40, 160], [40, 225], [180, 225], [180, 90]]),
                     hero
                 ],
                 constraints: [...left.constraints, ...right.constraints],
                 hero,
-                goal: { x: 37, y: 160, w: 106, h: 53 }
+                goal: { x: 47, y: 165, w: 126, h: 53 }
             };
         }
     },

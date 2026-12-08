@@ -1,5 +1,5 @@
 // Water & Sand: the liquid tool pours water or sand. Wood floats, sand piles up and weighs, water cracks hot
-// glass and turns lava into stone.
+// glass and turns the top of a lava pool into rock.
 import { kit } from '../kit.js';
 
 export const WATER_SAND = [
@@ -125,25 +125,29 @@ export const WATER_SAND = [
         id: 'cool-it',
         title: 'Cool It',
         difficulty: 4,
-        hint: 'A lava moat cuts the road, and the ball would sink in it. Water turns lava into stone.',
+        hint: 'A lava moat cuts the road, and this ball is heavy: it sinks in lava. Water turns the top of a lava pool into rock.',
         pieces: 3,
-        par: 2,
-        pickups: [[0, 50]],
+        par: 1,
+        pickups: [[30, 70]],
         tools: ['fluid'],
         toolSettings: { fluidType: 'water' },
         build(P) {
             const K = kit(P);
-            const hero = K.hero(-300, -49);
+            // Twelve times the usual ball's weight: on lava the usual one floats across
+            const hero = K.hero(-300, -69, 12);
             return {
                 bodies: [
-                    K.wall([[-330, -40], [-70, 80]]),
-                    K.wall([[-70, 80], [-70, 150], [70, 150], [70, 80], [200, 100]]),
-                    ...K.pool(-62, 84, 62, 142, 'lava'),
-                    K.cup([[210, 100], [210, 170], [320, 170], [320, 60]]),
+                    // The road ends over the moat: the ball drops in
+                    K.wall([[-330, -60], [-75, 35]]),
+                    // The far rim is level with the lava, so the ball rolls off the crust; the near one is
+                    // higher, so spilt water runs off the far way
+                    K.wall([[-70, 85], [-70, 150], [70, 150], [70, 114], [200, 144]]),
+                    ...K.pool(-62, 90, 62, 142, 'lava', true),
+                    K.cup([[210, 144], [210, 214], [320, 214], [320, 104]]),
                     hero
                 ],
                 hero,
-                goal: { x: 217, y: 108, w: 96, h: 55 }
+                goal: { x: 217, y: 152, w: 96, h: 55 }
             };
         }
     }

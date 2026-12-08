@@ -6,7 +6,7 @@ import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
-import { processDissolves } from './physics/fluids.js';
+import { processDissolves, soakStep } from './physics/fluids.js';
 import { crushCrumbs } from './physics/fracture.js';
 import { applyBalloonLift, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
@@ -64,6 +64,7 @@ export function physicsStep() {
         if (state.attractors.length > 0) swallowIntoWells(bodies, constrained);
     }
     stepMaterials();
+    soakStep();
     crushCrumbs();
     if (state.pendingDissolve.size > 0) processDissolves();
     if (state.challenge) checkChallengeGoal();
