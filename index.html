@@ -129,105 +129,114 @@
     <!-- The top bar's "more" menu: the buttons that don't fit move in here -->
     <div id="topBarMenu" class="game-ui hidden fixed z-40 flex-col gap-1 p-1.5 rounded-2xl glass-panel min-w-[11rem]" role="menu"></div>
 
-    <!-- Left Floating Toolbar: Brushes & Tools -->
+    <!-- Left Floating Toolbar: Brushes & Tools. Tools it has no room for (a phone, a short window) move into a
+         "more" menu, least needed first (data-overflow: lower goes first; js/ui/toolbar.js). The pen, the hand
+         and the eraser stay longest, then the editor's ball and goal -->
     <aside id="leftToolbar" class="game-ui fixed left-4 top-20 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] sm:max-h-[calc(100vh-6rem)] overflow-x-auto sm:overflow-y-auto no-scrollbar">
-        <!-- The level editor's own tools (editor only) -->
-        <div class="editor-only flex sm:flex-col gap-1.5 shrink-0">
-            <button data-tool="ball" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Golden Ball (the one the player must get to the goal)">
-                <i data-lucide="circle-dot" class="w-5 h-5 text-amber-300"></i>
-            </button>
-            <button data-tool="goal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Goal Zone (drag a rectangle)">
-                <i data-lucide="flag" class="w-5 h-5 text-amber-300"></i>
-            </button>
-            <button data-tool="pickup" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Star Pickup (up to 3)">
-                <i data-lucide="star" class="w-5 h-5 text-amber-300"></i>
-            </button>
-            <button data-tool="spikes" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spikes (drag a line)">
-                <i data-lucide="triangle" class="w-5 h-5 text-rose-400"></i>
-            </button>
-            <button data-tool="crate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Block (drag a box of wood, metal, glass, TNT...)">
-                <i data-lucide="package" class="w-5 h-5 text-orange-400"></i>
-            </button>
-            <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
-        </div>
-        <button data-tool="freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
+        <!-- The level editor's own tools (data-editor-only: editor only) -->
+        <button data-tool="ball" data-overflow="21" data-label="Ball" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Golden Ball (the one the player must get to the goal)">
+            <i data-lucide="circle-dot" class="w-5 h-5 text-amber-300"></i>
+        </button>
+        <button data-tool="goal" data-overflow="20" data-label="Goal" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Goal Zone (drag a rectangle)">
+            <i data-lucide="flag" class="w-5 h-5 text-amber-300"></i>
+        </button>
+        <button data-tool="pickup" data-overflow="16" data-label="Star" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Star Pickup (up to 3)">
+            <i data-lucide="star" class="w-5 h-5 text-amber-300"></i>
+        </button>
+        <button data-tool="spikes" data-overflow="17" data-label="Spikes" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spikes (drag a line)">
+            <i data-lucide="triangle" class="w-5 h-5 text-rose-400"></i>
+        </button>
+        <button data-tool="crate" data-overflow="18" data-label="Block" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Block (drag a box of wood, metal, glass, TNT...)">
+            <i data-lucide="package" class="w-5 h-5 text-orange-400"></i>
+        </button>
+        <div class="editor-only w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0" data-overflow="0" data-overflow-hide></div>
+        <button data-tool="freehand" data-overflow="24" data-label="Freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
             <i data-lucide="pen-tool" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="shape" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Single Shape Tool (Click & Drag like MS Paint)">
+        <button data-tool="shape" data-overflow="19" data-label="Shape" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Single Shape Tool (Click & Drag like MS Paint)">
             <i data-lucide="square" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="spray" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Multi-Shape Spray">
+        <button data-tool="spray" data-overflow="12" data-label="Spray" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Multi-Shape Spray">
             <i data-lucide="shapes" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="jelly" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Soft-Body Jelly Brush">
+        <button data-tool="jelly" data-overflow="11" data-label="Jelly" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Soft-Body Jelly Brush">
             <i data-lucide="box" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="fluid" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Particle Brush">
+        <button data-tool="fluid" data-overflow="15" data-label="Liquid" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Particle Brush">
             <i data-lucide="droplets" class="w-5 h-5"></i>
         </button>
 
-        <button id="kaleidoscopeBtn" class="group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope mode: mirror every brush around the centre (K)" aria-pressed="false">
+        <button id="kaleidoscopeBtn" data-overflow="9" data-label="Kaleidoscope" class="group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope mode: mirror every brush around the centre (K)" aria-pressed="false">
             <i data-lucide="snowflake" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="chain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Rope / Chain Links">
+        <button data-tool="chain" data-overflow="10" data-label="Rope" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Rope / Chain Links">
             <i data-lucide="link" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="wall" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Static Platform / Ramp">
+        <button data-tool="wall" data-overflow="14" data-label="Wall" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Static Platform / Ramp">
             <i data-lucide="minus" class="w-5 h-5 stroke-[3]"></i>
         </button>
 
-        <button data-tool="terrain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Terrain (Drag across the world for hills)">
+        <button data-tool="terrain" data-overflow="5" data-label="Terrain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Terrain (Drag across the world for hills)">
             <i data-lucide="mountain" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="joint" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Connect Objects with Joint / Spring / Motor Pin">
+        <button data-tool="joint" data-overflow="4" data-label="Joint" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Connect Objects with Joint / Spring / Motor Pin">
             <i data-lucide="git-commit-horizontal" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="thruster" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Attach Rocket Thruster (Hold W / Up Arrow to fire)">
+        <button data-tool="thruster" data-overflow="3" data-label="Thruster" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Attach Rocket Thruster (Hold W / Up Arrow to fire)">
             <i data-lucide="flame" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="car" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Car (Drive with A / D, brake with S)">
+        <button data-tool="car" data-overflow="6" data-label="Car" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Car (Drive with A / D, brake with S)">
             <i data-lucide="car" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="bomb" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bomb (Click to blast everything nearby)">
+        <button data-tool="bomb" data-overflow="7" data-label="Bomb" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bomb (Click to blast everything nearby)">
             <i data-lucide="bomb" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="blackhole" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Black Hole / White Hole (Shift-click for the opposite kind)">
+        <button data-tool="blackhole" data-overflow="8" data-label="Black hole" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Black Hole / White Hole (Shift-click for the opposite kind)">
             <i data-lucide="circle-dot" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
+        <button data-tool="portal" data-overflow="2" data-label="Portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
             <i data-lucide="aperture" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="note" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Note Block (Drag to place a bar that plays a note)">
+        <button data-tool="note" data-overflow="1" data-label="Note block" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Note Block (Drag to place a bar that plays a note)">
             <i data-lucide="music" class="w-5 h-5"></i>
         </button>
 
-        <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0"></div>
+        <div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0" data-overflow="0" data-overflow-hide></div>
 
-        <button data-tool="select" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Select (click, shift-click, or drag a box) and change what's selected">
+        <button data-tool="select" data-overflow="13" data-label="Select" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Select (click, shift-click, or drag a box) and change what's selected">
             <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="grab" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Grab & Move/Fling Objects (Works in 0G & Gravity!)">
+        <button data-tool="grab" data-overflow="23" data-label="Grab" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Grab & Move/Fling Objects (Works in 0G & Gravity!)">
             <i data-lucide="hand" class="w-5 h-5"></i>
         </button>
 
-        <button data-tool="eraser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Eraser (Click or drag over items)">
+        <button data-tool="eraser" data-overflow="22" data-label="Eraser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Eraser (Click or drag over items)">
             <i data-lucide="eraser" class="w-5 h-5"></i>
         </button>
+
+        <!-- The tools the bar has no room for sit in a menu behind this button (js/ui/toolbar.js) -->
+        <div id="leftToolbarMoreWrap" class="hidden shrink-0">
+            <button id="leftToolbarMoreBtn" class="relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer" title="More tools" aria-label="More tools" aria-haspopup="menu" aria-expanded="false">
+                <i data-lucide="ellipsis" class="w-5 h-5"></i>
+            </button>
+        </div>
     </aside>
+    <!-- The tool bar's "more" menu: the tools that don't fit move in here -->
+    <div id="leftToolbarMenu" class="game-ui hidden fixed z-40 gap-1 p-1.5 rounded-2xl glass-panel" role="menu"></div>
 
     <!-- Right Floating Inspector Drawer: Brush & Physics Properties -->
     <aside id="inspectorPanel" class="game-ui fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
@@ -616,7 +625,7 @@
         </span>
         <span id="challengeStatus" class="hidden text-xs font-bold text-emerald-300 shrink-0">Solved!</span>
         <button id="challengeRetryBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Snap everything back and keep your pieces">Retry</button>
-        <button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces">Restart</button>
+        <button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces (R)">Restart</button>
         <button id="challengeExitBtn" class="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0" title="Level select">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
         </button>
@@ -632,7 +641,7 @@
         </button>
         <span id="rewindLabel" class="text-[9px] font-mono-code text-sky-300 w-full text-center shrink-0">live</span>
         <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="flex-1 my-1" title="Scrub through the last 10 seconds">
-        <button id="rewindHoldBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (or hold R)">
+        <button id="rewindHoldBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (outside levels, hold R)">
             <i data-lucide="rewind" class="w-3.5 h-3.5 -rotate-90"></i>
         </button>
     </div>

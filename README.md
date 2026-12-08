@@ -39,7 +39,8 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   `resolution.js` sets how sharp the canvas is.
 - `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes and the physics checker, which the game
   doesn't load (see Measuring speed).
-- `js/ui/`: tool switching, button and keyboard bindings, colours and toasts.
+- `js/ui/`: tool switching, button and keyboard bindings, colours and toasts. `overflow.js` moves the buttons a
+  bar has no room for into its "more" menu, for the top bar (`topbar.js`) and the toolbar (`toolbar.js`).
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
   `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
   `#playlevel=<code>`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
@@ -82,7 +83,12 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
 
 ## Controls
 
-- Pick a tool on the left, draw on the canvas. New drawings can't start inside another object (or inside a jelly).
+- Pick a tool on the left, draw on the canvas. New drawings can't lie inside another object (or inside a jelly),
+  but a near miss is forgiven: a freehand line or a shape that just touches something is nudged clear of it, a
+  line that runs into something is cut off where it touches, and a shape a little too big for its gap is made
+  to fit. Only a drawing that is mostly inside something else is refused.
+- When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
+  **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
 - Pause the sandbox (Esc or the menu button) and pick Load a preset: a preset loads straight away. The Materials presets each set off a
   chain reaction once gravity is on:
@@ -110,7 +116,7 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   it (Ctrl+Z brings it back). A jelly is selected whole; the golden ball and drops of liquid can't be selected.
 - Cars: **D** / **→** drives right, **A** / **←** left (in the air they tilt the car instead), **S** / **↓** brakes, **H** honks.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
-- Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment.
+- Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment. In a level, **R** restarts the level instead (the same as its Restart button).
 - Sound starts muted; the speaker button in the top bar turns it on. With sound on, buttons tick softly and the
   results card's stars chime; Options can turn the clicks off.
 - Scenes autosave in the browser; Save/Load export and import JSON, Share copies a link with the scene in it.
@@ -265,7 +271,9 @@ light until they have dried, slowly in the air and fast near heat. Sand smothers
 lie on it. Lava meeting water leaves a pebble of dark stone, and so does a splash of lava left on its own
 after about ten seconds: only a pool, where the drops keep each other hot, stays molten. Water on a still
 pool of lava in a fixed basin sets its top into a crust of rock that stays where it is, hot enough to boil off
-the water that follows: a road over the lava, as long as its floor is there. Nothing reacts while
+the water that follows: a road over the lava. The crust stays put only while something holds it up: when the
+lava runs out from under it, its basin goes, or a black hole pulls at it harder than gravity, it is loose
+pebbles again. Nothing reacts while
 gravity is off, so a level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what
 burnt, melted or shattered and clears the pieces it broke into. Wooden crates are wood. Saves keep each body's
 material, and broken pieces keep their shape; heat and fire are not saved.

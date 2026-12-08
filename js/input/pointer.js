@@ -13,7 +13,7 @@ import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } fro
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
-import { bodiesTouch, jellyEnclosesScene, overlapsScene } from '../physics/overlap.js';
+import { bodiesTouch, freeStretch, jellyEnclosesScene, moveClear, overlapsScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
 import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -82,21 +82,80 @@ export function mirrorPath(points) {
     return branches;
 }
 
+// ---- A drawing that doesn't quite fit ----------------------------------------------------------
+// One that lands a little inside something isn't thrown away for it. It may be moved clear, by up to
+// item.give px; when that isn't enough, item.instead() makes the next thing to try in its place (a
+// freehand line without the bit that ran into something, a shape a little smaller).
+
+// How far a drawing may be moved: more for a big one than for a small one
+const giveFor = size => Math.max(10, Math.min(40, size * 0.4));
+
+function clashes(item, accepted) {
+    const taken = accepted.filter(a => a.jellyGroup || item.jellyGroup).flatMap(a => a.bodies);
+    return overlapsScene(item.bodies)
+        || (item.jellyGroup && jellyEnclosesScene(item.jellyGroup))
+        || item.bodies.some(b => taken.some(t => bodiesTouch(b, t)));
+}
+
+// The item as it can go in the world: itself, itself moved a little, or what it offers instead. null
+// when none of them fits.
+function fitted(item, accepted) {
+    for (let tries = 0; item && tries < 6; tries++) {
+        if (!clashes(item, accepted)) return item;
+        if (item.give && moveClear(item.bodies, item.give)) {
+            item.bodies.forEach(recordPoseSnapshot);
+            if (!clashes(item, accepted)) return item;
+        }
+        item.bodies.forEach(b => state.initialSnapshots.delete(b.id));
+        item = item.instead ? item.instead() : null;
+    }
+    return null;
+}
+
+// A freehand line: as drawn, or (cut 0 and up) only its longest stretch clear of everything else, with
+// a little more off each end that ran into something for every cut after the first
+function strokeItem(path, cut = -1) {
+    const pts = cut < 0 ? path : freeStretch(path, state.brushSize / 2 + 1.5, cut * 2);
+    const body = pts && createStrokeRigidBody(pts, state.brushSize, state.activeStrokeColor, false);
+    if (!body) return null;
+    return {
+        bodies: [body], constraints: [], give: giveFor(state.brushSize * 2),
+        instead: cut < 3 ? () => strokeItem(path, cut + 1) : null
+    };
+}
+
+// The shape tool's shape, w x h around c: as dragged, or a size smaller for a spot it is squeezed into
+const SHRINK = [1, 0.93, 0.86, 0.78];
+
+function shapeItem(c, w, h, angle, size = 0) {
+    const k = SHRINK[size];
+    const body = createPrimitiveShape(
+        state.singleShapeType, c.x, c.y, Math.max(14, w * k), Math.max(14, h * k),
+        state.activeStrokeColor, state.singleShapeStatic
+    );
+    if (!body) return null;
+    if (angle) {
+        Body.rotate(body, angle);
+        recordPoseSnapshot(body);
+    }
+    return {
+        bodies: [body], constraints: [], give: giveFor(Math.min(w, h)),
+        instead: size + 1 < SHRINK.length ? () => shapeItem(c, w, h, angle, size + 1) : null
+    };
+}
+
 // Add what a drawing tool made, as one undo step, unless it would land inside something.
-// items: [{ bodies, constraints, jellyGroup }]. Kaleidoscope copies that cross each other are kept,
-// but they don't collide with each other, so they don't blow apart. Exported for buttons that build
-// things (the Terrain panel's Fill width).
+// items: [{ bodies, constraints, jellyGroup, give, instead }]. Kaleidoscope copies that cross each other
+// are kept, but they don't collide with each other, so they don't blow apart. Exported for buttons that
+// build things (the Terrain panel's Fill width).
 export function addDrawn(items) {
     const accepted = [];
     let blocked = 0;
-    for (const item of items) {
-        const taken = accepted.filter(a => a.jellyGroup || item.jellyGroup).flatMap(a => a.bodies);
-        const clash = overlapsScene(item.bodies)
-            || (item.jellyGroup && jellyEnclosesScene(item.jellyGroup))
-            || item.bodies.some(b => taken.some(t => bodiesTouch(b, t)));
-        if (clash) {
+    for (const drawn of items) {
+        const item = fitted(drawn, accepted);
+        if (!item) {
             blocked++;
-            if (item.jellyGroup) state.jellyGroups = state.jellyGroups.filter(g => g !== item.jellyGroup);
+            if (drawn.jellyGroup) state.jellyGroups = state.jellyGroups.filter(g => g !== drawn.jellyGroup);
             continue;
         }
         accepted.push(item);
@@ -489,14 +548,11 @@ function handlePointerUpInner(e) {
 
     if (tool === 'freehand') {
         if (state.currentPoints.length >= 2) {
-            addDrawn(mirrorPath(state.currentPoints).map(path => {
-                const body = createStrokeRigidBody(path, state.brushSize, state.activeStrokeColor, false);
-                return body && { bodies: [body], constraints: [] };
-            }).filter(Boolean));
+            addDrawn(mirrorPath(state.currentPoints).map(path => strokeItem(path)).filter(Boolean));
         } else if (state.currentPoints.length === 1) {
             addDrawn(mirrorsOf(pt).map(p => {
                 const dot = createPrimitiveShape('circle', p.x, p.y, state.brushSize, state.brushSize, state.activeStrokeColor, false);
-                return dot && { bodies: [dot], constraints: [] };
+                return dot && { bodies: [dot], constraints: [], give: giveFor(state.brushSize) };
             }).filter(Boolean));
         }
         state.currentPoints = [];
@@ -535,18 +591,7 @@ function handlePointerUpInner(e) {
         const h = Math.abs(dy);
         const centre = { x: state.shapeStart.x + dx / 2, y: state.shapeStart.y + dy / 2 };
         if (w >= 10 || h >= 10) {
-            addDrawn(mirrorsOf(centre).map((c, i) => {
-                const shapeBody = createPrimitiveShape(
-                    state.singleShapeType, c.x, c.y, Math.max(14, w), Math.max(14, h),
-                    state.activeStrokeColor, state.singleShapeStatic
-                );
-                if (!shapeBody) return null;
-                if (i > 0) {
-                    Body.rotate(shapeBody, mirrorAngle(i));
-                    recordPoseSnapshot(shapeBody);
-                }
-                return { bodies: [shapeBody], constraints: [] };
-            }).filter(Boolean));
+            addDrawn(mirrorsOf(centre).map((c, i) => shapeItem(c, w, h, mirrorAngle(i))).filter(Boolean));
         }
         state.shapeStart = null;
     } else if (tool === 'note' && state.noteStart) {

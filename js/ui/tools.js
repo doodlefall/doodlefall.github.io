@@ -3,6 +3,7 @@ import { canvas } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { MATERIAL_TOOLS } from '../physics/materials.js';
 import { clearSelection } from '../tools/select.js';
+import { showPickedTool } from './toolbar.js';
 
 export const TOOL_META = {
     freehand: {
@@ -134,6 +135,7 @@ export function selectTool(toolName) {
             ? 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer'
             : 'tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer';
     });
+    showPickedTool();
 
     document.getElementById('activeToolTitle').textContent = TOOL_META[toolName].title;
     document.getElementById('activeToolDesc').textContent = TOOL_META[toolName].desc;

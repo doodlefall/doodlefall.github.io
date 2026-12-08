@@ -19,6 +19,7 @@ import { optionsScreen } from './ui/screens/options.js';
 import { pauseScreen } from './ui/screens/pause.js';
 import { playScreen } from './ui/screens/play.js';
 import { sandboxScreen } from './ui/screens/sandbox.js';
+import { initToolbar } from './ui/toolbar.js';
 import { selectTool } from './ui/tools.js';
 import { initTopBar } from './ui/topbar.js';
 
@@ -41,6 +42,7 @@ function bootstrap() {
     registerScreen('pause', pauseScreen);
     initScreens();
     initTopBar();
+    initToolbar();
     requestAnimationFrame(renderLoop);
 }
 

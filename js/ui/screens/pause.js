@@ -75,7 +75,7 @@ export const pauseScreen = {
                     ${testing ? `<button data-act="leave" class="${BTN}">${icon(leaveLevel.icon, 'w-4 h-4')}${leaveLevel.label}</button>` : ''}
                     <button data-act="menu" class="${BTN}">${icon('house', 'w-4 h-4')}Main menu</button>
                 </div>
-                ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · hold R: rewind · Esc: pause</p>` : ''}
+                ${inLevel ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · Ctrl+Z: undo a piece · R: restart level · Esc: pause</p>` : ''}
                 ${inLevel ? levelNotes(c).map(n => `<p class="text-[11px] text-sky-300/80 text-center">${escapeHtml(n)}</p>`).join('') : ''}
                 ${inLevel && c.tools && c.tools.includes('car') ? `<p class="text-[11px] text-zinc-500 text-center">A / D: drive · S: brake · W: booster · H: honk</p>` : ''}
                 ${where === 'sandbox' ? `<p class="text-[11px] text-zinc-500 text-center">Space: gravity · right-drag: move · hold W: thrusters · A / D: drive cars · hold R: rewind · Esc: pause</p>` : ''}

@@ -76,8 +76,9 @@ body.rewind-shown #inspectorPanel {
     width: 4.25rem;
     height: 4.25rem;
 }
-/* The top bar: buttons it has no room for are hidden while it lays out, then sit in the "more" menu as rows */
-.topbar-collapsed {
+/* The top bar and the tool bar (js/ui/overflow.js): buttons a bar has no room for are hidden while it lays
+   out, then sit in its "more" menu as rows */
+.overflow-collapsed {
     display: none !important;
 }
 #topBarMenu > [data-label] {
@@ -101,6 +102,41 @@ body.rewind-shown #inspectorPanel {
 }
 #topBarMenu > [data-label]::after {
     content: attr(data-label);
+}
+/* The tool bar's menu: each tool a row with its name, in one column or two; the tool in use stays lit */
+#leftToolbarMenu.open {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr);
+    overflow-y: auto;
+}
+#leftToolbarMenu.open.two-abreast {
+    grid-template-columns: repeat(2, minmax(8rem, 1fr));
+}
+#leftToolbarMenu > [data-label] {
+    width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    gap: 0.625rem;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+#leftToolbarMenu > [data-label]::after {
+    content: attr(data-label);
+}
+/* ...and when the tool in use is in the menu, the "more" button shows it, the dots small in its corner */
+#leftToolbarMoreBtn.holds-picked {
+    background: rgb(99 102 241);
+    color: white;
+    box-shadow: 0 10px 15px -3px rgb(99 102 241 / 0.3);
+}
+#leftToolbarMoreBtn.holds-picked > svg:not(.picked-icon) {
+    position: absolute;
+    right: 0.125rem;
+    bottom: -0.125rem;
+    width: 0.875rem;
+    height: 0.875rem;
 }
 .no-scrollbar::-webkit-scrollbar {
     display: none;
@@ -126,9 +162,9 @@ body:not([data-mode="sandbox"]) .sandbox-only {
     display: none !important;
 }
 /* Playing a level: the tools it allows and nothing else (Esc pauses, Space runs gravity) */
-body[data-mode="campaign"] .game-ui:not(#leftToolbar),
-body[data-mode="test"] .game-ui:not(#leftToolbar),
-body[data-mode="custom"] .game-ui:not(#leftToolbar),
+body[data-mode="campaign"] .game-ui:not(#leftToolbar, #leftToolbarMenu),
+body[data-mode="test"] .game-ui:not(#leftToolbar, #leftToolbarMenu),
+body[data-mode="custom"] .game-ui:not(#leftToolbar, #leftToolbarMenu),
 body[data-mode="campaign"] #kaleidoscopeBtn,
 body[data-mode="test"] #kaleidoscopeBtn,
 body[data-mode="custom"] #kaleidoscopeBtn {
@@ -148,7 +184,8 @@ body[data-mode="custom"] .level-only {
     color: white;
 }
 /* The level editor: its own tools show, and the controls that run the world don't (Test runs it) */
-body:not([data-mode="editor"]) .editor-only {
+body:not([data-mode="editor"]) .editor-only,
+body:not([data-mode="editor"]) [data-editor-only] {
     display: none !important;
 }
 body[data-mode="editor"] .editor-hidden {
@@ -254,7 +291,7 @@ body:not([data-mode="menu"]) .game-ui {
     body[data-mode="editor"] #leftToolbar {
         max-height: calc(100vh - 9.25rem) !important;
     }
-    #leftToolbar .tool-btn, #kaleidoscopeBtn {
+    #leftToolbar .tool-btn, #kaleidoscopeBtn, #leftToolbarMoreBtn {
         width: 2.25rem;
         height: 2.25rem;
     }

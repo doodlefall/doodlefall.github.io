@@ -293,16 +293,21 @@ function makePebble(x, y, r, frictionAir, fixed = false) {
 // ---- A crust on a pool of lava ------------------------------------------------------------------
 // Water on a pool of lava that lies still in something fixed turns the drop it hits into rock where it
 // is, fixed: a crust the lava stays molten under, and that holds what rolls over it (loose pebbles would
-// sink and roll apart). Lava that is flowing, a splash, or a pool in a bucket that can move makes loose
-// pebbles as before. What the pool lies in is kept for each piece of crust, and when that is burnt, eaten
-// or erased the piece comes loose.
+// sink and roll apart). Lava that is flowing or falling, a splash, or a pool in a bucket that can move
+// makes loose pebbles as before. A piece of crust stays fixed only while something holds it up: lava or
+// crust right under it, or the pool's floor. Once the lava has run out from under it, what the pool lies
+// in is burnt, eaten or erased, or a black hole pulls at it harder than gravity does, it is a loose
+// pebble again (settleCrust).
 const POOL_STILL = 2.5; // px a step: a drop slower than this is lying in its pool (water falling on it jolts it), not falling
 const POOL_GAP = 2; // px: drops of a pool lie this close to each other
-const POOL_REACH = 400; // px: how far under a drop the pool's floor is looked for
+const POOL_DEPTH = 100; // drops: how far down a pool is followed to its floor
+const HELD_GAP = 5; // px: what holds a drop or a piece of crust up is no further under it than this
+const WELL_LOOSENS = 400; // px, for a black hole of strength 1: nearer than this it pulls harder than gravity (toys/wells.js)
 const CRUST_HEAT = 1.2; // fresh crust glows, and the lava under it keeps it hot: water on it boils away (touchWater)
 const CRUST_COOLS = 0.05; // heat a piece of crust loses to each drop it boils off
-const FOOTING_EVERY = 15; // ticks between looks at what the crust lies in
-const footing = new WeakMap(); // piece of crust -> the fixed body under it
+const FOOTING_EVERY = 15; // ticks between looks at what holds the crust up
+const footing = new WeakMap(); // piece of crust -> the fixed body its pool lies in
+const newCrust = []; // pieces made this tick: not in tickBodies yet
 
 // Where the line through `side` (an x when gravity is up or down, else a y) cuts a convex part, as
 // [nearest, farthest] along gravity, or null when it misses
@@ -324,61 +329,110 @@ function cutAlong(part, side, vertical, dir) {
     return far === -Infinity ? null : [near, far];
 }
 
-// What the pool a drop of lava lies in rests on: the first solid thing straight under the drop, the way
-// gravity pulls (liquids and loose pebbles are looked through). null for a drop that isn't in a pool: one
-// with no other drop right by it (at a pool's edge there is often just the one).
-function poolFloor(drop) {
+// What holds up a drop of lava or a pebble, the way gravity pulls: something fixed right under it, else
+// the drop of lava, piece of crust or pebble lying still that is most squarely under it (no more than 60
+// degrees off straight down). null when there is nothing there. Other liquids, pebbles on their way down
+// and things that can move hold nothing up.
+function restsOn(body) {
     const g = engine.gravity;
     const vertical = Math.abs(g.y) >= Math.abs(g.x);
     const dir = Math.sign(vertical ? g.y : g.x);
     if (!dir) return null;
-    const side = vertical ? drop.position.x : drop.position.y;
-    const at = (vertical ? drop.position.y : drop.position.x) * dir;
-    const r = drop.circleRadius || 4;
-    let beside = 0;
-    let floor = null;
-    let gap = POOL_REACH;
-    for (const b of tickBodies) {
-        const meta = b.customMeta;
-        if (!meta || meta.consumed || b === drop || b.isSensor) continue;
-        if (meta.isFluid) {
-            if (meta.fluidKind === 'lava') {
-                const reach = r + (b.circleRadius || 4) + POOL_GAP;
-                const dx = b.position.x - drop.position.x;
-                const dy = b.position.y - drop.position.y;
-                if (dx * dx + dy * dy < reach * reach) beside++;
+    const x = body.position.x;
+    const y = body.position.y;
+    const r = body.circleRadius || 4;
+    const side = vertical ? x : y;
+    const at = (vertical ? y : x) * dir;
+    let under = null;
+    let squarest = 0.5;
+    for (let pass = 0; pass < 2; pass++) {
+        const list = pass ? newCrust : tickBodies;
+        for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            const meta = b.customMeta;
+            if (!meta || meta.consumed || b === body || b.isSensor) continue;
+            if (meta.fluidKind === 'lava' || meta.obsidian) {
+                if (meta.obsidian && !b.isStatic && b.speed > POOL_STILL) continue;
+                const dx = b.position.x - x;
+                const dy = b.position.y - y;
+                const reach = r + (b.circleRadius || 4) + HELD_GAP;
+                const d2 = dx * dx + dy * dy;
+                if (d2 > reach * reach || d2 === 0) continue;
+                const down = ((vertical ? dy : dx) * dir) / Math.sqrt(d2);
+                if (down > squarest) {
+                    squarest = down;
+                    under = b;
+                }
+                continue;
             }
-            continue;
-        }
-        if (meta.obsidian && !b.isStatic) continue;
-        const bb = b.bounds;
-        if (side < (vertical ? bb.min.x : bb.min.y) || side > (vertical ? bb.max.x : bb.max.y)) continue;
-        const parts = b.parts;
-        for (let j = parts.length > 1 ? 1 : 0; j < parts.length; j++) {
-            const cut = cutAlong(parts[j], side, vertical, dir);
-            if (!cut || cut[1] < at) continue; // missed, or wholly above the drop
-            const d = Math.max(0, cut[0] - at);
-            if (d < gap) {
-                gap = d;
-                floor = b;
+            if (meta.isFluid || !b.isStatic) continue;
+            const bb = b.bounds;
+            if (side < (vertical ? bb.min.x : bb.min.y) || side > (vertical ? bb.max.x : bb.max.y)) continue;
+            const parts = b.parts;
+            for (let j = parts.length > 1 ? 1 : 0; j < parts.length; j++) {
+                const cut = cutAlong(parts[j], side, vertical, dir);
+                // (on a slope the ground straight under a round thing is further off than its radius)
+                if (cut && cut[1] >= at && cut[0] - at <= r * 1.5 + HELD_GAP) return b;
             }
         }
     }
-    return beside > 0 ? floor : null;
+    return under;
+}
+
+// What the pool a drop of lava lies in rests on: the fixed thing at the bottom of the drops (and crust)
+// packed under it. null for a drop that isn't in such a pool: one with nothing right under it somewhere
+// on the way down (it is falling, or its pool lies in something that can move), or with no other drop
+// right by it (at a pool's edge there is often just the one).
+function poolFloor(drop) {
+    const r = drop.circleRadius || 4;
+    let beside = false;
+    for (let i = 0; i < tickBodies.length && !beside; i++) {
+        const b = tickBodies[i];
+        const meta = b.customMeta;
+        if (b === drop || !meta || meta.consumed || meta.fluidKind !== 'lava') continue;
+        const reach = r + (b.circleRadius || 4) + POOL_GAP;
+        const dx = b.position.x - drop.position.x;
+        const dy = b.position.y - drop.position.y;
+        beside = dx * dx + dy * dy < reach * reach;
+    }
+    if (!beside) return null;
+    let on = drop;
+    for (let i = 0; i < POOL_DEPTH; i++) {
+        on = restsOn(on);
+        if (!on) return null;
+        if (on.isStatic && !on.customMeta.crust) return on;
+    }
+    return null;
+}
+
+// Does a black hole pull here harder than gravity does?
+function wellPullsAt(x, y) {
+    const wells = state.attractors;
+    for (let i = 0; i < wells.length; i++) {
+        const well = wells[i];
+        if (well.mode !== 'pull') continue;
+        const reach = WELL_LOOSENS * (well.strength || 1);
+        const dx = well.x - x;
+        const dy = well.y - y;
+        if (dx * dx + dy * dy < reach * reach) return true;
+    }
+    return false;
 }
 
 // A drop of lava turns into a pebble where it is. quenched: water did it; in a pool that lies still in
 // something fixed the pebble is a piece of crust, fixed, and the size of the drop it was (so a row of
 // drops makes a row of pebbles).
 function harden(lava, quenched = false) {
-    const floor = quenched && lava.speed < POOL_STILL ? poolFloor(lava) : null;
-    const fixed = !!floor && floor.isStatic;
+    const pooled = quenched && lava.speed < POOL_STILL && !wellPullsAt(lava.position.x, lava.position.y);
+    const floor = pooled ? poolFloor(lava) : null;
+    const fixed = !!floor;
     const r = Math.max(3, (lava.circleRadius || 4) * (fixed ? 1 : 1.15));
     const pebble = makePebble(lava.position.x, lava.position.y, r, lava.frictionAir, fixed);
     if (fixed) {
         pebble.customMeta.crust = true;
         pebble.customMeta.heat = CRUST_HEAT;
         footing.set(pebble, floor);
+        newCrust.push(pebble);
     } else {
         Body.setVelocity(pebble, { x: lava.velocity.x * 0.3, y: lava.velocity.y * 0.3 });
     }
@@ -394,6 +448,27 @@ function loosenCrust(piece) {
     pebble.customMeta.heat = piece.customMeta.heat || 0;
     consumeBodies([piece], true);
     Composite.add(world, pebble);
+}
+
+// Crust that nothing holds up comes loose: the lava has run out from under it, what its pool lay in is
+// gone, or a black hole pulls at it. A piece held up only by crust that came loose goes with it (the
+// pebbles made here aren't in tickBodies, so they hold nothing up until they have fallen).
+function settleCrust(all) {
+    let crust = null;
+    for (let i = 0; i < all.length; i++) {
+        const meta = all[i].customMeta;
+        if (meta && meta.crust && !meta.consumed) (crust || (crust = [])).push(all[i]);
+    }
+    for (let pass = 0; crust && crust.length > 0 && pass < 12; pass++) {
+        const held = [];
+        for (const piece of crust) {
+            const floor = footing.get(piece);
+            if ((floor && !alive(floor)) || wellPullsAt(piece.position.x, piece.position.y) || !restsOn(piece)) loosenCrust(piece);
+            else held.push(piece);
+        }
+        if (held.length === crust.length) break;
+        crust = held;
+    }
 }
 
 // A drop of lava meets water: the water boils away and the lava hardens
@@ -725,6 +800,7 @@ export function stepMaterials() {
     const all = Composite.allBodies(world);
     present = new Set(all);
     tickBodies = all;
+    newCrust.length = 0;
     if ((state.stepCounter / TICK) % STATIC_LINK_EVERY === 0) staticLinks = findStaticLinks(all);
     for (const [a, b] of staticLinks) {
         if (!alive(a) || !alive(b)) continue;
@@ -804,7 +880,7 @@ export function stepMaterials() {
 
     // Thresholds: whatever got hot enough catches fire, lights its fuse, melts or pops. Wet things dry
     // first, and lava on its own cools.
-    const footingTick = (state.stepCounter / TICK) % FOOTING_EVERY === 0;
+    if ((state.stepCounter / TICK) % FOOTING_EVERY === 0) settleCrust(all);
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const meta = b.customMeta;
@@ -814,13 +890,6 @@ export function stepMaterials() {
             continue;
         }
         if (!meta.material) continue;
-        if (footingTick && meta.crust) {
-            const on = footing.get(b);
-            if (on && !alive(on)) {
-                loosenCrust(b);
-                continue;
-            }
-        }
         if (meta.smother) meta.smother = 0;
         if (meta.wet > 0 && !burning.has(b)) dry(b, meta);
         const heat = meta.heat || 0;

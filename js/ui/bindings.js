@@ -441,9 +441,11 @@ export function initUiBindings() {
             && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
             toggleKaleidoscope();
         }
+        // R: in a level, start it over (the Restart button); anywhere else, held, it runs time backwards
         if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey
             && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
-            startRewindHold();
+            if (state.challenge) restartChallenge();
+            else startRewindHold();
         }
     });
 
