@@ -83,11 +83,12 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
 
 ## Controls
 
-- Pick a tool on the left, draw on the canvas. A freehand line or a shape goes in exactly as you draw it,
-  even across other objects: once gravity is on, the simulation moves the two apart. Two places are closed
-  to them: the inside of a jelly, and in a level the middle of the ball (a piece may touch the ball, not
-  cover it, or the ball would be pushed out through whatever is nearest). What the other tools make can't
-  lie inside another object (or inside a jelly).
+- Pick a tool on the left, draw on the canvas. Whatever you draw goes in exactly as you draw it, even across
+  other objects: once gravity is on, the simulation moves the two apart. Two places are closed to it: the
+  inside of a jelly (and a new jelly can't be drawn around something), and in a level the middle of the ball
+  (a piece may touch the ball, not cover it, or the ball would be pushed out through whatever is nearest).
+  Spray and rope beads skip a spot whose middle is already taken, so holding still doesn't pile them up.
+  Terrain still won't build its ground into something loose.
 - When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.

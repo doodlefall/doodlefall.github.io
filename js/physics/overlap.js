@@ -1,8 +1,8 @@
-// Keeping new drawings from being created inside things that are already there.
-// Two solid bodies created on top of each other get shoved apart when the world runs, so most drawing
-// tools check first (overlapsScene). A freehand line and the shape tool's shape are let in wherever they
-// are drawn, unless that is inside a jelly (insideJelly): the simulation moves them and what they cross
-// apart.
+// Where new drawings may go. Two solid bodies created across each other get pushed apart when the world
+// runs, so the drawing tools let theirs in wherever they are drawn, except inside a jelly (insideJelly),
+// where nothing could push them out again. Spray and rope beads, which come many to a drag, skip a spot
+// whose middle is already taken (centreTaken), so holding still doesn't pile them up. Terrain and the
+// level editor's ball are still kept out of things (overlapsScene).
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { outlinesOf } from './jelly.js';
@@ -156,6 +156,14 @@ export function overlapsScene(newBodies) {
         }
     }
     return insideJelly(newBodies);
+}
+
+// Is the middle of this new body (not yet in the world) inside something that is?
+export function centreTaken(body) {
+    const pt = body.position;
+    return Composite.allBodies(world).some(o => o !== body && !ignored(o)
+        && pt.x >= o.bounds.min.x && pt.x <= o.bounds.max.x && pt.y >= o.bounds.min.y && pt.y <= o.bounds.max.y
+        && convexParts(o).some(p => pointInPolygon(pt, p.vertices)));
 }
 
 // Is this point under any of these new bodies?

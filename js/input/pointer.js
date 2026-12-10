@@ -13,7 +13,7 @@ import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } fro
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
-import { bodiesTouch, coversPoint, insideJelly, jellyEnclosesScene, overlapsScene } from '../physics/overlap.js';
+import { bodiesTouch, centreTaken, coversPoint, insideJelly, jellyEnclosesScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
 import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -51,8 +51,6 @@ function grabToyAt(pt) {
     return true;
 }
 
-const BLOCKED_TOAST = "Can't draw inside another object";
-
 function getCanvasCoords(e) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -83,28 +81,29 @@ export function mirrorPath(points) {
 }
 
 // ---- A drawing that lands on something ---------------------------------------------------------
-// A freehand line and the shape tool's shape (item.mayTouch) go in as they were drawn, across whatever is
-// there: once the world runs, the simulation moves the two apart. Two places are closed to them: the
-// inside of a jelly, and in a level the middle of the ball. A piece may touch the ball, which then gives
-// way by less than its own radius. One drawn over its middle would push the ball right out of the piece,
-// through a floor if that is the nearest way.
-// What the other tools make is refused when it would land inside something.
-function mayTouchClashes(bodies) {
-    const hero = state.challenge && state.challenge.hero;
-    return insideJelly(bodies) || (!!hero && coversPoint(bodies, hero.position));
-}
-
+// Whatever a tool makes goes in as it was drawn, across whatever is there: once the world runs, the
+// simulation pushes the two apart. Three places are closed to it, as nothing could push it out again:
+// - the inside of a jelly, the empty space within its ring of beads
+// - for a new jelly, the same the other way round: its own inside has to be empty
+// - in a level, the middle of the ball. A piece may touch the ball, which then gives way by less than its
+//   own radius. One drawn over its middle would push the ball right out of the piece, through a floor if
+//   that is the nearest way.
+// The answer is why it can't go in, or null when it can.
 function clashes(item, accepted) {
+    const hero = state.challenge && state.challenge.hero;
+    if (hero && coversPoint(item.bodies, hero.position)) return "Can't draw over the middle of the ball";
+    if (insideJelly(item.bodies)) return "Can't draw inside a jelly";
+    if (item.jellyGroup && jellyEnclosesScene(item.jellyGroup)) return "A jelly can't be drawn around something";
+    // Kaleidoscope copies of a jelly can't cross each other, or anything else drawn with them
     const taken = accepted.filter(a => a.jellyGroup || item.jellyGroup).flatMap(a => a.bodies);
-    return (item.mayTouch ? mayTouchClashes(item.bodies) : overlapsScene(item.bodies))
-        || (item.jellyGroup && jellyEnclosesScene(item.jellyGroup))
-        || item.bodies.some(b => taken.some(t => bodiesTouch(b, t)));
+    if (item.bodies.some(b => taken.some(t => bodiesTouch(b, t)))) return "Can't draw a jelly across another";
+    return null;
 }
 
 // A freehand line, as drawn
 function strokeItem(path) {
     const body = createStrokeRigidBody(path, state.brushSize, state.activeStrokeColor, false);
-    return body && { bodies: [body], constraints: [], mayTouch: true };
+    return body && { bodies: [body], constraints: [] };
 }
 
 // The shape tool's shape, w x h around c
@@ -118,19 +117,22 @@ function shapeItem(c, w, h, angle) {
         Body.rotate(body, angle);
         recordPoseSnapshot(body);
     }
-    return { bodies: [body], constraints: [], mayTouch: true };
+    return { bodies: [body], constraints: [] };
 }
 
-// Add what a drawing tool made, as one undo step, unless it would land inside something.
-// items: [{ bodies, constraints, jellyGroup, mayTouch }]. Kaleidoscope copies that cross each other are
+// Add what a drawing tool made, as one undo step, unless it lands where nothing could push it out (see
+// clashes). items: [{ bodies, constraints, jellyGroup }]. Kaleidoscope copies that cross each other are
 // kept, but they don't collide with each other, so they don't blow apart. Exported for buttons that
 // build things (the Terrain panel's Fill width).
 export function addDrawn(items) {
     const accepted = [];
     let blocked = 0;
+    let why = '';
     for (const item of items) {
-        if (clashes(item, accepted)) {
+        const reason = clashes(item, accepted);
+        if (reason) {
             blocked++;
+            why = reason;
             if (item.jellyGroup) state.jellyGroups = state.jellyGroups.filter(g => g !== item.jellyGroup);
             item.bodies.forEach(b => state.initialSnapshots.delete(b.id));
             continue;
@@ -143,7 +145,7 @@ export function addDrawn(items) {
             if (bodiesTouch(solids[i], solids[j])) linkCollisionGroups(solids[i], solids[j]);
         }
     }
-    if (blocked > 0) showToast(blocked === items.length ? BLOCKED_TOAST : `${BLOCKED_TOAST}: skipped ${blocked} of ${items.length}`);
+    if (blocked > 0) showToast(blocked === items.length ? why : `${why}: skipped ${blocked} of ${items.length}`);
     if (accepted.length === 0) return [];
     const bodies = accepted.flatMap(a => a.bodies);
     if (state.material && MATERIAL_TOOLS.includes(state.activeTool)) {
@@ -340,7 +342,7 @@ function addChainNodes(pt) {
         const branch = state.chainBranches[i];
         const prev = branch[branch.length - 1];
         const node = makeChainNode(p);
-        if (overlapsScene([node])) return;
+        if (centreTaken(node) || insideJelly([node])) return;
         const added = [node];
         if (prev) {
             added.push(Constraint.create({
@@ -375,8 +377,9 @@ function spawnSprayItems(pt) {
         recordPoseSnapshot(body);
         return { bodies: [body], constraints: [] };
     }).filter(Boolean);
-    // Spray quietly skips taken spots instead of complaining on every puff
-    const free = items.filter(it => !overlapsScene(it.bodies));
+    // Spray may land across what is there, but quietly skips a spot whose middle is taken (or inside a jelly)
+    // instead of complaining on every puff
+    const free = items.filter(it => !centreTaken(it.bodies[0]) && !insideJelly(it.bodies));
     if (free.length > 0) addDrawn(free);
 }
 
@@ -529,7 +532,7 @@ function handlePointerUpInner(e) {
         } else if (state.currentPoints.length === 1) {
             addDrawn(mirrorsOf(pt).map(p => {
                 const dot = createPrimitiveShape('circle', p.x, p.y, state.brushSize, state.brushSize, state.activeStrokeColor, false);
-                return dot && { bodies: [dot], constraints: [], mayTouch: true };
+                return dot && { bodies: [dot], constraints: [] };
             }).filter(Boolean));
         }
         state.currentPoints = [];
