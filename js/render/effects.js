@@ -36,6 +36,15 @@ export function drawWellsAndPortals() {
             ctx.beginPath();
             ctx.arc(well.x, well.y, 10 + well.strength * 6, 0, TAU);
             ctx.fill();
+            // A starving hole reaches out for what is wedged around it (toys/wells.js): a faint ring that far out
+            if (well.grown > 0.5) {
+                const reach = 10 + well.strength * 6 + well.grown;
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = `rgba(196,181,253,${Math.min(0.45, well.grown / 20)})`;
+                ctx.beginPath();
+                ctx.arc(well.x, well.y, reach, 0, TAU);
+                ctx.stroke();
+            }
         } else {
             const g = ctx.createRadialGradient(well.x, well.y, 2, well.x, well.y, size * 1.6);
             g.addColorStop(0, 'rgba(255,255,255,0.95)');

@@ -12,6 +12,7 @@ import { burstSparks, consumeBodies } from './common.js';
 import { showToast } from '../ui/toast.js';
 
 const WELL_REACH = 650;
+const DISC = 220; // px: the accretion disc around a black hole
 // ---- Black holes & white holes --------------------------------------
 export function placeAttractor(pt, invert) {
     let mode = state.wellMode;
@@ -64,8 +65,8 @@ export function applyGravityWells(bodies) {
             b.force.x += (nx * sign - ny * swirl) * f;
             b.force.y += (ny * sign + nx * swirl) * f;
             // Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever
-            if (sign > 0 && dist < 220) {
-                const keep = 1 - 0.05 * well.strength * (1 - dist / 220);
+            if (sign > 0 && dist < DISC) {
+                const keep = 1 - 0.05 * well.strength * (1 - dist / DISC);
                 Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
             }
         }
@@ -218,6 +219,18 @@ function cutAway(polys, well, half, nx, ny) {
     const kept = [];
     let removed = 0;
     polys.forEach(poly => {
+        // A piece the square doesn't reach stays whole: cutting it along the square's sides anyway would
+        // leave a body bitten many times made of hundreds of slivers, and each bite slower than the last
+        let bite = poly;
+        for (const s of sides) {
+            bite = tidy(clipHalf(bite, s.nx, s.ny, s.c));
+            if (bite.length < 3) break;
+        }
+        if (bite.length < 3 || polyArea(bite) < 0.5) {
+            if (polyArea(poly) > MIN_PIECE_AREA) kept.push(poly);
+            return;
+        }
+        removed += polyArea(bite);
         let inside = poly;
         for (const s of sides) {
             const outside = tidy(clipHalf(inside, -s.nx, -s.ny, -s.c));
@@ -225,7 +238,6 @@ function cutAway(polys, well, half, nx, ny) {
             inside = tidy(clipHalf(inside, s.nx, s.ny, s.c));
             if (inside.length < 3) break;
         }
-        if (inside.length >= 3) removed += polyArea(inside);
     });
     return { kept, removed, sides };
 }
@@ -313,6 +325,7 @@ function strokeLeftovers(b, well, radius) {
     const finalRun = run;
     flush();
     if (lastKept && runs[runs.length - 1] === finalRun) finalRun.toEnd = true;
+    if (runs.length === 1 && finalRun.fromStart && finalRun.toEnd) return null; // the core reached none of it
     const lengthOf = r => r.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r[i - 1].x, p.y - r[i - 1].y) : 0), 0);
     const wasFrayed = b.customMeta.frayed || [false, false];
     return runs
@@ -364,12 +377,15 @@ function reattach(c, b, pieces) {
 }
 
 // Tidal forces bite off only the part of a big body touching the core. What is left stays whole (or
-// falls apart, if the bite went right through it) and is pulled in for the next bite.
-function biteBody(b, well, horizon) {
+// falls apart, if the bite went right through it) and is pulled in for the next bite. reach: how far
+// from the core the bite can be taken (further than the horizon when the hole is starving).
+function biteBody(b, well, horizon, reach = horizon) {
     const half = horizon * 1.4;
     let pieces;
     if (b.customMeta && b.customMeta.isStroke && b.customMeta.localPoints) {
-        pieces = strokeLeftovers(b, well, half);
+        // A stroke is cut around the core itself, so the cut has to be as wide as the reach
+        pieces = strokeLeftovers(b, well, half + reach - horizon);
+        if (!pieces) return false;
     } else {
         // The bite is taken where the body is closest to the core, facing the body
         const at = closestPointOnBody(b, well);
@@ -535,15 +551,53 @@ function tidalStep(bodies) {
     }
 }
 
+// ---- A starving hole reaches further --------------------------------------------------------------
+// Pieces wedged against each other around a hole hold each other just outside its horizon, and a harder
+// pull only wedges them tighter. So a hole with matter in its disc and nothing eaten for a while reaches
+// out: further each step, until it touches something, and takes a bite of that (a small thing whole).
+// It goes on, a bite at a time from whatever is nearest, until matter comes to its core again.
+// well.hungry: steps in a row with matter in the disc and nothing eaten; well.grown: px it reaches past
+// its horizon now (render/effects.js draws a ring there). Neither is saved.
+const STARVE_AFTER = 30; // hungry steps before it starts to reach: half a second
+const STARVE_AGAIN = 8; // hungry steps from one far bite to the next
+const STARVE_GROW = 0.5; // px a step
+const STARVE_EASE = 1; // px a step back, once it is fed at its core or its disc is empty
+
+// How far out a starving hole reaches at most: its disc, smaller for a weak hole (it pulls about twice as
+// hard as gravity there)
+function starveRange(well) {
+    return DISC * Math.min(1, well.strength);
+}
+
+// How far from its core the hole reaches this step (called once a step)
+function reachOf(well, horizon) {
+    const hungry = well.hungry || 0;
+    let grown = well.grown || 0;
+    if (hungry === 0) grown = Math.max(0, grown - STARVE_EASE);
+    else if (hungry >= (grown > 0 ? STARVE_AGAIN : STARVE_AFTER)) {
+        grown = Math.min(Math.max(0, starveRange(well) - horizon), grown + STARVE_GROW);
+    }
+    well.grown = grown;
+    return horizon + grown;
+}
+
 export function swallowIntoWells(bodies) {
     tidalStep(bodies);
     let bites = null; // { body, well, d2 } for everything inside a horizon
     let bitten = null;
+    let starved = null; // { well, horizon, body, gap, big }: what each starving hole reaches for
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         if (well.mode !== 'pull' || !well.swallow) continue;
         const horizon = 10 + well.strength * 6;
         const h2 = horizon * horizon;
+        const reach = reachOf(well, horizon);
+        const near = starveRange(well);
+        const hunts = reach > horizon && well.hungry >= STARVE_AGAIN; // may it take a far bite this step?
+        let close = false; // is there matter in its disc?
+        let prey = null; // the nearest thing past the horizon and within reach
+        let preyGap = reach;
+        let preyBig = false;
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic) continue;
@@ -553,12 +607,22 @@ export function swallowIntoWells(bodies) {
             const isBig = !meta.isJellyNode && !meta.isFluid
                 && Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
             if (isBig) {
-                const reach = horizon;
-                if (!(meta.nextBiteAt > state.stepCounter)
-                    && well.x > b.bounds.min.x - reach && well.x < b.bounds.max.x + reach
-                    && well.y > b.bounds.min.y - reach && well.y < b.bounds.max.y + reach
-                    && distanceToBody(b, well) <= reach) {
-                    (bitten || (bitten = new Map())).set(b, { well, horizon });
+                const waits = meta.nextBiteAt > state.stepCounter;
+                // How far it is matters only for a body that could be bitten now, or until the disc is
+                // known not to be empty
+                const pad = !close ? near : hunts ? reach : horizon;
+                if ((!waits || !close)
+                    && well.x > b.bounds.min.x - pad && well.x < b.bounds.max.x + pad
+                    && well.y > b.bounds.min.y - pad && well.y < b.bounds.max.y + pad) {
+                    const gap = distanceToBody(b, well);
+                    if (gap <= near) close = true;
+                    if (waits) continue;
+                    if (gap <= horizon) (bitten || (bitten = new Map())).set(b, { well, horizon });
+                    else if (hunts && gap < preyGap) {
+                        prey = b;
+                        preyGap = gap;
+                        preyBig = true;
+                    }
                 }
                 continue;
             }
@@ -573,24 +637,59 @@ export function swallowIntoWells(bodies) {
             const dy = well.y - (py + sy * t);
             const d2 = dx * dx + dy * dy;
             if (d2 < h2) (bites || (bites = [])).push({ body: b, well, d2 });
+            else {
+                if (d2 < near * near) close = true;
+                if (hunts && d2 < preyGap * preyGap) {
+                    prey = b;
+                    preyGap = Math.sqrt(d2);
+                    preyBig = false;
+                }
+            }
         }
+        well.hungry = close ? (well.hungry || 0) + 1 : 0;
+        if (prey) (starved || (starved = [])).push({ well, horizon, body: prey, gap: preyGap, big: preyBig });
     }
-    if (bitten) bitten.forEach(({ well, horizon }, b) => biteBody(b, well, horizon));
-    if (!bites) return;
+    const fed = new Set(); // the holes that ate at their core this step
+    if (bitten) {
+        bitten.forEach(({ well, horizon }, b) => {
+            if (biteBody(b, well, horizon)) fed.add(well);
+        });
+    }
 
     // Fluid goes down all at once; any other object one piece per step, the one closest to its hole
     const eaten = [];
-    const closest = new Map();
-    bites.forEach(bite => {
-        if (bite.body.customMeta && bite.body.customMeta.isFluid) {
-            eaten.push(bite);
-            return;
-        }
-        const key = objectOf(bite.body);
-        const prev = closest.get(key);
-        if (!prev || bite.d2 < prev.d2) closest.set(key, bite);
-    });
-    eaten.push(...closest.values());
+    if (bites) {
+        const closest = new Map();
+        bites.forEach(bite => {
+            if (bite.body.customMeta && bite.body.customMeta.isFluid) {
+                eaten.push(bite);
+                return;
+            }
+            const key = objectOf(bite.body);
+            const prev = closest.get(key);
+            if (!prev || bite.d2 < prev.d2) closest.set(key, bite);
+        });
+        eaten.push(...closest.values());
+        eaten.forEach(x => fed.add(x.well));
+    }
+    // A starving hole that got nothing at its core takes its far bite. It stays hungry (1, not 0): it keeps
+    // its reach, and the next far bite follows STARVE_AGAIN steps later
+    if (starved) {
+        starved.forEach(({ well, horizon, body, gap, big }) => {
+            if (fed.has(well) || (body.customMeta && body.customMeta.consumed)) return;
+            if (big) {
+                if (biteBody(body, well, horizon, gap)) well.hungry = 1;
+                return;
+            }
+            const meta = body.customMeta || {};
+            // Its dust spirals into the core, so it is seen to go there
+            if (!meta.isFluid) breakDebris(meta.material || 'plain', body.position, meta.color || '#a78bfa', well, 0.3);
+            eaten.push({ body, well });
+            well.hungry = 1;
+        });
+    }
+    fed.forEach(well => { well.hungry = 0; });
+    if (eaten.length === 0) return;
     consumeBodies(eaten.map(x => x.body), false);
     eaten.forEach(x => reelInNeighbours(x.body, x.well));
     if (eaten.some(x => x.body.customMeta.isJellyNode)) {
