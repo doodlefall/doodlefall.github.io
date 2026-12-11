@@ -102,6 +102,13 @@ export function setTrait(well, name, on) {
     (leaves[name] || []).forEach(k => delete well[k]);
 }
 
+// The hole tools' settings that make a hole as holes always were: what a level gives the player unless the
+// level says otherwise, and what the level editor leaves out of a level
+export const PLAIN_HOLE_SETTINGS = Object.freeze({
+    wellMode: 'pull', wellStrength: 1, wellSwallow: true, wellSpin: 1, wellJetAngle: -90,
+    wellTraits: Object.freeze({}), gunPower: 1
+});
+
 // The traits switched on in a set like state.wellTraits, as fields for makeWell
 export function traitFields(traits) {
     const out = {};

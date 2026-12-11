@@ -34,11 +34,8 @@ export const WHITE_HOLE_TRAITS = ['drifts'];
 const NO_HINT = 'Point at a behaviour to see what it does.';
 const WHITE_NOTE = 'A white hole only pushes. Swallowing, spin and the struck-out behaviours are for black holes.';
 
-// What a level's holes are made with unless the level says otherwise (LEVEL_TOOL_DEFAULTS in
-// challenges/challenge.js): a hole as holes always were
-export const PLAIN_HOLE_SETTINGS = {
-    wellMode: 'pull', wellStrength: 1, wellSwallow: true, wellSpin: 1, wellJetAngle: -90, wellTraits: {}, gunPower: 1
-};
+// What a level's holes are made with unless the level says otherwise: a hole as holes always were
+export { PLAIN_HOLE_SETTINGS } from '../toys/holes/core.js';
 
 const TOGGLE = 'w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white '
     + "after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 "

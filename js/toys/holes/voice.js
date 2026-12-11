@@ -81,7 +81,9 @@ export const voiceFeature = {
         const wells = state.attractors;
         let busiest = -1;
         let power = 1;
-        if (wells.length > 0 && state.audioEnabled && state.gravityEnabled && !state.timePaused && !state.menuPaused) {
+        // (behind the menus the demo scene plays on, but its hole doesn't drone there for ever)
+        if (wells.length > 0 && state.audioEnabled && state.gravityEnabled && !state.timePaused && !state.menuPaused
+            && state.mode !== 'menu') {
             for (let i = 0; i < wells.length; i++) {
                 const well = wells[i];
                 if (!drones(well)) continue;

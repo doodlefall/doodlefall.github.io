@@ -12,7 +12,7 @@ import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
-import { addWell, builtWell } from '../toys/holes/core.js';
+import { PLAIN_HOLE_SETTINGS, addWell, builtWell } from '../toys/holes/core.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META, selectTool } from '../ui/tools.js';
@@ -21,14 +21,12 @@ import { carDefaults } from '../tools/car.js';
 // Tools that never cost a piece and are always allowed
 const FREE_TOOLS = ['grab', 'eraser'];
 
-// Holes in levels have none of the newer behaviours unless the level asks for them (its toolSettings)
-const NO_TRAITS = Object.freeze({});
-
 // What the inspector sets for the tools. Levels hide it, so a level fixes these (its toolSettings over
-// these defaults), and leaving the level brings back the sandbox's own.
+// these defaults), and leaving the level brings back the sandbox's own. A level's player places holes as
+// holes always were, with none of the newer behaviours, unless its toolSettings ask for them.
 const LEVEL_TOOL_DEFAULTS = {
-    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', wellMode: 'pull', wellStrength: 1,
-    wellSwallow: true, wellSpin: 1, wellJetAngle: -90, wellTraits: NO_TRAITS, gunPower: 1, car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
+    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', ...PLAIN_HOLE_SETTINGS,
+    car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     gravityDir: 'down'
 };
