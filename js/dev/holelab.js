@@ -294,9 +294,15 @@ function buildScene(name) {
 const STEPS = { bench: 300, preset: 300, hole: 600, level: 400, play: 400 };
 const LONG = { 'preset:buffet': 1200 };
 
+// wells.js rations the sparks of a gulp by the wall clock, and sparks draw random numbers, so with the real
+// clock a scene's numbers depend on how long ago something was last swallowed. A clock that stands still far
+// in the past keeps those sparks off for the whole run.
+const STOPPED_CLOCK = -1e12;
+
 function fingerprintOf(name) {
     const random = Math.random;
     Math.random = seededRandom(20240229);
+    performance.now = () => STOPPED_CLOCK;
     try {
         buildScene(name);
         const steps = LONG[name] || STEPS[name.split(':')[0]];
@@ -308,6 +314,7 @@ function fingerprintOf(name) {
         return marks.join(' ');
     } finally {
         Math.random = random;
+        delete performance.now; // back to the real clock
     }
 }
 
