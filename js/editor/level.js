@@ -2,8 +2,9 @@
 // own tools: the ball, the goal zone, star pickups, spikes and blocks (wooden crates, or any material).
 //
 // Scene format v4 = a v3 scene (bodies, joints, wells, portals...) plus
-//   level: { title, hint, pieces, par, tools, toolSettings, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}] }
+//   level: { title, hint, pieces, par, tools, toolSettings, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}], feed }
 // toolSettings (optional): what the player's pieces are made of and which liquid they pour, see TOOL_SETTINGS
+// feed (optional): what the black holes must eat, or must not, see challenges/feeding.js and cleanFeed
 // The ball is the body whose meta has isHero. Everything in the scene belongs to the level.
 import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
 import { Body, Composite, world } from '../core/engine.js';
@@ -12,7 +13,7 @@ import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
-import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { MATERIALS, MATERIAL_NAMES, applyMaterial } from '../physics/materials.js';
 import { TRAIT_NAMES } from '../toys/holes/core.js';
 import { overlapsScene } from '../physics/overlap.js';
 import { clearCanvas } from '../scene/editing.js';
@@ -52,6 +53,30 @@ const TOOL_SETTINGS = {
     singleShapeType: v => ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'].includes(v)
 };
 
+// What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)
+export const FEED_FOODS = [...MATERIAL_NAMES, 'plain', ...Object.keys(FLUID_TYPES)];
+export const FEED_MAX = 400000; // px²: about 250 crates, far more than a level can hold
+
+// A feeding rule with only what challenges/feeding.js reads, within limits; null for none
+export function cleanFeed(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const amount = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= FEED_MAX;
+    const foods = v => {
+        const list = (Array.isArray(v) ? v : [v]).filter(n => FEED_FOODS.includes(n));
+        return list.length > 0 ? [...new Set(list)] : null;
+    };
+    const out = {};
+    if (amount(raw.atLeast) && raw.atLeast > 0) out.atLeast = raw.atLeast;
+    if (amount(raw.atMost)) out.atMost = Math.max(raw.atMost, out.atLeast || 0);
+    if (raw.starve === true) out.starve = true;
+    if (Object.keys(out).length === 0) return null;
+    const only = foods(raw.only);
+    const not = foods(raw.not);
+    if (only) out.only = only;
+    else if (not) out.not = not;
+    return out;
+}
+
 // Only known settings with sensible values; null when nothing is left
 export function cleanToolSettings(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -84,6 +109,8 @@ export function loadLevelIntoEditor(def) {
     ['title', 'hint', 'pieces', 'par', 'gravityDir'].forEach(k => { if (level[k] !== undefined) meta[k] = level[k]; });
     meta.tools = Array.isArray(level.tools) && level.tools.length > 0 ? [...level.tools] : null;
     meta.toolSettings = cleanToolSettings(level.toolSettings);
+    const feed = cleanFeed(level.feed);
+    if (feed) meta.feed = feed; // a level without one says nothing about feeding, as levels always have
     state.editorLevel = {
         meta,
         goal: level.goal ? { ...level.goal } : null,
@@ -126,6 +153,7 @@ export function sanitizeLevelDef(raw) {
         ? { x: g.x, y: g.y, w: g.w, h: g.h }
         : null;
     const tools = Array.isArray(L.tools) ? [...new Set(L.tools.filter(t => PLAYER_TOOLS.includes(t)))] : [];
+    const feed = cleanFeed(L.feed);
     return {
         ...raw,
         version: LEVEL_VERSION,
@@ -142,7 +170,8 @@ export function sanitizeLevelDef(raw) {
             pickups: (Array.isArray(L.pickups) ? L.pickups : [])
                 .filter(p => p && finite(p.x) && finite(p.y))
                 .slice(0, MAX_PICKUPS)
-                .map(p => ({ x: p.x, y: p.y }))
+                .map(p => ({ x: p.x, y: p.y })),
+            ...(feed ? { feed } : {})
         }
     };
 }

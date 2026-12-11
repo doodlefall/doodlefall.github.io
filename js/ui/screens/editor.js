@@ -2,9 +2,10 @@
 // level's own pieces, set its rules, and play-test it. Every change is kept in My Levels as you go.
 import { state } from '../../core/state.js';
 import {
-    EDITOR_TOOLS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, levelProblems, loadLevelIntoEditor, sanitizeLevelDef,
-    startNewLevel
+    EDITOR_TOOLS, FEED_FOODS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
+    sanitizeLevelDef, startNewLevel
 } from '../../editor/level.js';
+import { FLUID_TYPES } from '../../physics/fluids.js';
 import {
     getLevel, isTested, lastEditedLevel, newLevelId, rememberLastEdited, saveLevel
 } from '../../editor/store.js';
@@ -39,6 +40,31 @@ const TOOL_CHOICES = {
 };
 
 const GRAVITY_CHOICES = [['down', 'arrow-down', 'Down'], ['zero', 'orbit', 'Zero-G'], ['up', 'arrow-up', 'Up']];
+
+// A feeding rule (challenges/feeding.js) as the settings show it: what kind, how much and which food
+const FEED_KINDS = [
+    ['', 'Nothing special'],
+    ['atLeast', 'Eat at least'],
+    ['atMost', 'Eat no more than'],
+    ['never', 'Never eat'],
+    ['starve', 'Be starved out']
+];
+const CRATE = 1600; // px² of a 40 x 40 crate: the unit the amount is set in
+const FEED_CRATES_MAX = 60;
+const LIQUID_EMOJI = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋' };
+
+function foodLabel(name) {
+    if (MATERIALS[name]) return `${MATERIALS[name].emoji} ${MATERIALS[name].label}`;
+    if (FLUID_TYPES[name]) return `${LIQUID_EMOJI[name] || ''} ${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    return 'Plain things';
+}
+
+function feedKindOf(feed) {
+    if (!feed) return '';
+    if (feed.starve) return 'starve';
+    if (feed.atMost === 0) return 'never';
+    return feed.atLeast !== undefined ? 'atLeast' : 'atMost';
+}
 
 const FIELD = 'w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 focus:border-indigo-400/60 '
     + 'focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600';
@@ -135,6 +161,23 @@ function settingsHtml() {
                     <div data-hole-controls class="flex flex-col gap-2 mt-2 p-2.5 rounded-xl bg-black/30 border border-white/5"></div>
                     <span class="block mt-1.5 text-[10px] leading-snug text-zinc-500">What the Black Hole tool makes for the player. The holes you place yourself keep what you gave them.</span>
                 </details>
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">The black holes must</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select data-feed-kind class="${FIELD}">
+                            ${FEED_KINDS.map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
+                        </select>
+                        <select data-feed-food class="${FIELD}">
+                            <option value="">Anything</option>
+                            ${FEED_FOODS.map(n => `<option value="${n}">${foodLabel(n)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div data-feed-amount class="flex items-center gap-3">
+                        <input data-feed-crates type="range" min="1" max="${FEED_CRATES_MAX}" step="1" class="flex-1" aria-label="How much">
+                        <span data-feed-value class="w-28 text-right text-xs font-mono-code text-purple-300"></span>
+                    </div>
+                    <span data-feed-help class="text-[10px] leading-snug text-zinc-500"></span>
+                </div>
                 <div data-gun-section class="flex flex-col gap-1.5">
                     <div class="flex justify-between items-center">
                         <span class="text-xs font-semibold text-zinc-300">The player's hole gun: power</span>
@@ -330,6 +373,54 @@ export const editorScreen = {
             // Folded away until asked for, unless this level has set its holes up
             modal.querySelector('[data-hole-section]').open = Object.keys(PLAIN_HOLE_SETTINGS)
                 .some(key => key !== 'gunPower' && meta.toolSettings && key in meta.toolSettings);
+            // What the level's black holes (and the player's) must eat: kept in meta.feed, the way
+            // challenges/feeding.js reads it, or left out for a level without a rule
+            const feedKind = modal.querySelector('[data-feed-kind]');
+            const feedFood = modal.querySelector('[data-feed-food]');
+            const feedCrates = modal.querySelector('[data-feed-crates]');
+            const feedNow = () => {
+                const f = meta.feed;
+                const amount = f ? (f.atLeast !== undefined ? f.atLeast : f.atMost) : undefined;
+                return {
+                    kind: feedKindOf(f),
+                    food: (f && ((f.only && f.only[0]) || '')) || '',
+                    crates: amount > 0 ? Math.round(amount / CRATE) : 6
+                };
+            };
+            const showFeed = () => {
+                const { kind, food, crates } = feedNow();
+                feedKind.value = kind;
+                feedFood.value = food;
+                feedCrates.value = crates;
+                const amounted = kind === 'atLeast' || kind === 'atMost';
+                feedFood.disabled = !amounted && kind !== 'never';
+                feedFood.classList.toggle('opacity-40', feedFood.disabled);
+                modal.querySelector('[data-feed-amount]').classList.toggle('hidden', !amounted);
+                modal.querySelector('[data-feed-value]').textContent = `${crates} crate${crates === 1 ? '' : 's'}' worth`;
+                const what = food ? foodLabel(food).replace(/^\S+ /, '').toLowerCase() : '';
+                modal.querySelector('[data-feed-help]').textContent = {
+                    '': 'The goal counts however much the black holes eat.',
+                    atLeast: `The goal counts only once the black holes have eaten this much${what ? ` ${what}` : ''}. A crate is 40 × 40 px.`,
+                    atMost: `Eating more than this${what ? ` ${what}` : ''} loses the level, like a popped ball. A crate is 40 × 40 px.`,
+                    never: `One bite of ${what || 'anything'} loses the level.`,
+                    starve: 'The goal counts only once every black hole is gone: give them the Evaporates behaviour.'
+                }[kind];
+            };
+            const keepFeed = () => {
+                const kind = feedKind.value;
+                const food = feedFood.value;
+                const amount = Number(feedCrates.value) * CRATE;
+                const raw = { atLeast: { atLeast: amount }, atMost: { atMost: amount }, never: { atMost: 0 }, starve: { starve: true } }[kind];
+                if (raw && food && kind !== 'starve') raw.only = [food];
+                const feed = cleanFeed(raw);
+                if (feed) meta.feed = feed;
+                else delete meta.feed;
+                showFeed();
+                scheduleSave();
+            };
+            [feedKind, feedFood].forEach(el => el.addEventListener('change', keepFeed));
+            feedCrates.addEventListener('input', keepFeed);
+            showFeed();
             const gun = modal.querySelector('[data-gun-power]');
             const showGun = () => { modal.querySelector('[data-gun-value]').textContent = `${holeSetting('gunPower').toFixed(1)}x`; };
             gun.value = holeSetting('gunPower');
