@@ -702,6 +702,7 @@ export const motionFeature = {
     // too as a merger can put strength there
     saved: ['railX', 'railY', 'railAt', 'railSpeed', 'boost'],
     lengths: ['railX', 'railY', 'railSpeed'],
+    leaves: { drifts: ['vx', 'vy'] },
     beforeStep,
     added,
     removed,

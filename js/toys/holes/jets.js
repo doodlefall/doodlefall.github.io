@@ -305,6 +305,8 @@ function drawBeam(well, ux, uy, end, level, t, seed) {
 }
 
 export const jetsFeature = {
+    leaves: { jets: ['jet', 'jetA', 'jetB'] },
+
     // Before the engine moves things: the jets come on or die away with how hard the hole is feeding,
     // and each beam pushes and heats what is in it
     beforeStep(bodies) {

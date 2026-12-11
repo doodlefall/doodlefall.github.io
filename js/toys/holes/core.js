@@ -14,6 +14,7 @@
 // features.js. A feature acts only on holes that carry its trait. Besides hooks it may list
 //     saved: ['field', ...]      fields it keeps on a hole that a scene should save
 //     lengths: ['field', ...]    the ones among them that are lengths or speeds (see WELL_LENGTHS)
+//     leaves: { trait: [...] }   fields a trait leaves on a hole, taken off when the trait is switched off
 //     beforeStep(bodies)     each physics step, before the pull is applied and the engine moves things
 //     afterStep(bodies)      each physics step, after the holes have eaten (bodies: what is left)
 //     ate(meal)              a hole ate something (noteMeal says what a meal holds)
@@ -63,6 +64,7 @@ const ZERO_IS_NOTHING = ['vx', 'vy', 'eaten', 'meals'];
 
 const HOOKS = ['beforeStep', 'afterStep', 'ate', 'added', 'removed', 'restored', 'drawUnder', 'drawOver', 'drawOnce'];
 const hooks = Object.fromEntries(HOOKS.map(name => [name, []]));
+const leaves = {}; // trait -> the fields it leaves on a hole (see setTrait)
 
 export function registerHoleFeature(feature) {
     HOOKS.forEach(name => {
@@ -70,6 +72,9 @@ export function registerHoleFeature(feature) {
     });
     (feature.saved || []).forEach(k => { if (!WELL_SAVED.includes(k)) WELL_SAVED.push(k); });
     (feature.lengths || []).forEach(k => { if (!WELL_LENGTHS.includes(k)) WELL_LENGTHS.push(k); });
+    Object.entries(feature.leaves || {}).forEach(([trait, fields]) => {
+        leaves[trait] = [...(leaves[trait] || []), ...fields];
+    });
 }
 
 function run(name, a, b) {
@@ -82,6 +87,19 @@ function run(name, a, b) {
 // A hole that isn't in the world yet
 export function makeWell(fields) {
     return { mode: 'pull', strength: 1, swallow: true, ...fields };
+}
+
+// Switches a behaviour on or off on a hole that is already in the scene. Off, it takes what the behaviour
+// kept on the hole with it: a hole that stops growing is its placed size again, one that stops drifting
+// stands still.
+export function setTrait(well, name, on) {
+    if (!TRAIT_NAMES.includes(name)) return;
+    if (on) {
+        well[name] = true;
+        return;
+    }
+    delete well[name];
+    (leaves[name] || []).forEach(k => delete well[k]);
 }
 
 // The traits switched on in a set like state.wellTraits, as fields for makeWell

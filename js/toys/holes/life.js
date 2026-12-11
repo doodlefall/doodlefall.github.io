@@ -478,6 +478,11 @@ const SAVED = ['mass', 'boost', 'unfed', 'wane', 'heat', 'chill'];
 
 export const lifeFeature = {
     saved: SAVED,
+    leaves: {
+        grows: ['mass', 'boost'],
+        evaporates: ['wane'],
+        reacts: ['heat', 'chill', 'gas', 'burpIn', 'winded']
+    },
 
     added(well) {
         // What a loaded scene gives a hole is kept only if it makes sense: numbers above zero, within

@@ -9,7 +9,7 @@ import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { autoSaveScene } from '../scene/serialize.js';
-import { TRAIT_NAMES, markWellStart, removeWell } from '../toys/holes/core.js';
+import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 
 const CORE_SLACK = 4; // px around a hole's core that still count as a click on it
@@ -159,8 +159,7 @@ export function setHoleField(field, value) {
     } else if (field === 'jetAngle') {
         if (well.jets) well.jetAngle = value;
     } else if (TRAIT_NAMES.includes(field)) {
-        if (value) well[field] = true;
-        else delete well[field];
+        setTrait(well, field, !!value);
         if (field === 'jets') {
             if (!value) delete well.jetAngle;
             else if (well.jetAngle === undefined) well.jetAngle = state.wellJetAngle;
