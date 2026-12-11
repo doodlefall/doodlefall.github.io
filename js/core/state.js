@@ -90,9 +90,15 @@ export const state = {
     wellMode: 'pull',
     wellStrength: 1.0,
     wellSwallow: true,
+    wellSpin: 1, // which way and how hard a black hole swirls what it pulls (-2 to 2)
+    wellJetAngle: -90, // degrees: where a hole with jets fires (0 right, -90 up)
+    wellTraits: { grows: true, reacts: true, whirls: true }, // the behaviours the next hole gets (toys/holes/core.js)
+    wellPlacing: null, // the hole the tool has just placed, while the pointer is still down
+    gunPower: 1.0, // the hole gun (toys/holes/gun.js)
+    gunStart: null, // where the hole gun was pressed, while aiming
     notePitch: 'auto',
     noteStart: null,
-    attractors: [], // { x, y, mode: 'pull' | 'push', strength, swallow }
+    attractors: [], // black and white holes: { x, y, mode: 'pull' | 'push', strength, swallow, ... } (toys/holes/core.js)
     portals: [], // { id, a: {x, y}, b: {x, y}, r }
     portalPending: null,
     shockwaves: [], // { x, y, maxR, life }

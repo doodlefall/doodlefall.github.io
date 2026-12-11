@@ -5,6 +5,7 @@ import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
+import { addWell, makeWell } from '../toys/holes/core.js';
 import { clearCanvas } from './editing.js';
 import { setGravityState } from './simulation.js';
 
@@ -60,7 +61,7 @@ export function startMenuDemo() {
     state.floorEnabled = true;
     rebuildArenaBoundaries();
     Composite.add(world, buildStage());
-    state.attractors.push({ x: WORLD.w * 0.86, y: WORLD.h * 0.66, mode: 'pull', strength: 1.4, swallow: true });
+    addWell(makeWell({ x: WORLD.w * 0.86, y: WORLD.h * 0.66, strength: 1.4 }));
     setGravityState(true, true);
     spawned = [];
     timer = setInterval(spawnShape, SPAWN_EVERY_MS);

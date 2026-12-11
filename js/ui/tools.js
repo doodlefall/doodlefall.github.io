@@ -81,6 +81,11 @@ export const TOOL_META = {
         desc: 'Click to place a gravity well that pulls (or pushes) everything around it. Shift-click for the opposite kind.',
         cursor: 'crosshair'
     },
+    holegun: {
+        title: 'Hole Gun',
+        desc: 'Drag to aim and let go to shoot a tiny black hole that eats a tunnel through whatever it crosses.',
+        cursor: 'crosshair'
+    },
     portal: {
         title: 'Portal Pair',
         desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
@@ -158,6 +163,7 @@ export function selectTool(toolName) {
     togglePanel('chainOptions', toolName === 'chain');
     togglePanel('bombOptions', toolName === 'bomb');
     togglePanel('blackholeOptions', toolName === 'blackhole');
+    togglePanel('holeGunOptions', toolName === 'holegun');
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('noteOptions', toolName === 'note');
     togglePanel('selectOptions', toolName === 'select');

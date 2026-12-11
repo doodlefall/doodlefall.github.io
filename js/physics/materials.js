@@ -11,6 +11,7 @@ import { playFxNote, playHiss } from '../audio/audio.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
+import { powerOf } from '../toys/holes/size.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { fractureBody } from './fracture.js';
 import { gapWithin } from './overlap.js';
@@ -411,7 +412,7 @@ function wellPullsAt(x, y) {
     for (let i = 0; i < wells.length; i++) {
         const well = wells[i];
         if (well.mode !== 'pull') continue;
-        const reach = WELL_LOOSENS * (well.strength || 1);
+        const reach = WELL_LOOSENS * powerOf(well);
         const dx = well.x - x;
         const dy = well.y - y;
         if (dx * dx + dy * dy < reach * reach) return true;

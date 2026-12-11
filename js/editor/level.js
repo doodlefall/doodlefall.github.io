@@ -13,6 +13,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { TRAIT_NAMES } from '../toys/holes/core.js';
 import { overlapsScene } from '../physics/overlap.js';
 import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene, serializeScene } from '../scene/serialize.js';
@@ -24,7 +25,7 @@ export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
 // What a level may allow the player (grab and eraser are always free)
 export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
-    'portal', 'note'
+    'holegun', 'portal', 'note'
 ];
 export const MAX_PICKUPS = 3;
 export const MAX_PIECES = 10;
@@ -43,6 +44,10 @@ const TOOL_SETTINGS = {
     wellMode: v => v === 'pull' || v === 'push',
     wellStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 3,
     wellSwallow: v => typeof v === 'boolean',
+    wellSpin: v => typeof v === 'number' && Number.isFinite(v) && v >= -2 && v <= 2,
+    wellJetAngle: v => typeof v === 'number' && Number.isFinite(v) && v >= -180 && v <= 180,
+    wellTraits: v => !!v && typeof v === 'object' && Object.keys(v).every(k => TRAIT_NAMES.includes(k) && typeof v[k] === 'boolean'),
+    gunPower: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.4 && v <= 3,
     brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
     singleShapeType: v => ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'].includes(v)
 };

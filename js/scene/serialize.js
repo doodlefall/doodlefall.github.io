@@ -14,6 +14,7 @@ import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
 import { applySurface } from '../terrain/surfaces.js';
 import { clearCanvas } from './editing.js';
 import { setGravityState } from './simulation.js';
+import { addWell, reframeWell, wellFromSave, wellToSave } from '../toys/holes/core.js';
 import { newPortalId } from '../toys/portals.js';
 
 export const AUTOSAVE_KEY = 'gravity_sketch_autosave_v1';
@@ -88,7 +89,8 @@ export function serializeScene() {
         constraints: serializedConstraints,
         jellies: serializedJellies,
         thrusters: serializedThrusters,
-        attractors: state.attractors.map(w => ({ x: w.x, y: w.y, mode: w.mode, strength: w.strength, swallow: w.swallow })),
+        // (a hole the simulation made itself, like a shot from the hole gun, isn't kept)
+        attractors: state.attractors.filter(w => !w.spawned).map(w => wellToSave(w, body => bodyIndexMap.get(body.id))),
         portals: state.portals.map(pp => ({ a: pp.a, b: pp.b, r: pp.r }))
     };
 }
@@ -195,7 +197,7 @@ function fitLegacyScene(data) {
             if (c.idxB === null || c.idxB === undefined) c.pointB = pt(c.pointB);
         });
     }
-    (data.attractors || []).forEach(w => { w.x = w.x * s + dx; w.y = w.y * s + dy; });
+    (data.attractors || []).forEach(w => reframeWell(w, s, dx, dy));
     (data.portals || []).forEach(pp => {
         pp.a = pt(pp.a);
         pp.b = pt(pp.b);
@@ -330,15 +332,8 @@ export function deserializeScene(data) {
 
     if (Array.isArray(data.attractors)) {
         data.attractors.forEach(w => {
-            if (typeof w.x === 'number' && typeof w.y === 'number') {
-                state.attractors.push({
-                    x: w.x,
-                    y: w.y,
-                    mode: w.mode === 'push' ? 'push' : 'pull',
-                    strength: w.strength || 1,
-                    swallow: w.swallow !== false
-                });
-            }
+            const well = wellFromSave(w, i => createdBodies[i]);
+            if (well) addWell(well);
         });
     }
     if (Array.isArray(data.portals)) {

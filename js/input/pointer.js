@@ -25,6 +25,10 @@ import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
 import { createNoteBlock, ringNoteBlock } from '../toys/notes.js';
 import { handlePortalClick } from '../toys/portals.js';
+import { markWellStart } from '../toys/holes/core.js';
+import { gunPointerDown, gunPointerUp } from '../toys/holes/gun.js';
+import { holeDragged, holeDropped, holePlaced } from '../toys/holes/motion.js';
+import { horizonOf } from '../toys/holes/size.js';
 import { placeAttractor } from '../toys/wells.js';
 import { getNextColor } from '../ui/colors.js';
 import { showToast } from '../ui/toast.js';
@@ -37,8 +41,9 @@ function grabToyAt(pt) {
     let toy = null;
     for (let i = state.attractors.length - 1; i >= 0 && !toy; i--) {
         const w = state.attractors[i];
-        if (!locked(w) && Math.hypot(w.x - pt.x, w.y - pt.y) <= 24 + (w.strength || 1) * 6) toy = w;
+        if (!locked(w) && Math.hypot(w.x - pt.x, w.y - pt.y) <= horizonOf(w) + 14) toy = w;
     }
+    const hole = toy;
     for (let i = state.portals.length - 1; i >= 0 && !toy; i--) {
         const pair = state.portals[i];
         if (locked(pair)) continue;
@@ -47,6 +52,8 @@ function grabToyAt(pt) {
     if (!toy) return false;
     state.grabbedToy = toy;
     state.grabOffset = { x: pt.x - toy.x, y: pt.y - toy.y };
+    state.grabVelocity = { x: 0, y: 0 };
+    if (hole) hole.held = true; // it stays in the hand while it is dragged, whatever pulls at it
     canvas.style.cursor = 'grabbing';
     return true;
 }
@@ -233,7 +240,12 @@ function handlePointerDown(e) {
         return;
     }
     if (tool === 'blackhole') {
-        placeAttractor(pt, state.shiftHeld || e.shiftKey);
+        // The hole is there at once; dragging on from it is the hole's own business (toys/holes/motion.js)
+        state.wellPlacing = placeAttractor(pt, state.shiftHeld || e.shiftKey);
+        return;
+    }
+    if (tool === 'holegun') {
+        gunPointerDown(pt);
         return;
     }
     if (tool === 'portal') {
@@ -389,8 +401,17 @@ function handlePointerMove(e) {
     state.pointerInCanvas = e.target === canvas;
 
     if (state.grabbedToy) {
-        state.grabbedToy.x = pt.x - state.grabOffset.x;
-        state.grabbedToy.y = pt.y - state.grabOffset.y;
+        const toy = state.grabbedToy;
+        const x = pt.x - state.grabOffset.x;
+        const y = pt.y - state.grabOffset.y;
+        state.grabVelocity = { x: (x - toy.x) * 0.65, y: (y - toy.y) * 0.65 };
+        toy.x = x;
+        toy.y = y;
+        return;
+    }
+
+    if (state.wellPlacing) {
+        holeDragged(state.wellPlacing, pt);
         return;
     }
 
@@ -470,10 +491,32 @@ function handlePointerUpInner(e) {
     const pt = e ? getCanvasCoords(e) : state.pointerPos;
 
     if (state.grabbedToy) {
+        const toy = state.grabbedToy;
         state.grabbedToy = null;
+        if (toy.held) {
+            // A hole: let go while things are moving it flies on as thrown (if it is one that can); let
+            // go while gravity is off, this is where it now starts from
+            delete toy.held;
+            if (state.gravityEnabled) holeDropped(toy, state.grabVelocity);
+            else markWellStart(toy);
+        }
         state.isQuickGrabbing = false;
         canvas.style.cursor = TOOL_META[state.activeTool].cursor;
         autoSaveScene();
+        return;
+    }
+
+    if (state.wellPlacing) {
+        const well = state.wellPlacing;
+        state.wellPlacing = null;
+        holePlaced(well);
+        markWellStart(well);
+        autoSaveScene();
+        return;
+    }
+
+    if (state.gunStart) {
+        gunPointerUp(pt);
         return;
     }
 

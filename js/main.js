@@ -6,6 +6,7 @@ import { initPointerInput } from './input/pointer.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
 import { initLiquids } from './render/liquids.js';
+import { initHoles } from './toys/holes/features.js';
 import { initRewind } from './toys/rewind.js';
 import { applyStartupSettings, initUiBindings } from './ui/bindings.js';
 import { initScreens, registerScreen } from './ui/screens.js';
@@ -50,6 +51,7 @@ function bootstrap() {
 initMatterPatches();
 initArena();
 initRewind();
+initHoles();
 initPointerInput();
 initCollisions();
 initUiBindings();

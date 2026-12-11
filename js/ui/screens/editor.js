@@ -32,6 +32,7 @@ const TOOL_CHOICES = {
     thruster: ['Thruster', 'flame'],
     bomb: ['Bomb', 'bomb'],
     blackhole: ['Black hole', 'circle-dot'],
+    holegun: ['Hole gun', 'crosshair'],
     portal: ['Portals', 'aperture'],
     note: ['Note block', 'music']
 };

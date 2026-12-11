@@ -7,6 +7,8 @@ import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-uti
 import { erasePickupAt } from '../editor/level.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { autoSaveScene } from './serialize.js';
+import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
+import { horizonOf } from '../toys/holes/size.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 import { resetMaterialState } from '../physics/materials.js';
@@ -65,7 +67,7 @@ export function undoLastAction() {
         const entry = state.actionHistory.pop();
         const orphans = removeEntities(entry.bodies || [], entry.constraints || [], entry.jellyGroup || null, entry.thruster || null);
         if (entry.jellyGroups) state.jellyGroups = state.jellyGroups.filter(g => !entry.jellyGroups.includes(g));
-        if (entry.attractor) state.attractors = state.attractors.filter(a => a !== entry.attractor);
+        if (entry.attractor) removeWell(entry.attractor, 'undone');
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
         if (entry.edits) undoEdits(entry);
         if (entry.deleted) restoreDeleted(entry.deleted);
@@ -105,7 +107,7 @@ export function redoLastAction() {
     [entry.jellyGroup, ...(entry.jellyGroups || [])].forEach(g => {
         if (g && !state.jellyGroups.includes(g)) state.jellyGroups.push(g);
     });
-    if (entry.attractor) state.attractors.push(entry.attractor);
+    if (entry.attractor) restoreWell(entry.attractor);
     if (entry.portal) state.portals.push(entry.portal);
     if (entry.thruster && present.has(entry.thruster.body)) state.thrusters.push(entry.thruster);
     (entry.thrusters || []).forEach(t => { if (present.has(t.body)) state.thrusters.push(t); });
@@ -130,7 +132,7 @@ export function clearCanvas(silent = false) {
     state.grabbedBody = null;
     state.jointStart = null;
     state.thrusterStart = null;
-    state.attractors = [];
+    clearWells();
     state.portals = [];
     state.portalPending = null;
     state.shockwaves = [];
@@ -195,8 +197,8 @@ export function eraseAtPoint(pt) {
     for (let i = state.attractors.length - 1; i >= 0; i--) {
         const well = state.attractors[i];
         if (well.levelLocked && state.challenge) continue;
-        if (Math.hypot(well.x - pt.x, well.y - pt.y) <= radius + 18) {
-            state.attractors.splice(i, 1);
+        if (Math.hypot(well.x - pt.x, well.y - pt.y) <= radius + Math.max(18, horizonOf(well))) {
+            removeWell(well, 'erased');
             autoSaveScene();
             return;
         }

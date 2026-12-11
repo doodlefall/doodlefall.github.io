@@ -10,6 +10,7 @@ import { kit, makeSpikes } from '../challenges/levels.js';
 import { surfaceAt } from '../terrain/generate.js';
 import { terrainStretch } from '../terrain/stretch.js';
 import { buildCar, carDefaults } from '../tools/car.js';
+import { addWell, builtWell } from '../toys/holes/core.js';
 
 const CX = WORLD.w / 2;
 const CY = WORLD.h / 2;
@@ -245,7 +246,7 @@ export function buildMaterialPreset(name) {
     const { bodies, wells = [] } = preset.build();
     wells.forEach(w => {
         const at = P(w.x, w.y);
-        state.attractors.push({ x: at.x, y: at.y, mode: w.mode, strength: w.strength, swallow: true });
+        addWell(builtWell(w, at));
     });
     const list = bodies.filter(Boolean);
     list.forEach(b => { if (b.position) recordPoseSnapshot(b); });

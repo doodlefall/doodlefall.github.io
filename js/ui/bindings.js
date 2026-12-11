@@ -19,6 +19,7 @@ import { setIcon } from './icons.js';
 import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { initCarPanel } from './car-panel.js';
+import { initHolePanel } from './hole-panel.js';
 import { initTerrainPanel } from './terrain-panel.js';
 import { deleteSelection, initSelectPanel, selectAll } from './select-panel.js';
 import { selectTool, setKaleidoscope } from './tools.js';
@@ -276,28 +277,14 @@ export function initUiBindings() {
         state.chainAnchor = e.target.checked;
     });
 
-    // Bomb, gravity well & note block options
+    // Bomb, gravity well (hole-panel.js) & note block options
     const OPTION_ON = 'py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';
     const OPTION_OFF = 'py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
     document.getElementById('bombPowerSlider').addEventListener('input', e => {
         state.bombPower = parseFloat(e.target.value);
         document.getElementById('bombPowerVal').textContent = `${state.bombPower.toFixed(1)}x`;
     });
-    document.querySelectorAll('.well-mode-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            state.wellMode = btn.dataset.wellmode;
-            document.querySelectorAll('.well-mode-btn').forEach(b => {
-                b.className = `well-mode-btn ${b === btn ? OPTION_ON : OPTION_OFF}`;
-            });
-        });
-    });
-    document.getElementById('wellStrengthSlider').addEventListener('input', e => {
-        state.wellStrength = parseFloat(e.target.value);
-        document.getElementById('wellStrengthVal').textContent = `${state.wellStrength.toFixed(1)}x`;
-    });
-    document.getElementById('wellSwallowToggle').addEventListener('change', e => {
-        state.wellSwallow = e.target.checked;
-    });
+    initHolePanel();
     document.querySelectorAll('.note-pitch-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             state.notePitch = btn.dataset.note;

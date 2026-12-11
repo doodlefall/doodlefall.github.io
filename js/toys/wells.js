@@ -9,20 +9,26 @@ import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/mat
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { burstSparks, consumeBodies } from './common.js';
+import { addWell, makeWell, noteMeal, traitFields } from './holes/core.js';
+import { discOf, horizonOf, powerOf, reachOf, spinOf } from './holes/size.js';
 import { showToast } from '../ui/toast.js';
 
-const WELL_REACH = 650;
-const DISC = 220; // px: the accretion disc around a black hole
 // ---- Black holes & white holes --------------------------------------
+// The hole the tool makes now: the panel's settings (a level fixes them), the other kind with invert.
+// What is left at its default is left out, so a hole made with none of the newer options is exactly
+// the hole it always was.
 export function placeAttractor(pt, invert) {
     let mode = state.wellMode;
     if (invert) mode = mode === 'pull' ? 'push' : 'pull';
-    const well = { x: pt.x, y: pt.y, mode, strength: state.wellStrength, swallow: state.wellSwallow };
-    state.attractors.push(well);
+    const fields = { x: pt.x, y: pt.y, mode, strength: state.wellStrength, swallow: state.wellSwallow, ...traitFields(state.wellTraits) };
+    if (state.wellSpin !== 1) fields.spin = state.wellSpin;
+    if (fields.jets) fields.jetAngle = state.wellJetAngle;
+    const well = addWell(makeWell(fields));
     state.actionHistory.push({ bodies: [], constraints: [], attractor: well });
     const live = state.gravityEnabled ? '' : ' Turn on gravity to set it loose.';
     showToast((mode === 'pull' ? 'Black Hole placed!' : 'White Hole placed!') + live);
     autoSaveScene();
+    return well;
 }
 
 export function applyGravityWells(bodies) {
@@ -31,14 +37,17 @@ export function applyGravityWells(bodies) {
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         const sign = well.mode === 'push' ? -1 : 1;
-        const swirl = well.mode === 'pull' ? 0.15 : 0; // a sideways tug makes matter spiral in
+        const swirl = well.mode === 'pull' ? 0.15 * spinOf(well) : 0; // a sideways tug makes matter spiral in
+        const power = powerOf(well);
+        const disc = discOf(well);
+        const reach = reachOf(well);
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
-            if (b.isStatic) continue;
+            if (b.isStatic || b === well.anchorBody) continue;
             let dx = well.x - b.position.x;
             let dy = well.y - b.position.y;
             let dist = Math.hypot(dx, dy);
-            if (dist > WELL_REACH) continue;
+            if (dist > reach) continue;
             // A body that wraps around a black hole (a ring, a U, what is left of a block bitten through the
             // middle) has its centre in the gap, right at the hole: pulled by its centre it would hover there
             // for good, with none of it in reach of the core. It is pulled by its nearest part instead,
@@ -57,7 +66,7 @@ export function applyGravityWells(bodies) {
             }
             if (dist < 0.001) continue;
             // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
-            const accel = (worldG * well.strength * 4) / (Math.max(dist, closest) / 100);
+            const accel = (worldG * power * 4) / (Math.max(dist, closest) / 100);
             const f = accel * b.mass;
             const nx = dx / dist;
             const ny = dy / dist;
@@ -65,8 +74,8 @@ export function applyGravityWells(bodies) {
             b.force.x += (nx * sign - ny * swirl) * f;
             b.force.y += (ny * sign + nx * swirl) * f;
             // Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever
-            if (sign > 0 && dist < DISC) {
-                const keep = 1 - 0.05 * well.strength * (1 - dist / DISC);
+            if (sign > 0 && dist < disc) {
+                const keep = 1 - 0.05 * power * (1 - dist / disc);
                 Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
             }
         }
@@ -433,6 +442,7 @@ function biteBody(b, well, horizon, reach = horizon) {
             });
     }
     const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
+    const bitten = Math.max(0, b.area - pieces.reduce((sum, p) => sum + p.area, 0));
     pieces.forEach(p => {
         carryMotion(b, p);
         // Rewinding to before the bite takes them away again (and a level's Retry); the next bite waits a moment
@@ -446,9 +456,11 @@ function biteBody(b, well, horizon, reach = horizon) {
     pieces.forEach(p => tugTowards(p, well));
     reelInNeighbours(b, well);
     const name = (b.customMeta && b.customMeta.material) || 'plain';
-    breakDebris(name, closestPointOnBody(b, well), color, well, 0.45);
+    const where = closestPointOnBody(b, well);
+    breakDebris(name, where, color, well, 0.45);
     burstSparks(well.x, well.y, 6, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
     playFxNote('A2', 0.45, 120);
+    noteMeal(well, b, bitten, where, true);
     return true;
 }
 
@@ -466,7 +478,7 @@ function tugTowards(n, well) {
     const d = Math.hypot(dx, dy) || 1;
     const ux = dx / d;
     const uy = dy / d;
-    const want = REEL_SPEED * (1 + well.strength);
+    const want = REEL_SPEED * (1 + powerOf(well));
     const inward = n.velocity.x * ux + n.velocity.y * uy;
     if (inward < want) Body.setVelocity(n, { x: n.velocity.x + ux * (want - inward), y: n.velocity.y + uy * (want - inward) });
     wakeBody(n);
@@ -500,11 +512,13 @@ function tidalStep(bodies) {
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         if (well.mode !== 'pull' || !well.swallow) continue;
-        const horizon = 10 + well.strength * 6;
+        const horizon = horizonOf(well);
+        const power = powerOf(well);
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             const meta = b.customMeta;
             if (b.isStatic || !meta || meta.consumed || meta.isHero || meta.isFluid || meta.isJellyNode) continue;
+            if (b === well.anchorBody) continue;
             const mat = materialOf(b);
             if (!mat) continue;
             const dx = well.x - b.position.x;
@@ -519,14 +533,14 @@ function tidalStep(bodies) {
             const heatReach = horizon * 7;
             if (d < heatReach) {
                 const k = 1 - d / heatReach;
-                heatBody(b, 0.012 * well.strength * k * k);
+                heatBody(b, 0.012 * power * k * k);
                 if (mat.fuse && d < horizon * 4) lightFuseOf(b, 20);
             }
             if (!mat.tidal || breaks >= TIDAL_PER_STEP) continue;
             if ((meta.gen || 0) >= TIDAL_MAX_GEN || meta.nextFractureAt > state.stepCounter) continue;
             const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
             if (size < TIDAL_MIN_SIZE) continue;
-            const reach = mat.tidal * Math.sqrt(size * well.strength);
+            const reach = mat.tidal * Math.sqrt(size * power);
             if (d - size * 0.25 > reach) continue;
             const ux = dx / (d || 1);
             const uy = dy / (d || 1);
@@ -541,8 +555,8 @@ function tidalStep(bodies) {
                 // Pieces on the near side are pulled harder than those behind: the body is drawn out
                 const ahead = (p.position.x - from.x) * ux + (p.position.y - from.y) * uy;
                 Body.setVelocity(p, {
-                    x: p.velocity.x + ux * ahead * TIDAL_SPREAD * well.strength,
-                    y: p.velocity.y + uy * ahead * TIDAL_SPREAD * well.strength
+                    x: p.velocity.x + ux * ahead * TIDAL_SPREAD * power,
+                    y: p.velocity.y + uy * ahead * TIDAL_SPREAD * power
                 });
                 p.customMeta.nextFractureAt = state.stepCounter + TIDAL_GAP;
                 p.customMeta.nextBiteAt = state.stepCounter + BITE_GAP;
@@ -566,11 +580,11 @@ const STARVE_EASE = 1; // px a step back, once it is fed at its core or its disc
 // How far out a starving hole reaches at most: its disc, smaller for a weak hole (it pulls about twice as
 // hard as gravity there)
 function starveRange(well) {
-    return DISC * Math.min(1, well.strength);
+    return discOf(well) * Math.min(1, powerOf(well));
 }
 
 // How far from its core the hole reaches this step (called once a step)
-function reachOf(well, horizon) {
+function starvingReach(well, horizon) {
     const hungry = well.hungry || 0;
     let grown = well.grown || 0;
     if (hungry === 0) grown = Math.max(0, grown - STARVE_EASE);
@@ -589,9 +603,9 @@ export function swallowIntoWells(bodies) {
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         if (well.mode !== 'pull' || !well.swallow) continue;
-        const horizon = 10 + well.strength * 6;
+        const horizon = horizonOf(well);
         const h2 = horizon * horizon;
-        const reach = reachOf(well, horizon);
+        const reach = starvingReach(well, horizon);
         const near = starveRange(well);
         const hunts = reach > horizon && well.hungry >= STARVE_AGAIN; // may it take a far bite this step?
         let close = false; // is there matter in its disc?
@@ -602,7 +616,7 @@ export function swallowIntoWells(bodies) {
             const b = bodies[i];
             if (b.isStatic) continue;
             const meta = b.customMeta || {};
-            if (meta.consumed || meta.isHero) continue; // the golden ball is too dense to eat
+            if (meta.consumed || meta.isHero || b === well.anchorBody) continue; // the golden ball is too dense to eat
             // A big solid touching the core loses a bite where it touches, a few times a second
             const isBig = !meta.isJellyNode && !meta.isFluid
                 && Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
@@ -692,6 +706,7 @@ export function swallowIntoWells(bodies) {
     if (eaten.length === 0) return;
     consumeBodies(eaten.map(x => x.body), false);
     eaten.forEach(x => reelInNeighbours(x.body, x.well));
+    eaten.forEach(x => noteMeal(x.well, x.body, x.body.area, x.body.position));
     if (eaten.some(x => x.body.customMeta.isJellyNode)) {
         // What is left of a bitten jelly closes up; scraps too small to be a jelly go down too
         const crumbs = refreshJellyMembers();

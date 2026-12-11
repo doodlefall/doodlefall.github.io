@@ -18,12 +18,14 @@ import { drawConstraintsAndThrusters } from './render/constraints.js';
 import {
     drawChallengeGoal, drawChallengePickups, drawEditorGoal, drawEditorOverlay, drawShockwaves, drawWellsAndPortals
 } from './render/effects.js';
+import { drawHolesOver } from './render/holes.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
 import { resolutionFrame } from './render/resolution.js';
 import { drawSelection } from './tools/select.js';
 import { drawTerrain } from './render/terrain.js';
 import { collectConstrainedBodies } from './toys/common.js';
+import { holesAfterStep, holesBeforeStep } from './toys/holes/core.js';
 import { stepPortals } from './toys/portals.js';
 import { REWIND_EVERY_STEPS, recordRewindSnapshot, stepRewindPlayback, updateRewindUi } from './toys/rewind.js';
 import { applyGravityWells, swallowIntoWells } from './toys/wells.js';
@@ -52,6 +54,7 @@ export function physicsStep() {
     const solver = all.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
     engine.positionIterations = solver.position;
     engine.velocityIterations = solver.velocity;
+    holesBeforeStep(all);
     applyGravityWells(all);
     applyBalloonLift(all);
     stepMotorsThrustersAndBreakables();
@@ -61,7 +64,10 @@ export function physicsStep() {
         const bodies = Composite.allBodies(world);
         const constrained = collectConstrainedBodies();
         if (state.portals.length > 0) stepPortals(bodies, constrained);
-        if (state.attractors.length > 0) swallowIntoWells(bodies, constrained);
+        if (state.attractors.length > 0) {
+            swallowIntoWells(bodies, constrained);
+            holesAfterStep();
+        }
     }
     stepMaterials();
     soakStep();
@@ -149,6 +155,7 @@ export function renderLoop(now) {
     drawChallengePickups();
     drawEditorOverlay();
     drawConstraintsAndThrusters();
+    drawHolesOver();
     drawInteractivePreviewsAndParticles();
     drawSelection();
     drawShockwaves();

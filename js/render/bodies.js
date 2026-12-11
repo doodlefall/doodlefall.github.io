@@ -5,6 +5,7 @@ import { perf, perfAdd, perfNote } from '../core/perf.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { surfaceSkin } from '../terrain/surfaces.js';
+import { horizonOf } from '../toys/holes/size.js';
 import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
 import { drawCrackFlash, drawFires, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
@@ -134,7 +135,7 @@ function stretchNearWell(b, meta) {
     let best = null;
     for (const well of state.attractors) {
         if (well.mode !== 'pull') continue;
-        const horizon = 10 + well.strength * 6;
+        const horizon = horizonOf(well);
         const dx = well.x - b.position.x;
         const dy = well.y - b.position.y;
         const d = Math.hypot(dx, dy);

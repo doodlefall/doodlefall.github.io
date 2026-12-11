@@ -11,6 +11,7 @@ import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
+import { addWell, builtWell } from '../toys/holes/core.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META, selectTool } from '../ui/tools.js';
@@ -19,11 +20,14 @@ import { carDefaults } from '../tools/car.js';
 // Tools that never cost a piece and are always allowed
 const FREE_TOOLS = ['grab', 'eraser'];
 
+// Holes in levels have none of the newer behaviours unless the level asks for them (its toolSettings)
+const NO_TRAITS = Object.freeze({});
+
 // What the inspector sets for the tools. Levels hide it, so a level fixes these (its toolSettings over
 // these defaults), and leaving the level brings back the sandbox's own.
 const LEVEL_TOOL_DEFAULTS = {
     brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', wellMode: 'pull', wellStrength: 1,
-    wellSwallow: true, car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
+    wellSwallow: true, wellSpin: 1, wellJetAngle: -90, wellTraits: NO_TRAITS, gunPower: 1, car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     gravityDir: 'down'
 };
@@ -78,7 +82,7 @@ export function loadChallenge(index) {
     if (constraints.length > 0) Composite.add(world, constraints);
     (built.wells || []).forEach(w => {
         const at = P(w.x, w.y);
-        state.attractors.push({ x: at.x, y: at.y, mode: w.mode || 'pull', strength: w.strength || 1, swallow: true });
+        addWell(builtWell(w, at, area.k));
     });
     (built.portals || []).forEach(pp => {
         state.portals.push({ id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k });
@@ -228,7 +232,7 @@ export function retryChallenge() {
     if (lostConstraints.length > 0) Composite.add(world, lostConstraints);
     c.levelThrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     resetMaterialState(Composite.allBodies(world));
-    resetAllPoses();
+    resetAllPoses(); // the holes too: as they were placed
     c.solved = false;
     c.insideSteps = 0;
     c.steps = 0;

@@ -2,6 +2,7 @@
 import { Body, Composite, REALISTIC_AIR_FRICTION, REALISTIC_GRAVITY_Y, engine, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
+import { resetWells } from '../toys/holes/core.js';
 import { clearRewindHistory, resumeFromRewind } from '../toys/rewind.js';
 import { setIcon } from '../ui/icons.js';
 import { showToast } from '../ui/toast.js';
@@ -113,5 +114,6 @@ export function resetAllPoses() {
         Body.setVelocity(b, { x: 0, y: 0 });
         Body.setAngularVelocity(b, 0);
     });
+    resetWells();
     showToast('Pose Reset — Snapped back to drawn coordinates!');
 }
