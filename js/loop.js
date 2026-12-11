@@ -20,7 +20,7 @@ import {
 } from './render/effects.js';
 import { drawHolesOver } from './render/holes.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
-import { drawInteractivePreviewsAndParticles } from './render/overlays.js';
+import { drawInteractivePreviews, drawParticles } from './render/overlays.js';
 import { resolutionFrame } from './render/resolution.js';
 import { drawSelection } from './tools/select.js';
 import { drawTerrain } from './render/terrain.js';
@@ -155,8 +155,9 @@ export function renderLoop(now) {
     drawChallengePickups();
     drawEditorOverlay();
     drawConstraintsAndThrusters();
+    drawParticles();
     drawHolesOver();
-    drawInteractivePreviewsAndParticles();
+    drawInteractivePreviews();
     drawSelection();
     drawShockwaves();
     ctx.translate(-shakeX, -shakeY);

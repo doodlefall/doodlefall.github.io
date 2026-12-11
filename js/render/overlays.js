@@ -50,7 +50,7 @@ function drawCarGhost(start, end) {
     ctx.restore();
 }
 
-export function drawInteractivePreviewsAndParticles() {
+export function drawInteractivePreviews() {
     // 1. Live stroke / jelly / wall previews while drawing (one per kaleidoscope copy)
     if (state.isDrawing) {
         ctx.save();
@@ -168,8 +168,11 @@ export function drawInteractivePreviewsAndParticles() {
         ctx.fill();
         ctx.restore();
     }
+}
 
-    // 4. Collision sparks & thruster exhaust particles
+// Collision sparks, thruster exhaust, smoke, and the dust a black hole draws in. Drawn before the holes'
+// own overlays, so a black hole's lens bends them and its dark middle hides what has gone in.
+export function drawParticles() {
     const sparks = state.particles;
     if (sparks.length > 0) {
         ctx.save();
