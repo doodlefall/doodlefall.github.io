@@ -103,10 +103,11 @@ export function setTrait(well, name, on) {
 }
 
 // The hole tools' settings that make a hole as holes always were: what a level gives the player unless the
-// level says otherwise, and what the level editor leaves out of a level
+// level says otherwise, and what the level editor leaves out of a level. wellRails: whether the player may
+// drag a rail out of a new hole (holes/motion.js); the sandbox always may.
 export const PLAIN_HOLE_SETTINGS = Object.freeze({
     wellMode: 'pull', wellStrength: 1, wellSwallow: true, wellSpin: 1, wellJetAngle: -90,
-    wellTraits: Object.freeze({}), gunPower: 1
+    wellTraits: Object.freeze({}), gunPower: 1, wellRails: false
 });
 
 // The traits switched on in a set like state.wellTraits, as fields for makeWell

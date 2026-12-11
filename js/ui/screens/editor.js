@@ -159,6 +159,9 @@ function settingsHtml() {
                         </span>
                     </summary>
                     <div data-hole-controls class="flex flex-col gap-2 mt-2 p-2.5 rounded-xl bg-black/30 border border-white/5"></div>
+                    <label class="flex items-center gap-2 mt-2 text-xs text-zinc-300 cursor-pointer">
+                        <input type="checkbox" data-hole-rails class="accent-purple-500">Rails: dragging on after placing a hole lays a track it patrols
+                    </label>
                     <span class="block mt-1.5 text-[10px] leading-snug text-zinc-500">What the Black Hole tool makes for the player. The holes you place yourself keep what you gave them.</span>
                 </details>
                 <div class="flex flex-col gap-1.5">
@@ -367,9 +370,15 @@ export const editorScreen = {
                 scheduleSave();
             };
             const holes = settingsSource(holeSetting, keepHoleSetting);
-            const showHoles = () => { modal.querySelector('[data-hole-summary]').textContent = holeInWords(holes.read()); };
+            const showHoles = () => {
+                const rails = holeSetting('wellRails') ? ', rails' : '';
+                modal.querySelector('[data-hole-summary]').textContent = holeInWords(holes.read()) + rails;
+            };
             makeHoleControls(modal.querySelector('[data-hole-controls]'), holes);
             showHoles();
+            const rails = modal.querySelector('[data-hole-rails]');
+            rails.checked = holeSetting('wellRails');
+            rails.addEventListener('change', () => keepHoleSetting('wellRails', rails.checked));
             // Folded away until asked for, unless this level has set its holes up
             modal.querySelector('[data-hole-section]').open = Object.keys(PLAIN_HOLE_SETTINGS)
                 .some(key => key !== 'gunPower' && meta.toolSettings && key in meta.toolSettings);

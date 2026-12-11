@@ -49,6 +49,7 @@ const TOOL_SETTINGS = {
     wellJetAngle: v => typeof v === 'number' && Number.isFinite(v) && v >= -180 && v <= 180,
     wellTraits: v => !!v && typeof v === 'object' && Object.keys(v).every(k => TRAIT_NAMES.includes(k) && typeof v[k] === 'boolean'),
     gunPower: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.4 && v <= 3,
+    wellRails: v => typeof v === 'boolean',
     brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
     singleShapeType: v => ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'].includes(v)
 };
