@@ -31,15 +31,44 @@ export function placeAttractor(pt, invert) {
     return well;
 }
 
+// The pull's sums are kept in one place: applyGravityWells makes them for the bodies each step, and
+// pullOnPoint for a point that stands for a body (the path a thrown body will take, holes/orbits.js).
+const WORLD_G = REALISTIC_GRAVITY_Y * REALISTIC_GRAVITY_SCALE; // forces below are in "world gravity" units
+const CLOSEST = 25; // px: closer in than this, the pull stops growing
+
+// The sideways tug that makes matter spiral in, as a part of the pull. A hole of clean orbits has none:
+// there its spin bends paths instead, which speeds nothing up (holes/orbits.js).
+function swirlOf(well) {
+    return well.mode === 'pull' && !well.orbits ? 0.15 * spinOf(well) : 0;
+}
+
+// Adds to `force` a hole's pull on a mass that is (dx, dy) short of the hole, dist away
+function addPull(force, dx, dy, dist, closest, mass, sign, swirl, power) {
+    // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
+    const accel = (WORLD_G * power * 4) / (Math.max(dist, closest) / 100);
+    const f = accel * mass;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    force.x += (nx * sign - ny * swirl) * f;
+    force.y += (ny * sign + nx * swirl) * f;
+}
+
+// Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever. This is what
+// it leaves of a body's speed in one step. timeScale: how fast the body's own time runs (holes/time.js):
+// a slowed body takes more steps over the same stretch, and loses no more on it than at full speed.
+function discKeep(power, disc, dist, timeScale) {
+    return 1 - 0.05 * power * (1 - dist / disc) * timeScale;
+}
+
 export function applyGravityWells(bodies) {
     if (state.attractors.length === 0) return;
-    const worldG = REALISTIC_GRAVITY_Y * REALISTIC_GRAVITY_SCALE; // forces below are in "world gravity" units
     for (let w = 0; w < state.attractors.length; w++) {
         const well = state.attractors[w];
         const sign = well.mode === 'push' ? -1 : 1;
-        const swirl = well.mode === 'pull' ? 0.15 * spinOf(well) : 0; // a sideways tug makes matter spiral in
+        const swirl = swirlOf(well);
         const power = powerOf(well);
         const disc = discOf(well);
+        const drags = sign > 0 && !well.orbits; // (no drag around a hole of clean orbits)
         const reach = reachOf(well);
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
@@ -52,7 +81,7 @@ export function applyGravityWells(bodies) {
             // middle) has its centre in the gap, right at the hole: pulled by its centre it would hover there
             // for good, with none of it in reach of the core. It is pulled by its nearest part instead,
             // which goes in first: gently, so the rest isn't flung away.
-            let closest = 25; // px: closer in than this, the pull stops growing
+            let closest = CLOSEST;
             if (sign > 0 && b.parts.length > 1 && well.x > b.bounds.min.x && well.x < b.bounds.max.x
                 && well.y > b.bounds.min.y && well.y < b.bounds.max.y) {
                 const near = closestPointOnBody(b, well);
@@ -65,21 +94,26 @@ export function applyGravityWells(bodies) {
                 }
             }
             if (dist < 0.001) continue;
-            // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
-            const accel = (worldG * power * 4) / (Math.max(dist, closest) / 100);
-            const f = accel * b.mass;
-            const nx = dx / dist;
-            const ny = dy / dist;
             wakeBody(b);
-            b.force.x += (nx * sign - ny * swirl) * f;
-            b.force.y += (ny * sign + nx * swirl) * f;
-            // Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever
-            if (sign > 0 && dist < disc) {
-                const keep = 1 - 0.05 * power * (1 - dist / disc);
+            addPull(b.force, dx, dy, dist, closest, b.mass, sign, swirl, power);
+            if (drags && dist < disc) {
+                const keep = discKeep(power, disc, dist, b.timeScale);
                 Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
             }
         }
     }
+}
+
+// The same pull on a point `mass` heavy that is (dx, dy) short of the hole, added to `force` ({ x, y }).
+// Returns what the disc's drag leaves of the point's speed this step (1: all of it).
+export function pullOnPoint(well, dx, dy, mass, timeScale, force) {
+    const dist = Math.hypot(dx, dy);
+    if (dist > reachOf(well) || dist < 0.001) return 1;
+    const sign = well.mode === 'push' ? -1 : 1;
+    const power = powerOf(well);
+    const disc = discOf(well);
+    addPull(force, dx, dy, dist, CLOSEST, mass, sign, swirlOf(well), power);
+    return sign > 0 && !well.orbits && dist < disc ? discKeep(power, disc, dist, timeScale) : 1;
 }
 
 // How far point p is from body b: 0 when it is inside
@@ -585,6 +619,7 @@ function starveRange(well) {
 
 // How far from its core the hole reaches this step (called once a step)
 function starvingReach(well, horizon) {
+    if (well.orbits) return horizon; // a hole of clean orbits takes only what comes to its core: what circles it is left to circle
     const hungry = well.hungry || 0;
     let grown = well.grown || 0;
     if (hungry === 0) grown = Math.max(0, grown - STARVE_EASE);

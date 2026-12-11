@@ -854,7 +854,7 @@ export function stepMaterials() {
                 return;
             }
             meta.heat = mat.burnHeat;
-            meta.burnLeft -= TICK;
+            meta.burnLeft -= TICK * b.timeScale; // (slower where a hole slows time: toys/holes/time.js)
             if (meta.burnLeft <= 0) {
                 done.push(b);
                 return;
@@ -922,7 +922,7 @@ export function stepMaterials() {
                 fuses.delete(b);
                 return;
             }
-            meta.fuse -= TICK;
+            meta.fuse -= TICK * b.timeScale; // (a fuse lasts longer where a hole slows time: toys/holes/time.js)
             if (Math.random() < 0.6) {
                 state.particles.push({
                     x: b.position.x + (Math.random() - 0.5) * 6,
