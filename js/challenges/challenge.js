@@ -13,6 +13,7 @@ import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { PLAIN_HOLE_SETTINGS, addWell, builtWell } from '../toys/holes/core.js';
+import { bringBackEatenFixed, forgetFixedSwaps } from '../toys/holes/ground.js';
 import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META, selectTool } from '../ui/tools.js';
@@ -155,6 +156,7 @@ function beginChallenge(spec) {
     state.thrusters.forEach(t => { t.levelLocked = true; });
     state.actionHistory = [];
     state.redoStack = [];
+    forgetFixedSwaps(); // what a ground-eating hole ate before this level is no business of its Retry
     useLevelToolSettings(spec.toolSettings);
     const pieces = Math.max(1, spec.pieces || 1);
     state.challenge = {
@@ -220,7 +222,9 @@ export function retryChallenge() {
     const c = state.challenge;
     if (!c) return;
     // Pieces broken, bitten or melted off things go; level pieces that were eaten, burnt or melted come
-    // back; then everything snaps back, cold
+    // back; then everything snaps back, cold. Walls and ground a hole ate (fixed, so not among the level's
+    // moving pieces) are put back whole first.
+    bringBackEatenFixed();
     const derived = Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.derived);
     if (derived.length > 0) consumeBodies(derived, false);
     const inWorld = new Set(Composite.allBodies(world));

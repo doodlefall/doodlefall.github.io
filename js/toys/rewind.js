@@ -5,6 +5,7 @@ import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
 import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
+import { dropFixedSwapsBefore, fixedSwapMark, forgetFixedSwaps, restoreFixedSwaps } from './holes/ground.js';
 import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
 
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
@@ -36,9 +37,14 @@ export function recordRewindSnapshot() {
         data[o + 4] = b.velocity.y;
         data[o + 5] = b.angularVelocity;
     }
-    // Heat, fires and fuses too (static bodies included: a burnt bridge comes back), and the holes
-    state.history.push({ bodies, data, mat: materialSnapshot(), wells: wellSnapshot() });
-    if (state.history.length > REWIND_MAX) spareData = state.history.shift().data;
+    // Heat, fires and fuses too (static bodies included: a burnt bridge comes back), the holes, and how
+    // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back)
+    state.history.push({ bodies, data, mat: materialSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark() });
+    if (state.history.length > REWIND_MAX) {
+        spareData = state.history.shift().data;
+        // (what a hole ate before the oldest snapshot left can't be rewound to; a level's Retry still needs it)
+        if (!state.challenge) dropFixedSwapsBefore(state.history[0].fixed);
+    }
 }
 
 // index may be fractional: positions are blended between neighbouring snapshots for smooth slow-mo
@@ -87,6 +93,9 @@ export function restoreRewindSnapshot(index) {
         detachConstraints(new Set(banish));
         Composite.remove(world, banish);
     }
+    // Walls and ground a hole has eaten since are whole again (holes/ground.js), before the joints below:
+    // what hung from them is joined to them again
+    restoreFixedSwaps(snap.fixed);
     if (revive.length > 0) {
         // Joints and jelly springs come back with the bodies, if whatever they joined is there too
         const present = new Set(Composite.allBodies(world));
@@ -110,6 +119,8 @@ export function restoreRewindSnapshot(index) {
 
 export function clearRewindHistory() {
     state.history = [];
+    // With no snapshots left, eaten walls and ground can't be rewound to; a level keeps them for its Retry
+    if (!state.challenge) forgetFixedSwaps();
     state.timePaused = false;
     state.rewindHeld = false;
     state.replaying = false;

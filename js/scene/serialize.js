@@ -125,7 +125,8 @@ function bodyFromHull(sb, meta) {
     });
     if (parts.length === 0) return null;
     const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
-    Body.setDensity(body, REALISTIC_DENSITY);
+    // (not a fixed piece, what a ground-eating hole left of a fixed shape: a density would undo its being fixed)
+    if (!sb.isStatic) Body.setDensity(body, REALISTIC_DENSITY);
     // The rough outline is kept around the old position; the rebuilt body may sit a hair off it
     const shift = { x: body.position.x - sb.x, y: body.position.y - sb.y };
     const { hull, ...rest } = meta;

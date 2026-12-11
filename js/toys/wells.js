@@ -1,6 +1,6 @@
 // Black holes and white holes.
 import { playFxNote } from '../audio/audio.js';
-import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
@@ -8,8 +8,12 @@ import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from 
 import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
+import { SURFACE, biteOut, trianglesOf } from '../terrain/clip.js';
+import { digGround, earthGap, isGround } from '../terrain/dig.js';
+import { surfaceFill } from '../terrain/surfaces.js';
 import { burstSparks, consumeBodies } from './common.js';
 import { addWell, makeWell, noteMeal, traitFields } from './holes/core.js';
+import { FIXED_FAR_GAP, fixedBiteWait, noteFixedSwap } from './holes/ground.js';
 import { discOf, horizonOf, powerOf, reachOf, spinOf } from './holes/size.js';
 import { showToast } from '../ui/toast.js';
 
@@ -322,11 +326,72 @@ function solidFromPolys(polys, b) {
         slop: b.slop,
         collisionFilter: { ...b.collisionFilter }
     };
+    // What is left of something fixed is fixed from the start, parts and all: a fixed body's position is
+    // then the plain middle of its parts, which is where a saved scene puts it again (scene/serialize.js)
+    if (b.isStatic) opts.isStatic = true;
     const parts = polys.map(p => Body.create({ ...opts, position: centroidOf(p), vertices: p.map(v => ({ x: v.x, y: v.y })) }));
     const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
-    Body.setDensity(body, b.density);
+    if (b.isStatic) fixLike(body, b);
+    else Body.setDensity(body, b.density);
     body.customMeta = pieceMeta(b); // the same material, heat and flags
     return body;
+}
+
+// What is left of something fixed stays fixed. Making a body fixed resets its grip and bounce, so those
+// are put back; scenery (a terrain tree) stays something things pass through.
+function fixLike(body, b) {
+    if (!body.isStatic) Body.setStatic(body, true);
+    body.friction = b.friction;
+    body.frictionStatic = b.frictionStatic;
+    body.restitution = b.restitution;
+    if (b.isSensor) {
+        body.isSensor = true;
+        body.parts.forEach(part => { part.isSensor = true; });
+    }
+}
+
+// The outline of a fixed shape, in the world: one that a hole has bitten keeps it (customMeta.rough, with
+// cutOutline set), one made of a single part is that part. null for anything else.
+function fixedOutline(b) {
+    const meta = b.customMeta || {};
+    if (meta.cutOutline && meta.rough && meta.rough.length === 1) {
+        const cos = Math.cos(b.angle);
+        const sin = Math.sin(b.angle);
+        return meta.rough[0].map(p => ({ x: b.position.x + p.x * cos - p.y * sin, y: b.position.y + p.x * sin + p.y * cos }));
+    }
+    return b.parts.length === 1 ? b.vertices.map(v => ({ x: v.x, y: v.y })) : null;
+}
+
+// What is left of a fixed shape when a disc around the core is bitten out of it: fixed bodies, each with
+// its outline kept so that it is drawn (and bitten again) as one clean shape. null when the disc doesn't
+// reach it; undefined when it has no outline to cut, or the cut can't be made.
+function fixedLeftovers(b, well, radius) {
+    const shape = fixedOutline(b);
+    if (!shape) return undefined;
+    const cut = biteOut(shape.map(v => ({ x: v.x, y: v.y, f: SURFACE })), well.x, well.y, radius);
+    if (!cut) return undefined;
+    if (!cut.changed) return null;
+    const pieces = [];
+    for (const poly of cut.polys) {
+        const triangles = trianglesOf(poly);
+        if (!triangles) return undefined;
+        if (triangles.length === 0) continue;
+        const piece = solidFromPolys(triangles, b);
+        piece.customMeta.rough = [poly.map(p => ({ x: p.x - piece.position.x, y: p.y - piece.position.y }))];
+        piece.customMeta.cutOutline = true;
+        pieces.push(piece);
+    }
+    return pieces;
+}
+
+// A fixed body has no mass of its own: what a hole is told it ate is `area` px² of it, as heavy as its
+// material makes that
+function fixedMeal(b, area) {
+    const mat = materialOf(b);
+    const meal = Object.create(b);
+    meal.area = area;
+    meal.mass = area * REALISTIC_DENSITY * (mat ? mat.density : 1);
+    return meal;
 }
 
 function worldStrokePoints(b) {
@@ -374,7 +439,7 @@ function strokeLeftovers(b, well, radius) {
     return runs
         .filter(r => lengthOf(r) > t * 0.6)
         .map(r => {
-            const stroke = createStrokeRigidBody(r, t, b.customMeta.color, false);
+            const stroke = createStrokeRigidBody(r, t, b.customMeta.color, b.isStatic);
             if (!stroke) return null;
             // Same material; the ends where the core bit through are torn
             const own = stroke.customMeta;
@@ -384,20 +449,29 @@ function strokeLeftovers(b, well, radius) {
             if (materialOf(b)) {
                 applyMaterial(stroke, b.customMeta.material);
                 stroke.customMeta.color = own.color;
-            } else {
+            } else if (!b.isStatic) {
                 Body.setDensity(stroke, b.density);
+            }
+            if (b.isStatic) {
+                fixLike(stroke, b);
+                if (stroke.customMeta.terrain) {
+                    // A stroke of terrain (an ice slab, snow, a tunnel's ceiling) stays that; it carries no earth
+                    const { outline, at, piece, below, hollow, ...kept } = stroke.customMeta.terrain;
+                    stroke.customMeta.terrain = { ...kept, fill: false };
+                }
             }
             return stroke;
         })
         .filter(Boolean);
 }
 
-// Where on its new pieces a joint that held the body is now attached (null if that spot was eaten)
-function reattach(c, b, pieces) {
+// Where on its new pieces a joint that held the body is now attached (null if that spot was eaten).
+// gone: the bodies the pieces take the place of
+function reattach(c, gone, pieces) {
     const opts = { length: c.length, stiffness: c.stiffness, damping: c.damping, customMeta: c.customMeta };
     for (const end of ['A', 'B']) {
         const body = c['body' + end];
-        if (body !== b) {
+        if (!gone.includes(body)) {
             opts['body' + end] = body;
             opts['point' + end] = { ...(end === 'A' ? c.pointA : c.pointB) };
             continue;
@@ -424,10 +498,27 @@ function reattach(c, b, pieces) {
 // from the core the bite can be taken (further than the horizon when the hole is starving).
 function biteBody(b, well, horizon, reach = horizon) {
     const half = horizon * 1.4;
+    // Something fixed (only a hole that eats ground gets here with one): what is left of it stays fixed
+    const fixed = b.isStatic;
     let pieces;
-    if (b.customMeta && b.customMeta.isStroke && b.customMeta.localPoints) {
+    let gone = [b]; // the bodies the pieces take the place of
+    let ground = null;
+    if (fixed && isGround(b)) {
+        // Terrain: the bite comes out of the earth under it, as wide as a stroke's would be, and what is
+        // left are the strokes along that earth (every one of them is replaced)
+        ground = digGround(b, well.x, well.y, half + reach - horizon + (b.customMeta.thickness || 26) / 2);
+        if (!ground) return false;
+        if (ground.orphan) ground = null; // its earth is gone: a stroke like any other
+    }
+    if (ground) {
+        pieces = ground.pieces;
+        gone = ground.gone;
+    } else if (b.customMeta && b.customMeta.isStroke && b.customMeta.localPoints) {
         // A stroke is cut around the core itself, so the cut has to be as wide as the reach
         pieces = strokeLeftovers(b, well, half + reach - horizon);
+        if (!pieces) return false;
+    } else if (fixed && (pieces = fixedLeftovers(b, well, half + reach - horizon)) !== undefined) {
+        // A fixed shape loses a round bite around the core, like a stroke
         if (!pieces) return false;
     } else {
         // The bite is taken where the body is closest to the core, facing the body
@@ -476,25 +567,39 @@ function biteBody(b, well, horizon, reach = horizon) {
             });
     }
     const color = (b.customMeta && b.customMeta.color) || '#a78bfa';
-    const bitten = Math.max(0, b.area - pieces.reduce((sum, p) => sum + p.area, 0));
+    const bitten = ground ? ground.area : Math.max(0, b.area - pieces.reduce((sum, p) => sum + p.area, 0));
+    const wait = fixed ? fixedBiteWait(well, half) : BITE_GAP;
     pieces.forEach(p => {
-        carryMotion(b, p);
+        if (!fixed) carryMotion(b, p);
         // Rewinding to before the bite takes them away again (and a level's Retry); the next bite waits a moment
-        p.customMeta = { ...p.customMeta, color, wasConsumed: true, derived: true, nextBiteAt: state.stepCounter + BITE_GAP };
+        p.customMeta = { ...p.customMeta, color, wasConsumed: true, derived: true, nextBiteAt: state.stepCounter + wait };
     });
-    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
-    const moved = joints.map(c => reattach(c, b, pieces)).filter(Boolean);
-    consumeBodies([b], false);
+    const joints = Composite.allConstraints(world).filter(c => gone.includes(c.bodyA) || gone.includes(c.bodyB));
+    const moved = joints.map(c => reattach(c, gone, pieces)).filter(Boolean);
+    consumeBodies(gone, false);
     if (pieces.length > 0) Composite.add(world, [...pieces, ...moved]);
-    // The leftovers, and whatever lost its hold on the eaten part, follow it in
-    pieces.forEach(p => tugTowards(p, well));
-    reelInNeighbours(b, well);
+    if (fixed) {
+        // Nothing is reeled in after something fixed; Rewind and Retry hear of the swap (holes/ground.js)
+        noteFixedSwap(gone, pieces, moved);
+    } else {
+        // The leftovers, and whatever lost its hold on the eaten part, follow it in
+        pieces.forEach(p => tugTowards(p, well));
+        reelInNeighbours(b, well);
+    }
     const name = (b.customMeta && b.customMeta.material) || 'plain';
-    const where = closestPointOnBody(b, well);
-    breakDebris(name, where, color, well, 0.45);
+    let where = closestPointOnBody(b, well);
+    let dust = color;
+    if (ground) {
+        // The bite is round the core, however far off the stroke that stood for the earth is
+        const far = Math.hypot(where.x - well.x, where.y - well.y);
+        const k = Math.min(1, (half + reach - horizon) / (far || 1));
+        where = { x: well.x + (where.x - well.x) * k, y: well.y + (where.y - well.y) * k };
+        dust = surfaceFill(b.customMeta.terrain.surface);
+    }
+    breakDebris(name, where, dust, well, 0.45);
     burstSparks(well.x, well.y, 6, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
     playFxNote('A2', 0.45, 120);
-    noteMeal(well, b, bitten, where, true);
+    noteMeal(well, fixed ? fixedMeal(b, bitten) : b, bitten, where, true);
     return true;
 }
 
@@ -605,7 +710,8 @@ function tidalStep(bodies) {
 // out: further each step, until it touches something, and takes a bite of that (a small thing whole).
 // It goes on, a bite at a time from whatever is nearest, until matter comes to its core again.
 // well.hungry: steps in a row with matter in the disc and nothing eaten; well.grown: px it reaches past
-// its horizon now (render/effects.js draws a ring there). Neither is saved.
+// its horizon now (render/effects.js draws a ring there); well.chewing, on a hole that eats ground: steps
+// its reach still holds after a far bite of something fixed (holes/ground.js). None of them is saved.
 const STARVE_AFTER = 30; // hungry steps before it starts to reach: half a second
 const STARVE_AGAIN = 8; // hungry steps from one far bite to the next
 const STARVE_GROW = 0.5; // px a step
@@ -617,17 +723,23 @@ function starveRange(well) {
     return discOf(well) * Math.min(1, powerOf(well));
 }
 
-// How far from its core the hole reaches this step (called once a step)
-function starvingReach(well, horizon) {
+// How far from its core the hole reaches this step (called once a step). holds: its reach stays where it
+// is (a hole that eats ground, chewing on its last far bite of something fixed)
+function starvingReach(well, horizon, holds = false) {
     if (well.orbits) return horizon; // a hole of clean orbits takes only what comes to its core: what circles it is left to circle
     const hungry = well.hungry || 0;
     let grown = well.grown || 0;
     if (hungry === 0) grown = Math.max(0, grown - STARVE_EASE);
-    else if (hungry >= (grown > 0 ? STARVE_AGAIN : STARVE_AFTER)) {
+    else if (!holds && hungry >= (grown > 0 ? STARVE_AGAIN : STARVE_AFTER)) {
         grown = Math.min(Math.max(0, starveRange(well) - horizon), grown + STARVE_GROW);
     }
     well.grown = grown;
     return horizon + grown;
+}
+
+// Is this fixed thing bitten piece by piece (terrain always is), or small enough to go whole?
+function fixedIsBig(b, horizon) {
+    return isGround(b) || Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) > horizon * 2.4;
 }
 
 export function swallowIntoWells(bodies) {
@@ -640,16 +752,57 @@ export function swallowIntoWells(bodies) {
         if (well.mode !== 'pull' || !well.swallow) continue;
         const horizon = horizonOf(well);
         const h2 = horizon * horizon;
-        const reach = starvingReach(well, horizon);
+        // A hole that eats ground (holes/ground.js) bites fixed things too. They don't fall in, so they
+        // count as matter in its disc, and its starving reach is what gets to them: after each far bite
+        // of something fixed it chews for a while (well.chewing: steps left), its reach holding still.
+        const eatsFixed = well.eatsGround === true;
+        const chewing = eatsFixed && well.chewing > 0;
+        if (chewing) well.chewing--;
+        const reach = starvingReach(well, horizon, chewing);
         const near = starveRange(well);
         const hunts = reach > horizon && well.hungry >= STARVE_AGAIN; // may it take a far bite this step?
         let close = false; // is there matter in its disc?
         let prey = null; // the nearest thing past the horizon and within reach
         let preyGap = reach;
         let preyBig = false;
+        let fixedNear = null; // the fixed things a far bite would reach: body, gap, body, gap...
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
-            if (b.isStatic) continue;
+            if (b.isStatic) {
+                if (!eatsFixed) continue;
+                const fmeta = b.customMeta || {};
+                // (never the arena's own walls and floor)
+                if (fmeta.consumed || fmeta.isArenaBound || b === well.anchorBody) continue;
+                const waits = fmeta.nextBiteAt > state.stepCounter;
+                if (waits && close) continue;
+                const farBite = hunts && !chewing;
+                const pad = !close ? near : farBite ? reach + horizon * 0.4 : horizon;
+                let gap;
+                if (fmeta.terrain && fmeta.terrain.fill === true && fmeta.isStroke) {
+                    // Ground is the earth under it too: a hole deep inside a hill touches it
+                    gap = earthGap(b, well.x, well.y, pad);
+                    if (gap === Infinity) continue;
+                } else {
+                    if (!(well.x > b.bounds.min.x - pad && well.x < b.bounds.max.x + pad
+                        && well.y > b.bounds.min.y - pad && well.y < b.bounds.max.y + pad)) continue;
+                    gap = distanceToBody(b, well);
+                }
+                if (gap <= near) close = true;
+                if (waits) continue;
+                if (gap <= horizon) {
+                    // The core touches it: a bite where it touches, or all of a small thing
+                    if (fixedIsBig(b, horizon)) (bitten || (bitten = new Map())).set(b, { well, horizon });
+                    else (bites || (bites = [])).push({ body: b, well, d2: gap * gap });
+                } else if (farBite) {
+                    if (gap < reach + horizon * 0.4) (fixedNear || (fixedNear = [])).push(b, gap);
+                    if (gap < preyGap) {
+                        prey = b;
+                        preyGap = gap;
+                        preyBig = true;
+                    }
+                }
+                continue;
+            }
             const meta = b.customMeta || {};
             if (meta.consumed || meta.isHero || b === well.anchorBody) continue; // the golden ball is too dense to eat
             // A big solid touching the core loses a bite where it touches, a few times a second
@@ -696,11 +849,13 @@ export function swallowIntoWells(bodies) {
             }
         }
         well.hungry = close ? (well.hungry || 0) + 1 : 0;
-        if (prey) (starved || (starved = [])).push({ well, horizon, body: prey, gap: preyGap, big: preyBig });
+        if (prey) (starved || (starved = [])).push({ well, horizon, body: prey, gap: preyGap, big: preyBig, fixedNear });
     }
     const fed = new Set(); // the holes that ate at their core this step
     if (bitten) {
         bitten.forEach(({ well, horizon }, b) => {
+            // (a bite of terrain replaces every stroke along that earth: the others are gone by their turn)
+            if (b.customMeta && b.customMeta.consumed) return;
             if (biteBody(b, well, horizon)) fed.add(well);
         });
     }
@@ -724,8 +879,29 @@ export function swallowIntoWells(bodies) {
     // A starving hole that got nothing at its core takes its far bite. It stays hungry (1, not 0): it keeps
     // its reach, and the next far bite follows STARVE_AGAIN steps later
     if (starved) {
-        starved.forEach(({ well, horizon, body, gap, big }) => {
+        starved.forEach(({ well, horizon, body, gap, big, fixedNear }) => {
             if (fed.has(well) || (body.customMeta && body.customMeta.consumed)) return;
+            if (body.isStatic) {
+                // Something fixed is nearest: one round bite out of every fixed thing that near, so a
+                // crater grows evenly through walls, terrain and what stands on it
+                let ate = false;
+                for (let i = 0; i < fixedNear.length; i += 2) {
+                    const o = fixedNear[i];
+                    if (fixedNear[i + 1] > gap + horizon * 0.4 || (o.customMeta && o.customMeta.consumed)) continue;
+                    if (fixedIsBig(o, horizon)) ate = biteBody(o, well, horizon, gap) || ate;
+                    else {
+                        const ometa = o.customMeta || {};
+                        breakDebris(ometa.material || 'plain', o.position, ometa.color || '#a78bfa', well, 0.3);
+                        eaten.push({ body: o, well });
+                        ate = true;
+                    }
+                }
+                if (ate) {
+                    well.hungry = 1;
+                    well.chewing = FIXED_FAR_GAP;
+                }
+                return;
+            }
             if (big) {
                 if (biteBody(body, well, horizon, gap)) well.hungry = 1;
                 return;
@@ -740,8 +916,12 @@ export function swallowIntoWells(bodies) {
     fed.forEach(well => { well.hungry = 0; });
     if (eaten.length === 0) return;
     consumeBodies(eaten.map(x => x.body), false);
-    eaten.forEach(x => reelInNeighbours(x.body, x.well));
-    eaten.forEach(x => noteMeal(x.well, x.body, x.body.area, x.body.position));
+    eaten.forEach(x => {
+        // (a fixed thing a ground-eating hole ate whole: nothing is reeled in, and Rewind hears of it)
+        if (x.body.isStatic) noteFixedSwap([x.body], []);
+        else reelInNeighbours(x.body, x.well);
+    });
+    eaten.forEach(x => noteMeal(x.well, x.body.isStatic ? fixedMeal(x.body, x.body.area) : x.body, x.body.area, x.body.position));
     if (eaten.some(x => x.body.customMeta.isJellyNode)) {
         // What is left of a bitten jelly closes up; scraps too small to be a jelly go down too
         const crumbs = refreshJellyMembers();

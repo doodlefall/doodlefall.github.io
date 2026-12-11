@@ -1,19 +1,21 @@
 // Drawing terrain: the earth under each ground stroke (down to the bottom of the world, or down to a
 // tunnel's ceiling, with the tunnel's back wall under it), the surfaces that draw themselves (Earth's grass,
 // Sand's ripples, Asphalt's road markings), and the Terrain tool's ghost while you drag. Drawn before the
-// bodies, so everything sits in front.
+// bodies, so everything sits in front. Ground a black hole has bitten into (terrain/dig.js) keeps its earth
+// as an outline: that is filled instead, and the walls of the dig are drawn bare.
 import { ctx } from '../core/canvas.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
-import { rng } from '../physics/fracture.js';
 import { GROUND_THICKNESS } from '../terrain/build.js';
+import { INSIDE, pointInPoly } from '../terrain/clip.js';
+import { EARTH_BOTTOM, earthOf, firstSurfaceOf, hollowsOf } from '../terrain/dig.js';
 import { GROUND_HALF, surfaceAt, tunnelHollow } from '../terrain/generate.js';
 import { surfaceColor, surfaceFill, surfaceSkin } from '../terrain/surfaces.js';
 import { terrainPlanPreview } from '../tools/terrain.js';
 
-const BOTTOM = WORLD.h + 10;
+const BOTTOM = EARTH_BOTTOM;
 const GRASS_TOP = '#84cc16';
 const SAND_TOP = '#fde68a';
 const SAND_RIPPLE = 'rgba(146,64,14,0.35)';
@@ -27,104 +29,141 @@ function shade(hex, k) {
     return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
 }
 
+// A number from 0 to 1 that is always the same for the same place: grass tufts and pebbles are put where
+// the world says, not where a body's points fall, so they stay put when a hole's bite remakes the ground
+function placeRand(i, j, salt) {
+    let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(salt, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1103515245);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const TUFT_STEP = 14; // px along the ground from one place a tuft may grow to the next
+const PEBBLE_CELL = 28; // px: the earth is a grid of cells this size, some with a pebble in them
+const PEBBLE_SHARE = 0.065; // of the cells
+
+function pathOf(points, closed) {
+    const path = new Path2D();
+    points.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
+    if (closed) path.closePath();
+    return path;
+}
+
 // Ground bodies don't move, so each one's shapes are worked out once (again if it is somehow moved)
 const cache = new WeakMap();
 
 function shapesOf(b) {
     const key = `${b.position.x},${b.position.y},${b.angle}`;
     const hit = cache.get(b);
-    if (hit && hit.key === key) return hit;
     const meta = b.customMeta;
+    const t = meta.terrain;
+    if (hit && hit.key === key && hit.outline === t.outline) return hit;
     const cos = Math.cos(b.angle);
     const sin = Math.sin(b.angle);
-    const toWorld = p => ({
+    const pts = meta.localPoints.map(p => ({
         x: b.position.x + p.x * cos - p.y * sin,
         y: b.position.y + p.x * sin + p.y * cos
-    });
-    const pts = meta.localPoints.map(toWorld);
+    }));
     if (pts[0].x > pts[pts.length - 1].x) pts.reverse();
-    // Rock over a tunnel stops at its ceiling (right end, then left) instead of the bottom of the world
-    const below = meta.terrain.below ? meta.terrain.below.map(toWorld) : null;
-    // A pixel wider on each side, so neighbouring chunks overlap instead of leaving a hairline seam
-    const last = pts[pts.length - 1];
-    const fill = new Path2D();
-    fill.moveTo(pts[0].x - 1, pts[0].y);
-    for (let i = 0; i < pts.length; i++) fill.lineTo(pts[i].x, pts[i].y);
-    fill.lineTo(last.x + 1, last.y);
-    if (below) {
-        fill.lineTo(below[0].x + 1, below[0].y);
-        fill.lineTo(below[1].x - 1, below[1].y);
-    } else {
-        fill.lineTo(last.x + 1, BOTTOM);
-        fill.lineTo(pts[0].x - 1, BOTTOM);
-    }
-    fill.closePath();
-    // A tunnel floor carries the space the tunnel opens up, drawn as rock in shadow
-    let wall = null;
-    if (meta.terrain.hollow) {
-        wall = new Path2D();
-        meta.terrain.hollow.map(toWorld).forEach((p, i) => (i ? wall.lineTo(p.x, p.y) : wall.moveTo(p.x, p.y)));
-        wall.closePath();
-    }
-    const rockBottom = x => (below ? below[1].y + ((below[0].y - below[1].y) * (x - below[1].x)) / ((below[0].x - below[1].x) || 1) : BOTTOM);
-    const line = new Path2D();
-    line.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) line.lineTo(pts[i].x, pts[i].y);
-    // Pebbles in the earth and tufts of grass on top, the same every frame
-    const rand = rng(b.id + 0.5);
+    const line = pathOf(pts, false);
+    // The earth it carries: under whole ground from its line down to the bottom of the world (or to a
+    // tunnel's ceiling), a pixel wider on each side, so neighbouring chunks overlap instead of leaving a
+    // hairline seam; under bitten ground the outline that is left
+    const earth = t.fill ? earthOf(b) : null;
+    let fill = null;
+    let seams = null;
+    let layers = line;
     const pebbles = [];
-    const tufts = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const c = pts[i + 1];
-        const len = Math.hypot(c.x - a.x, c.y - a.y);
-        for (let d = 0; d < len; d += 14) {
-            const t = d / len;
-            const x = a.x + (c.x - a.x) * t;
-            const y = a.y + (c.y - a.y) * t;
-            if (rand() < 0.5) tufts.push({ x, y, lean: rand() - 0.5, h: 4 + rand() * 5 });
-            if (rand() < 0.35) {
-                const room = rockBottom(x) - y - GROUND_THICKNESS - 6;
-                const depth = GROUND_THICKNESS + rand() * room;
-                if (room > 0) pebbles.push({ x: x + (rand() - 0.5) * 10, y: y + depth, r: 1.5 + rand() * 3 });
+    if (earth) {
+        fill = pathOf(earth.poly, true);
+        if (t.outline) {
+            // Where the earth was cut in two the halves meet edge to edge: a line along the cut hides the seam
+            seams = new Path2D();
+            earth.poly.forEach((p, i) => {
+                if (p.f !== INSIDE) return;
+                const q = earth.poly[(i + 1) % earth.poly.length];
+                seams.moveTo(p.x, p.y);
+                seams.lineTo(q.x, q.y);
+            });
+            layers = pathOf(firstSurfaceOf(b) || pts, false);
+        }
+        for (let i = Math.floor(earth.minX / PEBBLE_CELL); i * PEBBLE_CELL < earth.maxX; i++) {
+            for (let j = Math.floor(earth.minY / PEBBLE_CELL); j * PEBBLE_CELL < earth.maxY; j++) {
+                if (placeRand(i, j, 1) >= PEBBLE_SHARE) continue;
+                const x = (i + placeRand(i, j, 2)) * PEBBLE_CELL;
+                const y = (j + placeRand(i, j, 3)) * PEBBLE_CELL;
+                if (pointInPoly(earth.poly, x, y)) pebbles.push({ x, y, r: 1.5 + placeRand(i, j, 4) * 3 });
             }
         }
     }
-    const shapes = { key, pts, fill, wall, clip: !!below, line, pebbles, tufts };
+    // A tunnel floor carries the space the tunnel opens up, drawn as rock in shadow
+    let wall = null;
+    hollowsOf(b).forEach(poly => {
+        if (!wall) wall = new Path2D();
+        wall.addPath(pathOf(poly, true));
+    });
+    // Tufts of grass along the top (Sand's ripples go where some of them are)
+    const tufts = [];
+    if (!t.dug && !t.ceiling) {
+        for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const c = pts[i + 1];
+            if (c.x - a.x < 0.5) continue;
+            for (let k = Math.ceil(a.x / TUFT_STEP); k * TUFT_STEP < c.x; k++) {
+                if (placeRand(k, 0, 5) >= 0.5) continue;
+                const x = k * TUFT_STEP;
+                tufts.push({
+                    x, y: a.y + ((c.y - a.y) * (x - a.x)) / (c.x - a.x),
+                    lean: placeRand(k, 0, 6) - 0.5, h: 4 + placeRand(k, 0, 7) * 5, ripple: placeRand(k, 0, 8) < 0.5
+                });
+            }
+        }
+    }
+    const shapes = { key, outline: t.outline, pts, fill, seams, wall, clip: !!t.below || !!t.outline, line, layers, pebbles, tufts };
     cache.set(b, shapes);
     return shapes;
 }
 
-// Ground that is filled under, and tunnel ceilings (drawn here too, in the rock's shadow)
-function terrainBodies(ceilings = false) {
+// Every stroke of terrain there is
+function terrainStrokes() {
     return Composite.allBodies(world).filter(b => {
         const m = b.customMeta;
-        if (!m || !m.terrain || !m.isStroke || m.consumed || !m.localPoints || m.localPoints.length < 2) return false;
-        return ceilings ? !!m.terrain.ceiling : !!m.terrain.fill;
+        return !!(m && m.terrain && m.isStroke && !m.consumed && m.localPoints && m.localPoints.length >= 2);
     });
+}
+
+// One gradient for the whole world, so neighbouring chunks match at their seams: `base` at the top, darker
+// with depth. dark: how much darker than that all the way down (the bare wall of a dig)
+function earthGradient(base, dark = 0) {
+    const grad = ctx.createLinearGradient(0, WORLD.h * 0.3, 0, WORLD.h);
+    grad.addColorStop(0, dark ? shade(base, -dark) : base);
+    grad.addColorStop(1, shade(base, -0.55 - dark * 0.6));
+    return grad;
 }
 
 function drawFill(b, s, low) {
     const base = surfaceFill(b.customMeta.terrain.surface);
-    // One gradient for the whole world, so neighbouring chunks match at their seams
-    const grad = ctx.createLinearGradient(0, WORLD.h * 0.3, 0, WORLD.h);
-    grad.addColorStop(0, base);
-    grad.addColorStop(1, shade(base, -0.55));
+    const grad = earthGradient(base);
     ctx.fillStyle = grad;
     ctx.fill(s.fill);
+    if (s.seams) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = grad;
+        ctx.stroke(s.seams);
+    }
     if (low) return;
-    // Layers in the ground: the surface line again, deeper down and fainter (kept out of a tunnel)
+    // Layers in the ground: the surface line again, deeper down and fainter (kept out of a tunnel, and
+    // out of what a hole dug)
     ctx.save();
     if (s.clip) ctx.clip(s.fill);
     ctx.lineCap = 'butt'; // semi-transparent: round caps would darken where two chunks meet
     ctx.translate(0, 46);
     ctx.lineWidth = 12;
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-    ctx.stroke(s.line);
+    ctx.stroke(s.layers);
     ctx.translate(0, 64);
     ctx.lineWidth = 18;
     ctx.strokeStyle = 'rgba(0,0,0,0.1)';
-    ctx.stroke(s.line);
+    ctx.stroke(s.layers);
     ctx.restore();
     ctx.fillStyle = shade(base, 0.18);
     ctx.globalAlpha = 0.35;
@@ -134,6 +173,18 @@ function drawFill(b, s, low) {
         ctx.fill();
     }
     ctx.globalAlpha = 1;
+}
+
+const DUG_RIM = 3; // px of darker edge on the wall of a dig
+
+// The wall of a dig in Earth, Sand or Asphalt: bare ground, darker than the earth behind it. Its rim is
+// drawn for every stroke of wall first (rim: true) and the wall itself after, so that where two strokes
+// meet neither one's end shows.
+function drawDug(b, s, rim) {
+    const base = surfaceFill(b.customMeta.terrain.surface);
+    ctx.lineWidth = rim ? GROUND_THICKNESS : GROUND_THICKNESS - DUG_RIM * 2;
+    ctx.strokeStyle = earthGradient(base, rim ? 0.55 : 0.3);
+    ctx.stroke(s.line);
 }
 
 // The ghost of a tunnel: the space it opens up in shadow, the floor and the ceiling
@@ -197,8 +248,8 @@ function drawSand(s, low) {
     ctx.strokeStyle = SAND_RIPPLE;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    s.tufts.forEach((t, i) => {
-        if (i % 2) return;
+    s.tufts.forEach(t => {
+        if (!t.ripple) return;
         const y = t.y - GROUND_HALF + 7 + (t.h - 4) * 0.8;
         ctx.moveTo(t.x - 5, y + 1);
         ctx.quadraticCurveTo(t.x, y - 2, t.x + 5, y + 1);
@@ -234,29 +285,33 @@ export function terrainKey() {
         const m = b.customMeta;
         if (!m || !m.terrain || !m.isStroke || m.consumed || !m.localPoints || m.localPoints.length < 2) continue;
         const t = m.terrain;
-        if (!t.fill && !t.ceiling) continue;
+        if (!t.fill && !t.ceiling && !surfaceSkin(t.surface)) continue;
         mix(b.id);
         mix(b.position.x);
         mix(b.position.y);
         mix(b.angle * 1000);
-        mix(t.fill ? 1 : 2);
+        mix(t.fill ? 1 : t.ceiling ? 2 : t.dug ? 3 : 4);
         const surface = t.surface || '';
         for (let k = 0; k < surface.length; k++) mix(surface.charCodeAt(k));
         mixPoints(m.localPoints);
         if (t.below) mixPoints(t.below);
-        if (t.hollow) mixPoints(t.hollow);
+        // (a tunnel's back wall is one list of points, or a list of them once a hole has bitten into it)
+        if (t.hollow) (Array.isArray(t.hollow[0]) ? t.hollow : [t.hollow]).forEach(mixPoints);
+        // (ground a hole has bitten into: its body is new with every bite, so its id says the rest)
+        if (t.outline) mix(t.outline.length);
     }
     return key;
 }
 
 export function drawTerrain() {
-    const list = terrainBodies();
-    if (list.length === 0) return;
+    const all = terrainStrokes();
+    if (all.length === 0) return;
     const low = lowGraphics();
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const shapes = list.map(b => [b, shapesOf(b)]);
+    // Ground that is filled under
+    const shapes = all.filter(b => b.customMeta.terrain.fill).map(b => [b, shapesOf(b)]).filter(([, s]) => s.fill);
     // Tunnels' hollows first, so the rock over them and the land around draw on top
     shapes.forEach(([b, s]) => {
         if (!s.wall) return;
@@ -264,14 +319,20 @@ export function drawTerrain() {
         ctx.fill(s.wall);
     });
     shapes.forEach(([b, s]) => drawFill(b, s, low));
-    terrainBodies(true).forEach(b => {
+    // Tunnel ceilings, in the rock's shadow
+    all.forEach(b => {
+        if (!b.customMeta.terrain.ceiling) return;
         const s = shapesOf(b);
         strokeLine(s, 0, GROUND_THICKNESS, shade(surfaceFill(b.customMeta.terrain.surface), -0.35));
         strokeLine(s, GROUND_HALF - 2, 3, 'rgba(0,0,0,0.35)');
     });
-    shapes.forEach(([b, s]) => {
-        const skin = SKINS[surfaceSkin(b.customMeta.terrain.surface)];
-        if (skin) skin(s, low);
+    // The surfaces that draw themselves: the walls a hole dug first, so grass, sand and road lie over their ends
+    const skinned = all.filter(b => !b.customMeta.terrain.ceiling && surfaceSkin(b.customMeta.terrain.surface));
+    const dug = skinned.filter(b => b.customMeta.terrain.dug);
+    dug.forEach(b => drawDug(b, shapesOf(b), true));
+    dug.forEach(b => drawDug(b, shapesOf(b), false));
+    skinned.forEach(b => {
+        if (!b.customMeta.terrain.dug) SKINS[surfaceSkin(b.customMeta.terrain.surface)](shapesOf(b), low);
     });
     ctx.restore();
 }
