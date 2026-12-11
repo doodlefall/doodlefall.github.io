@@ -156,3 +156,122 @@ export function playHiss() {
         // Ignore audio hiccups
     }
 }
+
+// ---- Black holes: their drone, and notes that slide down (toys/holes/voice.js says when) ----
+const DRONE_LOUDEST = 0.4; // the drone's gain at level 1
+const DRONE_DULL = 170; // Hz: where its filter cuts off when it is a quiet hum...
+const DRONE_OPEN = 950; // ...and wide open
+const DRONE_EVERY_MS = 90; // it is retuned this often at most
+const DRONE_GLIDE = 0.18; // s: it gets two thirds of the way to a new loudness or pitch in this time
+const DRONE_FADE = 0.08; // s: the same, when it is told to be silent
+const DRONE_HOLD = 0.8; // s: not retuned for this long (frames have stopped: a hidden tab), it fades by itself
+const DRONE_STOP_MS = 900; // silent for this long, its oscillators are switched off
+let drone = null; // { low, high, filter, out }, made the first time it has to sound
+let droneRunning = false; // are its oscillators switched on
+let droneLevel = 0; // what it was last told: how loud (0 to 1)...
+let droneHertz = 0; // ...and at what pitch
+let droneAt = 0; // when it was last retuned (ms)
+let droneQuietAt = 0; // since when it has been told to be silent (ms)
+
+// Sound is on and the browser has let it start. Until the first click it holds the audio clock still, and
+// whatever is scheduled meanwhile would all sound at once when it lets go.
+function audioRunning() {
+    return audioReady() && Tone.context.state === 'running';
+}
+
+// The one drone all black holes share. level: how loud, 0 (silent) to 1; hertz: its pitch; bright: 0 (a
+// dull hum) to 1 (wide open). Call it every frame: it glides to what it is told, and when nobody tells it
+// anything any more it fades out by itself.
+export function setHoleDrone(level, hertz = 65, bright = 0) {
+    if (!(level > 0) || !state.audioEnabled) {
+        if (!drone || !droneRunning) return;
+        const now = performance.now();
+        try {
+            if (droneLevel > 0) {
+                const at = Tone.now();
+                drone.out.gain.cancelScheduledValues(at);
+                drone.out.gain.setTargetAtTime(0, at, DRONE_FADE);
+                droneLevel = 0;
+                droneQuietAt = now;
+            } else if (now - droneQuietAt > DRONE_STOP_MS) {
+                droneRunning = false;
+                drone.low.stop();
+                drone.high.stop();
+            }
+        } catch (e) {
+            // Ignore audio hiccups
+        }
+        return;
+    }
+    const now = performance.now();
+    if (now - droneAt < DRONE_EVERY_MS) return;
+    droneAt = now;
+    if (!audioRunning()) return;
+    try {
+        if (!drone) {
+            // Two saws a few cents apart beat slowly against each other; the filter keeps it a rumble
+            const out = new Tone.Gain(0).toDestination();
+            const filter = new Tone.Filter({ type: 'lowpass', frequency: DRONE_DULL, Q: 0.8 }).connect(out);
+            const low = new Tone.Oscillator({ type: 'sawtooth', frequency: hertz, volume: -14 }).connect(filter);
+            const high = new Tone.Oscillator({ type: 'sawtooth', frequency: hertz, detune: 11, volume: -14 }).connect(filter);
+            drone = { low, high, filter, out };
+        }
+        const at = Tone.now();
+        if (!droneRunning) {
+            drone.low.start(at);
+            drone.high.start(at);
+            droneRunning = true;
+        }
+        const k = Math.max(0, Math.min(1, bright));
+        const out = drone.out.gain;
+        out.cancelScheduledValues(at);
+        out.setTargetAtTime(DRONE_LOUDEST * Math.min(1, level), at, DRONE_GLIDE);
+        out.setTargetAtTime(0, at + DRONE_HOLD, DRONE_GLIDE);
+        drone.low.frequency.setTargetAtTime(hertz, at, DRONE_GLIDE);
+        drone.high.frequency.setTargetAtTime(hertz, at, DRONE_GLIDE);
+        drone.filter.frequency.setTargetAtTime(DRONE_DULL * Math.pow(DRONE_OPEN / DRONE_DULL, k), at, DRONE_GLIDE);
+        droneLevel = Math.min(1, level);
+        droneHertz = hertz;
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
+// What the drone is doing, for a look from the console (a sound can't be checked any other way):
+// made and running say whether it exists and its oscillators are on, level and hertz what it was last
+// told, gain, pitch and cutoff where it has got to.
+export function holeDroneState() {
+    const told = { made: !!drone, running: droneRunning, level: droneLevel, hertz: droneHertz };
+    if (!drone) return told;
+    try {
+        return { ...told, gain: drone.out.gain.value, pitch: drone.low.frequency.value, cutoff: drone.filter.frequency.value };
+    } catch (e) {
+        return told;
+    }
+}
+
+const slideSynths = [null, null]; // voice 0: a meal going down, voice 1: a note block going down
+// A note that slides down in pitch while it sounds: from note (a name or hertz) to `fall` times that over
+// `seconds`. Each voice plays one note at a time, so a note on the other voice isn't cut short.
+export function playSlideNote(note, velocity = 0.5, seconds = 0.25, fall = 0.5, voice = 0) {
+    if (!audioRunning()) return;
+    try {
+        const v = voice ? 1 : 0;
+        if (!slideSynths[v]) {
+            slideSynths[v] = new Tone.Synth({
+                oscillator: { type: v ? 'sine' : 'triangle' },
+                envelope: { attack: 0.005, decay: 0.12, sustain: 0.5, release: 0.14 }
+            }).toDestination();
+            slideSynths[v].volume.value = -9;
+        }
+        const synth = slideSynths[v];
+        const hertz = Tone.Frequency(note).toFrequency();
+        if (!(hertz > 0)) return;
+        const at = Tone.now();
+        synth.frequency.cancelScheduledValues(at); // the last note's slide, if it is still going
+        synth.triggerAttackRelease(hertz, seconds, at, Math.max(0.05, Math.min(1, velocity)));
+        synth.frequency.exponentialRampToValueAtTime(hertz * fall, at + seconds);
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
