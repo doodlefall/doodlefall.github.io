@@ -78,10 +78,13 @@ export function drawHolesUnder() {
     const t = performance.now() / 1000;
     for (let i = 0; i < wells.length; i++) {
         const well = wells[i];
-        ctx.save();
-        if (well.mode === 'pull') drawBlackHole(well, t);
-        else drawWhiteHole(well, t);
-        ctx.restore();
+        // (a shot from the hole gun is drawn by the gun: toys/holes/gun.js)
+        if (!well.shot) {
+            ctx.save();
+            if (well.mode === 'pull') drawBlackHole(well, t);
+            else drawWhiteHole(well, t);
+            ctx.restore();
+        }
         holesDrawUnder(well, t);
     }
 }

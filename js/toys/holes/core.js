@@ -11,7 +11,9 @@
 // How big a hole is and how hard it pulls comes from size.js (powerOf, horizonOf...), not from strength.
 //
 // A behaviour is a feature module in this folder: an object with some of the hooks below, listed in
-// features.js. A feature acts only on holes that carry its trait.
+// features.js. A feature acts only on holes that carry its trait. Besides hooks it may list
+//     saved: ['field', ...]      fields it keeps on a hole that a scene should save
+//     lengths: ['field', ...]    the ones among them that are lengths or speeds (see WELL_LENGTHS)
 //     beforeStep(bodies)     each physics step, before the pull is applied and the engine moves things
 //     afterStep(bodies)      each physics step, after the holes have eaten (bodies: what is left)
 //     ate(meal)              a hole ate something (noteMeal says what a meal holds)
@@ -45,7 +47,7 @@ export const WELL_TRAITS = {
 };
 export const TRAIT_NAMES = Object.keys(WELL_TRAITS);
 
-// What a scene saves of a hole, besides its traits. One to a line: a feature adds its own here.
+// What a scene saves of a hole, besides its traits (and what the features list as saved)
 export const WELL_SAVED = [
     'x', 'y', 'mode', 'strength', 'swallow',
     'vx', 'vy', // a hole on the move, px a step
@@ -64,6 +66,8 @@ export function registerHoleFeature(feature) {
     HOOKS.forEach(name => {
         if (typeof feature[name] === 'function' && !hooks[name].includes(feature)) hooks[name].push(feature);
     });
+    (feature.saved || []).forEach(k => { if (!WELL_SAVED.includes(k)) WELL_SAVED.push(k); });
+    (feature.lengths || []).forEach(k => { if (!WELL_LENGTHS.includes(k)) WELL_LENGTHS.push(k); });
 }
 
 function run(name, a, b) {

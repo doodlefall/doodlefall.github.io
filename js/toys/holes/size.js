@@ -21,9 +21,10 @@ export function discOf() {
     return 220;
 }
 
-// How far the pull is felt at all (px)
-export function reachOf() {
-    return 650;
+// How far the pull is felt at all (px). A hole can be given a shorter range of its own (a shot from the
+// hole gun tugs only at what it passes).
+export function reachOf(well) {
+    return well.range || 650;
 }
 
 // Which way and how hard a black hole swirls what it pulls: 1 as holes always have, 0 a straight pull,
