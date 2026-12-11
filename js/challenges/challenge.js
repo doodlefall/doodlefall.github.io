@@ -1,5 +1,6 @@
 // Challenge mode: loading levels, counting pieces, the goal check and the HUD.
 import { playToneNote } from '../audio/audio.js';
+import { beginFeeding, feedingStep, overfedText, updateFeedMeter } from './feeding.js';
 import { CHALLENGES, challengePlayArea } from './levels.js';
 import { recordResult } from './progress.js';
 import { formatTime, scoreRun } from './scoring.js';
@@ -104,6 +105,7 @@ export function loadChallenge(index) {
         tools: level.tools,
         toolSettings: { ...level.toolSettings, gravityDir: level.gravityDir || 'down' },
         gravityFlip: level.gravityFlip || 0,
+        feed: level.feed,
         goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
         carZone: z ? { x: z.x, y: z.y, w: built.carZone.w * area.k, h: built.carZone.h * area.k } : null,
         pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
@@ -131,6 +133,7 @@ export function loadCustomLevel(def, levelId, prefix = '') {
         par: meta.par,
         tools: meta.tools,
         toolSettings: { ...meta.toolSettings, gravityDir: meta.gravityDir || 'down' },
+        feed: meta.feed,
         goal: meta.goal,
         pickups: meta.pickups || [],
         hero,
@@ -181,6 +184,8 @@ function beginChallenge(spec) {
         // Chimes the level wants rung before the goal counts; chimesInOrder: rung 1, 2, 3...
         chimes: bodies.filter(b => b.customMeta && b.customMeta.chime),
         chimesInOrder: bodies.some(b => b.customMeta && b.customMeta.chimeOrder > 0),
+        // What the level's black holes must eat, or must not, before the goal counts (challenges/feeding.js)
+        feed: beginFeeding(spec.feed),
         startGravityDir: state.gravityDir,
         gravityFlip: spec.gravityFlip || 0 // steps between flips of gravity, down and up (0: never)
     };
@@ -240,6 +245,7 @@ export function retryChallenge() {
     c.result = null;
     c.pickups.forEach(p => { p.taken = false; });
     c.chimes.forEach(b => { b.customMeta.chimeLit = false; });
+    c.feed = beginFeeding(c.feed); // the holes are empty again: the count starts over
     updateChallengeHud();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
 }
@@ -292,15 +298,15 @@ export function ringChime(block) {
     updateChallengeHud();
 }
 
-// The golden ball touched a hazard
-export function popHero(hero) {
+// The golden ball touched a hazard, or the level is lost some other way (why: what the toast says)
+export function popHero(hero, why = '💥 Popped by the spikes! Press Retry to try again') {
     const c = state.challenge;
     if (!c || c.solved || hero.customMeta.consumed) return;
     burstSparks(hero.position.x, hero.position.y, 40, ['#facc15', '#ef4444', '#fde047'], 5);
     playToneNote('C2', 0.6, '8n');
     consumeBodies([hero], false);
     c.insideSteps = 0;
-    showToast('💥 Popped by the spikes! Press Retry to try again');
+    showToast(why);
 }
 
 export function challengeAllowsNewPiece() {
@@ -394,9 +400,15 @@ export function checkChallengeGoal() {
     c.steps++;
     if (c.gravityFlip && state.gravityEnabled && c.steps % c.gravityFlip === 0) flipGravity();
     if (c.pickups.length > 0) collectPickups(c, hero);
+    // A feeding level: holes that ate too much lose it, like a popped ball; hungry ones hold the goal shut
+    const feeding = c.feed ? feedingStep(c) : 'fed';
+    if (feeding === 'lost') {
+        popHero(hero, overfedText(c));
+        return;
+    }
     const p = hero.position;
     const g = c.goal;
-    const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h && chimesLeft(c) === 0;
+    const inside = p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h && chimesLeft(c) === 0 && feeding === 'fed';
     c.insideSteps = inside ? c.insideSteps + 1 : 0;
     if (c.insideSteps > 45) challengeSolved();
 }
@@ -468,6 +480,7 @@ export function updateChallengeHud() {
         chimeBox.title = `Chimes rung${c.chimesInOrder ? ' in order' : ''}: ${rung} of ${c.chimes.length}. `
             + 'Ring them all, then reach the goal.';
     }
+    updateFeedMeter(c);
     updateChallengeClock();
     const status = document.getElementById('challengeStatus');
     status.classList.toggle('hidden', !c.solved);

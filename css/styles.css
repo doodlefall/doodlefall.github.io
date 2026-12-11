@@ -309,6 +309,10 @@ body:not([data-mode="menu"]) .game-ui {
     #challengeHint {
         display: none;
     }
+    /* the feeding meter keeps its words: the ring around the hole is the bar */
+    #challengeFeedBar {
+        display: none;
+    }
     #toastBanner {
         bottom: auto;
         top: 4.25rem;

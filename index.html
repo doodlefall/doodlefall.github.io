@@ -648,6 +648,14 @@
         <div id="challengePieces" class="flex items-center gap-1 shrink-0" title="Pieces left"></div>
         <span id="challengePickups" class="hidden text-sm leading-none text-amber-300 tracking-tight shrink-0" title="Star pickups"></span>
         <span id="challengeChimes" class="hidden text-xs font-semibold leading-none text-sky-300 font-mono-code shrink-0" title="Chimes rung"></span>
+        <!-- A feeding level's meter: what the black holes have eaten of what they must, or may (challenges/feeding.js) -->
+        <span id="challengeFeed" class="hidden items-center gap-1.5 text-[11px] font-semibold leading-none text-violet-300 font-mono-code shrink-0" title="What the black hole has eaten">
+            <i data-lucide="utensils" class="w-3.5 h-3.5"></i><span id="challengeFeedText"></span>
+            <span id="challengeFeedBar" class="relative w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <span id="challengeFeedFill" class="absolute inset-y-0 left-0 rounded-full bg-violet-400" style="width:0%"></span>
+                <span id="challengeFeedMark" class="hidden absolute inset-y-0 w-px bg-white/80"></span>
+            </span>
+        </span>
         <span class="flex items-center gap-1 text-[11px] font-mono-code text-sky-300 shrink-0" title="Time with gravity on">
             <i data-lucide="timer" class="w-3.5 h-3.5"></i><span id="challengeTime">0:00.0</span>
         </span>
