@@ -1,5 +1,6 @@
 // The pause menu over a level or the sandbox (Esc, or the menu button).
 import { restartChallenge, retryChallenge } from '../../challenges/challenge.js';
+import { feedingNote } from '../../challenges/feeding.js';
 import { leaveLevel } from './custom-play.js';
 import { state } from '../../core/state.js';
 import { PRESET_GROUPS, loadPresetContraption } from '../../scene/presets.js';
@@ -18,7 +19,8 @@ function presetPicker() {
         <div data-presets class="hidden flex-col gap-1.5">${groups}</div>`;
 }
 
-// What is special about this level, one short line each: its gravity, its chimes, rockets on W, tied ropes
+// What is special about this level, one short line each: its gravity, its chimes, what its black holes may
+// eat, rockets on W, tied ropes
 function levelNotes(c) {
     const level = c.level;
     const set = level.toolSettings || {};
@@ -30,6 +32,8 @@ function levelNotes(c) {
         notes.push(c.chimesInOrder ? 'Ring the chimes in order (1, 2, 3...), then reach the goal'
             : 'Ring every chime (♪ on the bar), then reach the goal');
     }
+    const feeding = feedingNote(c);
+    if (feeding) notes.push(feeding);
     const rockets = (c.tools && c.tools.includes('thruster')) || (c.levelThrusters && c.levelThrusters.length);
     if (rockets && set.thrusterAuto === false) notes.push('Hold W: fire rockets');
     if (c.tools && c.tools.includes('chain') && set.chainAnchor) notes.push('Ropes tie on to whatever their ends touch');

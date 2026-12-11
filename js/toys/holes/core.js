@@ -58,6 +58,8 @@ export const WELL_SAVED = [
 // The saved fields that are lengths or speeds: they stretch with the frame when a scene is fitted to the
 // world or a level to its play area
 export const WELL_LENGTHS = ['vx', 'vy'];
+// Fields a save leaves out at zero. Any other zero says something (spin 0: no swirl; jetAngle 0: to the right).
+const ZERO_IS_NOTHING = ['vx', 'vy', 'eaten', 'meals'];
 
 const HOOKS = ['beforeStep', 'afterStep', 'ate', 'added', 'removed', 'restored', 'drawUnder', 'drawOver', 'drawOnce'];
 const hooks = Object.fromEntries(HOOKS.map(name => [name, []]));
@@ -298,7 +300,7 @@ export function wellToSave(well, indexOfBody) {
     const out = {};
     WELL_SAVED.forEach(k => {
         const v = well[k];
-        if (v !== undefined && v !== null && v !== 0) out[k] = v;
+        if (v !== undefined && v !== null && !(v === 0 && ZERO_IS_NOTHING.includes(k))) out[k] = v;
     });
     out.x = well.x;
     out.y = well.y;
