@@ -28,7 +28,19 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
   ponds, loose sand, ice, strips, tunnels, props and the suspension bridge within the budgets (`build.js`).
-- `js/toys/`: bomb, gravity wells, portals, note blocks and rewind.
+  Ground a black hole has eaten: cutting a disc out of a shape (`clip.js`) and the earth under the strokes,
+  with the strokes rebuilt along its dug walls (`dig.js`).
+- `js/toys/`: bomb, black holes (`wells.js`: the pull, tides, biting and swallowing), portals, note blocks and
+  rewind.
+- `js/toys/holes/`: the black holes' model and behaviours. `core.js` says what a hole is: its fields, its
+  behaviours (traits), the hooks a behaviour fills in (before and after each step, on each meal, when a hole is
+  added, removed or rewound, and three drawing hooks), saving, Rewind and Retry. `size.js` works out every size
+  and pull, so a hole that grows grows in every way at once. Each behaviour is a module listed in `features.js`
+  (`life.js`, `motion.js`, `gun.js`, `feeds.js`, `jets.js`, `time.js`, `orbits.js`, `whirl.js`, `ground.js`), as
+  are the belly and spitting out (`belly.js`) and the sound (`voice.js`); `matter.js` makes the chunks and drops
+  that come out of a hole. A hole without a behaviour does exactly what holes always did: every behaviour that
+  touches the physics acts only on holes that have it. `js/render/holes.js` draws the holes and
+  `holes-lens.js` bends the picture around them (WebGL); feeding goals are in `js/challenges/feeding.js`.
 - `js/challenges/`: the levels, challenge mode and level packs.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
   codes and level previews.
@@ -77,6 +89,11 @@ sim.simDifferences(JSON.parse(localStorage.simBefore), sim.simFingerprints());  
 console.table(sim.simTimes());      // milliseconds per step in each scene: median, p95, slowest
 ```
 
+`js/dev/holelab.js` is the black holes' test bench: an empty stage stepped by hand (`reset`, `hole`, `box`,
+`drops`, `go`, `step`, `frame`), screenshots saved through a local helper server (`shot`), and `check()`, which
+fingerprints the benchmark scenes, the presets, a set of black hole scenes and every level with a hole
+against a saved baseline, to show that holes without the new behaviours still move exactly as before.
+
 Step times swing with whatever else the computer is doing, often by more than the change being measured, so
 don't compare a run from before a change with one from after. Serve a copy of the old code from a
 sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on them in turns.
@@ -107,6 +124,12 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   - **Road Trip**: a monster truck at the start of a landscape made with the Terrain tool: hills, a suspension
     bridge over a lava river, then dunes. Turn gravity on and drive with A / D (S brakes). It is the same
     every time.
+
+  The Black holes presets show the holes' behaviours (see Black hole behaviours):
+  - **Hole Shredder**: a hopper of mixed blocks feeds a growing black hole. It fires jets as it gorges, and one
+    burns down a wooden wall, while everything it eats pours out of a white hole as splinters, shards and drops.
+  - **Black Hole Zoo**: a water tank drains into a whirlpool, a hole patrols a rail through a crate stack, and two
+    drifting holes pull each other in and merge with a shockwave, then the bigger one goes after the rest.
 - **Esc** (or the menu button; the pause button in a level) pauses the game: resume, retry or restart the level,
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.
@@ -116,6 +139,10 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   The panel sets the selection's material, whether it is fixed in place, its bounciness, friction, weight and
   colour; every change is one Ctrl+Z. Drag a selected object to move the whole selection, and **Delete** removes
   it (Ctrl+Z brings it back). A jelly is selected whole; the golden ball and drops of liquid can't be selected.
+  Click a black or white hole's core to select the hole instead: its panel shows how hard it pulls now, how big
+  its core is and what it has eaten (with **Spit out**), and has the same controls as the Black Hole tool, so
+  changing its kind, strength, spin or behaviours changes the hole at once. Drag it to move it; Delete removes
+  it. A level's own holes can't be selected.
 - Cars: **D** / **→** drives right, **A** / **←** left (in the air they tilt the car instead), **S** / **↓** brakes, **H** honks.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** (or the rewind button) to run time backwards; the upright bar at the right edge scrubs the last 10 seconds, replays in slow motion, or resumes from any moment. In a level, **R** restarts the level instead (the same as its Restart button).
@@ -137,6 +164,12 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 
 - **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
 - **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. What is left wrapped around the core (a ring, a U, a block bitten through the middle) is pulled in by its nearest part, so nothing is left hovering around the hole. Pieces wedged against each other can still jam just outside the core, where no pull frees them: a hole with matter in its disc (220 px around it, less for a weak hole) and nothing to eat for half a second reaches out. A faint ring grows from it until it touches something, and it bites that where it is (a small piece goes whole), again and again until matter falls into its core once more. Things made of a material are torn apart before they reach the core (see below). Drag it around with the grab tool.
+  Its panel sets its strength, its spin (which way it swirls what it pulls: up is anticlockwise, 0 a straight
+  pull) and its behaviours (see Black hole behaviours below).
+- **Hole gun**: press, drag to aim and let go: a tiny black hole flies along the drag and eats a tunnel as wide
+  as itself through crates, blocks, lines, jelly, sand and water, then fizzles out. Power makes the shot bigger
+  and lets it fly further, and the aim line shows how far it will go. Fixed things and a level's golden ball are
+  safe from it. Up to six shots fly at once; in a level each shot costs a piece.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
@@ -302,11 +335,69 @@ core are drawn out along the pull, rubber and metal most. Broken pieces have rou
 cracked, a bright line flashes along each fresh crack, a stroke the core bites through is left with torn ends,
 and dust and splinters spiral into the core after it.
 
+### Black hole behaviours
+
+The Black Hole tool's panel has a chip for each behaviour a hole can have; point at one to read what it does.
+In the sandbox a new hole grows, reacts to its food and whirls liquid. In a level every behaviour is off unless
+the level hands it out, and a hole with none of them behaves exactly as black holes always have.
+
+- **Grows**: stronger and bigger with every meal (fifteen crates take a small hole to about double), up to four
+  times a small hole's strength, and back to its placed size over about 25 seconds once the food runs out. It
+  pulls harder, but no further: it can't grow its way through a whole scene.
+- **Evaporates**: after six seconds without a meal it starts to fade, flickers for its last few seconds, and goes
+  out in a flash that shoves whatever is near (after about 20 seconds at strength 1). A meal buys it time.
+- **Reacts to food**: swallowed TNT comes back up as a blast, and the hole is winded for a moment. Lava and
+  burning things make it glow hot, until wood near it catches fire; water and sand cool it. Ice frosts it over
+  and weakens its pull for a few seconds.
+- **Drifts**: throw it with the grab tool and it glides, bounces softly off the edges of the world, and is
+  pulled towards every other black hole (white holes push it away). Two black holes that meet merge into one
+  bigger hole, with a shockwave that shoves everything nearby; a black and a white hole cancel out in a flash.
+- **Feeds white hole**: what it swallows pours out of the nearest white hole in the pieces it was torn into: a
+  crate goes in, splinters come out, water comes out as water and burning things come out still burning. A
+  dotted arc shows which white hole it feeds; the finest dust never comes back.
+- **Jets**: feeding fast, it fires a bright beam both ways along its jet angle, longer and hotter the more it
+  eats. The beam shoves loose things along, sets wood alight, melts ice and sets off TNT, and stops at the first
+  fixed thing in its way. Two small nozzles show the axis while it waits.
+- **Slows time**: inside the faint dotted ring around it, things move, burn and count their fuses down slower,
+  down to a quarter speed at the core: a lit fuse parked there lasts four times as long.
+- **Clean orbits**: no drag and no swirl, so in zero gravity a ball thrown past with the right sideways speed
+  circles it for as long as you like; its spin swings things round the core instead of letting them drop in.
+  With gravity on, only tight orbits round a strong hole last.
+- **Whirlpool**: water, acid and lava wind into a spiral around it the way it spins and go down over a few
+  seconds instead of at once. Close in, water boils off as steam, acid spits sparks and lava glows yellow-hot.
+- **Eats ground**: it bites through walls, fixed shapes and terrain as well as loose things (never the world's
+  own walls and floor). Left standing, it slowly carves a crater as wide as its pull and then stops; set moving
+  (thrown, or on a rail), it cuts a tunnel straight through a hill. What it leaves stays fixed where it was, so
+  a hill top or a bridge tower can end up hanging in the air, and a pond drains away once its bank is bitten
+  through. Rewind and a level's Retry bring the eaten ground back; Reset Pose doesn't.
+
+More ways to use a hole:
+
+- **Rails**: after placing a hole, drag on at least 30 px before letting go: the hole patrols that rail back and
+  forth while gravity is on. Grabbing it moves the whole rail. In a level, only if the level allows rails (the
+  editor's hole settings have a switch for it).
+- **On a body**: drag the Joint tool (rod or spring) between a hole and an object to fix the hole to it, so a
+  pendulum, a car or a seesaw carries it around. Pull it off again with the grab tool.
+- **Where it will go**: while you hold something with the grab tool near a hole, a dotted line shows where it
+  would go for the next three seconds if you let go, with a pink ring where a hole would swallow it.
+- **What it ate**: every hole keeps a tally of what it swallowed, material by material. Select it to see the
+  list, and **Spit out** throws it all back as chunks and drops while the hole pushes like a white hole for a
+  second and a half.
+
+Every black hole shows how it is doing. Its disc takes the colour of what it has been eating (orange from lava,
+pale blue from ice, brown from wood) and fades back to purple; each gulp makes it flare, and its arcs turn the
+way it swirls matter, faster and brighter the harder it feeds. A hole with food circling out of reach dims,
+pants and draws faint rings in on its core; a white hole throbs when things crowd it. The picture bends around a
+black hole: terrain, lines, liquids and whatever passes behind it are drawn out around its dark middle, with a
+thin bright ring at the edge (off in low graphics). With sound on, black holes share a low drone that swells as
+matter falls in, every sizeable meal goes down with a sliding note, and an eaten note block sings its own note
+on the way down.
+
 ## Challenges
 
-Play (on the main menu) has ninety-five puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in nineteen packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
-total, then 8 more for each pack after that, up to 140 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+Play (on the main menu) has one hundred puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in twenty packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
+total, then 8 more for each pack after that, up to 148 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
@@ -336,6 +427,9 @@ The next ten packs each build on one more part of the game:
   goes through, a volcano to put out with water, and a stone wall to blow up.
 - **Grand Tour**: two or three tools in every level, from a raft and a rope to a craft flown through a portal
   with no gravity.
+- **Singularity**: what black holes have learnt since Event Horizon. Feed one until its jet burns a trapdoor,
+  cut two beams with the hole gun without overfeeding it, starve a hole that keeps eating its own water, slow a
+  fuse with a hole that slows time, and ride a hole along its rail without letting it eat a drop.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 
@@ -359,7 +453,12 @@ starts the clock and the pickups over.
 - Red spikes pop the ball. Press Retry to try again.
 - Some levels place their own black holes, white holes, portals and rockets; the eraser and the grab tool leave
   those alone.
-- The pause menu lists what is special about a level: its gravity, its chimes, rockets on W, ropes that tie on.
+- Some levels set a rule for their black holes: feed them enough before the goal counts, don't let them eat
+  too much (or any of one thing), or starve them until they are gone. A meter in the level bar and a thin ring
+  around each hole show where you stand. What all the black holes in the level eat counts together, holes you
+  place included.
+- The pause menu lists what is special about a level: its gravity, its chimes, what its black holes may eat,
+  rockets on W, ropes that tie on.
 - The ball is too dense for a black hole to swallow, so a black hole only pulls it.
 
 ## Level editor
@@ -375,7 +474,10 @@ level's own pieces at the top of the toolbar:
   material pieces, draw a platform with a material.
 
 **Settings** sets the title, the hint, the piece limit and par, which tools the player may use, what the player's
-pieces are made of and what the liquid tool pours, and which way gravity points. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
+pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
+(kind, strength, spin, behaviours) and hole gun are like, and what the black holes must eat: at least or no more
+than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
+they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
 the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only
 starts when the level has one ball and a goal zone, and the ball doesn't start inside the goal; the bar lists
 what is missing.
