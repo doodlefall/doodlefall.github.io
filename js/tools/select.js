@@ -1,12 +1,22 @@
 // The Select tool: click an object to select it, shift-click to add or drop one, drag across empty space
-// for a box that selects everything in it. Dragging a selected object moves the whole selection. The panel
-// (ui/select-panel.js) edits what is selected; every edit is one undo step.
+// for a box that selects everything in it. Dragging a selected object moves the whole selection. A black
+// or white hole can be selected too, one at a time and never together with objects: a click on its core
+// picks it even with an object under it, a click on the rest of it only where no object is in the way.
+// The panel (ui/select-panel.js) edits what is selected; every edit is one undo step.
 import { Body, Composite, world } from '../core/engine.js';
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { autoSaveScene } from '../scene/serialize.js';
+import { TRAIT_NAMES, markWellStart, removeWell } from '../toys/holes/core.js';
+import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
+
+const CORE_SLACK = 4; // px around a hole's core that still count as a click on it
+const GLOW_REACH = 1.5; // where no object is in the way, a click this many times a hole's size from its centre picks it
+const RING_GAP = 6; // px between a selected hole's glow and its selection ring
+const AIM_REACH = 2.6; // a jet's arrow reaches this many times the hole's size from its centre
+const AIM_TAIL = 1.5; // ...and the faint other half of the axis this many
 
 // What can be selected: not the arena walls, the golden ball, or single drops of liquid or sand
 function selectable(b) {
@@ -42,14 +52,21 @@ export function selection() {
     return state.selection;
 }
 
-export function setSelection(bodies) {
-    state.selection = bodies;
+function announce() {
     window.dispatchEvent(new CustomEvent('gravity-sketch:selection'));
 }
 
+export function setSelection(bodies) {
+    state.selection = bodies;
+    if (bodies.length > 0) dropHole(); // objects or a hole, never both
+    announce();
+}
+
 export function clearSelection() {
-    if (state.selection.length > 0 || state.selectDrag) {
+    if (state.selection.length > 0 || state.selectedHole || state.selectDrag) {
+        letGoOfHole(state.selectDrag);
         state.selectDrag = null;
+        dropHole();
         setSelection([]);
     }
 }
@@ -58,8 +75,180 @@ export function selectAll() {
     setSelection(withGroups(Composite.allBodies(world).filter(selectable)));
 }
 
+// ---- A selected hole ------------------------------------------------------------------------------
+
+// Not a level's own holes, and not a shot from the hole gun (gone in a moment)
+function holeSelectable(well) {
+    return !(well.levelLocked && state.challenge) && !well.shot;
+}
+
+// The hole a click at pt picks, the newest first. onCore: only a click on its core counts (what it takes
+// to win over an object under the pointer); otherwise anywhere on the hole as it is drawn, out to where
+// its glow fades.
+function holeAt(pt, onCore) {
+    const wells = state.attractors;
+    for (let i = wells.length - 1; i >= 0; i--) {
+        const well = wells[i];
+        if (!holeSelectable(well)) continue;
+        const r = onCore ? horizonOf(well) + CORE_SLACK : lookSizeOf(well) * GLOW_REACH;
+        if (Math.hypot(well.x - pt.x, well.y - pt.y) <= r) return well;
+    }
+    return null;
+}
+
+// The selected hole, or null: also once it has been erased, undone, eaten up by the simulation or
+// locked into a level
+export function selectedHole() {
+    const well = state.selectedHole;
+    if (!well) return null;
+    if (state.attractors.includes(well) && holeSelectable(well)) return well;
+    dropHole();
+    announce();
+    return null;
+}
+
+export function selectHole(well) {
+    if (state.selectedHole !== well) dropHole();
+    state.selectedHole = well;
+    state.selection = [];
+    announce();
+}
+
+function dropHole() {
+    endHoleEdit();
+    state.selectedHole = null;
+}
+
+// A hole stays in the hand while the Select tool drags it (toys/holes/core.js: held) and is put down
+// standing still, as dragged objects are: Select places a hole, the Grab tool is the one that throws it
+function letGoOfHole(drag) {
+    if (!drag || drag.mode !== 'hole' || !drag.moved) return;
+    const well = drag.well;
+    delete well.held;
+    if (well.vx) well.vx = 0;
+    if (well.vy) well.vy = 0;
+}
+
+// What the panel changes on a hole, and what a drag does. Everything else on it is the simulation's.
+const PANEL_FIELDS = ['mode', 'strength', 'swallow', 'spin', 'jetAngle', ...TRAIT_NAMES];
+const PLACE_FIELDS = ['x', 'y', 'anchorX', 'anchorY'];
+
+function holeFields(well, keys) {
+    const out = {};
+    keys.forEach(k => { if (well[k] !== undefined) out[k] = well[k]; });
+    return out;
+}
+
+// Sets the named fields as they are in `fields`; one that is missing there is taken off the hole
+function putHoleFields(well, keys, fields) {
+    keys.forEach(k => {
+        if (fields[k] === undefined) delete well[k];
+        else well[k] = fields[k];
+    });
+}
+
+// One change to the selected hole, as the panel's controls name it: 'mode', 'strength', 'swallow', 'spin',
+// 'jetAngle', or a trait's name with true or false. A field at its default is left off the hole (spin 1,
+// a trait that is off, a jet angle without jets), so a hole changed back to plain is exactly a plain hole.
+export function setHoleField(field, value) {
+    const well = selectedHole();
+    if (!well) return;
+    if (field === 'spin') {
+        if (value === 1) delete well.spin;
+        else well.spin = value;
+    } else if (field === 'jetAngle') {
+        if (well.jets) well.jetAngle = value;
+    } else if (TRAIT_NAMES.includes(field)) {
+        if (value) well[field] = true;
+        else delete well[field];
+        if (field === 'jets') {
+            if (!value) delete well.jetAngle;
+            else if (well.jetAngle === undefined) well.jetAngle = state.wellJetAngle;
+        }
+    } else {
+        well[field] = value;
+    }
+    // Changed while nothing moves, this is the hole Reset Pose and a level's Retry go back to
+    if (!state.gravityEnabled) markWellStart(well);
+}
+
+// An edit starts on the first change (a slider's first move, the first step of a drag) and is kept as
+// one undo step on the last (the release). It keeps only the fields that changed, out of the ones it is
+// about (the panel's, or for a drag the hole's place): undoing a new strength long after doesn't also
+// put the hole back where it stood then.
+let holePending = null;
+
+export function beginHoleEdit(fields = PANEL_FIELDS) {
+    const well = selectedHole();
+    if (holePending && (holePending.well !== well || holePending.fields !== fields)) endHoleEdit();
+    if (!well || holePending) return;
+    holePending = { well, fields, before: holeFields(well, fields) };
+}
+
+export function endHoleEdit() {
+    if (!holePending) return;
+    const { well, fields, before } = holePending;
+    holePending = null;
+    const after = holeFields(well, fields);
+    const keys = fields.filter(k => before[k] !== after[k]);
+    if (keys.length === 0) return;
+    state.actionHistory.push({ bodies: [], constraints: [], holeEdit: { well, keys, before, after } });
+    if (!state.gravityEnabled) markWellStart(well);
+    autoSaveScene();
+}
+
+function replayHoleEdit(edit, fields) {
+    putHoleFields(edit.well, edit.keys, fields);
+    if (!state.gravityEnabled) markWellStart(edit.well);
+    announce();
+}
+
+export function undoHoleEdit(entry) {
+    replayHoleEdit(entry.holeEdit, entry.holeEdit.before);
+}
+
+export function redoHoleEdit(entry) {
+    replayHoleEdit(entry.holeEdit, entry.holeEdit.after);
+}
+
+// Delete on a selected hole, as one undo step (scene/editing.js puts it back). False when none is selected.
+export function deleteSelectedHole() {
+    const well = selectedHole();
+    if (!well) return false;
+    clearSelection();
+    removeWell(well, 'erased');
+    state.actionHistory.push({ bodies: [], constraints: [], holeDeleted: well });
+    autoSaveScene();
+    return true;
+}
+
+// Moves the hole being dragged. One fixed to a body is moved on that body: its place there is kept from
+// the body's centre, unturned (toys/holes/core.js).
+function dragHole(well, dx, dy) {
+    well.x += dx;
+    well.y += dy;
+    const body = well.anchorBody;
+    if (!body) return;
+    const cos = Math.cos(-body.angle);
+    const sin = Math.sin(-body.angle);
+    const ox = well.x - body.position.x;
+    const oy = well.y - body.position.y;
+    well.anchorX = ox * cos - oy * sin;
+    well.anchorY = ox * sin + oy * cos;
+}
+
+// ---- The pointer ----------------------------------------------------------------------------------
+
 export function selectPointerDown(pt, shift) {
+    // Shift-click builds up a selection of objects: a hole is left out of that
+    const adding = shift && selection().length > 0;
     const hit = bodyAt(pt);
+    const hole = adding ? null : holeAt(pt, true) || (hit ? null : holeAt(pt, false));
+    if (hole) {
+        selectHole(hole);
+        state.selectDrag = { mode: 'hole', well: hole, last: pt, moved: false };
+        return;
+    }
     if (!hit) {
         state.selectDrag = { mode: 'box', start: pt, end: pt, add: shift };
         return;
@@ -89,6 +278,16 @@ export function selectPointerMove(pt) {
     const dy = pt.y - drag.last.y;
     if (dx === 0 && dy === 0) return;
     drag.last = pt;
+    if (drag.mode === 'hole') {
+        if (selectedHole() !== drag.well) return; // it went while it was being dragged
+        if (!drag.moved) {
+            beginHoleEdit(PLACE_FIELDS);
+            drag.well.held = true;
+        }
+        drag.moved = true;
+        dragHole(drag.well, dx, dy);
+        return;
+    }
     drag.moved = true;
     for (const b of selection()) {
         Body.setPosition(b, { x: b.position.x + dx, y: b.position.y + dy });
@@ -101,6 +300,12 @@ export function selectPointerUp() {
     const drag = state.selectDrag;
     state.selectDrag = null;
     if (!drag) return;
+    if (drag.mode === 'hole') {
+        letGoOfHole(drag);
+        endHoleEdit(); // the move is one undo step
+        if (drag.moved) announce();
+        return;
+    }
     if (drag.mode === 'move') {
         if (!drag.moved && drag.narrowTo && selection().length > drag.narrowTo.length) setSelection(drag.narrowTo);
         if (drag.moved) {
@@ -117,6 +322,9 @@ export function selectPointerUp() {
     const y0 = Math.min(drag.start.y, drag.end.y);
     const y1 = Math.max(drag.start.y, drag.end.y);
     const prev = drag.add ? selection() : [];
+    // A click or a box anywhere else lets go of a selected hole (with shift it adds to the objects, and
+    // a hole stays unless objects join)
+    if (!drag.add) dropHole();
     if (x1 - x0 < 4 && y1 - y0 < 4) {
         // A click on empty space drops the selection (shift-click keeps it)
         if (!drag.add) setSelection([]);
@@ -153,28 +361,72 @@ export function editSelection(fn) {
     beginEdit();
     selection().forEach(fn);
     endEdit();
-    window.dispatchEvent(new CustomEvent('gravity-sketch:selection'));
+    announce();
 }
 
 export function undoEdits(entry) {
     entry.edits.forEach(e => restoreProps(e.body, e.before));
-    window.dispatchEvent(new CustomEvent('gravity-sketch:selection'));
+    announce();
 }
 
 export function redoEdits(entry) {
     entry.edits.forEach(e => restoreProps(e.body, e.after));
-    window.dispatchEvent(new CustomEvent('gravity-sketch:selection'));
+    announce();
 }
 
-// ---- Drawing: a dashed box round each selected object, and the selection box being dragged ---------
+// ---- Drawing --------------------------------------------------------------------------------------
+
+// Where a hole of this size at (x, y) fires its jet: a dashed line along the jet's axis with an arrow at
+// the end it fires from (angle in degrees, 0 pointing right and -90 up). Also the Black Hole tool's ghost
+// (render/overlays.js).
+export function drawJetAim(x, y, size, angle, color) {
+    const a = (angle * Math.PI) / 180;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const tip = size * AIM_REACH;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 6]);
+    ctx.beginPath();
+    ctx.moveTo(x + cos * size, y + sin * size);
+    ctx.lineTo(x + cos * (tip - 8), y + sin * (tip - 8));
+    ctx.stroke();
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(x - cos * size, y - sin * size);
+    ctx.lineTo(x - cos * size * AIM_TAIL, y - sin * size * AIM_TAIL);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + cos * tip, y + sin * tip);
+    ctx.lineTo(x + cos * (tip - 11) - sin * 6, y + sin * (tip - 11) + cos * 6);
+    ctx.lineTo(x + cos * (tip - 11) + sin * 6, y + sin * (tip - 11) - cos * 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+// A dashed box round each selected object, a ring round a selected hole (with its jet's aim), and the
+// selection box being dragged
 export function drawSelection() {
-    const sel = state.activeTool === 'select' ? selection() : [];
+    const active = state.activeTool === 'select';
+    const sel = active ? selection() : [];
+    const hole = active ? selectedHole() : null;
     const drag = state.selectDrag;
-    if (sel.length === 0 && !(drag && drag.mode === 'box')) return;
+    if (sel.length === 0 && !hole && !(drag && drag.mode === 'box')) return;
     ctx.save();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = 'rgba(56,189,248,0.95)';
     ctx.setLineDash([5, 4]);
+    if (hole) {
+        const size = lookSizeOf(hole);
+        ctx.beginPath();
+        ctx.arc(hole.x, hole.y, size + RING_GAP, 0, Math.PI * 2);
+        ctx.stroke();
+        if (hole.jets && hole.mode === 'pull') drawJetAim(hole.x, hole.y, size + RING_GAP, hole.jetAngle || 0, 'rgba(56,189,248,0.95)');
+    }
     // A jelly gets one box round all its beads
     const boxes = [];
     const inJelly = new Set();

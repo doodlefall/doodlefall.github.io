@@ -1,13 +1,28 @@
 // The Select tool's panel: what is selected, and its material, fixed or loose, bounce, friction, weight
 // and colour. A setting the selected objects don't share shows "mixed" until it is set for all of them.
+// With a hole selected it is that hole's panel instead: what the hole is now (holes grow), the controls
+// the Black Hole tool has (ui/hole-panel.js builds both), set to this hole and changing it at once, and
+// what it has eaten.
+import { state } from '../core/state.js';
+import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
 import { setBounce, setColor, setFixed, setFriction, setMaterial, setWeight, weightOf } from '../physics/body-props.js';
 import { removeBodies } from '../scene/editing.js';
-import { beginEdit, clearSelection, editSelection, endEdit, selectAll, selection } from '../tools/select.js';
+import { autoSaveScene } from '../scene/serialize.js';
+import {
+    beginEdit, beginHoleEdit, clearSelection, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
+    selectedHole, selection, setHoleField
+} from '../tools/select.js';
+import { bellyOf, spitOut } from '../toys/holes/belly.js';
+import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
+import { makeHoleControls } from './hole-panel.js';
 import { showToast } from './toast.js';
 
 const CHIP_ON = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
 const CHIP_OFF = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
+const HOLE_REFRESH_MS = 300; // how often a selected hole's panel catches up with the simulation
+const BELLY_ROWS = 6; // kinds of food listed before "and more"
+const STEPS_PER_SECOND = 60;
 const $ = id => document.getElementById(id);
 
 // The one value every selected body shares, or undefined when they differ
@@ -34,14 +49,133 @@ const SLIDERS = [
     }
 ];
 
+function show(el, on) {
+    el.classList.toggle('hidden', !on);
+    el.classList.toggle('flex', on);
+}
+
+// ---- A selected hole ------------------------------------------------------------------------------
+
+let holeControls = null;
+let holeTimer = null;
+let shownNow = ''; // what the "now" rows and the food list were built from: rebuilt only when it changes
+let shownBelly = '';
+
+// The hole controls show the selected hole and change it (tools/select.js keeps each change as an undo step)
+const holeSource = {
+    read() {
+        const well = selectedHole();
+        if (!well) return null;
+        return {
+            mode: well.mode, strength: well.strength, swallow: !!well.swallow, spin: spinOf(well),
+            jetAngle: well.jetAngle === undefined ? state.wellJetAngle : well.jetAngle,
+            traits: well // a hole carries its traits as fields of its own
+        };
+    },
+    write: setHoleField,
+    begin: () => beginHoleEdit(),
+    end: () => {
+        endHoleEdit();
+        refreshHole();
+    }
+};
+
+const LIQUIDS = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋' };
+
+// A meal's material as the player knows it: [emoji, name]
+function foodName(material) {
+    if (MATERIALS[material]) return [MATERIALS[material].emoji, MATERIALS[material].label];
+    if (FLUID_TYPES[material]) return [LIQUIDS[material] || '💧', material[0].toUpperCase() + material.slice(1)];
+    return ['✨', material === 'plain' ? 'Plain' : String(material)];
+}
+
+const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const round2 = v => String(Math.round(v * 100) / 100);
+const area = v => `${Math.round(v).toLocaleString('en-US')} px²`;
+
+// What the hole is now: its pull and core follow what it has grown to, not the strength it was made with
+function nowRows(well) {
+    const black = well.mode === 'pull';
+    const power = powerOf(well);
+    const grown = power - well.strength;
+    const rows = [[
+        black ? 'Pull now' : 'Push now',
+        `${round2(power)}x${Math.abs(grown) > 0.005 ? ` (made ${round2(well.strength)}x, ${grown > 0 ? 'grown' : 'shrunk'} ${round2(Math.abs(grown))})` : ''}`
+    ]];
+    if (black) {
+        rows.push(['Core', `${Math.round(horizonOf(well))} px radius`]);
+        const meals = well.meals || 0;
+        rows.push(['Eaten', meals > 0 ? `${meals} bite${meals === 1 ? '' : 's'}, ${area(well.eaten || 0)}` : 'nothing yet']);
+    }
+    const speed = Math.hypot(well.vx || 0, well.vy || 0) * STEPS_PER_SECOND;
+    if (well.anchorBody) rows.push(['Rides on', 'an object: it goes where that goes']);
+    else if (speed >= 1) rows.push(['Moving', `${Math.round(speed)} px a second`]);
+    return rows;
+}
+
+function bellyRows(well) {
+    if (well.mode !== 'pull') return '<li class="text-zinc-500">A white hole eats nothing.</li>';
+    const belly = bellyOf(well) || [];
+    // Empty after it has eaten: it was spat out, or what it ate was not the kind that can come back
+    if (belly.length === 0) return `<li class="text-zinc-500">${(well.meals || 0) > 0 ? 'Nothing left to spit out.' : 'Nothing yet.'}</li>`;
+    const total = belly.reduce((sum, food) => sum + (food.area || 0), 0);
+    const rows = belly.slice(0, BELLY_ROWS).map(food => {
+        const [emoji, name] = foodName(food.material);
+        const share = total > 0 ? `${Math.round(((food.area || 0) / total) * 100)}%` : '';
+        return `<li class="flex items-center gap-1.5" title="${escapeHtml(name)}: ${food.count} eaten, ${area(food.area || 0)}">
+            <span class="w-4 text-center">${emoji}</span><span class="flex-1 truncate">${escapeHtml(name)}</span>
+            <span class="font-mono-code text-zinc-400">×${food.count}</span>
+            <span class="w-9 text-right font-mono-code text-purple-300">${share}</span></li>`;
+    });
+    if (belly.length > BELLY_ROWS) rows.push(`<li class="text-zinc-500">and ${belly.length - BELLY_ROWS} more</li>`);
+    return rows.join('');
+}
+
+// The hole's part of the panel, as the hole is now. Runs on a timer while one is selected: the simulation
+// feeds, grows and moves it, and Rewind or Retry put it back.
+function refreshHole() {
+    const well = selectedHole();
+    if (!well) return;
+    $('selectCount').textContent = well.mode === 'push' ? 'White hole' : 'Black hole';
+    holeControls.sync();
+    const now = nowRows(well).map(([name, value]) => `<dt class="text-zinc-500">${name}</dt><dd class="text-zinc-200">${escapeHtml(value)}</dd>`).join('');
+    if (now !== shownNow) {
+        shownNow = now;
+        $('selectHoleNow').innerHTML = now;
+    }
+    const belly = bellyRows(well);
+    if (belly !== shownBelly) {
+        shownBelly = belly;
+        $('selectHoleBelly').innerHTML = belly;
+    }
+    $('selectHoleSpitBtn').disabled = well.mode !== 'pull' || (bellyOf(well) || []).length === 0;
+}
+
+function watchHole(on) {
+    if (on && !holeTimer) holeTimer = setInterval(refreshHole, HOLE_REFRESH_MS);
+    else if (!on && holeTimer) {
+        clearInterval(holeTimer);
+        holeTimer = null;
+    }
+}
+
+// ---- The panel ------------------------------------------------------------------------------------
+
 function refresh() {
-    const sel = selection();
-    const none = sel.length === 0;
-    $('selectCount').textContent = none ? '' : `${sel.length} selected`;
+    const hole = selectedHole();
+    const sel = hole ? [] : selection();
+    const none = !hole && sel.length === 0;
+    $('selectCount').textContent = none || hole ? '' : `${sel.length} selected`;
     $('selectEmpty').classList.toggle('hidden', !none);
-    const props = $('selectProps');
-    props.classList.toggle('hidden', none);
-    props.classList.toggle('flex', !none);
+    show($('selectProps'), sel.length > 0);
+    show($('selectHole'), !!hole);
+    show($('selectActions'), !none);
+    watchHole(!!hole);
+    if (hole) {
+        refreshHole();
+        $('selectHint').textContent = 'Changes apply at once. Drag the hole to move it; Ctrl+Z undoes a change.';
+        return;
+    }
     if (none) return;
 
     const material = shared(sel, b => b.customMeta.material || null);
@@ -76,6 +210,12 @@ function refresh() {
 }
 
 export function deleteSelection() {
+    const hole = selectedHole();
+    if (hole) {
+        const name = hole.mode === 'push' ? 'white hole' : 'black hole';
+        if (deleteSelectedHole()) showToast(`Deleted the ${name}`);
+        return;
+    }
     const sel = selection();
     if (sel.length === 0) return;
     const n = removeBodies(sel);
@@ -121,6 +261,16 @@ export function initSelectPanel() {
         selection().filter(b => !b.customMeta.material).forEach(b => setColor(b, color.value));
     });
     color.addEventListener('change', () => endEdit());
+
+    holeControls = makeHoleControls($('selectHoleControls'), holeSource);
+    $('selectHoleSpitBtn').addEventListener('click', () => {
+        const well = selectedHole();
+        if (!well) return;
+        const n = spitOut(well);
+        showToast(n > 0 ? `Spat out ${n} thing${n === 1 ? '' : 's'}` : 'It has nothing to spit out');
+        if (n > 0) autoSaveScene();
+        refreshHole();
+    });
 
     $('selectDeselectBtn').addEventListener('click', () => clearSelection());
     $('selectDeleteBtn').addEventListener('click', deleteSelection);

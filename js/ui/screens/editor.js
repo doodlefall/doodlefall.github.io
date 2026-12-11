@@ -12,6 +12,7 @@ import { clearCanvas } from '../../scene/editing.js';
 import { setEditorSaver } from '../../scene/serialize.js';
 import { goTo, renameBase } from '../screens.js';
 import { openLevelPlay } from './custom-play.js';
+import { PLAIN_HOLE_SETTINGS, holeInWords, makeHoleControls, settingsSource } from '../hole-panel.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
 import { MATERIALS, MATERIAL_NAMES } from '../../physics/materials.js';
@@ -123,6 +124,23 @@ function settingsHtml() {
                     </div>
                     <div data-tool-grid class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${tools}</div>
                     <span class="text-[10px] text-zinc-500">Grab and the eraser are always allowed and cost nothing.</span>
+                </div>
+                <details data-hole-section class="group">
+                    <summary class="flex items-center justify-between gap-3 list-none [&::-webkit-details-marker]:hidden cursor-pointer text-xs font-semibold text-zinc-300">
+                        <span class="shrink-0">The player's black holes</span>
+                        <span class="flex items-center gap-1 min-w-0 font-normal text-zinc-400">
+                            <span data-hole-summary class="truncate"></span>${icon('chevron-down', 'w-3.5 h-3.5 shrink-0 transition-transform group-open:rotate-180')}
+                        </span>
+                    </summary>
+                    <div data-hole-controls class="flex flex-col gap-2 mt-2 p-2.5 rounded-xl bg-black/30 border border-white/5"></div>
+                    <span class="block mt-1.5 text-[10px] leading-snug text-zinc-500">What the Black Hole tool makes for the player. The holes you place yourself keep what you gave them.</span>
+                </details>
+                <div data-gun-section class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-semibold text-zinc-300">The player's hole gun: power</span>
+                        <span data-gun-value class="text-xs font-mono-code text-purple-300"></span>
+                    </div>
+                    <input data-gun-power type="range" min="0.4" max="3" step="0.1" aria-label="Hole gun power">
                 </div>
                 <button data-close class="${BTN_PRIMARY}">Done</button>
             </div>
@@ -261,6 +279,9 @@ export const editorScreen = {
                 modal.querySelectorAll('[data-tool-choice]').forEach(cb => {
                     cb.checked = any || meta.tools.includes(cb.dataset.toolChoice);
                 });
+                // The hole settings show only while the player has the tool they are for
+                modal.querySelector('[data-hole-section]').classList.toggle('hidden', !any && !meta.tools.includes('blackhole'));
+                modal.querySelector('[data-gun-section]').classList.toggle('hidden', !any && !meta.tools.includes('holegun'));
             };
             modal.querySelectorAll('[data-field]').forEach(input => {
                 input.value = meta[input.dataset.field] || '';
@@ -290,6 +311,33 @@ export const editorScreen = {
                     scheduleSave();
                 });
             });
+            // The holes the player's Black Hole tool makes and the hole gun's power: the same controls as the
+            // tool's own panel, kept in the level's tool settings. Only what differs from a plain hole is
+            // kept, so a level that leaves them alone says nothing about holes, as levels always have.
+            const holeSetting = key => (meta.toolSettings && key in meta.toolSettings ? meta.toolSettings[key] : PLAIN_HOLE_SETTINGS[key]);
+            const keepHoleSetting = (key, value) => {
+                const next = { ...(meta.toolSettings || {}) };
+                if (JSON.stringify(value) === JSON.stringify(PLAIN_HOLE_SETTINGS[key])) delete next[key];
+                else next[key] = value;
+                meta.toolSettings = Object.keys(next).length > 0 ? next : null;
+                showHoles();
+                scheduleSave();
+            };
+            const holes = settingsSource(holeSetting, keepHoleSetting);
+            const showHoles = () => { modal.querySelector('[data-hole-summary]').textContent = holeInWords(holes.read()); };
+            makeHoleControls(modal.querySelector('[data-hole-controls]'), holes);
+            showHoles();
+            // Folded away until asked for, unless this level has set its holes up
+            modal.querySelector('[data-hole-section]').open = Object.keys(PLAIN_HOLE_SETTINGS)
+                .some(key => key !== 'gunPower' && meta.toolSettings && key in meta.toolSettings);
+            const gun = modal.querySelector('[data-gun-power]');
+            const showGun = () => { modal.querySelector('[data-gun-value]').textContent = `${holeSetting('gunPower').toFixed(1)}x`; };
+            gun.value = holeSetting('gunPower');
+            gun.addEventListener('input', () => {
+                keepHoleSetting('gunPower', parseFloat(gun.value));
+                showGun();
+            });
+            showGun();
             modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
                 meta.gravityDir = b.dataset.gravity;
                 changed();

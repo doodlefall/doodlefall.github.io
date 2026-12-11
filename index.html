@@ -462,37 +462,10 @@
             <!-- Gravity Well Sub-options -->
             <div id="blackholeOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Gravity Well</label>
-                <div class="grid grid-cols-2 gap-1.5">
-                    <button data-wellmode="pull" class="well-mode-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">🕳️ Black Hole</button>
-                    <button data-wellmode="push" class="well-mode-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">✨ White Hole</button>
-                </div>
-                <div class="flex justify-between items-center pt-1">
-                    <span class="text-xs text-zinc-300">Strength</span>
-                    <span id="wellStrengthVal" class="text-xs font-mono-code text-purple-300">1.0x</span>
-                </div>
-                <input id="wellStrengthSlider" type="range" min="0.3" max="3" step="0.1" value="1.0">
-                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
-                    <span class="text-xs text-zinc-300">Swallow What Falls In</span>
-                    <input id="wellSwallowToggle" type="checkbox" checked class="sr-only peer">
-                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-purple-500"></div>
-                </label>
-                <div class="flex justify-between items-center pt-1">
-                    <span class="text-xs text-zinc-300">Spin</span>
-                    <span id="wellSpinVal" class="text-xs font-mono-code text-purple-300">1.0x</span>
-                </div>
-                <input id="wellSpinSlider" type="range" min="-2" max="2" step="0.1" value="1">
-                <!-- What the hole does besides pulling: one chip per trait (js/ui/hole-panel.js) -->
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 pt-1">Behaviour</span>
-                <div id="wellTraits" class="grid grid-cols-2 gap-1"></div>
-                <p id="wellTraitHint" class="text-[10px] text-zinc-400 leading-snug"></p>
-                <div id="wellJetRow" class="hidden flex-col gap-2">
-                    <div class="flex justify-between items-center">
-                        <span class="text-xs text-zinc-300">Jet Angle</span>
-                        <span id="wellJetVal" class="text-xs font-mono-code text-purple-300">90°</span>
-                    </div>
-                    <input id="wellJetSlider" type="range" min="-180" max="180" step="5" value="-90">
-                </div>
-                <p class="text-[10px] text-zinc-400 leading-snug">Click to place, Shift-click for the opposite kind. Wells start pulling once gravity is on.</p>
+                <!-- Kind, strength, swallowing, spin, one chip per behaviour and the jet angle: js/ui/hole-panel.js
+                     builds them here, and again in the Select tool's panel for a hole that is already placed -->
+                <div id="wellControls" class="flex flex-col gap-2"></div>
+                <p class="text-[10px] text-zinc-400 leading-snug">Click to place, Shift-click for the opposite kind. Wells start pulling once gravity is on. The Select tool changes a hole that is already placed.</p>
             </div>
 
             <!-- Hole Gun Sub-options -->
@@ -519,7 +492,7 @@
                     <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Selection</label>
                     <span id="selectCount" class="text-[11px] font-mono-code text-sky-300"></span>
                 </div>
-                <p id="selectEmpty" class="text-[10px] text-zinc-400 leading-snug">Nothing selected. Click an object, shift-click to add more, or drag a box across several.</p>
+                <p id="selectEmpty" class="text-[10px] text-zinc-400 leading-snug">Nothing selected. Click an object or a hole, shift-click to add more objects, or drag a box across several.</p>
                 <div id="selectProps" class="hidden flex-col gap-2">
                     <span class="text-xs text-zinc-300">Material</span>
                     <div id="selectMaterials" class="grid grid-cols-5 gap-1"></div>
@@ -547,6 +520,19 @@
                         <span id="selectColorLabel" class="text-xs text-zinc-300">Colour</span>
                         <input id="selectColor" type="color" value="#38bdf8" class="w-10 h-6 rounded bg-transparent cursor-pointer" aria-label="Colour of the selection">
                     </label>
+                </div>
+                <!-- A selected black or white hole: what it is now, the hole controls (js/ui/hole-panel.js builds
+                     them into selectHoleControls) and what it has eaten -->
+                <div id="selectHole" class="hidden flex-col gap-2">
+                    <dl id="selectHoleNow" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1.5 rounded-lg bg-white/5 text-[11px] leading-snug"></dl>
+                    <div id="selectHoleControls" class="flex flex-col gap-2"></div>
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">What it ate</span>
+                        <button id="selectHoleSpitBtn" type="button" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-white/5" title="Throw everything it has eaten back out">Spit out</button>
+                    </div>
+                    <ul id="selectHoleBelly" class="flex flex-col gap-0.5 text-[11px] text-zinc-300"></ul>
+                </div>
+                <div id="selectActions" class="hidden flex-col gap-2">
                     <div class="grid grid-cols-2 gap-1.5 pt-1">
                         <button id="selectDeselectBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer">Deselect</button>
                         <button id="selectDeleteBtn" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-red-500/70 hover:bg-red-500 text-white cursor-pointer" title="Delete (or Backspace)">Delete</button>

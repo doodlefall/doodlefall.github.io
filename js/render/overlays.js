@@ -3,6 +3,8 @@ import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { mirrorPath, mirrorsOf } from '../input/pointer.js';
 import { carLayout, carPlacement } from '../tools/car.js';
+import { drawJetAim } from '../tools/select.js';
+import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 import { drawTerrainGhost } from './terrain.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 
@@ -118,11 +120,22 @@ export function drawInteractivePreviewsAndParticles() {
         } else if (state.activeTool === 'car') {
             drawCarGhost(gp, gp);
         } else if (state.activeTool === 'blackhole') {
+            // The hole a click would place: as big as it will be drawn, with the core that swallows inside
+            // it and, for one with jets, where they will fire
             const pull = (state.wellMode === 'pull') !== state.shiftHeld;
-            ctx.strokeStyle = pull ? 'rgba(192,132,252,0.7)' : 'rgba(165,243,252,0.7)';
+            const made = { strength: state.wellStrength };
+            const color = pull ? 'rgba(192,132,252,0.7)' : 'rgba(165,243,252,0.7)';
+            ctx.strokeStyle = color;
             ctx.beginPath();
-            ctx.arc(gp.x, gp.y, 26 + state.wellStrength * 12, 0, Math.PI * 2);
+            ctx.arc(gp.x, gp.y, lookSizeOf(made), 0, Math.PI * 2);
             ctx.stroke();
+            if (pull) {
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.arc(gp.x, gp.y, horizonOf(made), 0, Math.PI * 2);
+                ctx.stroke();
+                if (state.wellTraits && state.wellTraits.jets) drawJetAim(gp.x, gp.y, lookSizeOf(made), state.wellJetAngle, color);
+            }
         }
         ctx.restore();
     }
