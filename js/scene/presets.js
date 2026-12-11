@@ -34,6 +34,13 @@ export const PRESET_GROUPS = [
             ['acidLab', 'Acid Lab'],
             ['roadTrip', 'Road Trip']
         ]
+    },
+    {
+        title: 'Black holes',
+        presets: [
+            ['shredder', 'Hole Shredder'],
+            ['holeZoo', 'Black Hole Zoo']
+        ]
     }
 ];
 

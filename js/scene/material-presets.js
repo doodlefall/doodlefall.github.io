@@ -239,9 +239,84 @@ export const MATERIAL_PRESETS = {
     }
 };
 
+// The black hole showcases: holes with the newer behaviours (toys/holes/), each doing its thing at once
+export const HOLE_PRESETS = {
+    // A hopper of mixed blocks feeds a growing black hole. Feeding fast, it fires jets sideways: one burns
+    // down a wooden wall, the other hits stone. Everything it eats pours out of the white hole across the
+    // way as splinters, shards, grit and drops, into a basin.
+    shredder: {
+        toast: 'Loaded Hole Shredder — Turn On Gravity: blocks go in, splinters come out of the white hole!',
+        build() {
+            const K = kit(P);
+            const mix = ['wood', 'stone', 'glass', 'ice', 'metal', 'wood', 'rubber', 'coal'];
+            const bodies = [
+                // The hopper, open at the bottom over the hole
+                K.plank([[-500, -330], [-500, -250], [-360, -120]], 'stone', true, 16),
+                K.plank([[-100, -330], [-100, -250], [-240, -120]], 'stone', true, 16),
+                // What the jets hit: stone on the left, a wooden wall on the right
+                K.plank([[-700, -40], [-700, 200]], 'stone', true, 18),
+                K.plank([[40, -60], [40, 220]], 'wood', true, 20),
+                // The basin under the white hole, out to the world's edge
+                K.plank([[200, 140], [200, 300], [800, 300]], 'stone', true, 16)
+            ];
+            for (let row = 0; row < 3; row++) {
+                for (let i = 0; i < 6; i++) {
+                    const m = mix[(row * 6 + i) % mix.length];
+                    bodies.push(m === 'rubber' ? ball(-420 + i * 40, -280 - row * 44, 17, m)
+                        : K.block(-420 + i * 40, -280 - row * 44, 34, 34, m));
+                }
+            }
+            bodies.push(...K.pool(-440, -420, -160, -400, 'water'));
+            return {
+                bodies,
+                wells: [
+                    { x: -300, y: 60, strength: 1, grows: true, feeds: true, jets: true, jetAngle: 0 },
+                    { x: 410, y: -60, mode: 'push', strength: 0.5 }
+                ]
+            };
+        }
+    },
+
+    // Three holes with three habits. A water tank drains into a whirlpool and winds round it, steaming. A
+    // hole patrols a rail through a stack of crates and mows it down. Two drifting holes pull each other
+    // in and merge with a shockwave that scatters a heap of balls; the bigger hole then goes looking for
+    // the others.
+    holeZoo: {
+        toast: 'Loaded Black Hole Zoo — Turn On Gravity: a whirlpool, a patrol and a merger!',
+        build() {
+            const K = kit(P);
+            const bodies = [
+                // The water tank, with a gap in its floor
+                K.plank([[-700, -330], [-700, -200], [-580, -170]], 'stone', true, 14),
+                K.plank([[-420, -330], [-420, -200], [-540, -170]], 'stone', true, 14),
+                ...K.pool(-688, -320, -432, -210, 'water'),
+                // The crate stack on its shelf, with the patrolling hole's rail through it
+                K.plank([[-260, 330], [240, 330]], 'stone', true, 16)
+            ];
+            for (let row = 0; row < 4; row++) {
+                for (let i = 0; i < 9; i++) bodies.push(K.crate(-220 + i * 50, 296 - row * 46, 44, 42));
+            }
+            // A heap of balls between the two drifting holes
+            bodies.push(K.plank([[330, 300], [700, 300]], 'stone', true, 14));
+            for (let i = 0; i < 14; i++) {
+                bodies.push(ball(360 + (i % 7) * 46, 270 - Math.floor(i / 7) * 40, 16, i % 2 ? 'rubber' : 'metal'));
+            }
+            return {
+                bodies,
+                wells: [
+                    { x: -560, y: 90, strength: 1.1, whirls: true },
+                    { x: -240, y: 210, strength: 0.7, railX: 460, railY: 0, railSpeed: 1.2 },
+                    { x: 450, y: -40, strength: 0.8, drifts: true },
+                    { x: 590, y: -40, strength: 1, drifts: true }
+                ]
+            };
+        }
+    }
+};
+
 // Build a material preset into the world: returns the bodies and constraints, and places its black holes
 export function buildMaterialPreset(name) {
-    const preset = MATERIAL_PRESETS[name];
+    const preset = MATERIAL_PRESETS[name] || HOLE_PRESETS[name];
     if (!preset) return null;
     const { bodies, wells = [] } = preset.build();
     wells.forEach(w => {
