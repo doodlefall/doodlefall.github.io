@@ -134,7 +134,8 @@ function stretchNearWell(b, meta) {
     if (state.attractors.length === 0 || b.isStatic || meta.isHero) return null;
     let best = null;
     for (const well of state.attractors) {
-        if (well.mode !== 'pull') continue;
+        // (a shot from the hole gun bores through things: it doesn't draw them out)
+        if (well.mode !== 'pull' || well.shot) continue;
         const horizon = horizonOf(well);
         const dx = well.x - b.position.x;
         const dy = well.y - b.position.y;
