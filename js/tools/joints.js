@@ -1,9 +1,37 @@
-// Creating joints, motors and breakable links between two bodies.
+// Creating joints, motors and breakable links between two bodies, and fixing a hole to a body.
+import { isLockedInChallenge } from '../challenges/challenge.js';
 import { Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
+import { fixHoleToBody, holeAt } from '../toys/holes/motion.js';
 import { getNextColor } from '../ui/colors.js';
 import { showToast } from '../ui/toast.js';
+
+const MIN_JOINT_LENGTH = 10; // px: a shorter drag makes nothing
+
+// A rod or spring dragged between a body and a black or white hole doesn't join the two: it fixes the hole
+// to the body, which carries it from then on (toys/holes/motion.js). An end is on a hole when it is on the
+// hole's core and not on a second body, so two bodies are joined as always, even across a hole. One body
+// with both ends on it and one of them on a hole (the hole sits on the body) carries that hole too.
+// In a level, the level's own holes and pieces stay as they are. True if the drag was about a hole.
+function fixedHoleInstead(start, endPt, endBody) {
+    if (Math.hypot(endPt.x - start.x, endPt.y - start.y) < MIN_JOINT_LENGTH) return false;
+    const startBody = start.body;
+    if (startBody && endBody && startBody !== endBody) return false;
+    const body = startBody || endBody;
+    if (!body || (body.customMeta && (body.customMeta.isFluid || body.customMeta.isArenaBound))) return false;
+    let well;
+    if (!endBody) well = holeAt(endPt);
+    else if (!startBody) well = holeAt(start);
+    else well = holeAt(endPt) || holeAt(start);
+    if (!well) return false;
+    if (isLockedInChallenge(body)) {
+        showToast('A piece of the level can’t carry a hole');
+        return true;
+    }
+    fixHoleToBody(well, body);
+    return true;
+}
 
 export function finalizeJointCreation(start, endPt) {
     const jType = state.jointType;
@@ -76,6 +104,7 @@ export function finalizeJointCreation(start, endPt) {
 
     // Rigid Rod or Elastic Spring between start & endPt
     const endBody = getUserBodyAtPoint(endPt, true);
+    if (fixedHoleInstead(start, endPt, endBody)) return;
     const bodyA = start.body;
     const bodyB = endBody;
 
@@ -89,7 +118,7 @@ export function finalizeJointCreation(start, endPt) {
     }
 
     const dist = Math.hypot(endPt.x - start.x, endPt.y - start.y);
-    if (dist < 10) return;
+    if (dist < MIN_JOINT_LENGTH) return;
 
     if (bodyA && bodyB) {
         linkCollisionGroups(bodyA, bodyB);
