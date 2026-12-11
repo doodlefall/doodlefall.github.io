@@ -8,6 +8,7 @@ import { LIFTOFF } from './levels/liftoff.js';
 import { MUSIC_BOX } from './levels/music-box.js';
 import { OFF_ROAD } from './levels/off-road.js';
 import { ROPE_PULLEY } from './levels/rope-pulley.js';
+import { SINGULARITY } from './levels/singularity.js';
 import { SKETCHBOOK } from './levels/sketchbook.js';
 import { STUNT_SHOW } from './levels/stunt-show.js';
 import { TOPSY_TURVY } from './levels/topsy-turvy.js';
@@ -1209,5 +1210,5 @@ const FIRST_PACKS = [
 
 export const CHALLENGES = [
     ...FIRST_PACKS, ...WATER_SAND, ...SKETCHBOOK, ...ROPE_PULLEY, ...JELLY_JAM, ...LIFTOFF, ...TOPSY_TURVY,
-    ...MUSIC_BOX, ...OFF_ROAD, ...STUNT_SHOW, ...GRAND_TOUR
+    ...MUSIC_BOX, ...OFF_ROAD, ...STUNT_SHOW, ...GRAND_TOUR, ...SINGULARITY
 ];
