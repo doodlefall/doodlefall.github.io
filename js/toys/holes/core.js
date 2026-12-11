@@ -185,8 +185,8 @@ export function holesBeforeStep(bodies) {
         const well = wells[i];
         if (well.anchorBody) followAnchor(well);
         else if ((well.vx || well.vy) && !well.held) {
-            well.x += well.vx;
-            well.y += well.vy;
+            well.x += well.vx || 0;
+            well.y += well.vy || 0;
         }
         if (well.life > 0 && --well.life <= 0) removeWell(well, 'spent');
     }
