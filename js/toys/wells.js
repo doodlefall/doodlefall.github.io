@@ -1,5 +1,4 @@
 // Black holes and white holes.
-import { playFxNote } from '../audio/audio.js';
 import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
@@ -598,7 +597,6 @@ function biteBody(b, well, horizon, reach = horizon) {
     }
     breakDebris(name, where, dust, well, 0.45);
     burstSparks(well.x, well.y, 6, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
-    playFxNote('A2', 0.45, 120);
     noteMeal(well, fixed ? fixedMeal(b, bitten) : b, bitten, where, true);
     return true;
 }
@@ -936,6 +934,6 @@ export function swallowIntoWells(bodies) {
         lastGulpAt = now;
         const b = solid.body;
         burstSparks(b.position.x, b.position.y, 6, ['#c4b5fd', '#f472b6', '#818cf8', b.customMeta.color || '#a78bfa'], 2.5);
-        playFxNote('C3', 0.3, 60);
+        // (the sound of a meal is holes/voice.js's: a sliding note as big as what went down)
     }
 }
