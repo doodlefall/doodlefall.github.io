@@ -23,10 +23,13 @@ function loadSharedScene() {
     return false;
 }
 
+// A kept scene with nothing in it gives way to the starter scene; one with only black holes or portals is kept
 function loadAutosave() {
     try {
         const parsed = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || 'null');
-        return !!(parsed && Array.isArray(parsed.bodies) && parsed.bodies.length > 0 && deserializeScene(parsed));
+        const some = list => Array.isArray(list) && list.length > 0;
+        const kept = parsed && Array.isArray(parsed.bodies) && (some(parsed.bodies) || some(parsed.attractors) || some(parsed.portals));
+        return !!(kept && deserializeScene(parsed));
     } catch (err) {
         return false;
     }
