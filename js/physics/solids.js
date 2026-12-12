@@ -19,7 +19,7 @@ import { FIRM_HERTZ, tuneJoint } from './box2d/joints.js';
 import { along, cutAcross, frontCut, mayCut, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
 import { fractureBody } from './fracture.js';
 import { DT, heatStoreOf, thicknessOf, upward } from './heat.js';
-import { MATERIALS, applyMaterial } from './materials.js';
+import { MATERIALS, applyMaterial, steam } from './materials.js';
 import { pointInBody } from './queries.js';
 import { physicsRandom } from './random.js';
 
@@ -163,9 +163,13 @@ function softenJoints() {
         (soft || (soft = new Set())).add(c);
     }
     if (softened.size === 0) return;
+    // Firm again what has cooled. Only a joint still in the world: one gone (the world cleared, a level left, a
+    // body consumed) keeps a record of a Box2D joint whose id Box2D may have given to a new joint since, which this
+    // would retune
+    const live = softened.size > 0 ? new Set(joints) : null;
     softened.forEach(c => {
         if (soft && soft.has(c)) return;
-        tuneJoint(c, FIRM_HERTZ);
+        if (live.has(c)) tuneJoint(c, FIRM_HERTZ);
         softened.delete(c);
     });
 }
@@ -338,12 +342,7 @@ export function wetBlow(b, meta, mat, energy, at) {
 }
 
 // ---- Small helpers -----------------------------------------------------------------------------------------------
+// (the steam goes into the gas, as all steam does: materials.js steam, physics/gas.js)
 function steamAt(x, y, count) {
-    for (let i = 0; i < count && state.particles.length < 600; i++) {
-        state.particles.push({
-            x: x + (Math.random() - 0.5) * 16, y,
-            vx: (Math.random() - 0.5) * 0.8, vy: -0.6 - Math.random() * 0.9,
-            life: 1, color: 'rgba(241, 245, 249, 0.75)', size: 3.5, grow: true, decay: 0.02
-        });
-    }
+    steam(x, y, count);
 }
