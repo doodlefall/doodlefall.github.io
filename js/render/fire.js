@@ -126,6 +126,9 @@ function sinOf(a) {
 let RX0 = 0, RY0 = 0, RX1 = 0, RY1 = 0;
 let prevBoxes = []; // last frame's boxes of cells
 let glowing = false; // anything drawn last frame
+let dying = 0; // frames the flames have been dying down with nothing burning
+const DIE_FRAMES = 240;
+const NO_BODIES = [];
 let tick = 0;
 let lastNow = 0;
 
@@ -930,6 +933,11 @@ export function drawFires() {
     const low = lowGraphics();
     const dir = state.gravityDir === 'up' ? 1 : state.gravityDir === 'zero' ? 0 : -1;
     const count = gather();
+    // Flames that haven't died down after this long never will (in zero gravity the heat only spreads): let them go
+    if (count === 0 && glowing && ++dying > DIE_FRAMES) {
+        forgetOutside([]);
+        glowing = false;
+    }
     if (count === 0 && !glowing) {
         prevBoxes = [];
         if (sparks.n === 0) return;
@@ -940,8 +948,17 @@ export function drawFires() {
     }
     tick++;
     if (C === 0 || (low && C < LOW_SIZES[0])) allocate(low ? LOW_SIZES[0] : SIZES[0]);
-    // Around the fires, or while flames die down after them, where they were
-    const boxes = count > 0 ? boxesFor(dir, low) : prevBoxes;
+    // Around the fires, or while flames die down after them, where they were. Then with nothing to feed them: what
+    // burnt there has gone out, or is gone (erased, a cleared canvas, another level), and laid in again as fuel it
+    // would keep its last flame alight for ever
+    let boxes;
+    if (count > 0) {
+        boxes = boxesFor(dir, low);
+        dying = 0;
+    } else {
+        boxes = prevBoxes;
+        for (const box of boxes) box.bodies = NO_BODIES;
+    }
     forgetOutside(boxes);
     prevBoxes = boxes;
 
