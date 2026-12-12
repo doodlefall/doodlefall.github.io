@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "rock-out",
+    "title": "Rock Out",
+    "hint": "The ball is stuck in a dip. A white hole behind it shoves it over the hill: the closer, the harder.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["blackhole"],
+    "toolSettings": {"wellMode":"push","wellStrength":0.7},
+    "gravityDir": "down",
+    "goal": {"x":874,"y":569,"w":82,"h":42},
+    "pickups": [{"x":620,"y":445}]
+  },
+  "bodies": [
+    {"x":465,"y":487,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-95.04321,"y":-62.01296},{"x":14.95679,"y":37.98704},{"x":104.9568,"y":-2.012964}]}},
+    {"x":720,"y":525,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-150,"y":-40},{"x":150,"y":40}]}},
+    {"x":919.2,"y":597.3,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-49.16089,"y":-32.3116},{"x":-49.16089,"y":17.6884},{"x":40.83911,"y":17.6884},{"x":40.83911,"y":-52.3116}]}},
+    {"x":480,"y":499,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

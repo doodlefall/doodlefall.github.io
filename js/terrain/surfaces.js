@@ -11,10 +11,14 @@ export const SURFACES = {
         friction: 0.9, frictionStatic: 1, restitution: 0.05,
         hint: 'Grippy dirt with grass on top. Good for driving.'
     },
+    // Read from the sand particles when asked, not while this module loads: fluids.js can load after it
+    // (fluids -> toys/common -> collisions -> challenge -> serialize -> here)
     sand: {
-        label: 'Sand', emoji: '⏳', color: FLUID_TYPES.sand.color, fill: '#b7832f', skin: 'sand',
-        friction: FLUID_TYPES.sand.friction, frictionStatic: FLUID_TYPES.sand.frictionStatic,
-        restitution: FLUID_TYPES.sand.restitution,
+        label: 'Sand', emoji: '⏳', fill: '#b7832f', skin: 'sand',
+        get color() { return FLUID_TYPES.sand.color; },
+        get friction() { return FLUID_TYPES.sand.friction; },
+        get frictionStatic() { return FLUID_TYPES.sand.frictionStatic; },
+        get restitution() { return FLUID_TYPES.sand.restitution; },
         hint: 'Soft sand: it grips like the sand particles do, and cars dig in a little.'
     },
     asphalt: {

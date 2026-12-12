@@ -1,20 +1,18 @@
 // Challenge mode: loading levels, counting pieces, the goal check and the HUD.
 import { playToneNote } from '../audio/audio.js';
 import { beginFeeding, feedingStep, overfedText, updateFeedMeter } from './feeding.js';
-import { CHALLENGES, challengePlayArea } from './levels.js';
+import { CHALLENGES, LEVEL_FILES } from './levels.js';
 import { recordResult } from './progress.js';
 import { formatTime, scoreRun } from './scoring.js';
 import { Composite, mouseConstraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { resetMaterialState } from '../physics/materials.js';
-import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene } from '../scene/serialize.js';
-import { applyGravityDirection, resetAllPoses, setGravityState } from '../scene/simulation.js';
+import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
-import { PLAIN_HOLE_SETTINGS, addWell, builtWell } from '../toys/holes/core.js';
+import { PLAIN_HOLE_SETTINGS } from '../toys/holes/core.js';
 import { bringBackEatenFixed, forgetFixedSwaps } from '../toys/holes/ground.js';
-import { newPortalId } from '../toys/portals.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META, selectTool } from '../ui/tools.js';
 import { carDefaults } from '../tools/car.js';
@@ -67,79 +65,47 @@ export function isLockedInChallenge(body) {
     return !!(state.challenge && body && body.customMeta && body.customMeta.levelLocked);
 }
 
-// A campaign level, built by its build(P)
+// A campaign level, from its level file (levels/<id>.json)
 export function loadChallenge(index) {
-    const level = CHALLENGES[index];
-    if (!level) return;
-    clearCanvas(true);
-    setGravityState(false);
-    const area = challengePlayArea();
-    const P = (dx, dy) => ({ x: area.X + dx * area.k, y: area.Y + dy * area.k });
-    const built = level.build(P);
-    const bodies = built.bodies.filter(Boolean);
-    const constraints = built.constraints || [];
-    Composite.add(world, bodies);
-    if (constraints.length > 0) Composite.add(world, constraints);
-    (built.wells || []).forEach(w => {
-        const at = P(w.x, w.y);
-        addWell(builtWell(w, at, area.k));
-    });
-    (built.portals || []).forEach(pp => {
-        state.portals.push({ id: newPortalId(), a: P(pp.a[0], pp.a[1]), b: P(pp.b[0], pp.b[1]), r: (pp.r || 30) * area.k });
-    });
-    // Rockets already mounted on the level's bodies: localPos from the body's centre, localDir the push
-    (built.thrusters || []).forEach(t => {
-        state.thrusters.push({
-            body: t.body, localPos: t.localPos || { x: 0, y: 0 }, localDir: t.localDir, power: t.power || 1,
-            autoFire: t.autoFire !== false, color: '#f97316'
-        });
-    });
-    const g = P(built.goal.x, built.goal.y);
-    const z = built.carZone && P(built.carZone.x, built.carZone.y);
-    beginChallenge({
-        index,
-        level,
-        pieces: level.pieces,
-        par: level.par,
-        tools: level.tools,
-        toolSettings: { ...level.toolSettings, gravityDir: level.gravityDir || 'down' },
-        gravityFlip: level.gravityFlip || 0,
-        feed: level.feed,
-        goal: { x: g.x, y: g.y, w: built.goal.w * area.k, h: built.goal.h * area.k },
-        carZone: z ? { x: z.x, y: z.y, w: built.carZone.w * area.k, h: built.carZone.h * area.k } : null,
-        pickups: (level.pickups || []).map(([x, y]) => P(x, y)),
-        hero: built.hero,
-        bodies,
-        constraints
-    });
-    showToast(`Level ${index + 1}: ${level.title} — draw, then turn on gravity!`);
+    const def = LEVEL_FILES[index];
+    if (!def) return;
+    startLevel(structuredClone(def), { index, level: def.level }); // a copy: the bodies' meta must not write into the file
+    showToast(`Level ${index + 1}: ${def.level.title} — draw, then turn on gravity!`);
 }
 
 // A level made in the editor (scene format v4: a scene plus its level settings), under the same rules.
 // levelId: where it is kept in My Levels (null for a shared level); prefix: before the title in the bar.
 export function loadCustomLevel(def, levelId, prefix = '') {
     const meta = def && def.level;
-    if (!meta || !deserializeScene(def)) return false; // also clears the canvas and turns gravity off
+    if (!meta) return false;
+    const level = { title: meta.title || 'Untitled level', hint: meta.hint || '', difficulty: 0, prefix,
+        toolSettings: meta.toolSettings, gravityDir: meta.gravityDir, gravityFlip: meta.gravityFlip };
+    if (!startLevel(def, { index: null, custom: true, levelId, def, level })) return false;
+    showToast(`${level.title} — draw, then turn on gravity!`);
+    return true;
+}
+
+// Build a level's scene and start it. extra: { index, custom, levelId, def, level } for beginChallenge.
+function startLevel(def, extra) {
+    const meta = def.level;
+    if (!deserializeScene(def)) return false; // also clears the canvas and turns gravity off
     const bodies = Composite.allBodies(world).filter(b => !(b.customMeta && b.customMeta.isArenaBound));
     const hero = bodies.find(b => b.customMeta && b.customMeta.isHero) || null;
     beginChallenge({
-        index: null,
-        custom: true,
-        levelId,
-        def,
-        level: { title: meta.title || 'Untitled level', hint: meta.hint || '', difficulty: 0, prefix },
+        ...extra,
         pieces: meta.pieces,
         par: meta.par,
         tools: meta.tools,
         toolSettings: { ...meta.toolSettings, gravityDir: meta.gravityDir || 'down' },
+        gravityFlip: meta.gravityFlip || 0,
         feed: meta.feed,
         goal: meta.goal,
+        carZone: meta.carZone || null,
         pickups: meta.pickups || [],
         hero,
         bodies,
         constraints: Composite.allConstraints(world).filter(k => k !== mouseConstraint.constraint)
     });
-    showToast(`${meta.title || 'Untitled level'} — draw, then turn on gravity!`);
     return true;
 }
 

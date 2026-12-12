@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "portal-drive",
+    "title": "Portal Drive",
+    "hint": "The cup is up on the cliff. Cars don't fit through portals, but the ball does, and it keeps its speed.",
+    "difficulty": 3,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["car","portal"],
+    "toolSettings": {"car":{"type":"buggy","rear":17,"front":17,"suspension":"springy","engine":5.5,"drive":"keys","tyre":"grippy","booster":false,"trailer":false,"plow":false,"balloons":false}},
+    "gravityDir": "down",
+    "goal": {"x":897,"y":395,"w":106,"h":57},
+    "carZone": {"x":285,"y":515,"w":150,"h":125},
+    "pickups": [{"x":860,"y":325}]
+  },
+  "bodies": [
+    {"x":596.5,"y":583.6,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-316.5077,"y":-68.6055},{"x":-316.5077,"y":61.3945},{"x":203.4923,"y":61.3945},{"x":203.4923,"y":-188.6055},{"x":283.4923,"y":-188.6055}]}},
+    {"x":961.5,"y":427.4,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-71.45402,"y":-32.39516},{"x":-71.45402,"y":31.60484},{"x":48.54598,"y":31.60484},{"x":48.54598,"y":-92.39516}]}},
+    {"x":580,"y":628,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

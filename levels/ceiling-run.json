@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "ceiling-run",
+    "title": "Ceiling Run",
+    "hint": "Gravity points up, and a wall blocks the ceiling. What goes in a portal comes out the other one.",
+    "difficulty": 3,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["portal"],
+    "toolSettings": null,
+    "gravityDir": "up",
+    "goal": {"x":766,"y":381,"w":78,"h":48},
+    "pickups": [{"x":800,"y":565}]
+  },
+  "bodies": [
+    {"x":504,"y":400,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-134,"y":15},{"x":134,"y":-15}]}},
+    {"x":650,"y":484,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":18,"localPoints":[{"x":0,"y":121},{"x":0,"y":-121}]}},
+    {"x":805,"y":392.2,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-45,"y":42.77393},{"x":-45,"y":-17.22607},{"x":45,"y":-17.22607},{"x":45,"y":42.77393}]}},
+    {"x":400,"y":437,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

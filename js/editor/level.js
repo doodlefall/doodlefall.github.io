@@ -26,7 +26,7 @@ export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
 // What a level may allow the player (grab and eraser are always free)
 export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
-    'holegun', 'portal', 'note'
+    'holegun', 'portal', 'note', 'car'
 ];
 export const MAX_PICKUPS = 3;
 export const MAX_PIECES = 10;
@@ -103,13 +103,19 @@ export function startNewLevel() {
     };
 }
 
-export function loadLevelIntoEditor(def) {
+// game: a campaign level from levels/, whose settings are kept as they are, the ones the editor has no
+// controls for included (id, difficulty, gravityFlip, carZone, every tool setting)
+export function loadLevelIntoEditor(def, { game = false } = {}) {
     if (!def || !deserializeScene(def)) return false;
     const level = def.level || {};
     const meta = { ...defaultMeta() };
+    if (game) {
+        const { goal, pickups, ...rest } = structuredClone(level);
+        Object.assign(meta, rest);
+    }
     ['title', 'hint', 'pieces', 'par', 'gravityDir'].forEach(k => { if (level[k] !== undefined) meta[k] = level[k]; });
     meta.tools = Array.isArray(level.tools) && level.tools.length > 0 ? [...level.tools] : null;
-    meta.toolSettings = cleanToolSettings(level.toolSettings);
+    meta.toolSettings = game ? structuredClone(level.toolSettings || null) : cleanToolSettings(level.toolSettings);
     const feed = cleanFeed(level.feed);
     if (feed) meta.feed = feed; // a level without one says nothing about feeding, as levels always have
     state.editorLevel = {

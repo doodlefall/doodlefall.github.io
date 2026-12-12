@@ -1,0 +1,30 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "melt-the-gate",
+    "title": "Melt the Gate",
+    "hint": "A wooden gate blocks the funnel. The golden ball is acid-proof.",
+    "difficulty": 2,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["fluid"],
+    "toolSettings": {"fluidType":"acid"},
+    "gravityDir": "down",
+    "goal": {"x":648,"y":593,"w":104,"h":46},
+    "pickups": [{"x":742,"y":550}]
+  },
+  "bodies": [
+    {"x":582.5,"y":440,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-82.5,"y":-65},{"x":82.5,"y":65}]}},
+    {"x":817.5,"y":440,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":82.5,"y":-65},{"x":-82.5,"y":65}]}},
+    {"x":700,"y":481,"angle":0,"isStatic":false,"restitution":0.65,"friction":0.15,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.06,"density":0.0022,"meta":{"color":"#b45309","shapeKind":"rectangle","width":120,"height":18,"isGate":true}},
+    {"x":700,"y":629.9,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-60,"y":-44.87211},{"x":-60,"y":15.12789},{"x":60,"y":15.12789},{"x":60,"y":-44.87211}]}},
+    {"x":700,"y":447,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

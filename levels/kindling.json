@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "kindling",
+    "title": "Kindling",
+    "hint": "The ball rests on a bridge of stone and wood. Stone shrugs off lava; wood burns.",
+    "difficulty": 1,
+    "pieces": 1,
+    "par": 1,
+    "tools": ["fluid"],
+    "toolSettings": {"fluidType":"lava"},
+    "gravityDir": "down",
+    "goal": {"x":637,"y":565,"w":126,"h":73},
+    "pickups": [{"x":745,"y":595}]
+  },
+  "bodies": [
+    {"x":700,"y":615.5,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-70,"y":-70.51689},{"x":-70,"y":29.48311},{"x":70,"y":29.48311},{"x":70,"y":-70.51689}]}},
+    {"x":640,"y":525,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.08,"meta":{"color":"#78716c","isStroke":true,"thickness":14,"localPoints":[{"x":-50,"y":0},{"x":50,"y":0}],"material":"stone","acidProof":true}},
+    {"x":750,"y":525,"angle":0,"isStatic":true,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.08,"meta":{"color":"#b45309","isStroke":true,"thickness":14,"localPoints":[{"x":-60,"y":0},{"x":60,"y":0}],"material":"wood"}},
+    {"x":745,"y":503,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

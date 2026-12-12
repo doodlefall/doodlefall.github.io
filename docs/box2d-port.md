@@ -168,10 +168,10 @@ Behaviour must not change: simcheck fingerprints and `holelab.check()` stay iden
 - [ ] **`gun.js` `ate()`:** take the pieces from the meal instead of relying on Matter's body order.
 - [ ] **Clean-ups:** the game's own id counter in place of `Common._nextId` (simcheck, holelab), and remove the
   unused `MouseConstraint`.
-- [ ] **A level solution recorder:** saves what a player added to a level plus the step they pressed Go, and
-  replays it headless with the result (solved, steps, stars). Record a solution for each of the 100 levels
-  while they still run on Matter. Nothing checks that a level can be solved today. Without this, stage 4 means
-  replaying 100 levels by hand.
+- [x] **Levels as data:** done before the port began. The 100 levels are files in `levels/` (scene format v4),
+  loaded through the scene loader, and edited in the level editor (level select → Edit, on localhost, with
+  `dev/serve.py` writing the file). So the port needs no level code of its own: once the scene loader builds
+  Box2D bodies, the levels load. Re-tuning them is the owner's job in the editor, not part of the port.
 - [ ] **Vendoring:** box2d3-wasm 7.0.1 `compat` into `vendor/box2d3-wasm/` (147 KB JS + 680 KB wasm), served by
   Netlify with the site rather than from a CDN. Check that Netlify sends `application/wasm`.
 
@@ -230,16 +230,10 @@ Behaviour must not change: simcheck fingerprints and `holelab.check()` stay iden
 
 - [ ] **Decisions:** apply the ones below (real spin, the friction callback, no static friction), then
   re-tune the px/step thresholds that read different under Box2D.
-- [ ] **Levels:** replay all 100 recorded solutions. Re-tune or re-solve the ones that fail or go over par.
-  Most at risk:
-  - the car pack
-  - rope and pulley
-  - seesaws and the fling
-  - Lift Off's frictionless balloon
-  - Bounce House
-  - liquid levels
-  - timed levels: Slow Burn, `gravityFlip`
-  - the Singularity pack
+- [ ] **Levels:** each level loads under Box2D with no console errors. Whether it still plays well is not
+  checked here: the owner re-tunes levels in the editor. The ones most likely to need it are the car pack,
+  rope and pulley, seesaws and the fling, Lift Off's frictionless balloon, Bounce House, the liquid levels,
+  the timed ones (Slow Burn, `gravityFlip`) and the Singularity pack.
 - [ ] **Baselines:** take new simcheck and holelab ones under Box2D. Box2D is deterministic on one thread, so
   they keep working as the checks for later changes.
 - [ ] **Speed:** bench.js and the `?perf` meter against Matter, on the big scenes (pour, pile, terrain, a
@@ -267,7 +261,7 @@ Made 2026-12-12.
 
 1. **Spin: real.** Matter gives every body 4× the true rotational inertia, except the level ball, so today's
    things turn sluggishly. Box2D keeps its own inertia: things spin as they really would. This is part of why
-   Box2D feels right. It changes how levels play, so stage 4 re-tunes them.
+   Box2D feels right. It changes how levels play; the owner re-tunes them in the editor.
 2. **Friction mixing: ice stays slippery.** Box2D's default mix is √(a·b), which would make ice far grippier:
    0.055 instead of 0.02 under ordinary things (0.15), and 0.14 instead of 0.02 under a car's tyres (1). A
    friction callback (`b2World_SetFrictionCallback`) takes the lower of the two, as Matter does, so ice stays
@@ -276,7 +270,8 @@ Made 2026-12-12.
 3. **Static friction: dropped.** Box2D has one friction value, so bodies use `friction`. Where
    `frictionStatic` was doing real work (wheels 1.6, sand piles), use a higher friction or
    `rollingResistance`.
-4. **Levels: solvable within par.** Every level must still be solvable within par; a solution may change.
+4. **Levels: not the port's concern.** The port only has to load every level. The owner edits them afterwards
+   in the level editor, which can now open and save the campaign's levels.
 5. **Car suspension: along the axis.** The wheel joint moves only along its axis, where today's axle spring
    gives in every direction. That's what a car does.
 
@@ -299,7 +294,7 @@ Made 2026-12-12.
 - **Stage 0:** `simcheck` fingerprints and `holelab.check()` identical before and after.
 - **Stages 1–3:** the browser pane with `?engine=box2d` and `?engine=matter` side by side; no console errors;
   bench.js times.
-- **Stage 4:** the level solution replays; new fingerprint baselines.
+- **Stage 4:** every level loads without errors; new fingerprint baselines.
 - **Each push to `main` deploys.** Until stage 5 the default stays Matter, so a half-done Box2D side never
   reaches players unless they ask for it with the switch.
 
@@ -307,9 +302,9 @@ Made 2026-12-12.
 
 | Stage | Size | Mostly |
 |---|---|---|
-| 0: seams + recorder | Medium | Small, mechanical moves verified by simcheck; recording 100 solutions is the long part |
+| 0: seams | Small to medium | Small, mechanical moves verified by simcheck |
 | 1: core | Large | The wrapper, shapes, joints, events |
 | 2: features | Large | Jelly, car, materials |
 | 3: holes and terrain | Large | Biting, orbits, time holes |
-| 4: tuning and levels | Medium to large | Real spin means most levels need a look |
+| 4: tuning | Medium | Thresholds and speed; the levels are re-tuned by their owner in the editor |
 | 5: switch over | Small | |

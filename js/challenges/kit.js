@@ -1,7 +1,7 @@
-// The level kit: the golden hero ball, spikes, crates and the shorthands levels are built with (kit(P)).
+// The level kit: the golden hero ball, spikes, crates, and kit(P)'s shorthands, which the material presets and
+// the dev scenes build with (the campaign's levels are files in levels/ now).
 import { Bodies, Body, Constraint, REALISTIC_DENSITY } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
@@ -10,16 +10,6 @@ import { surfaceAt } from '../terrain/generate.js';
 import { terrainStretch } from '../terrain/stretch.js';
 import { TERRAIN_KINDS } from '../tools/terrain.js';
 import { noteHue } from '../toys/notes.js';
-
-// Offsets are in a ~700 x 480 box around the open middle of the screen (between the toolbars)
-// Where a level's 700 x 480 box sits in the world frame: clear of the tool rail on the left, the
-// toolbar on top and the inspector on the right. The same on every screen.
-export function challengePlayArea() {
-    const left = 80;
-    const right = WORLD.w - 280;
-    const top = 90;
-    return { X: (left + right) / 2, Y: (top + WORLD.h) / 2, k: 1 };
-}
 
 const HERO_AIR_FRICTION = 0.004;
 

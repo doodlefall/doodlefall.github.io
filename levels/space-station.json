@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "space-station",
+    "title": "Space Station",
+    "hint": "No gravity, and a wall all the way across. Build a craft around the ball, put a rocket on it, and fly it through a portal.",
+    "difficulty": 5,
+    "pieces": 4,
+    "par": 3,
+    "tools": ["shape","thruster","portal"],
+    "toolSettings": {"material":"wood"},
+    "gravityDir": "zero",
+    "goal": {"x":867,"y":433,"w":106,"h":104},
+    "pickups": [{"x":600,"y":375}]
+  },
+  "bodies": [
+    {"x":740,"y":455,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":18,"localPoints":[{"x":0,"y":-460},{"x":0,"y":460}]}},
+    {"x":940,"y":485,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-80,"y":-60},{"x":40,"y":-60},{"x":40,"y":60},{"x":-80,"y":60}]}},
+    {"x":450,"y":495,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

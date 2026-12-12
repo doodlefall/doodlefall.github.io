@@ -3,6 +3,7 @@
 //   #mine/<id>         a level from My Levels; keeps its best score there
 //   #playlevel=<code>  a level from a share link; back goes to its card
 import { loadCustomLevel } from '../../challenges/challenge.js';
+import { LEVEL_FILES } from '../../challenges/levels.js';
 import { levelProblems, sanitizeLevelDef } from '../../editor/level.js';
 import { decodeLevel } from '../../editor/share.js';
 import { getLevel, markTested, recordLevelBest } from '../../editor/store.js';
@@ -22,7 +23,12 @@ export function openLevelPlay(route) {
 // Where the pause menu's leave button goes while one of these screens is open: { label, icon, route }
 export let leaveLevel = null;
 
+// A My Levels id, or game:<id> for a campaign level open in the editor (as it is now, edits and all)
 function storedLevel(id) {
+    if (id.startsWith('game:')) {
+        const file = LEVEL_FILES.find(def => def.level.id === id.slice(5));
+        return file ? structuredClone(file) : null;
+    }
     const entry = getLevel(id);
     return entry ? sanitizeLevelDef(entry.def) : null;
 }

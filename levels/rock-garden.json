@@ -1,0 +1,37 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "rock-garden",
+    "title": "Rock Garden",
+    "hint": "Six wheels on springs crawl over rocks. Slow and steady.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["car"],
+    "toolSettings": {"car":{"type":"rover","rear":13,"front":13,"suspension":"springy","engine":3,"drive":"keys","tyre":"grippy","booster":false,"trailer":false,"plow":false,"balloons":false}},
+    "gravityDir": "down",
+    "goal": {"x":922,"y":645,"w":106,"h":57},
+    "carZone": {"x":290,"y":535,"w":160,"h":100},
+    "pickups": [{"x":865,"y":622}]
+  },
+  "bodies": [
+    {"x":542.6,"y":636.6,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-262.5803,"y":-101.5868},{"x":-262.5803,"y":8.413174},{"x":357.4197,"y":8.413174}]}},
+    {"x":485,"y":630,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":26,"height":14,"material":"stone","acidProof":true}},
+    {"x":535,"y":626,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":34,"height":22,"material":"stone","acidProof":true}},
+    {"x":590,"y":629,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":22,"height":16,"material":"stone","acidProof":true}},
+    {"x":640,"y":624,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":40,"height":26,"material":"stone","acidProof":true}},
+    {"x":695,"y":628,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":26,"height":18,"material":"stone","acidProof":true}},
+    {"x":745,"y":630,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":30,"height":14,"material":"stone","acidProof":true}},
+    {"x":562,"y":629,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"rectangle","width":16,"height":16,"material":"stone","acidProof":true}},
+    {"x":720,"y":630,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"rectangle","width":18,"height":14,"material":"stone","acidProof":true}},
+    {"x":988,"y":674.4,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-72.95097,"y":-29.35954},{"x":-72.95097,"y":34.64046},{"x":47.04903,"y":34.64046},{"x":47.04903,"y":-99.35954}]}},
+    {"x":810,"y":622,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

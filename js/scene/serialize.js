@@ -6,7 +6,7 @@ import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { makeHero } from '../challenges/levels.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
-import { FLUID_TYPES } from '../physics/fluids.js';
+import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
@@ -31,24 +31,12 @@ export function serializeScene() {
     const bodyIndexMap = new Map();
     bodies.forEach((b, idx) => bodyIndexMap.set(b.id, idx));
 
+    // A body untouched since it was loaded is written as it was read, to the digit: a level file then changes
+    // only where it was edited
     const serializedBodies = bodies.map(b => {
-        const meta = { ...(b.customMeta || {}) };
-        RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
-        ['crackFlash', 'nextFractureAt', 'nextBiteAt', 'gen', 'consumed', 'wasConsumed'].forEach(k => delete meta[k]);
-        const hull = hullOf(b, meta);
-        if (hull) meta.hull = hull;
-        if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
-        return {
-            x: Math.round(b.position.x * 10) / 10,
-            y: Math.round(b.position.y * 10) / 10,
-            angle: Math.round(b.angle * 1000) / 1000,
-            isStatic: b.isStatic,
-            restitution: b.restitution,
-            friction: b.friction,
-            group: b.collisionFilter.group,
-            circleRadius: b.circleRadius || null,
-            meta
-        };
+        const record = serializeBody(b);
+        const was = loadedAs.get(b);
+        return was && JSON.stringify(record) === was.fresh ? structuredClone(was.saved) : record;
     });
 
     const constraints = Composite.allConstraints(world).filter(c => c !== mouseConstraint.constraint);
@@ -84,6 +72,7 @@ export function serializeScene() {
     return {
         version: 3,
         frame: 'world', // positions are in world units (older saves were in screen pixels)
+        exact: true, // each body keeps its own grip and weight, and has its material only if it says so
         floorEnabled: state.floorEnabled,
         bodies: serializedBodies,
         constraints: serializedConstraints,
@@ -97,11 +86,62 @@ export function serializeScene() {
 
 const roundPoint = p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
 
+// body -> { fresh: what serializeBody gave right after it was loaded, saved: the record it was loaded from }
+const loadedAs = new WeakMap();
+
+// One body as a save keeps it
+function serializeBody(b) {
+    const meta = { ...(b.customMeta || {}) };
+    // Burning, wet or melting bodies have their bounce and grip changed for now: keep only what they are
+    const changing = RUNTIME_MATERIAL_KEYS.some(k => meta[k] !== undefined);
+    RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
+    delete meta.chimeLit;
+    if (meta.isHero) {
+        const weight = Math.round((b.density / REALISTIC_DENSITY) * 1000) / 1000;
+        if (weight !== 1) meta.weight = weight;
+    }
+    ['crackFlash', 'nextFractureAt', 'nextBiteAt', 'gen', 'consumed', 'wasConsumed'].forEach(k => delete meta[k]);
+    const hull = hullOf(b, meta);
+    if (hull) meta.hull = hull;
+    if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
+    return {
+        x: Math.round(b.position.x * 10) / 10,
+        y: Math.round(b.position.y * 10) / 10,
+        angle: Math.round(b.angle * 1000) / 1000,
+        isStatic: b.isStatic,
+        restitution: b.restitution,
+        friction: b.friction,
+        group: b.collisionFilter.group,
+        circleRadius: b.circleRadius || null,
+        ...(changing ? {} : exactProps(b, meta)),
+        meta
+    };
+}
+
+// What a factory and a material can't be trusted to set again exactly: a level may have changed them by hand
+function exactProps(b, meta) {
+    const out = { frictionStatic: b.frictionStatic, slop: b.slop };
+    if (!b.isStatic && !meta.isHero) out.density = b.density;
+    return out;
+}
+
+// A save's own grip, bounce and weight, on top of what the factory and the material gave the body
+function applyExactProps(body, sb) {
+    if (typeof sb.friction === 'number') body.friction = sb.friction;
+    if (typeof sb.restitution === 'number') body.restitution = sb.restitution;
+    if (typeof sb.frictionStatic === 'number') body.frictionStatic = sb.frictionStatic;
+    if (typeof sb.slop === 'number') body.slop = sb.slop;
+    if (typeof sb.density === 'number' && !body.isStatic && Math.abs(body.density - sb.density) > 1e-12) {
+        Body.setDensity(body, sb.density);
+    }
+}
+
 // A broken piece (black hole bite, tidal break, big glass piece) has no shape a factory can make again:
 // keep its convex parts, unturned and around its position
 function hullOf(b, meta) {
     if (b.circleRadius || meta.isStroke || meta.shapeKind || meta.isHero || meta.isFluid) return null;
-    if (!meta.rough && !meta.derived && !meta.carLook) return null;
+    // A rough piece, or any shape of several parts (a crate frame a level built by hand)
+    if (!meta.rough && !meta.derived && !meta.carLook && b.parts.length <= 1) return null;
     const cos = Math.cos(-b.angle);
     const sin = Math.sin(-b.angle);
     const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
@@ -218,13 +258,16 @@ export function deserializeScene(data) {
         rebuildArenaBoundaries();
     }
 
+    const originals = data.bodies.map(sb => structuredClone(sb)); // as read, before anything uses them
     const createdBodies = data.bodies.map(sb => {
         const meta = sb.meta || {};
         const color = meta.color || '#818cf8';
         let body = null;
 
         if (meta.isHero) {
-            body = makeHero(sb.x, sb.y); // the golden ball rolls in its own way
+            body = makeHero(sb.x, sb.y, meta.weight || 1); // the golden ball rolls in its own way
+        } else if (meta.isFluid && FLUID_TYPES[meta.fluidKind] && sb.circleRadius) {
+            body = makeFluidDrop(sb.x, sb.y, meta.fluidKind, sb.circleRadius);
         } else if (meta.isStroke && Array.isArray(meta.localPoints) && meta.localPoints.length >= 2) {
             const cos = Math.cos(sb.angle);
             const sin = Math.sin(sb.angle);
@@ -260,11 +303,11 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
-            const material = meta.material || (meta.isGate ? 'wood' : null);
+            const material = meta.material || (meta.isGate && !data.exact ? 'wood' : null);
             if (meta.terrain && meta.isStroke) {
                 applySurface(body, meta.terrain.surface); // terrain ground: Earth's grip, or its material
             } else if (MATERIALS[material]) {
@@ -272,6 +315,10 @@ export function deserializeScene(data) {
                 if (meta.obsidian || meta.leaf || material === 'balloon') body.customMeta.color = color;
             }
             applyTuned(body); // what the Select tool changed, on top of the material
+            if (data.exact) {
+                applyExactProps(body, sb);
+                if (meta.airFriction !== undefined) body.customMeta.airFriction = meta.airFriction; // after the material's
+            }
             if (meta.scenery) setScenery(body); // a terrain tree: things pass through it
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
                 body.sleepThreshold = Infinity;
@@ -288,6 +335,9 @@ export function deserializeScene(data) {
     });
 
     const validBodies = createdBodies.filter(Boolean);
+    // Groups made from now on (a rope, a car) must not be one of the loaded ones, or they'd pass through them
+    const lowestGroup = Math.min(0, ...validBodies.map(b => b.collisionFilter.group));
+    if (lowestGroup < 0) Body._nextNonCollidingGroupId = Math.min(Body._nextNonCollidingGroupId, lowestGroup - 1);
     if (validBodies.length > 0) {
         Composite.add(world, validBodies);
     }
@@ -359,6 +409,9 @@ export function deserializeScene(data) {
         });
     }
 
+    createdBodies.forEach((body, i) => {
+        if (body) loadedAs.set(body, { fresh: JSON.stringify(serializeBody(body)), saved: originals[i] });
+    });
     return true;
 }
 

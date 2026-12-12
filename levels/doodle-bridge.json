@@ -1,0 +1,30 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "doodle-bridge",
+    "title": "Doodle Bridge",
+    "hint": "Ink falls like anything else. Draw a plank that rests on both ledges.",
+    "difficulty": 1,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["freehand"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":917,"y":573,"w":96,"h":55},
+    "pickups": [{"x":700,"y":505}]
+  },
+  "bodies": [
+    {"x":500,"y":485,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-130,"y":-50},{"x":130,"y":50}]}},
+    {"x":835,"y":550,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-65,"y":-15},{"x":65,"y":15}]}},
+    {"x":700,"y":715,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-60,"y":0},{"x":60,"y":0}],"hazard":true}},
+    {"x":972.4,"y":605.7,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-62.42491,"y":-40.67499},{"x":-62.42491,"y":29.32501},{"x":47.57509,"y":29.32501},{"x":47.57509,"y":-80.67499}]}},
+    {"x":400,"y":423,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

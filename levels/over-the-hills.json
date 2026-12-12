@@ -1,0 +1,35 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "over-the-hills",
+    "title": "Over the Hills",
+    "hint": "Drop the buggy in the START area and push the ball over the hills to the cup at the far end.",
+    "difficulty": 1,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["car"],
+    "toolSettings": {"car":{"type":"buggy","rear":17,"front":17,"suspension":"springy","engine":5.5,"drive":"keys","tyre":"grippy","booster":false,"trailer":false,"plow":false,"balloons":false}},
+    "gravityDir": "down",
+    "goal": {"x":975,"y":645,"w":98,"h":57},
+    "carZone": {"x":285,"y":515,"w":170,"h":125},
+    "pickups": [{"x":800,"y":535}]
+  },
+  "bodies": [
+    {"x":464.6,"y":575.4,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.9,"group":0,"circleRadius":null,"frictionStatic":1,"slop":0.08,"meta":{"color":"#4d7c0f","isStroke":true,"thickness":26,"localPoints":[{"x":-184.5714,"y":69.63256},{"x":-105.5016,"y":17.13256},{"x":-58.05973,"y":-4.667441},{"x":-26.43182,"y":-14.66744},{"x":68.4519,"y":-26.56744},{"x":100.0798,"y":-23.06744},{"x":147.5217,"y":-9.467441},{"x":194.9635,"y":-8.967441}],"terrain":{"surface":"earth","fill":true,"skin":"grass"}}},
+    {"x":808.5,"y":601.1,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.9,"group":0,"circleRadius":null,"frictionStatic":1,"slop":0.08,"meta":{"color":"#4d7c0f","isStroke":true,"thickness":26,"localPoints":[{"x":-148.9158,"y":-34.67795},{"x":-117.2879,"y":-34.97795},{"x":-101.474,"y":-31.97795},{"x":-22.40421,"y":-1.877947},{"x":88.29347,"y":20.72205},{"x":151.5493,"y":43.92205}],"terrain":{"surface":"earth","fill":true,"skin":"grass"}}},
+    {"x":657.6,"y":530.2,"angle":0,"isStatic":true,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.08,"meta":{"color":"#b45309","isStroke":true,"thickness":8,"localPoints":[{"x":0,"y":29.37215},{"x":0,"y":-29.37215}],"material":"wood","scenery":true}},
+    {"x":641.6,"y":504,"angle":0,"isStatic":true,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":15.36602,"frictionStatic":0.6,"slop":0.06,"meta":{"color":"#16a34a","shapeKind":"circle","radius":15.36602,"material":"wood","leaf":true,"scenery":true}},
+    {"x":673.6,"y":505.1,"angle":0,"isStatic":true,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":14.51236,"frictionStatic":0.6,"slop":0.06,"meta":{"color":"#166534","shapeKind":"circle","radius":14.51236,"material":"wood","leaf":true,"scenery":true}},
+    {"x":657.6,"y":493.3,"angle":0,"isStatic":true,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":21.3417,"frictionStatic":0.6,"slop":0.06,"meta":{"color":"#15803d","shapeKind":"circle","radius":21.3417,"material":"wood","leaf":true,"scenery":true}},
+    {"x":489.6,"y":529.8,"angle":3.189,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"pentagon","width":16.2621,"height":16.2621,"material":"stone","acidProof":true}},
+    {"x":1035,"y":676.6,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-66.96964,"y":-31.5697},{"x":-66.96964,"y":32.4303},{"x":45.03036,"y":32.4303},{"x":45.03036,"y":-91.5697}]}},
+    {"x":530,"y":532.1,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

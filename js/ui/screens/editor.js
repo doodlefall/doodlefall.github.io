@@ -1,6 +1,10 @@
 // The level editor (#editor, #editor/<id>, #editor/new): build a level with every sandbox tool plus the
 // level's own pieces, set its rules, and play-test it. Every change is kept in My Levels as you go.
+// #editor/game:<id> opens a campaign level instead: every change is written back to levels/<id>.json through
+// the dev server (dev/serve.py), and playing the level plays the change at once.
+import { CHALLENGES, LEVEL_FILES, replaceLevelFile } from '../../challenges/levels.js';
 import { state } from '../../core/state.js';
+import { downloadLevelFile, formatLevelFile, saveLevelFile, toLevelFile } from '../../editor/level-file.js';
 import {
     EDITOR_TOOLS, FEED_FOODS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
     sanitizeLevelDef, startNewLevel
@@ -36,7 +40,8 @@ const TOOL_CHOICES = {
     blackhole: ['Black hole', 'circle-dot'],
     holegun: ['Hole gun', 'crosshair'],
     portal: ['Portals', 'aperture'],
-    note: ['Note block', 'music']
+    note: ['Note block', 'music'],
+    car: ['Car', 'car']
 };
 
 const GRAVITY_CHOICES = [['down', 'arrow-down', 'Down'], ['zero', 'orbit', 'Zero-G'], ['up', 'arrow-up', 'Up']];
@@ -83,7 +88,7 @@ function stepper(name, label, help) {
     </div>`;
 }
 
-function settingsHtml() {
+function settingsHtml(game) {
     const tools = PLAYER_TOOLS.map(t => {
         const [name, ic] = TOOL_CHOICES[t];
         return `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 hover:border-white/15 cursor-pointer text-xs text-zinc-300 has-[:checked]:border-indigo-400/50 has-[:checked]:bg-indigo-500/10 has-[:checked]:text-white">
@@ -113,9 +118,10 @@ function settingsHtml() {
                     <span class="text-xs font-semibold text-zinc-300">Hint <span class="font-normal text-zinc-500">shown under the title</span></span>
                     <input data-field="hint" maxlength="120" class="${FIELD}" placeholder="Get the ball into the goal.">
                 </label>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid ${game ? 'grid-cols-3' : 'grid-cols-2'} gap-4">
                     ${stepper('pieces', 'Piece limit', 'The most pieces the player may draw.')}
                     ${stepper('par', 'Par', 'Use no more than this for a star.')}
+                    ${game ? stepper('difficulty', 'Difficulty', 'The stars on its card, 1 to 5.') : ''}
                 </div>
                 <div class="flex flex-col gap-1.5">
                     <span class="text-xs font-semibold text-zinc-300">Gravity points</span>
@@ -194,17 +200,18 @@ function settingsHtml() {
     </div>`;
 }
 
-function barHtml() {
+function barHtml(kicker) {
     return `
     <div class="pointer-events-auto glass-panel rounded-2xl flex items-center gap-1.5 p-1.5 screen-enter">
         <button data-act="menu" class="${BTN_SMALL}" title="Main menu">${icon('house', 'w-4 h-4')}</button>
         <button data-act="mylevels" class="${BTN_SMALL}" title="My Levels">${icon('folder-heart', 'w-4 h-4')}</button>
         <button data-act="settings" class="flex flex-col items-start min-w-0 max-w-[220px] px-2.5 py-1 rounded-xl hover:bg-white/10 cursor-pointer text-left" title="Level settings">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">Level editor</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">${escapeHtml(kicker)}</span>
             <span data-title class="text-sm font-semibold text-white truncate max-w-full"></span>
         </button>
         <button data-act="settings" class="${BTN_SMALL}" title="Level settings">${icon('sliders-horizontal', 'w-4 h-4')}<span class="hidden sm:inline">Settings</span></button>
         <span data-status class="hidden md:flex items-center gap-1 px-2 text-[11px] text-zinc-400 whitespace-nowrap"></span>
+        <button data-act="download" class="${BTN_SMALL} hidden" title="Download the level file, to put in levels/ by hand">${icon('download', 'w-4 h-4')}</button>
         <button data-act="test" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-semibold shadow-lg shadow-emerald-500/25 transition-all active:scale-95 cursor-pointer" title="Save and play the level">
             ${icon('play', 'w-4 h-4 fill-current')}Test
         </button>
@@ -224,7 +231,18 @@ export const editorScreen = {
         }
         let id = arg;
         let stored = false; // kept in My Levels yet
-        if (arg === 'new') {
+        // A campaign level: its place in the campaign, and how writing it to its file went
+        const game = arg.startsWith('game:');
+        const gameIndex = game ? CHALLENGES.findIndex(level => level.id === arg.slice(5)) : -1;
+        let fileStatus = null; // null (untouched), 'saving', 'saved' or 'failed'
+        if (game) {
+            if (gameIndex < 0 || !loadLevelIntoEditor(structuredClone(LEVEL_FILES[gameIndex]), { game: true })) {
+                showToast("There's no campaign level called that");
+                goTo('levels', { replace: true });
+                return null;
+            }
+            stored = true;
+        } else if (arg === 'new') {
             id = newLevelId();
             startNewLevel();
         } else {
@@ -240,13 +258,14 @@ export const editorScreen = {
 
         const root = document.createElement('div');
         root.className = 'absolute left-4 bottom-4 flex flex-col-reverse items-start gap-2 max-w-[calc(100vw-2rem)]';
-        root.innerHTML = barHtml();
+        root.innerHTML = barHtml(game ? `Campaign level ${gameIndex + 1}` : 'Level editor');
         const modal = document.createElement('div');
         modal.className = 'absolute inset-0 hidden';
         layer.append(root, modal);
         drawIcons();
 
-        let lastJson = JSON.stringify(buildLevelDef()); // what is in My Levels (or the untouched new level)
+        const currentDef = () => (game ? toLevelFile(buildLevelDef()) : buildLevelDef());
+        let lastJson = JSON.stringify(currentDef()); // what is in My Levels or the file (or the untouched new level)
         let saveTimer = null;
 
         const refresh = () => {
@@ -257,10 +276,19 @@ export const editorScreen = {
             root.querySelector('[data-problems]').innerHTML = problems.map(p =>
                 `<span class="flex items-center gap-1 px-2 py-1 rounded-lg glass-panel text-[11px] text-amber-200">${icon('circle-alert', 'w-3 h-3')}${escapeHtml(p)}</span>`
             ).join('');
-            const entry = stored ? getLevel(id) : null;
+            const entry = stored && !game ? getLevel(id) : null;
             let status = `${icon('circle-dashed', 'w-3 h-3')}Not saved yet`;
             if (entry && isTested(entry)) status = `${icon('badge-check', 'w-3 h-3 text-emerald-400')}Saved · tested`;
             else if (entry) status = `${icon('check', 'w-3 h-3')}Saved · not tested`;
+            if (game) {
+                const file = `levels/${meta.id}.json`;
+                status = {
+                    saving: `${icon('loader', 'w-3 h-3')}Saving…`,
+                    saved: `${icon('check', 'w-3 h-3 text-emerald-400')}Saved to ${file}`,
+                    failed: `${icon('circle-alert', 'w-3 h-3 text-amber-300')}Not saved: start the game with dev/serve.py`
+                }[fileStatus] || `${icon('file-json', 'w-3 h-3')}${file}`;
+                root.querySelector('[data-act="download"]').classList.toggle('hidden', fileStatus !== 'failed');
+            }
             root.querySelector('[data-status]').innerHTML = status;
             const test = root.querySelector('[data-act="test"]');
             test.classList.toggle('opacity-50', problems.length > 0);
@@ -273,6 +301,7 @@ export const editorScreen = {
             clearTimeout(saveTimer);
             saveTimer = null;
             if (!state.editorLevel) return true;
+            if (game) return saveGameLevel();
             const def = buildLevelDef();
             const json = JSON.stringify(def);
             if (json === lastJson && (stored || !force)) return true;
@@ -286,6 +315,23 @@ export const editorScreen = {
                 renameBase(`editor/${id}`);
             }
             rememberLastEdited(id);
+            refresh();
+            return true;
+        };
+        // A campaign level: playing it plays the change at once, and the file follows as soon as the server
+        // has written it. A failed write is tried again with the next change.
+        const saveGameLevel = () => {
+            const def = toLevelFile(buildLevelDef());
+            const json = JSON.stringify(def);
+            if (json === lastJson) return true;
+            lastJson = json;
+            replaceLevelFile(gameIndex, JSON.parse(formatLevelFile(def)));
+            fileStatus = 'saving';
+            saveLevelFile(def).then(ok => {
+                if (!ok && lastJson === json) lastJson = null;
+                fileStatus = ok ? 'saved' : 'failed';
+                if (root.isConnected) refresh();
+            });
             refresh();
             return true;
         };
@@ -303,7 +349,7 @@ export const editorScreen = {
         };
         const openSettings = () => {
             const meta = state.editorLevel.meta;
-            modal.innerHTML = settingsHtml();
+            modal.innerHTML = settingsHtml(game);
             modal.classList.remove('hidden');
             drawIcons();
             const changed = () => {
@@ -313,6 +359,7 @@ export const editorScreen = {
             const paint = () => {
                 modal.querySelector('[data-value="pieces"]').textContent = meta.pieces;
                 modal.querySelector('[data-value="par"]').textContent = meta.par;
+                if (game) modal.querySelector('[data-value="difficulty"]').textContent = meta.difficulty || 1;
                 modal.querySelectorAll('[data-gravity]').forEach(b => {
                     const on = b.dataset.gravity === meta.gravityDir;
                     b.classList.toggle('bg-white/15', on);
@@ -341,6 +388,8 @@ export const editorScreen = {
                 if (b.dataset.step === 'pieces') {
                     meta.pieces = Math.max(1, Math.min(MAX_PIECES, meta.pieces + by));
                     meta.par = Math.min(meta.par, meta.pieces);
+                } else if (b.dataset.step === 'difficulty') {
+                    meta.difficulty = Math.max(1, Math.min(5, (meta.difficulty || 1) + by));
                 } else {
                     meta.par = Math.max(1, Math.min(meta.pieces, meta.par + by));
                 }
@@ -472,6 +521,7 @@ export const editorScreen = {
             if (act === 'menu') goTo('menu');
             else if (act === 'mylevels') goTo('mylevels');
             else if (act === 'settings') openSettings();
+            else if (act === 'download') downloadLevelFile(toLevelFile(buildLevelDef()));
             else if (act === 'new') {
                 saveNow();
                 if (stored) goTo('editor/new');

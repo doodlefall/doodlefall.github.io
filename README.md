@@ -7,10 +7,12 @@ A physics toy: draw shapes, ramps, ropes, soft jelly, water and sand in zero-G, 
 The code is split into ES modules, which browsers only load over HTTP, so serve the folder instead of opening the file:
 
 ```
-python -m http.server 8000
+python dev/serve.py 8000
 ```
 
-then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tailwind and Lucide icons load from CDNs, so you need an internet connection.
+then open http://localhost:8000. Any static server works (`python -m http.server 8000` too), but `dev/serve.py`
+turns caching off, so a reload always runs the files as they are now, and it lets the level editor save the
+campaign's levels (see Editing the campaign's levels). There is no build step. Matter.js, Tone.js, Tailwind and Lucide icons load from CDNs, so you need an internet connection.
 
 ## Code layout
 
@@ -41,7 +43,10 @@ then open http://localhost:8000. There is no build step. Matter.js, Tone.js, Tai
   that come out of a hole. A hole without a behaviour does exactly what holes always did: every behaviour that
   touches the physics acts only on holes that have it. `js/render/holes.js` draws the holes and
   `holes-lens.js` bends the picture around them (WebGL); feeding goals are in `js/challenges/feeding.js`.
-- `js/challenges/`: the levels, challenge mode and level packs.
+- `levels/`: the campaign's one hundred levels, one JSON file each (see Editing the campaign's levels);
+  `js/challenges/levels.js` lists them in play order.
+- `js/challenges/`: challenge mode, level packs, progress and scoring; `kit.js` makes the golden ball, spikes and
+  crates.
 - `js/editor/`: the level editor's level (scene format v4, its checks and its own tools), My Levels storage, share
   codes and level previews.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop. The liquid
@@ -485,6 +490,25 @@ what is missing.
 Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first
 change. The bar shows whether the version you have open has been solved in a play-test. The editor reopens the
 level you edited last.
+
+### Editing the campaign's levels
+
+Each campaign level is a file in `levels/`, named after its id: a level as the editor saves it (scene format v4),
+whose settings also hold its `id` (the key its saved progress is kept under), its `difficulty` (the stars on its
+card, 1 to 5) and, where a level has them, `gravityFlip` (steps between flips of gravity) and `carZone` (where cars
+may be dropped). Each body, joint and hole is one line, so `git diff` shows what an edit touched.
+
+To change one, serve the game with `python dev/serve.py` and open it on localhost. The level select then has an
+**Edit** switch: with it on, every card (locked ones too) opens its level in the editor, the bar says which
+campaign level it is, and every change is written to the level's file as you go. Test plays it as it is now, and
+so does playing it from the level select, until the page reloads and reads the file again. Settings adds
+Difficulty; a level's other settings (its car zone, gravity flips and tool settings the editor has no control
+for) are kept as they are. A level saved with nothing changed comes out byte for byte the same. If the game is
+served some other way, the bar says the level isn't saved and offers it as a download to put in `levels/` by
+hand.
+
+A new level is a new file in `levels/` and its line in `js/challenges/levels.js`; its place in that list puts it
+in a pack.
 
 ## My Levels and sharing
 

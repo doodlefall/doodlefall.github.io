@@ -1,0 +1,36 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "furnace",
+    "title": "Furnace",
+    "hint": "The plug under the ball is ice, in a sealed metal pot. Coal is hard to light, then burns long and hot.",
+    "difficulty": 4,
+    "pieces": 1,
+    "par": 1,
+    "tools": ["fluid"],
+    "toolSettings": {"fluidType":"lava","brushSize":8},
+    "gravityDir": "down",
+    "goal": {"x":912,"y":610,"w":101,"h":48},
+    "pickups": [{"x":800,"y":540}]
+  },
+  "bodies": [
+    {"x":580.7,"y":435.1,"angle":0,"isStatic":true,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#94a3b8","isStroke":true,"thickness":12,"localPoints":[{"x":-30.65958,"y":-100.1173},{"x":-30.65958,"y":29.88268},{"x":49.34042,"y":29.88268},{"x":85.34042,"y":59.88268}],"material":"metal"}},
+    {"x":819.3,"y":435.1,"angle":0,"isStatic":true,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#94a3b8","isStroke":true,"thickness":12,"localPoints":[{"x":30.65958,"y":-100.1173},{"x":30.65958,"y":29.88268},{"x":-49.34042,"y":29.88268},{"x":-85.34042,"y":59.88268}],"material":"metal"}},
+    {"x":700,"y":335,"angle":0,"isStatic":true,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#94a3b8","isStroke":true,"thickness":12,"localPoints":[{"x":-150,"y":0},{"x":150,"y":0}],"material":"metal"}},
+    {"x":700,"y":468,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.02,"group":0,"circleRadius":null,"frictionStatic":0.02,"slop":0.06,"density":0.00099,"meta":{"color":"#a5f3fc","shapeKind":"rectangle","width":80,"height":24,"material":"ice"}},
+    {"x":570,"y":521,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.08,"meta":{"color":"#78716c","isStroke":true,"thickness":14,"localPoints":[{"x":-70,"y":0},{"x":70,"y":0}],"material":"stone","acidProof":true}},
+    {"x":530,"y":495,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.7,"group":0,"circleRadius":null,"frictionStatic":0.7,"slop":0.06,"density":0.00286,"meta":{"color":"#292524","shapeKind":"rectangle","width":40,"height":36,"material":"coal"}},
+    {"x":572,"y":495,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.7,"group":0,"circleRadius":null,"frictionStatic":0.7,"slop":0.06,"density":0.00286,"meta":{"color":"#292524","shapeKind":"rectangle","width":40,"height":36,"material":"coal"}},
+    {"x":614,"y":495,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.7,"group":0,"circleRadius":null,"frictionStatic":0.7,"slop":0.06,"density":0.00286,"meta":{"color":"#292524","shapeKind":"rectangle","width":40,"height":36,"material":"coal"}},
+    {"x":780,"y":560,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-110,"y":-25},{"x":110,"y":25}]}},
+    {"x":966.6,"y":641.3,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-61.58816,"y":-46.29577},{"x":-61.58816,"y":23.70423},{"x":53.41184,"y":23.70423},{"x":53.41184,"y":-66.29577}]}},
+    {"x":700,"y":441,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

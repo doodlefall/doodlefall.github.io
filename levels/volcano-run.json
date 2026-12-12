@@ -1,0 +1,37 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "volcano-run",
+    "title": "Volcano Run",
+    "hint": "The road goes over the top, through a crater of lava. Water turns lava to stone.",
+    "difficulty": 4,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["car","fluid"],
+    "toolSettings": {"car":{"type":"monster","rear":28,"front":28,"suspension":"bouncy","engine":4.5,"drive":"keys","tyre":"grippy","booster":false,"trailer":false,"plow":false,"balloons":false},"fluidType":"water"},
+    "gravityDir": "down",
+    "goal": {"x":975,"y":645,"w":98,"h":57},
+    "carZone": {"x":285,"y":515,"w":150,"h":125},
+    "pickups": [{"x":640,"y":375}]
+  },
+  "bodies": [
+    {"x":301.8,"y":608.3,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-21.80579,"y":-93.34753},{"x":-21.80579,"y":36.65247},{"x":78.19421,"y":36.65247}]}},
+    {"x":580.5,"y":592.5,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.08,"meta":{"color":"#78716c","isStroke":true,"thickness":26,"localPoints":[{"x":-200.55,"y":52.53978},{"x":-119.9944,"y":48.83978},{"x":-87.77221,"y":32.73978},{"x":25.00557,"y":-38.26022},{"x":41.11668,"y":-36.96022},{"x":73.3389,"y":-16.76022},{"x":89.45001,"y":-12.26022},{"x":105.5611,"y":-16.76022},{"x":137.7833,"y":-36.96022},{"x":153.8945,"y":-38.26022},{"x":186.1167,"y":-17.06022}],"terrain":{"surface":"stone","fill":true},"material":"stone","acidProof":true}},
+    {"x":860.1,"y":621.8,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.08,"meta":{"color":"#78716c","isStroke":true,"thickness":26,"localPoints":[{"x":-93.45472,"y":-46.37406},{"x":3.211946,"y":12.42594},{"x":19.32306,"y":16.62594},{"x":99.87861,"y":23.22594}],"terrain":{"surface":"stone","fill":true},"material":"stone","acidProof":true}},
+    {"x":457.6,"y":613.8,"angle":0.66,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"pentagon","width":18.3266,"height":18.3266,"material":"stone","acidProof":true}},
+    {"x":652.7,"y":551.3,"angle":0,"isStatic":false,"restitution":0,"friction":0.35,"group":0,"circleRadius":4.76,"frictionStatic":0.5,"slop":0.05,"density":0.00396,"meta":{"color":"#f97316","isFluid":true,"fluidKind":"lava","radius":4.76}},
+    {"x":662.9,"y":551.3,"angle":0,"isStatic":false,"restitution":0,"friction":0.35,"group":0,"circleRadius":4.76,"frictionStatic":0.5,"slop":0.05,"density":0.00396,"meta":{"color":"#f97316","isFluid":true,"fluidKind":"lava","radius":4.76}},
+    {"x":673,"y":551.3,"angle":0,"isStatic":false,"restitution":0,"friction":0.35,"group":0,"circleRadius":4.76,"frictionStatic":0.5,"slop":0.05,"density":0.00396,"meta":{"color":"#f97316","isFluid":true,"fluidKind":"lava","radius":4.76}},
+    {"x":683.1,"y":551.3,"angle":0,"isStatic":false,"restitution":0,"friction":0.35,"group":0,"circleRadius":4.76,"frictionStatic":0.5,"slop":0.05,"density":0.00396,"meta":{"color":"#f97316","isFluid":true,"fluidKind":"lava","radius":4.76}},
+    {"x":936,"y":629,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"meta":{"color":"#78716c","shapeKind":"rectangle","width":12,"height":26,"material":"stone","acidProof":true}},
+    {"x":1035,"y":676.6,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-66.96964,"y":-31.5697},{"x":-66.96964,"y":32.4303},{"x":45.03036,"y":32.4303},{"x":45.03036,"y":-91.5697}]}},
+    {"x":915,"y":623.1,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}
