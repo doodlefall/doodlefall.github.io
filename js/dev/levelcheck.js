@@ -3,7 +3,7 @@
 //     const lc = await import('/js/dev/levelcheck.js');
 //     lc.run();                                // every level (or lc.run(from, to))
 //     await lc.save();                         // dev/lab/levelcheck-<engine>.json
-// then the same under the other engine (?engine=box2d), and
+// then the same under the other engine (?engine=matter for Matter), and
 //     await lc.compare();                      // the levels ranked by how differently they behave
 //     lc.driveLevel(i);                        // a car level, its car dropped in START and driven right
 // run() first checks that the page started whole (a module that timed out leaves spikes harmless); if it

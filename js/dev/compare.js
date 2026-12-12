@@ -1,7 +1,7 @@
 // Engine comparison, for the port to Box2D (docs/box2d-port.md): fixed scenes that measure what a player
 // sees (how far a box must fall to break a pane of glass, how high a jelly bounces, how far a car gets in two
 // seconds), run under each engine and shown side by side. The game doesn't load this module: import it from
-// the console on the Sandbox screen, once at / and once at /?engine=box2d:
+// the console on the Sandbox screen, once at / (Box2D) and once at /?engine=matter:
 //     const cmp = await import('/js/dev/compare.js');
 //     await cmp.run();                 // every scene; or cmp.run(['glass', 'car']) for some
 //     await cmp.table();               // after a run under each engine: both side by side

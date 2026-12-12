@@ -473,9 +473,50 @@ the level fingerprints still match.
 
 ### Stage 5: switch over
 
-- [ ] **Default:** Box2D becomes the default, with `?engine=matter` as the fallback for one release.
-- [ ] **Delete:** Matter's script tag, `matter-patches.js`, the switch, and the compat calls left in hot paths.
-- [ ] **Docs:** update the README's code layout and CLAUDE.md.
+- [x] **Default (2026-12-12):** Box2D runs the game; `?engine=matter` in the address runs it on Matter, the
+  fallback for one release. `load.js` picks the engine. `index.html` starts downloading Box2D (680 KB of
+  WebAssembly and a 147 KB module) before the page's other scripts, from where the game's modules take it
+  without fetching it again, and not under `?engine=matter`. Until the game has started, a cover with the
+  title and "Loading…" hides the page (`#startCover`, lifted in `main.js`), as Box2D can come after the page's
+  load event. Both engines check clean against their own baselines; the README and CLAUDE.md describe Box2D
+  as the engine.
+- [ ] **Delete**, once the default has been live for a release: Matter's script tag, `matter-patches.js`, the
+  switch, and the compat calls left in hot paths. Under Box2D the game's bodies, joints and world list are
+  still Matter's objects, so this means giving the game its own (Deleting Matter, below).
+- [ ] **Docs:** the README's code layout and CLAUDE.md, once Matter is gone.
+
+#### Deleting Matter
+
+Under Box2D the game still calls Matter for what its bodies, joints and world list are:
+
+- `Bodies.circle`, `rectangle`, `polygon` and `fromVertices` (29 call sites) and `Body.create` (17, mostly
+  compound bodies from parts).
+- Matter's setters (`setVelocity` ×31, `setPosition` ×19 and the rest), which `compat.js` wraps.
+- The fields the game reads: `parts`, `bounds`, `vertices`, `area`, `circleRadius`, `collisionFilter`,
+  `timeScale` and the like.
+- `Composite.allBodies` and `allConstraints` (67 call sites) for the world list.
+- `Constraint.create` (25 call sites).
+- `Collision.collides` and `Query.ray` in `queries.js`.
+- `Engine.create` for `engine.gravity`, and `Common._nextId` for ids.
+
+The replacements, in packages that can be built side by side while Matter is still loaded, each in its own
+files:
+
+| Package | Files | Check |
+|---|---|---|
+| Body model: the game's own vertices, bounds, `Body` and `Bodies`, keeping Matter's shape, maths and id order | new `physics/body-model.js`, `geometry.js` | every body of the scenes and levels built both ways, equal field by field; Box2D baselines `[]` |
+| Joints: `Constraint.create` with Matter's defaults | new `physics/joint-model.js` | field by field on every joint the scenes make |
+| World list and engine object: the game's own lists behind a `Composite`-shaped shim | `engine.js`, `loop.js`, `demo.js`, `holes/core.js` | `check()`, `checkLevels()` `[]` |
+| Queries: Matter's SAT test and its thick ray, copied | `queries.js` | the same answers as Matter's on random parts and rays |
+| Matter-only code out: `matter-patches.js` (1,008 lines), the Matter branches behind `usingBox2D`, Matter's integrator copies | about 13 files | Box2D baselines `[]`, compare.js unchanged |
+| Dev tools and docs: Box2D's baselines become the only ones | `js/dev/*`, README, CLAUDE.md | |
+| Wiring: `engine.js` takes the new models, the switch and the script tag go | `engine.js`, `box2d/compat.js`, `box2d/load.js`, `index.html` | everything `[]`; no `Matter` left |
+
+The first four can start now and wire nothing in; the rest wait for the fallback release. About 800 lines
+new and 1,300 removed. The risk is in the body model: its sums have to match Matter's to the last bit (the
+centre of a compound body, the sign of an area, the polygon of a circle, whose area sets a circle's density),
+ids must be used up in the same order (fracture's random numbers come from them), and Rewind and saving copy
+a body's fields, so they must stay the same set.
 
 ### Native wins, once on Box2D
 
@@ -531,8 +572,9 @@ Made 2026-12-12.
   bench.js times.
 - **Stage 4:** every level loads without errors (`levelcheck.js`); Box2D's own fingerprint baselines, which
   `check()` and `checkLevels()` use under `?engine=box2d`.
-- **Each push to `main` deploys.** Until stage 5 the default stays Matter, so a half-done Box2D side never
-  reaches players unless they ask for it with the switch.
+- **Each push to `main` deploys.** Until stage 5 the default stayed Matter, so a half-done Box2D side never
+  reached players unless they asked for it with the switch. From stage 5's first push, players get Box2D, and
+  `?engine=matter` is the way back for a release.
 
 ## Rough size
 

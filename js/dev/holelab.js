@@ -14,7 +14,7 @@
 // check() compares fingerprints (a hash of every body's position, angle and speed, to the last bit, every
 // 100 steps) of the benchmark scenes, every preset, the hole scenes below and every level that places a
 // hole or hands the player one, against the ones in the engine's baseline (simbaseline.json for Matter,
-// simbaseline-box2d.json under ?engine=box2d); checkLevels() does the same for the other levels. A hole without
+// simbaseline-box2d.json for Box2D); checkLevels() does the same for the other levels. A hole without
 // any of the newer traits must behave exactly as it did when the baseline was taken; so must everything
 // that has no hole in it. "Baselines" below says how to take them.
 // shot() and check() keep their files through dev/serve.py, in dev/lab/ (POST /__out/<name>,
@@ -361,7 +361,7 @@ export function fingerprints(names) {
 
 // ---- Baselines -------------------------------------------------------------------------------------
 // Each engine has its own: Matter's in dev/lab/simbaseline.json and levelbaseline.json, Box2D's (the page
-// opened with ?engine=box2d) in simbaseline-box2d.json and levelbaseline-box2d.json. Two of them:
+// opened without ?engine=matter) in simbaseline-box2d.json and levelbaseline-box2d.json. Two of them:
 // - the scenes: the benchmark scenes, every preset, the hole scenes and the levels with holes (sceneNames)
 //     takeBaseline(0, 2); takeBaseline(1, 2); await saveBaseline();      then, after a change:
 //     await check(0, 2); await check(1, 2);                             // [] for each: nothing changed

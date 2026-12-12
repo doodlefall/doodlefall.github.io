@@ -1,7 +1,9 @@
-// Which physics engine runs: Matter.js unless the address asks for Box2D with ?engine=box2d. Box2D is a
-// WebAssembly module (vendor/box2d3-wasm), fetched and started here before any other module runs, so the
-// rest of the game can use it as if it had always been there. Under Matter none of it is downloaded.
-export const usingBox2D = new URLSearchParams(location.search).get('engine') === 'box2d';
+// Which physics engine runs: Box2D v3, unless the address asks for Matter.js with ?engine=matter (the fallback
+// for one release, docs/box2d-port.md stage 5). Box2D is a WebAssembly module (vendor/box2d3-wasm), fetched
+// and started here before any other module runs, so the rest of the game can use it as if it had always
+// been there; index.html starts downloading it before the page's other scripts. Under Matter none of it is
+// downloaded.
+export const usingBox2D = new URLSearchParams(location.search).get('engine') !== 'matter';
 
 // The module's functions (b2CreateWorld and the rest), or null under Matter
 export const box2d = usingBox2D

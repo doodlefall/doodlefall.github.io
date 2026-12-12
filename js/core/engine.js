@@ -1,6 +1,6 @@
-// The physics engine, the world and the physical constants everything else is tuned against. Matter.js runs
-// it unless the address asks for Box2D (?engine=box2d, js/physics/box2d/); either way the game gets Matter's
-// names and Matter's body objects.
+// The physics engine, the world and the physical constants everything else is tuned against. Box2D runs it
+// (js/physics/box2d/) unless the address asks for Matter.js (?engine=matter); either way the game gets
+// Matter's names and Matter's body objects.
 import { box2dAdded, box2dCleared, box2dRemoved, compat, startBox2D } from '../physics/box2d/compat.js';
 import { usingBox2D } from '../physics/box2d/load.js';
 

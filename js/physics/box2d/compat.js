@@ -1,4 +1,4 @@
-// What js/core/engine.js hands the game under ?engine=box2d, under Matter's names. Matter.js still builds
+// What js/core/engine.js hands the game under Box2D (unless ?engine=matter), under Matter's names. Matter.js still builds
 // the bodies and joints and keeps the list of what is in the world (Bodies, Composite, Constraint, Vector
 // are Matter's own); what moves them is Box2D:
 // - Engine.update steps the Box2D world (step.js)

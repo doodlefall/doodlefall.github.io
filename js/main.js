@@ -24,6 +24,7 @@ import { selectTool } from './ui/tools.js';
 import { initTopBar } from './ui/topbar.js';
 
 function bootstrap() {
+    liftStartCover();
     lucide.createIcons();
     selectTool('freehand');
     applyStartupSettings();
@@ -44,6 +45,15 @@ function bootstrap() {
     initTopBar();
     initToolbar();
     requestAnimationFrame(renderLoop);
+}
+
+// The cover index.html shows while the page loads: it fades once the first screen is up
+function liftStartCover() {
+    const cover = document.getElementById('startCover');
+    if (!cover) return;
+    cover.style.opacity = '0';
+    cover.style.pointerEvents = 'none';
+    setTimeout(() => cover.remove(), 300);
 }
 
 // Wire everything up in the order the original single script ran it, then open the first screen
