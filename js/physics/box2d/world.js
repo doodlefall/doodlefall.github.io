@@ -48,6 +48,22 @@ export function heap64() {
     return b2.f64;
 }
 
+// How two things touching grip each other. Matter takes the lower friction of the two, so ice stays
+// slippery against anything (Box2D's own mix, √(a·b), would make it grip 3 to 7 times better). Matter also
+// holds still with the higher static friction of the two, which Box2D doesn't have. Where it mattered,
+// tyres (1.6) and rubber (1.2) brought grip of their own: their static friction rides along as the shape's
+// user material (body.js, in thousandths), and multiplies the lower friction, though never past the higher
+// one or on something slippery. A car's tyres then hold the floor (0.5) at 0.8 and a drawn ramp (0.15) at
+// 0.24, and ice stays at 0.02.
+const SLIPPERY = 0.1;
+
+function mixFriction(frictionA, gripA, frictionB, gripB) {
+    const f = Math.min(frictionA, frictionB);
+    if (f < SLIPPERY) return f;
+    const grip = Number(gripA > gripB ? gripA : gripB) / 1000;
+    return grip > 1 ? Math.min(f * grip, Math.max(frictionA, frictionB)) : f;
+}
+
 // Air friction f (Matter's share of speed lost per step) as Box2D's linear damping c (per second). Box2D
 // multiplies speed by 1 / (1 + c·h) every substep of h seconds, so that over a step it keeps 1 - f.
 export function dampingOf(frictionAir) {
@@ -76,9 +92,7 @@ export function createWorld(engine) {
     b2.world = B.b2CreateWorld(def);
     def.delete();
     B.b2World_EnableProfiling(b2.world, false);
-    // Matter takes the lower friction of two things touching, so ice stays slippery against anything.
-    // Box2D's own mix, √(a·b), would make ice grip 3 to 7 times better.
-    B.b2World_SetFrictionCallback(b2.world, (frictionA, userA, frictionB) => Math.min(frictionA, frictionB));
+    B.b2World_SetFrictionCallback(b2.world, mixFriction);
 
     const bd = B.b2DefaultBodyDef();
     bd.type = B.b2BodyType.b2_staticBody;

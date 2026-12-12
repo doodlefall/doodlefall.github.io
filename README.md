@@ -26,7 +26,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. M
   thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
-  (`body-utils.js`). `geometry.js` holds sums on outlines.
+  and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
+  (`motors.js`). `geometry.js` holds sums on outlines.
 - `js/physics/box2d/`: the move to Box2D v3 (`docs/box2d-port.md`), in progress. With `?engine=box2d` in the
   address, Box2D moves everything and Matter only builds the bodies and keeps the list of what is in the world;
   without it nothing here loads. `compat.js` is what `engine.js` hands out in Matter's place, `body.js` and
@@ -110,6 +111,17 @@ the presets, a set of black hole scenes and every level with a hole against a sa
 they still move exactly as before. `takeBaseline()` and `saveBaseline()` take the baseline. Under
 `dev/serve.py`, screenshots and the baseline are kept in `dev/lab/`, which git leaves out: each machine takes
 its own.
+
+`js/dev/compare.js` measures what a player sees, under whichever engine the page runs: how hard glass must
+be hit to break, how high a jelly bounces, how far each car drives and brakes, how a sand pile stands, and
+more. `await cmp.run()` saves the numbers to `dev/lab/compare-<engine>.json`, and `await cmp.table()` puts
+both engines' last runs side by side; open the page with and without `?engine=box2d` to fill both.
+
+```js
+const cmp = await import('/js/dev/compare.js');
+await cmp.run();            // or cmp.run(['car', 'sand'])
+await cmp.table();
+```
 
 Step times swing with whatever else the computer is doing, often by more than the change being measured, so
 don't compare a run from before a change with one from after. Serve a copy of the old code from a

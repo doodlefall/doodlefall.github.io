@@ -3,7 +3,7 @@
 import { box2d as B } from './load.js';
 import { passOnChanges, rebuildBody } from './body.js';
 import { readContactEvents } from './contacts.js';
-import { realizeWaitingJoints, turnJointEnds } from './joints.js';
+import { realizeWaitingJoints, steadyCarBodies, turnJointEnds } from './joints.js';
 import { FORCE_TO_BOX2D, PER_SECOND, SUBSTEPS, b2, heap64 } from './world.js';
 
 let gravityX = NaN;
@@ -49,6 +49,7 @@ export function stepWorld(engine, deltaMs, allJoints) {
         rebuilds.length = 0;
     }
     if (b2.jointsWaiting) realizeWaitingJoints(allJoints());
+    steadyCarBodies();
 
     B.b2World_Step(b2.world, deltaMs / 1000, SUBSTEPS);
 

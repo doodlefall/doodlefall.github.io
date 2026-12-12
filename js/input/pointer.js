@@ -8,7 +8,7 @@ import { EDITOR_TOOLS, editorPointerDown, editorPointerUp } from '../editor/leve
 import { Bodies, Body, Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { screenToWorld } from '../core/view.js';
-import { recordPoseSnapshot, wakeBodiesAround, wakeBody } from '../physics/body-utils.js';
+import { moveGrabbed, recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
@@ -431,11 +431,7 @@ function handlePointerMove(e) {
         state.grabPrevPos = { x: targetX, y: targetY };
 
         wakeBody(state.grabbedBody);
-        Body.setPosition(state.grabbedBody, { x: targetX, y: targetY });
-        Body.setVelocity(state.grabbedBody, { x: 0, y: 0 });
-        Body.setAngularVelocity(state.grabbedBody, 0);
-        // A dragged body has zero velocity, so Matter wouldn't wake what it shoves into
-        wakeBodiesAround(state.grabbedBody);
+        moveGrabbed(state.grabbedBody, targetX, targetY);
 
         if (!state.gravityEnabled) {
             recordPoseSnapshot(state.grabbedBody);

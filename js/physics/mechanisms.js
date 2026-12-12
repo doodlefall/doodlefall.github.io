@@ -1,8 +1,9 @@
 // Motors, thrusters and breakable joints, stepped before each physics update.
-import { Body, Composite, Constraint, Sleeping, world, worldRemove } from '../core/engine.js';
+import { Composite, Constraint, Sleeping, world, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from './body-utils.js';
 import { addForce } from './forces.js';
+import { jointStretch, letJointTurn, turnJoint } from './motors.js';
 import { localToWorld } from './queries.js';
 import { driveCarAxle, stepCars } from '../tools/car.js';
 
@@ -41,19 +42,20 @@ export function stepMotorsThrustersAndBreakables() {
                 // An axle between two bodies turns the lighter one (the wheel) relative to the heavier one
                 // (the chassis); spinning the chassis itself would send a car cartwheeling.
                 const [rotor, base] = movA.mass <= movB.mass ? [movA, movB] : [movB, movA];
-                Body.setAngularVelocity(rotor, base.angularVelocity + targetAngVel);
+                turnJoint(c, rotor, base, targetAngVel);
             } else if (movA || movB) {
                 // Pinned to the world or to a wall: just spin it
-                Body.setAngularVelocity(movA || movB, targetAngVel);
+                turnJoint(c, movA || movB, null, targetAngVel);
             }
+        } else {
+            letJointTurn(c); // a motor switched off
         }
 
         // Breakable stress check
         if (meta.breakStress) {
-            const pA = Constraint.pointAWorld(c);
-            const pB = Constraint.pointBWorld(c);
-            const stretch = Math.abs(Math.hypot(pB.x - pA.x, pB.y - pA.y) - c.length);
-            if (stretch > meta.breakStress) {
+            if (jointStretch(c) > meta.breakStress) {
+                const pA = Constraint.pointAWorld(c);
+                const pB = Constraint.pointBWorld(c);
                 broken.push(c);
                 for (let s = 0; s < 6; s++) {
                     const ang = Math.random() * Math.PI * 2;

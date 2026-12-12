@@ -1,5 +1,5 @@
 // Soft-body jelly: building it and keeping its springs and pressure going each step.
-import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, usingBox2D, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { addForce } from './forces.js';
@@ -235,7 +235,8 @@ function springLinks(jg) {
 }
 
 // A jelly's beads share a collision group so its springs can overlap them, which also let a jelly sink
-// into itself. Beads that aren't joined push each other apart, so a folded ribbon lies on itself.
+// into itself. Beads that aren't joined push each other apart, so a folded ribbon lies on itself. (Under
+// Box2D the beads collide with each other, except where a spring joins them: box2d/body.js.)
 function resolveSelfContact(jg) {
     const nodes = jg.nodes;
     if (nodes.length < 4) return;
@@ -555,9 +556,11 @@ export function stepSoftBodies() {
     for (let g = 0; g < groups.length; g++) {
         limitInternalSpeed(groups[g]);
         keepRibbonUntwisted(groups[g]);
-        resolveSelfContact(groups[g]);
+        if (!usingBox2D) resolveSelfContact(groups[g]);
     }
 
+    // Box2D keeps beads apart itself, those of one jelly too: there only Matter needs pushing apart
+    if (usingBox2D) return;
     for (let a = 0; a < groups.length; a++) {
         const bA = boundsList[a];
         if (!bA) continue;

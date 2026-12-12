@@ -151,9 +151,9 @@ load, so old saves and share codes still load.
 | Rod (stiffness ≥ 0.5) | Distance joint, no spring | Rope and chain beads (0.85) too |
 | Spring (stiffness < 0.5) | Distance joint with spring | `hertz` and `dampingRatio` from a calibration table (see stage 1) |
 | End tied to a point in the world | The same joint, to one shared static "ground" body | |
-| Car axle | Wheel joint with spring, limit and motor | Brake = motor speed 0 at high torque |
-| Breakable joint (`breakStress` as stretch) | Keep the stretch test, with anchors from `b2Body_GetWorldPoint` | Or switch to `b2Joint_GetConstraintForce` |
-| Pointer drag | Velocity towards the pointer each move: (target − position) / dt | Or a motor joint. Pushes other things rather than going through them |
+| Car axle | Wheel joint with spring, limit and motor (a revolute joint on stiff suspension) | Brake = motor speed 0 at 6× the drive torque |
+| Breakable joint (`breakStress` as stretch) | The stretch test, plus how far a dragged body would pull it | See stage 2 |
+| Pointer drag | Velocity towards the pointer each step: (target − position) / step | Pushes other things rather than going through them |
 
 ## Stages
 
@@ -278,23 +278,72 @@ Found on the way:
 - **Rotation is written back from Box2D's sine and cosine** as a change since the last step, so the angle
   keeps counting past ±π as Matter's did.
 
-### Stage 2: the sandbox features
+### Stage 2: the sandbox features (done 2026-12-12)
 
-- [ ] **Materials:** contacts from stage 0, and impact thresholds (`brittle`, `explodeImpact`) re-tuned for hit
-  event speeds. Balloons get a negative gravity scale instead of a per-step force.
-- [ ] **Liquids and sand:** soak and corrode through contacts. Check how pools pack with true circles; the
-  kit's hex-packed pools must not slump.
-- [ ] **Fracture:** pieces through the hull/split helper, and crushing crumbs through contacts.
-- [ ] **Jelly:** a rewrite on distance joints with springs.
-  - The beads' shared group and the self-contact and edge-separation teleports can mostly go, since Box2D
-    joints already stop joined bodies colliding.
-  - The pressure force stays.
-  - The ribbon's cap of 156 beads and 538 springs needs a speed check.
-- [ ] **Car:** wheel joints, the motor and brake, the suspension presets as `hertz`, and the tilt control. The
-  trailer, balloons, plow and booster on joints and thrusters.
-- [ ] **Joint tool:** motors and breakable joints, and thrusters through `addForce`.
-- [ ] **Everything else:** pointer drag and throw, select and the property panel, portals (teleport with
-  `b2Body_SetTransform`, speed kept), bomb, Rewind, serialize.
+`js/dev/compare.js` measures what a player sees under each engine, scene by scene: `cmp.run()` under one,
+then the other, and `cmp.table()` side by side. Its numbers are below as Matter | Box2D. Matter's path is
+unchanged: every simcheck, holelab and level fingerprint still matches the baselines.
+
+- [x] **Materials:** impacts come from begin-touch events (stage 1) and needed no re-tuning: glass breaks when
+  hit at 8 px/step | 8 or dropped from 160 px | 160, TNT lights when hit at 10 | 10, a stone shatters a pane
+  into 12 | 12 shards, a bomb throws boxes at the same speeds. Balloons keep their lift through `addForce`
+  rather than a negative gravity scale: a free balloon rises 1001 | 1002 px in 2 s, one with a box 74 | 72.
+- [x] **Friction:** `world.js` mixes as before (the lower of the two, so ice stays slippery), and tyres and
+  rubber get their grip back: a static friction over 1 rides along as the shape's user material and
+  multiplies the lower friction, up to the higher one and never on anything under 0.1. A car's tyres (1, 1.6)
+  then grip the floor (0.5) at 0.8.
+- [x] **Liquids and sand:** soak and corrode work through contacts (acid eats a wooden block, 0 | 0 left). Pools
+  of true circles pack and settle better than Matter's: the kit's loose pool slumps 46 | 12 px, the packed one
+  36 | 26. Sand and lava get rolling resistance in place of static friction (0.045 × their static friction):
+  a poured pile stands 77 | 76 px high, but spreads wider at the foot, 280 | 330–370 px (with none: 59 high,
+  470 wide).
+- [x] **Fracture:** pieces go through the hull/split helper from stage 1; crushing crumbs through contacts.
+- [x] **Jelly:** under Box2D the beads collide with each other except where a spring joins them, so the shared
+  collision group, the self-contact push and the jelly-on-jelly push are off (`jelly.js` skips them). The
+  pressure, the speed limit and the ribbon's untwisting stay. A jelly bounces 7.3 | 8.8 px and squashes to
+  0.97 | 0.95; one dropped on another sinks no bead into it under either. A ribbon draped over a peg is a
+  little stiffer (it spans 232 | 276 px). The longest ribbon (156 beads, 538 springs) dropped in a heap
+  folds without crossing itself and steps in 0.39 | 0.20 ms.
+- [x] **Car:** an axle on soft suspension is a wheel joint along the car's up and down, its spring from the
+  table at 1.2× the frequency and 1.5× the damping (as the table had them, cars sank a third deeper on landing
+  and settled later), with travel limited to half the wheel's radius. A stiff axle is a revolute joint. The
+  motor drives with at most the torque that pushes the wheel and half the body at 1.5 g, and a brake holds
+  at 6× that. Two things keep it close to Matter, which set the wheels' spin outright:
+  - The engine doesn't turn the car's body back (`steadyCarBodies`, before each step). With it, heavy wheels
+    spinning up reared the buggy and the monster truck over backwards from a standstill.
+  - Keys drive the motor at top speed straight away; its torque does the spinning up. Matter's ramp of the
+    target, under Box2D, only chased the wheel as the road held it back, and cars crawled.
+
+  | In 2 s with a key held, then braking | Matter | Box2D |
+  |---|---|---|
+  | Racer | 402 px, brakes in 18 px | 376 px, 45 px |
+  | Buggy | 407 px, 27 px | 380 px, 48 px |
+  | Monster | 526 px, 40 px | 441 px, 84 px |
+  | Bus | 206 px, 21 px | 245 px, 17 px |
+
+  Brakes are weaker: Matter stopped a car faster than its tyres' friction allows; under Box2D a locked wheel
+  slides at 0.8 g. Suspension: a buggy dropped 120 px sinks 6.9 | 5.9 px and settles by step 65 | 65, a
+  monster truck 9 | 10 px, by step 73 | 74. With extras, in 2 s: Auto 454 | 456 px, booster 875 | 974,
+  plow 200 | 240, trailer 340 | 263, balloons 381 | 249 (the balloons lift weight off the tyres, so they
+  grip less). Ice tyres held the road under Matter by the road's static friction; under Box2D they get a
+  friction of 0.3 (`car.js`) and spin as they crawl off: 301 | 152 px. The tilt control in the air works
+  as it was.
+- [x] **Joint tool:** a pin's motor is the revolute joint's (`motors.js`: `turnJoint`, `letJointTurn`), with
+  at most 4× the torque that would lift its bodies at the edge of the larger one. A wheel on a motor pinned to
+  the world turns at 0.194 | 0.187 rad/step; a bar on a box turns it back a little (0.02), as it should.
+  Breaking: Box2D's stiff joints barely stretch, under hits or drags. A joint broke under Matter when a drag
+  put its body too far from the other end (a knock never broke one); under Box2D it is measured where the
+  pointer wants the body (`jointStretch`), so a drag breaks it as before (from 2 px/step | 2) and a hit still
+  doesn't. Thrusters push through `addForce`.
+- [x] **Everything else:** the grab tool steers the held body under Box2D (`body-utils.js`: `moveGrabbed`,
+  `steerGrabbed`): each step it gets the speed that takes it to the pointer, up to 60 px/step, so it shoves
+  what is in its way and stays where the pointer is when it stops moving (under Matter it was put there on
+  each move and fell in between). While the world stands still it is put there under either engine. Throwing
+  is unchanged. Portals keep the speed (5.44 → 5.52 | 5.45 → 5.52). The property panel's friction, bounce,
+  weight, material and fixed/loose reach Box2D; Rewind puts bodies back exactly; a saved scene with a car, a
+  jelly and joints loads back with every body and joint in Box2D.
+
+Still open: a shape drawn entirely inside another stays there (stage 1).
 
 ### Stage 3: black holes and terrain
 

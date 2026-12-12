@@ -6,6 +6,7 @@ import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
+import { steerGrabbed } from './physics/body-utils.js';
 import { processDissolves, soakStep } from './physics/fluids.js';
 import { crushCrumbs } from './physics/fracture.js';
 import { applyBalloonLift, stepMaterials } from './physics/materials.js';
@@ -54,6 +55,7 @@ export function physicsStep() {
     const solver = all.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
     engine.positionIterations = solver.position;
     engine.velocityIterations = solver.velocity;
+    steerGrabbed();
     holesBeforeStep(all);
     applyGravityWells(all);
     applyBalloonLift(all);

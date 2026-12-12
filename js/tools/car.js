@@ -2,13 +2,14 @@
 // A car is a compound body, wheels pinned to it, and optional extras (a booster, a trailer, a plow, balloons).
 // Every part carries customMeta.car (the car's id) and they share one collision group, so they never hit
 // each other.
-import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, usingBox2D, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { eachContact } from '../physics/contacts.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { polygonCentre, sortClockwise } from '../physics/geometry.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { brakeJoint, letJointTurn, turnJoint } from '../physics/motors.js';
 import { localToWorld } from '../physics/queries.js';
 
 // Outlines are in "forward" coordinates: x along the car (front is +x) as a fraction of its length,
@@ -95,6 +96,7 @@ export const TYRES = {
 };
 
 const TYRE_COLOR = '#27272a';
+const SLIPPERY_TYRE_GRIP = 0.3; // under Box2D (makeWheel)
 const MIN_STRETCH = 0.7; // a dragged car may be this much shorter or longer than the type's own length
 const MAX_STRETCH = 1.8;
 
@@ -275,6 +277,10 @@ function makeWheel(w, opts, car, rim) {
     const tyre = TYRES[opts.tyre] || TYRES.grippy;
     if (tyre.material) {
         applyMaterial(wheel, tyre.material);
+        // Under Matter slippery tyres held the road by its static friction (the higher of the two) until they
+        // spun, then slid. Box2D has one friction, the lower of the two: a grip of their own keeps them
+        // driving, with their wheels spinning, and still slippery on ice.
+        if (usingBox2D && wheel.friction < SLIPPERY_TYRE_GRIP) wheel.friction = SLIPPERY_TYRE_GRIP;
     } else {
         wheel.friction = 1;
         wheel.frictionStatic = 1.6;
@@ -425,28 +431,33 @@ export function driveCarAxle(c, meta) {
     wheelsThisStep.push(wheel);
     const top = meta.motorSpeed * 0.045;
     if (state.brakeHeld) {
-        // Lock the wheel to the body
-        if (Math.abs(wheel.angularVelocity - base.angularVelocity) > 0.001) {
-            Body.setAngularVelocity(wheel, base.angularVelocity);
-        }
+        brakeJoint(c, wheel, base); // lock the wheel to the body
         return;
     }
     if (meta.drive === 'auto') {
         wakeBody(base);
         wakeBody(wheel);
-        Body.setAngularVelocity(wheel, base.angularVelocity + top);
+        turnJoint(c, wheel, base, top);
         return;
     }
     const input = state.driveInput;
-    if (!input) return; // no key held: the wheel rolls freely
+    if (!input) {
+        letJointTurn(c); // no key held: the wheel rolls freely
+        return;
+    }
     wakeBody(base);
     wakeBody(wheel);
     // Spin the wheel up towards top speed, but never hold it back: a booster or a slope may go faster
     const rel = (wheel.angularVelocity - base.angularVelocity) * input;
     const target = Math.abs(top);
-    if (rel >= target) return;
+    if (rel >= target) {
+        letJointTurn(c);
+        return;
+    }
+    // Under Box2D the motor's torque limits how fast it spins up (box2d/joints.js); a ramp of the target
+    // there would only chase the wheel as the road holds it back
     const accel = 0.012 + target * 0.08;
-    Body.setAngularVelocity(wheel, base.angularVelocity + Math.min(target, rel + accel) * input);
+    turnJoint(c, wheel, base, (usingBox2D ? target : Math.min(target, rel + accel)) * input);
 }
 
 const TILT = 0.0035;

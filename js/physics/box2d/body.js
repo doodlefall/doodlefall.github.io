@@ -3,8 +3,8 @@
 // - id: the b2BodyId; shapes: its b2ShapeIds
 // - c, s: cosine and sine of its angle at the last step (step.js turns its corners by the change)
 // - vx0, vy0: its velocity before the last step, for impacts
-// - the friction, restitution, air friction, filter, sensor and static flag passed on to Box2D, so a
-//   change the game makes to the body's fields can be noticed and passed on (passOnChanges)
+// - the friction, static friction, restitution, air friction, filter, sensor and static flag passed on to
+//   Box2D, so a change the game makes to the body's fields can be noticed and passed on (passOnChanges)
 // - joints: the game's joints on it, which Box2D destroys with it
 import { box2d as B } from './load.js';
 import { PER_SECOND, b2, dampingOf } from './world.js';
@@ -35,6 +35,22 @@ function densityOf(body) {
     return Number.isFinite(original) && original > 0 ? original : 0.001;
 }
 
+// Grains and drops that hold a slope (sand, lava): Matter's static friction kept its piles standing, and
+// its many-sided circles rolled less than Box2D's true ones. Box2D has one friction, so they resist rolling
+// instead, by their static friction. Measured on a poured pile of sand (dev/compare.js): with none it
+// spreads to 59 px high and 470 wide, with this it stands 78 high and 330 wide (Matter: 77 and 280).
+const ROLLING_PER_STATIC_FRICTION = 0.045;
+
+function rollingOf(body) {
+    const meta = body.customMeta;
+    return meta && meta.isFluid && body.frictionStatic > 0 ? body.frictionStatic * ROLLING_PER_STATIC_FRICTION : 0;
+}
+
+// A static friction over 1 (tyres, rubber), in thousandths, for the friction mix (world.js); 0 for the rest
+function gripOf(body) {
+    return body.frictionStatic > 1 ? BigInt(Math.round(body.frictionStatic * 1000)) : 0n;
+}
+
 // The shape definition, set up for body's shapes
 function prepareShapeDef(body) {
     const sd = b2.shapeDef;
@@ -42,7 +58,9 @@ function prepareShapeDef(body) {
     const m = sd.material; // a reference into sd (see world.js), not a copy
     m.friction = body.friction;
     m.restitution = body.restitution;
-    setFilter(sd.filter, body.collisionFilter);
+    m.rollingResistance = rollingOf(body);
+    m.userMaterialId = gripOf(body);
+    setFilter(sd.filter, body);
     sd.isSensor = !!body.isSensor;
     sd.enableSensorEvents = true;
     sd.enableContactEvents = true;
@@ -50,8 +68,12 @@ function prepareShapeDef(body) {
     return sd;
 }
 
-function setFilter(f, filter) {
-    f.groupIndex = filter.group | 0;
+// A jelly's beads share a collision group under Matter, whose joints don't keep joined bodies apart: its
+// springs overlap the beads they join. Box2D's joints do (joints.js), so here the beads leave the group and
+// bump into the beads of their own jelly that no spring joins, as into anything else.
+function setFilter(f, body) {
+    const filter = body.collisionFilter;
+    f.groupIndex = body.customMeta && body.customMeta.isJellyNode ? 0 : filter.group | 0;
     f.categoryBits = filter.category >>> 0;
     f.maskBits = filter.mask >>> 0;
 }
@@ -140,7 +162,7 @@ export function realizeBody(body) {
     const rec = {
         id, slot: -1, shapes: [], joints: [],
         c: ca, s: sa, vx0: 0, vy0: 0, scaled: false,
-        friction: body.friction, restitution: body.restitution, frictionAir: body.frictionAir,
+        friction: body.friction, frictionStatic: body.frictionStatic, restitution: body.restitution, frictionAir: body.frictionAir,
         group: filter.group, category: filter.category, mask: filter.mask,
         sensor: !!body.isSensor, isStatic
     };
@@ -194,6 +216,11 @@ export function passOnChanges(body) {
         rec.friction = body.friction;
         for (const s of rec.shapes) B.b2Shape_SetFriction(s, body.friction);
     }
+    if (body.frictionStatic !== rec.frictionStatic) {
+        rec.frictionStatic = body.frictionStatic;
+        const grip = gripOf(body);
+        for (const s of rec.shapes) B.b2Shape_SetUserMaterial(s, grip);
+    }
     if (body.restitution !== rec.restitution) {
         rec.restitution = body.restitution;
         for (const s of rec.shapes) B.b2Shape_SetRestitution(s, body.restitution);
@@ -209,7 +236,7 @@ export function passOnChanges(body) {
         rec.group = filter.group;
         rec.category = filter.category;
         rec.mask = filter.mask;
-        setFilter(b2.filter, filter);
+        setFilter(b2.filter, body);
         for (const s of rec.shapes) B.b2Shape_SetFilter(s, b2.filter);
     }
     if (!!body.isStatic !== rec.isStatic) passOnType(body);

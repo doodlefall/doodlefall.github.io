@@ -1,21 +1,46 @@
 // A Box2D joint for each of the game's joints in the world. The game's joint (a Matter.js constraint)
 // keeps its fields: bodyA/bodyB, pointA/pointB (offsets from each body's position, turned with the body, or
 // a point in the world where there is no body), length, stiffness, damping. c._b2 holds its Box2D joint:
-// - id: the b2JointId
+// - id: the b2JointId; kind: PIN, WHEEL or ROD
 // - ax, ay, bx, by: the two anchors in their bodies' own frames, to turn pointA/pointB after each step
+// - torque: the most its motor may turn with; motor: whether its motor is on, and motorTorque and speed:
+//   with what and at what
 //
 // Matter's joints are corrections of position, so their stiffness has no unit. Here they become:
 // - stiff (stiffness 0.5 or more) and of length 0, a pin: a revolute joint
+// - a car's axle that gives (customMeta.axle, softer than that): a wheel joint, sprung along the car's
+//   up and down and nowhere else
 // - stiff and longer, a rod: a distance joint without a spring
 // - softer, a spring: a distance joint with a spring of the same frequency and damping (springOf)
-// A joint's two bodies still collide with each other, as under Matter (where the game doesn't want that it
-// puts them in one collision group).
+// Pins and axles have motors (driveJoint): Box2D turns one body against the other, and the other feels it,
+// except a car's body (steadyCarBodies).
+// A joint's two bodies still collide with each other, as under Matter, except where the game put them in
+// one collision group to keep them apart (and jelly beads, body.js).
 import { box2d as B } from './load.js';
 import { listAdd, listRemove } from './body.js';
-import { b2 } from './world.js';
+import { PER_SECOND, b2 } from './world.js';
 
 const STIFF = 0.5;
 const PIN_LENGTH = 0.5; // px: shorter than this a stiff joint is a pin
+export const PIN = 1;
+export const WHEEL = 2;
+export const ROD = 3;
+const GRAVITY = 427.5; // px/s², the game's
+// A motor turns with at most this many times the torque that would lift both its bodies at the edge of the
+// larger one: enough to spin anything it is given, as Matter's motors (which set the spin outright) did.
+const MOTOR_STRENGTH = 4;
+// A car's axle drives with at most the torque that pushes its wheel and half the car's body along at this
+// share of gravity: more than its tyres can grip, so they spin, but not without end.
+const AXLE_DRIVE = 1.5;
+// A brake holds a wheel with this many times its axle's drive: the tyres slide before it gives
+const BRAKE_STRENGTH = 6;
+// A car's springs, as the table has them, let a car dropped onto its wheels sink a third deeper than under
+// Matter and settle 10 to 17 steps later (dev/compare.js, suspension): this much firmer and better damped,
+// they land as they did
+const AXLE_HERTZ = 1.2;
+const AXLE_DAMPING = 1.5;
+// How far a car's wheel may move up into the body or down out of it, in its radius
+const AXLE_TRAVEL = 0.5;
 
 // What a Matter spring of stiffness s and damping d does, as a spring Box2D understands: its frequency (Hz)
 // and damping ratio. Measured: a ball on a joint 80 px long, stretched 20 px and let go without gravity or
@@ -71,16 +96,31 @@ function anchorIn(body, point) {
     return { x: point.x * ca + point.y * sa, y: -point.x * sa + point.y * ca };
 }
 
-function setFrame(frame, x, y) {
+// Sets a joint frame at (x, y), turned by angle (its x axis is the axis of a wheel joint)
+function setFrame(frame, x, y, angle = 0) {
     const t = new B.b2Transform();
     const p = new B.b2Vec2(x, y);
-    const q = B.b2MakeRot(0);
+    const q = new B.b2Rot();
+    q.c = Math.cos(angle);
+    q.s = Math.sin(angle);
     t.p = p;
     t.q = q;
     frame(t);
     t.delete();
     p.delete();
     q.delete();
+}
+
+// Two bodies the game put in one collision group so they don't collide (Matter can't keep joined
+// bodies apart any other way)
+function keptApart(A, Bd) {
+    if (!A || !Bd) return false;
+    const g = A.collisionFilter.group;
+    return g < 0 && g === Bd.collisionFilter.group;
+}
+
+function sizeOf(body) {
+    return body ? Math.sqrt(body.area || 0) : 0;
 }
 
 // Gives joint c a Box2D joint. False when one of its bodies isn't in the world yet: it waits for it.
@@ -95,17 +135,38 @@ export function realizeJoint(c) {
     const a = anchorIn(A, c.pointA);
     const b = anchorIn(Bd, c.pointB);
     const stiff = c.stiffness >= STIFF;
-    const pin = stiff && c.length < PIN_LENGTH;
-    const def = pin ? B.b2DefaultRevoluteJointDef() : B.b2DefaultDistanceJointDef();
+    const short = c.length < PIN_LENGTH;
+    const meta = c.customMeta || {};
+    const kind = short && stiff ? PIN : short && meta.axle && A && Bd ? WHEEL : ROD;
+    const def = kind === PIN ? B.b2DefaultRevoluteJointDef() : kind === WHEEL ? B.b2DefaultWheelJointDef() : B.b2DefaultDistanceJointDef();
     const base = def.base; // a reference into def: changing it changes def
     base.bodyIdA = A ? A._b2.id : b2.ground;
     base.bodyIdB = Bd ? Bd._b2.id : b2.ground;
-    setFrame(t => { base.localFrameA = t; }, a.x, a.y);
-    setFrame(t => { base.localFrameB = t; }, b.x, b.y);
-    base.collideConnected = true;
+    // A wheel joint's axis is its first frame's x axis: the car's own down, its y axis
+    const turn = kind === WHEEL ? Math.PI / 2 : 0;
+    setFrame(t => { base.localFrameA = t; }, a.x, a.y, turn);
+    setFrame(t => { base.localFrameB = t; }, b.x, b.y, turn);
+    base.collideConnected = !keptApart(A, Bd);
     let id;
-    if (pin) {
+    let torque = 0;
+    if (meta.axle && A && Bd) {
+        torque = AXLE_DRIVE * (A.mass / 2 + Bd.mass) * GRAVITY * (Bd.circleRadius || sizeOf(Bd) / 2);
+    } else if (kind === PIN) {
+        const masses = (A && !A.isStatic ? A.mass : 0) + (Bd && !Bd.isStatic ? Bd.mass : 0);
+        torque = MOTOR_STRENGTH * masses * GRAVITY * Math.max(sizeOf(A), sizeOf(Bd)) * 0.5;
+    }
+    if (kind === PIN) {
         id = B.b2CreateRevoluteJoint(b2.world, def);
+    } else if (kind === WHEEL) {
+        const spring = springOf(c.stiffness, c.damping);
+        def.enableSpring = true;
+        def.hertz = spring.hertz * AXLE_HERTZ;
+        def.dampingRatio = spring.dampingRatio * AXLE_DAMPING;
+        const travel = AXLE_TRAVEL * (Bd.circleRadius || sizeOf(Bd) / 2);
+        def.enableLimit = true;
+        def.lowerTranslation = -travel;
+        def.upperTranslation = travel;
+        id = B.b2CreateWheelJoint(b2.world, def);
     } else {
         // Box2D turns down a length of 0 (a soft pin) and makes any length at least its smallest tolerance
         def.length = Math.max(c.length, 0.01);
@@ -118,11 +179,65 @@ export function realizeJoint(c) {
         id = B.b2CreateDistanceJoint(b2.world, def);
     }
     def.delete();
-    c._b2 = { id, slot: -1, ax: a.x, ay: a.y, bx: b.x, by: b.y };
+    c._b2 = {
+        id, slot: -1, kind, ax: a.x, ay: a.y, bx: b.x, by: b.y,
+        torque, motor: false, motorTorque: 0, speed: 0, axle: !!(meta.axle && A && Bd)
+    };
     listAdd(b2.joints, c);
     if (A) A._b2.joints.push(c);
     if (Bd) Bd._b2.joints.push(c);
     return true;
+}
+
+// ---- Motors -------------------------------------------------------------------------------------------
+
+// Turns joint c's second body against its first at spin (rad/step) with its motor: a pin or an axle.
+// The motor keeps working until freeJoint. brake: hold it with a brake's strength.
+export function driveJoint(c, spin, brake = false) {
+    const rec = c._b2;
+    if (!rec || rec.kind === ROD) return;
+    const speed = spin * PER_SECOND;
+    const torque = brake ? rec.torque * BRAKE_STRENGTH : rec.torque;
+    const pin = rec.kind === PIN;
+    if (!rec.motor) {
+        if (pin) B.b2RevoluteJoint_EnableMotor(rec.id, true);
+        else B.b2WheelJoint_EnableMotor(rec.id, true);
+    }
+    if (!rec.motor || torque !== rec.motorTorque) {
+        if (pin) B.b2RevoluteJoint_SetMaxMotorTorque(rec.id, torque);
+        else B.b2WheelJoint_SetMaxMotorTorque(rec.id, torque);
+        rec.motorTorque = torque;
+    }
+    if (!rec.motor || speed !== rec.speed) {
+        if (pin) B.b2RevoluteJoint_SetTargetMotorSpeed(rec.id, speed);
+        else B.b2WheelJoint_SetTargetMotorSpeed(rec.id, speed);
+        rec.speed = speed;
+    }
+    rec.motor = true;
+}
+
+// A motor turns the body at its other end back as hard as it turns its own; a car's engine and brake
+// don't. Matter set a wheel's spin outright and its car's body felt nothing, and with it heavy wheels
+// spinning up would rear a monster truck over backwards. The car's body still pitches as the road pushes
+// its wheels, at the axles: a car still noses down when it brakes. Before each step: the body is given back
+// what each of its axles' motors turned it by in the last.
+export function steadyCarBodies() {
+    const joints = b2.joints;
+    for (let i = 0; i < joints.length; i++) {
+        const rec = joints[i]._b2;
+        if (!rec.axle || !rec.motor) continue;
+        const torque = rec.kind === PIN ? B.b2RevoluteJoint_GetCurrentMotorTorque(rec.id) : B.b2WheelJoint_GetCurrentMotorTorque(rec.id);
+        if (torque !== 0) B.b2Body_ApplyTorque(joints[i].bodyA._b2.id, torque, true);
+    }
+}
+
+// Lets joint c turn freely again
+export function freeJoint(c) {
+    const rec = c._b2;
+    if (!rec || !rec.motor) return;
+    if (rec.kind === PIN) B.b2RevoluteJoint_EnableMotor(rec.id, false);
+    else B.b2WheelJoint_EnableMotor(rec.id, false);
+    rec.motor = false;
 }
 
 export function destroyJoint(c) {
