@@ -239,7 +239,8 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
   of a material react their own way (see Materials). Acid bites as it splashes and goes on eating, more slowly,
-  whatever it lies against, a fixed wooden or metal piece included; water thins it, drop for drop. Lava left on
+  whatever it lies against, a fixed wooden or metal piece included. Each drop is used up by what it eats, metal
+  fastest; water thins it by steps (the third drop of water leaves sour water) and ash neutralises it with a fizz. Lava left on
   its own cools into stone.
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
   glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. The graphics
@@ -379,17 +380,17 @@ on metal gives off hydrogen instead, which pops with a flash when it meets fire 
 
 | Material | Moves | Reacts |
 |---|---|---|
-| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet, and leaves charcoal and ash; acid eats it |
-| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid eats it slowly |
-| ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; its cracks glow and it pops, throwing sparks that can light dry fuel; water puts it out, but it relights easily |
-| ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit |
-| 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
+| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet, and leaves charcoal and ash; acid chars it black and eats it slowly (a plank in a pool of acid takes 10–20 s) |
+| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid eats it slowly; acid eats it fastest, fizzing hydrogen, and is used up quickly |
+| ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; its cracks glow and it pops, throwing sparks that can light dry fuel; water puts it out, but it relights easily; acid barely touches it |
+| ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit; acid barely touches it |
+| 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks; acid melts it into water |
 | 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water; loose glass softens in lava and melts into molten glass, as sand does: molten glass glows, flows thickly, lights what it touches and sets into glass beads as it cools, and water cracks it into shards |
-| 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline |
+| 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline; acid barely touches it |
 | 🪨 Stone | heavy | never burns, and holds heat long; hot (over 350 °C), water cracks it into pieces |
-| 📜 Paper | very light | a spark lights it (about 230 °C); burns in seconds with tall flames into ash flakes, so a stroke of it is a fuse; wet, it won't light and tears under its own weight |
+| 📜 Paper | very light | a spark lights it (about 230 °C); burns in seconds with tall flames into ash flakes, so a stroke of it is a fuse; wet, it won't light and tears under its own weight; acid eats it quickly |
 | 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |
-| 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat and blasts |
+| 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat, blasts and acid |
 
 How hard a hit is goes by its energy, half the mass times the speed squared: a heavy block breaks a pane at a
 walk, the golden ball has to fall a long way, and rain or sand never breaks one however fast it falls. Thick

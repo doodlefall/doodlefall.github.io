@@ -3,7 +3,7 @@ import { popHero, ringChime } from '../challenges/challenge.js';
 import { playCollisionNote } from '../audio/audio.js';
 import { state } from '../core/state.js';
 import { onImpact } from './contacts.js';
-import { FLUID_TYPES, corrode, mixFluids } from './fluids.js';
+import { FLUID_TYPES, corrode, mixFluids, splashOf } from './fluids.js';
 import { materialImpact } from './materials.js';
 import { ringNoteBlock } from '../toys/notes.js';
 
@@ -21,7 +21,8 @@ function hit(a, b, impact) {
     const corrosiveA = !!(metaA && metaA.fluidKind && FLUID_TYPES[metaA.fluidKind] && FLUID_TYPES[metaA.fluidKind].corrosion);
     const corrosiveB = !!(metaB && metaB.fluidKind && FLUID_TYPES[metaB.fluidKind] && FLUID_TYPES[metaB.fluidKind].corrosion);
     if (corrosiveA !== corrosiveB) {
-        corrode(corrosiveA ? b : a, corrosiveA ? a : b, impact.point);
+        const drop = corrosiveA ? a : b;
+        corrode(corrosiveA ? b : a, drop, impact.point, splashOf(drop, impact.approach));
     }
     // Water thins acid
     if (metaA && metaB && metaA.fluidKind && metaB.fluidKind && metaA.fluidKind !== metaB.fluidKind) {

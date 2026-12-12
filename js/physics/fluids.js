@@ -5,8 +5,8 @@ import { Bodies, Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
-import { acidBite, acidGone } from './acid.js';
-import { materialOf } from './materials.js';
+import { acidBite, acidGone, acidMeetsAsh, spendAcid, thinAcid } from './acid.js';
+import { acidMeltsIce, materialOf } from './materials.js';
 import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 
@@ -40,7 +40,7 @@ export const FLUID_TYPES = {
 export const FLUID_HINTS = {
     water: 'Puts fires out and soaks wood. Floats wood and ice.',
     sand: 'Heavy grains that pile up. Smothers fire.',
-    acid: 'Runny, and dissolves whatever it touches (not glass or stone). Water thins it.',
+    acid: 'Runny. Eats metal fastest, fizzing hydrogen; paper, ice and balloons quickly; wood slowly, charring it black; coal and rubber hardly at all; glass and stone not at all. Each drop is used up by what it eats; water thins it and ash neutralises it.',
     lava: 'Thick and heavy. Melts what it touches, sets wood alight, and turns to stone in water.',
     ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
     oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
@@ -81,31 +81,59 @@ export function spawnFluidParticles(x, y) {
 }
 
 // ---- Acid & lava -----------------------------------------------------
+const BALLOON_POPS = 0.1; // share of a balloon eaten that pops it
+const SPLASH = 2; // px a step: acid landing on a thing this fast or faster (a fall of 7 px) bites it in full
+
+// How much of a splash a drop that just touched a thing is (collisions.js): acid that only jostles against it in
+// a pool bites about as acid lying there does (soakStep), not as one landing on it. Lava splashes in full.
+export function splashOf(drop, approach) {
+    return drop.customMeta.fluidKind === 'acid' ? Math.min(1, Math.max(0, approach) / SPLASH) : 1;
+}
+
 // share: 1 for a splash, less for a drop that is just lying there (soakStep)
 // at: where they touch (or null)
 export function corrode(victim, drop, at, share = 1) {
     const meta = victim.customMeta || (victim.customMeta = {});
-    if (meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
-    const type = FLUID_TYPES[drop.customMeta.fluidKind];
+    if (meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed || !(share > 0)) return;
+    const kind = drop.customMeta.fluidKind;
+    const type = FLUID_TYPES[kind];
     // A body with a material: lava heats it instead (physics/materials.js); acid eats some materials
-    // faster than others, and glass and stone not at all
+    // faster than others (its acid), and glass and stone not at all
     const mat = materialOf(victim);
-    if (mat && (drop.customMeta.fluidKind === 'lava' || !mat.acid)) return;
+    if (mat && (kind === 'lava' || !mat.acid)) return;
     // Fixed things are safe (walls, the ground), except fixed pieces of a material acid eats: a wooden gate
     if (victim.isStatic && (!mat || meta.terrain)) return;
-    // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35. Fragile things melt faster.
-    const before = meta.melt || 0;
-    meta.melt = before + share * (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
-    // Acid fizzes, gives off fumes, shrinks what it eats and leaves slag as it goes (physics/acid.js)
-    if (drop.customMeta.fluidKind === 'acid') acidBite(victim, Math.min(1, meta.melt) - Math.min(1, before), at || victim.position);
+    // A splash eats up to 140 px² of a thing with no material (a material: its acid times that), so bigger things
+    // take more hits: a 26 px block ~10, a long stroke ~35. A small thing takes at least 5 (a material: 5 times its
+    // acid), so a chip goes faster than a block. Fragile things go faster (a crate: it is hollow), thinned acid
+    // (mixFluids) slower. By its size before anything ate it, so it doesn't go faster as it shrinks.
+    const acid = mat ? mat.acid : 1;
+    const shrunk = meta.shrunk || 1;
+    const whole = victim.area / (shrunk * shrunk);
+    const strength = kind === 'acid' ? drop.customMeta.strength || 1 : 1;
+    const bite = share * (meta.fragile || 1) * acid * strength * type.corrosion / (5 * acid + whole / 140);
+    const pt = at || victim.position;
+    if (kind !== 'acid') {
+        meta.melt = (meta.melt || 0) + bite;
+    } else if (mat && mat.melts) {
+        // Ice it melts into water, as salt does (materials.js), and the water then thins the acid
+        acidMeltsIce(victim, bite);
+        spendAcid(drop, victim, bite * whole);
+    } else {
+        // Acid fizzes, gives off fumes, shrinks what it eats and leaves slag as it goes, and is used up by what it
+        // eats (physics/acid.js). A balloon pops once it is eaten a little.
+        const before = meta.melt || 0;
+        meta.melt = before + bite;
+        acidBite(victim, Math.min(1, meta.melt) - Math.min(1, before), pt, drop);
+        if (mat && mat.pops && meta.melt >= BALLOON_POPS) state.pendingPop.add(victim);
+    }
     if (share >= 1 || Math.random() < share) {
-        const pt = at || victim.position;
-        burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
+        burstSparks(pt.x, pt.y, 2, kind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
         playHiss();
     }
     if (meta.melt >= 1) state.pendingDissolve.add(victim);
-    // Each splash uses up some of the liquid
-    if (physicsRandom() < share * (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
+    // Each splash of lava uses up some of it
+    if (kind === 'lava' && physicsRandom() < share * 0.08) state.pendingDissolve.add(drop);
 }
 
 // ---- Acid at rest ----------------------------------------------------
@@ -149,18 +177,28 @@ function soakPair(a, b, contact) {
 const THIN_CHANCE = 0.5; // that a drop of water thins the drop of acid it runs into
 const THIN_AT_REST = 0.1; // and each pass of soakStep, while the two lie against each other
 
-// Two drops of different liquids met. Water thins acid: the two become two drops of water, a little sour,
-// which can't thin any more acid. So a splash of acid is lost in a pond, and a cup of water barely weakens
-// a pool of acid.
+// Two drops of different liquids met. Water thins acid by steps: the drop of water turns a little sour (it can't
+// thin any more acid) and the acid is half as strong, and half as much, each time; the third drop of water leaves
+// sour water (physics/acid.js thinAcid). So a splash of acid is lost in a pond, and a cup of water barely weakens
+// a pool of acid. Ash, which is alkaline, fizzes away in acid and uses some of it up (acidMeetsAsh).
 export function mixFluids(a, b, chance = THIN_CHANCE) {
     const acid = a.customMeta.fluidKind === 'acid' ? a : b.customMeta.fluidKind === 'acid' ? b : null;
-    const water = acid === a ? b : a;
-    if (!acid || water.customMeta.fluidKind !== 'water' || water.customMeta.sour) return;
-    if (acid.customMeta.thinned || water.customMeta.thinned || physicsRandom() > chance) return;
-    acid.customMeta.thinned = true;
-    water.customMeta.thinned = true;
-    state.pendingDissolve.add(acid);
-    state.pendingDissolve.add(water);
+    const other = acid === a ? b : a;
+    if (!acid) return;
+    if (other.customMeta.fluidKind === 'ash') {
+        if (acid.customMeta.consumed || other.customMeta.consumed || state.pendingDissolve.has(other) || physicsRandom() > chance) return;
+        acidMeetsAsh(acid, other);
+        if (Math.random() < 0.3) playHiss();
+        return;
+    }
+    if (other.customMeta.fluidKind !== 'water' || other.customMeta.sour) return;
+    if (acid.customMeta.thinned || other.customMeta.thinned || physicsRandom() > chance) return;
+    other.customMeta.thinned = true;
+    state.pendingDissolve.add(other);
+    if (thinAcid(acid)) {
+        acid.customMeta.thinned = true;
+        state.pendingDissolve.add(acid);
+    }
 }
 
 // The drop of sour water a thinned drop turns into, moving the way it was

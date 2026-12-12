@@ -55,7 +55,7 @@ import { clearSparks, spit, stepSparks } from './sparks.js';
 //   tinder: how readily a spark that lands on it chars the spot it lies on into flame (sparkLands); none: a spark
 //     only warms it a little
 //   sheet: px: the shape tool draws a rectangle of it as thin as this (other things no thinner than 14 px)
-//   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
+//   acid: how fast acid eats it, against a thing with no material (0: not at all)   melts: heat above which ice melts
 //   brittle: impact energy that shatters a piece 12 px thick (thicker pieces take more)
 //   explodeImpact: impact energy that sets off a 36 px block of TNT (a bigger block takes more)
 //   fuse: TNT's fuse, in physics steps
@@ -79,7 +79,7 @@ import { clearSparks, spit, stepSparks } from './sparks.js';
 export const MATERIALS = {
     wood: {
         tidal: 9,
-        hint: "Light, floats. Thin sticks light fast, thick logs slowly and burn long, but a lone log goes out; wet, it won't burn.",
+        hint: "Light, floats. Thin sticks light fast, thick logs slowly and burn long, but a lone log goes out; wet, it won't burn. Acid chars it black and eats it slowly.",
         label: 'Wood', emoji: '🪵', color: '#b45309', density: 0.4, friction: 0.6, restitution: 0.2,
         conduct: 0.04, specificHeat: 1.7, absorbs: 0.85,
         ignite: 0.3, // lights at about 300 °C
@@ -92,7 +92,7 @@ export const MATERIALS = {
         // (not by much more: pieces of a heap would stop touching and a fire would not spread through it)...
         leaves: 'charcoal', // ...and the rest breaks into glowing charcoal
         ash: 1, // (wood ash is about 1% of the wood: licence, so it shows)
-        acid: 1, soaks: true
+        acid: 0.1, soaks: true
     },
     paper: {
         tidal: 5,
@@ -112,22 +112,22 @@ export const MATERIALS = {
         ash: 5, // ...into flakes of ash (licence: more than the real thing, so they show)
         wetStrength: 0.08, // soaked, it keeps a twelfth of its strength: it goes limp and tears
         yields: 4, // (a 200x5 strip holds about 2 dry; 0.16 soaked, less than it weighs across a gap)
-        acid: 1, soaks: true
+        acid: 0.5, soaks: true
     },
     metal: {
         tidal: 3.5,
-        hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast.',
+        hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid eats it fastest, fizzing hydrogen that burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, specificHeat: 0.5,
         absorbs: 0.6, // bare metal reflects some of it
         weakens: true, // half as strong at about 600 °C, a tenth at 800 (solids.js)
         yields: 90, // a 300x12 beam holds 173 cold (21 stone blocks of 40 px), 81 at 600 °C, 19 at 800
         quench: 3, // water cools it fast: it carries the heat out to the water
-        acid: 0.3
+        acid: 0.2
     },
     coal: {
         tidal: 13,
-        hint: 'Hard to light: it takes a long, strong heat (lava does it slowly). Then glows for minutes, very hot, cracking and spitting sparks as it burns.',
+        hint: 'Hard to light: it takes a long, strong heat (lava does it slowly). Then glows for minutes, very hot, cracking and spitting sparks as it burns. Acid barely touches it.',
         label: 'Coal', emoji: '⚫', color: '#292524', density: 1.3, friction: 0.7, restitution: 0.05,
         conduct: 0.05, specificHeat: 1.3, absorbs: 1,
         ignite: 0.5, // it has to be held at 400-600 °C
@@ -141,7 +141,7 @@ export const MATERIALS = {
         crumbles: true, // ...crumbling into smaller pieces on the way
         ash: 1.5, // coal leaves more ash than wood (and clinker)
         spits: true, // it cracks and pops as it burns, throwing sparks (solids.js)
-        acid: 1, warmAfterWater: 0.45
+        acid: 0.005, warmAfterWater: 0.45
     },
     charcoal: {
         tidal: 8,
@@ -159,15 +159,15 @@ export const MATERIALS = {
         selfThick: 4, // even a small ember goes out alone: it glows only in a bed of embers or a fire
         shrinksTo: 0.3,
         ash: 0.8,
-        acid: 1
+        acid: 0.003
     },
     ice: {
         tidal: 15,
-        hint: 'Slippery and floats. Melts near heat into water; a hard hit cracks it.',
+        hint: 'Slippery and floats. Melts into water near heat, or in acid; a hard hit cracks it.',
         label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.45, friction: 0.02, frictionStatic: 0.02,
         restitution: 0.05, conduct: 0.3, specificHeat: 2.1, absorbs: 0.9,
         melts: 0.05, // (licence: it keeps in a warm room, and melts on anything hot, as on a pan over a fire)
-        acid: 1, brittle: 15
+        acid: 0.4, brittle: 15
     },
     glass: {
         tidal: 20,
@@ -179,7 +179,7 @@ export const MATERIALS = {
     },
     rubber: {
         tidal: 4.5,
-        hint: 'Very bouncy and grippy. Hot, it goes soft and loses its bounce; then it catches at once, burns hot with black smoke and melts into burning tar that drips onto what is below.',
+        hint: 'Very bouncy and grippy. Hot, it goes soft and loses its bounce; then it catches at once, burns hot with black smoke and melts into burning tar that drips onto what is below. Acid barely touches it.',
         label: 'Rubber', emoji: '🟣', color: '#db2777', density: 0.9, friction: 1, frictionStatic: 1.2,
         restitution: 0.92, conduct: 0.03, absorbs: 1,
         specificHeat: 1, // (really about 2, as wood: but only its skin has to warm to give off gas, so it warms as
@@ -196,7 +196,7 @@ export const MATERIALS = {
         shrinksTo: 0.2, // it melts and burns away to a fifth of itself, dripping burning tar as it goes (fuels.js)...
         leaves: 'tar', // ...and what is left melts into tar too, which sets into a black lump as it cools
         ash: 0.5,
-        acid: 1, smoke: '#18181b'
+        acid: 0.005, smoke: '#18181b'
     },
     stone: {
         tidal: 11,
@@ -209,13 +209,13 @@ export const MATERIALS = {
         tidal: 9,
         hint: 'Heat lights the fuse, a hard knock sets it off. Water puts the fuse out.',
         label: 'TNT', emoji: '🧨', color: '#dc2626', density: 0.7, friction: 0.6, restitution: 0.1,
-        conduct: 0.04, specificHeat: 1, absorbs: 0.85, ignite: 0.3, fuse: 72, explodeImpact: 75, acid: 1, soaks: true
+        conduct: 0.04, specificHeat: 1, absorbs: 0.85, ignite: 0.3, fuse: 72, explodeImpact: 75, acid: 0.1, soaks: true
     },
     balloon: {
         tidal: 0,
-        hint: 'Floats up and lifts what it is tied to. Pops easily.',
+        hint: 'Floats up and lifts what it is tied to. Pops easily: heat, sharp things, a blast or a little acid.',
         label: 'Balloon', emoji: '🎈', color: '#f472b6', density: 0.12, friction: 0.3, restitution: 0.6,
-        frictionAir: 0.03, conduct: 0.03, specificHeat: 1, absorbs: 0.7, lift: 0.7, pops: 0.2, acid: 1
+        frictionAir: 0.03, conduct: 0.03, specificHeat: 1, absorbs: 0.7, lift: 0.7, pops: 0.2, acid: 0.1
     }
 };
 export const MATERIAL_NAMES = Object.keys(MATERIALS);
@@ -711,6 +711,14 @@ function coolLava(b, meta) {
     }
     meta.cool = (meta.cool || 0) + LAVA_COOLS;
     if (meta.cool >= 1) harden(b);
+}
+
+// Acid melts ice, as salt does (fluids.js corrode): share of it melted just now. It goes to water as heat melts it,
+// in the step below (meltIce).
+export function acidMeltsIce(b, share) {
+    const meta = b.customMeta;
+    meta.iceMelt = (meta.iceMelt || 0) + share;
+    melting.add(b);
 }
 
 // Ice melts into water drops where it was

@@ -147,7 +147,11 @@ from the real thing. "Licence" marks where the game bends the real thing to be f
 | Slag | grains (remains) | What acid leaves when it eats something: a grey-green residue. A little of it stays where the body was. | Acid's remains. |
 | Gas | rises (from reactions) | Rises against gravity, gathers under ceilings and in upturned cups, spreads and thins out. Four kinds: **steam** (from boiling water; it turns back into water drops on cold things, so rain can drip off a ceiling), **smoke** (from fire: black, grey or white), **fumes** (from acid, harmless, green-yellow), **hydrogen** (from acid on metal: invisible but for a shimmer, and it burns with a pop and a flash when fire reaches it). | Acid turning matter into gas; and steam that falls again as water. |
 
-Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag.
+Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag. How fast, by
+material: metal fastest (fizzing hydrogen, and using the acid up fastest), then paper, ice (into water) and balloons
+(they pop), then wood and TNT (black at a tenth eaten); coal, charcoal and rubber barely; glass and stone not at all. A drop
+goes once it has eaten its share; water thins it by halves; ash neutralises it. A level's crate is hollow (`fragile`):
+less to eat.
 Wood blackens before it goes, as it does in strong acid. Stone and glass still resist it.
 
 ## Stages
