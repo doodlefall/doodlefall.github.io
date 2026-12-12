@@ -34,15 +34,37 @@ export const LOOKS = {
         rim: [214, 211, 209, 0.85], body: [168, 162, 158, 0.95], core: [120, 113, 108, 1],
         blob: 2.2, diffuse: 0.5, spec: 0.03, shine: 6, fades: true,
         grains: ['rgba(41, 37, 36, 0.5)', 'rgba(245, 245, 244, 0.55)', 'rgba(87, 83, 78, 0.45)']
+    },
+    // Molten glass (physics/glassworks.js), drawn by how hot it is: hot, a glowing orange you can half see through,
+    // glossy, with a bright yellow edge (lava's is dark)...
+    moltenGlass: {
+        rim: [255, 214, 130, 0.85], body: [251, 130, 35, 0.7], core: [255, 176, 60, 0.9],
+        blob: 2.5, diffuse: 0.3, spec: 0.7, shine: 30, glow: true
+    },
+    // ...and cooling, clearer, a pale glassy edge round a deeper amber, glowing less, on its way to the clear glass
+    // it sets into (a bead glows dull red until it cools: render/materials.js)
+    moltenGlassCool: {
+        rim: [224, 242, 254, 0.75], body: [253, 186, 116, 0.24], core: [254, 215, 170, 0.3],
+        blob: 2.5, diffuse: 0.35, spec: 0.95, shine: 34, glow: true
     }
 };
 
+// Molten glass below this heat is drawn with its cooler look
+const GLASS_COOLS = 0.85;
+
+// The look a droplet is drawn with: its kind's, but molten glass's by how hot it still is
+export function lookOf(meta) {
+    const kind = meta.fluidKind;
+    return kind === 'moltenGlass' && meta.heat < GLASS_COOLS ? 'moltenGlassCool' : kind;
+}
+
 // On the graphics card each kind has a colour channel of a field picture: the first four share one picture,
-// a fifth (ash) has a second picture of its own, made only when there is some. A kind that isn't listed is
-// drawn on the canvas.
-export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash'];
-// The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash under the rest
-export const GL_ORDER = [4, 0, 1, 2, 3];
+// the next four (ash, molten glass hot and cooling) a second picture of their own, made only when there is some. A
+// kind that isn't listed is drawn on the canvas.
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool'];
+// The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash under the rest, molten glass
+// over lava (it floats on it)
+export const GL_ORDER = [4, 0, 1, 6, 5, 2, 3];
 
 // A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
 export const BLOB = [0.75, 0.36, 0];

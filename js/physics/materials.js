@@ -27,6 +27,7 @@ import {
 import { eachContact } from './contacts.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
+import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, boxGap, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt, sideOf, surfaceOf,
     thicknessOf, upward
@@ -52,6 +53,8 @@ import { physicsRandom } from './random.js';
 //   fuse: TNT's fuse, in physics steps
 //   soaks: water wets it, and wet it won't light       lift: balloons rise
 //   pops: heat that pops a balloon
+//   softens, meltsAt: above the first it is soft (it doesn't bounce), above the second it melts into molten glass
+//     (glassworks.js)
 // What burning does to it (burning.js):
 //   shrinksTo: the share of its area left when its fire has burnt all of it: it shrinks as it burns
 //   leaves: what is left of it then: 'charcoal' (a few glowing embers) or 'lump' (a black lump); else only ash
@@ -128,9 +131,11 @@ export const MATERIALS = {
     },
     glass: {
         tidal: 20,
-        hint: "Shatters when something heavy or fast hits it. Acid can't eat it.",
+        hint: "Shatters when something heavy or fast hits it. Acid can't eat it; lava melts it.",
         label: 'Glass', emoji: '🔷', color: '#bae6fd', density: 1.2, friction: 0.2, restitution: 0.15,
-        conduct: 0.1, specificHeat: 0.84, absorbs: 0.8, brittle: 37, acid: 0
+        conduct: 0.1, specificHeat: 0.84, absorbs: 0.8, brittle: 37, acid: 0,
+        softens: 0.7, // it softens and glows from about 700 °C...
+        meltsAt: 0.85 // ...flows from about 850 °C and runs freely at 1,000: in lava, or a strong fire
     },
     rubber: {
         tidal: 4.5,
@@ -255,6 +260,7 @@ const LAVA_TAKE = 0.0015; // per tick and drop, the share of the way to lava's h
 const LAVA_FUEL = 4; // ...wood and rubber four times as fast: an insulator's surface heats fast, and lighting goes by the surface
 const LAVA_METAL = 8; // ...metal eight times: it carries the heat in
 const LAVA_STONE = 1; // ...stone and glass as coal: dense rock
+const MOLTEN_TAKES = 0.5; // molten glass (glassworks.js) warms what it touches half as fast as lava, and only as hot as it is
 // A good conductor takes up the heat of flames, plumes and hot things near it faster: its surface doesn't stay hot
 // and push the heat back, the heat runs inside. By its conduct over this (but never slower than an insulator): a pan
 // over a fire gets hot in seconds.
@@ -456,7 +462,7 @@ function puff(x, y, count, color) {
 }
 
 // Water boils off: a puff of steam, and the sizzle grows with how much boils (audio/fire-sound.js)
-function steam(x, y, count) {
+export function steam(x, y, count) {
     puff(x, y, count, 'rgba(241, 245, 249, 0.75)');
     noteSteam(count);
 }
@@ -837,11 +843,12 @@ export function applyBalloonLift(bodies) {
 }
 
 // Each lava drop touching a body, each tick: it draws the body towards lava's heat by the drop's share of what
-// the body holds, so a big thing takes longer. Lava lights coal by holding it hot, slowly.
-function touchLava(b, meta, mat, lava) {
+// the body holds, so a big thing takes longer. Lava lights coal by holding it hot, slowly. A drop of molten glass
+// does the same, as hot as it is (hot) and slower (take).
+function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
     const size = Math.min(1, 1600 / Math.max(400, b.area));
-    feed(b, LAVA_HEAT); // lava keeps a fire on it going, and lights what it touches as a flame would
-    source(slotOf(b), LAVA_HEAT, lava.position.x, lava.position.y);
+    feed(b, hot); // lava keeps a fire on it going, and lights what it touches as a flame would
+    source(slotOf(b), hot, lava.position.x, lava.position.y);
     if (mat.pops) {
         state.pendingPop.add(b);
     } else if (meta.wet > WET_BLOCKS) {
@@ -849,9 +856,9 @@ function touchLava(b, meta, mat, lava) {
     } else if (mat.fuse) {
         lightFuse(b, mat.fuse);
     } else if (mat.melts) {
-        meta.iceMelt = (meta.iceMelt || 0) + 0.004 * size;
+        meta.iceMelt = (meta.iceMelt || 0) + 0.004 * size * take;
         melting.add(b);
-        if (physicsRandom() < 0.04 && alive(lava)) {
+        if (lava.customMeta.fluidKind === 'lava' && physicsRandom() < 0.04 && alive(lava)) {
             // Now and then the drop freezes into stone on the ice
             const pebble = harden(lava);
             steam(pebble.position.x, pebble.position.y, 5);
@@ -859,7 +866,7 @@ function touchLava(b, meta, mat, lava) {
     } else if (!burning.has(b)) {
         const rate = mat === MATERIALS.coal ? 1 : mat.ignite ? LAVA_FUEL : mat === MATERIALS.metal ? LAVA_METAL : LAVA_STONE;
         const heat = meta.heat || 0;
-        if (heat < LAVA_HEAT) meta.heat = heat + (LAVA_HEAT - heat) * Math.min(0.5, (LAVA_TAKE * rate) / heatStoreOf(b, mat));
+        if (heat < hot) meta.heat = heat + (hot - heat) * Math.min(0.5, (LAVA_TAKE * rate * take) / heatStoreOf(b, mat));
     }
 }
 
@@ -1121,6 +1128,13 @@ function touchLength(a, b) {
     return TOUCH_SHARE * Math.min(sideOf(a), sideOf(b));
 }
 
+// A grain of sand lying on a thing this tick: it helps smother its fire, and on something hotter than lava it melts
+// (glassworks.js)
+function touchSand(grain, meta) {
+    meta.smother = (meta.smother || 0) + 1;
+    if (meta.heat > 1) heatSand(grain, meta.heat);
+}
+
 // Two things touching in a tick of stepMaterials: heat passes, lava and water work on what they lie on
 function touchPair(a, b, contact) {
     if (contact.sensor) return;
@@ -1138,14 +1152,17 @@ function touchPair(a, b, contact) {
             mb.near = (mb.near || 0) + 1;
         } else if (fa === 'lava' && fb === 'water') quench(a, b);
         else if (fa === 'water' && fb === 'lava') quench(b, a);
+        else if (fa || fb) glassFluids(a, b, fa, fb); // molten glass, and sand in lava
         return;
     }
     if (fa === 'lava' && matB) touchLava(b, mb, matB, a);
     else if (fb === 'lava' && matA) touchLava(a, ma, matA, b);
+    else if (fa === 'moltenGlass' && matB) touchLava(b, mb, matB, a, moltenTouches(a, b), MOLTEN_TAKES);
+    else if (fb === 'moltenGlass' && matA) touchLava(a, ma, matA, b, moltenTouches(b, a), MOLTEN_TAKES);
     else if (fa === 'water' && matB) touchWater(b, mb, matB, a);
     else if (fb === 'water' && matA) touchWater(a, ma, matA, b);
-    else if (fa === 'sand' && matB) mb.smother = (mb.smother || 0) + 1; // grains lying on it this tick
-    else if (fb === 'sand' && matA) ma.smother = (ma.smother || 0) + 1;
+    else if (fa === 'sand' && matB) touchSand(a, mb);
+    else if (fb === 'sand' && matA) touchSand(b, ma);
     else if (fa === 'ash' && matB) mb.smother = (mb.smother || 0) + ASH_SMOTHERS;
     else if (fb === 'ash' && matA) ma.smother = (ma.smother || 0) + ASH_SMOTHERS;
     else if (!fa && !fb) {
@@ -1449,6 +1466,7 @@ export function stepMaterials() {
             ageAsh(b, meta, ashPlume, tickNow);
             continue;
         }
+        if (glassTick(b, meta)) continue; // molten glass cools and sets, sand melts (glassworks.js)
         if (meta.remains) noteRemains(b);
         if (!meta.material) continue;
         meta.depth = depthAt[i] === NOTHING_ON ? 0 : Math.min(MAX_DEPTH, depthAt[i]);
@@ -1489,6 +1507,7 @@ export function stepMaterials() {
             }
             if (meta.iceMelt >= 1) meltIce(b);
         }
+        if (mat.meltsAt) meltGlass(b, meta, mat); // glass softens and melts (glassworks.js)
         // Out to the air, by the open surface it has for the heat it holds (the buried still lose some: deep in a
         // pile, only that, as the pile around keeps the heat in)
         if (!burning.has(b) && meta.heat > 0) {
@@ -1587,8 +1606,9 @@ export function materialSnapshot() {
         values[o + 12] = meta.crumbled || 0;
         values[o + 13] = meta.ashDue || 0;
     }
-    // (and how many joints fire has let go: those since come back)
-    return { bodies, values, lava, left, letGo: letGoMark() };
+    // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
+    // glass have melted)
+    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all) };
 }
 
 export function restoreMaterialSnapshot(snap) {
@@ -1648,6 +1668,7 @@ export function restoreMaterialSnapshot(snap) {
         if (meta.iceMelt > 0) melting.add(b);
     });
     if (revive.length > 0) worldAdd(revive);
+    if (snap.glass) restoreGlassSnapshot(snap.glass, all);
 }
 
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)
@@ -1679,9 +1700,12 @@ export function resetMaterialState(bodies) {
         meta.smother = 0;
         meta.cool = 0;
     });
+    resetGlass(bodies);
     forgetLetGo();
 }
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
     'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom'];
+// (molten glass and glass melting: glassworks.js)
+RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');

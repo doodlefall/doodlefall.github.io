@@ -1,8 +1,8 @@
 // Liquids on the graphics card (WebGL): the surface render/liquids.js used to work out pixel by pixel in
 // script, with no pixels read back. Three passes over a picture of the whole world frame:
 //   1. the field: every droplet's soft blob, added up, each kind of liquid in its own colour channel (four to
-//      a picture: a fifth kind, ash, goes in a second picture, drawn only when there is some)
-//   2. the glow under acid and lava: their surface, shrunk to an eighth (stretched back in pass 3)
+//      a picture: the kinds past four, ash and molten glass, go in a second picture, drawn only when there is some)
+//   2. the glow under acid, lava and molten glass: their surface, shrunk to an eighth (stretched back in pass 3)
 //   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other
 // render/liquids.js draws the picture onto the canvas, and draws the liquids itself where WebGL is missing.
 import { WORLD, view } from '../core/view.js';
@@ -115,6 +115,8 @@ uniform vec2 u_glowScale; // how much more of the field the glow picture covers 
 vec4 glowing(vec2 uv) {
     vec4 f; vec4 dx; vec4 dy;
     fieldAt(u_field, uv, f, dx, dy);
+${GLOW_LAYERS.some(i => i >= PER_PICTURE) ? `    vec4 f2 = vec4(0.); vec4 dx2 = vec4(0.); vec4 dy2 = vec4(0.);
+    if (u_second > 0.5) fieldAt(u_field2, uv, f2, dx2, dy2);` : ''}
     vec4 c = vec4(0.);
 ${GLOW_LAYERS.map(layerLine).join('\n')}
     return c;

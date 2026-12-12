@@ -358,9 +358,7 @@ export const SCENES = {
     'glass-lava': {
         about: 'a pool of 160 lava drops between two walls, 6 glass blocks (30 px) dropped into it',
         build() {
-            box(640, FLOOR - 54, 12, 108, null, true);
-            box(960, FLOOR - 54, 12, 108, null, true);
-            drops(652, FLOOR - 5, 160, 'lava', 34);
+            lavaPool();
             for (let i = 0; i < 6; i++) box(680 + i * 48, 760, 30, 30, 'glass');
             return { events: [{ at: 0, what: 'the glass falls into the pool', run() {} }] };
         }
@@ -536,8 +534,69 @@ export const SCENES = {
             };
             return { events: [{ at: 1, what: 'heatBody(each stone, 1)', run: () => [watch.smallStone, watch.bigStone].forEach(b => heatBody(b, 1)) }], watch };
         }
+    },
+
+    // ---- glass: sand and glass melt in lava into molten glass, which sets into beads (physics/glassworks.js) ----
+    'sand-lava': {
+        about: 'the glass-lava pool (160 lava drops between two walls); 120 grains of sand let fall on it at 1 s',
+        build() {
+            lavaPool();
+            return { events: [{ at: 1, what: '120 sand grains let go 120 px above the pool', run: () => drops(720, FLOOR - 130, 120, 'sand', 15, 3.6) }] };
+        }
+    },
+    'pane-lava': {
+        about: 'the same pool; a thin glass pane (160x8) dropped flat into it',
+        build() {
+            lavaPool();
+            const pane = box(800, 790, 160, 8, 'glass');
+            return { events: [{ at: 0, what: 'the pane falls into the pool', run() {} }], watch: { pane } };
+        }
+    },
+    'block-lava': {
+        about: 'the same pool; a thick glass block (60x60) dropped into it',
+        build() {
+            lavaPool();
+            const block = box(800, 760, 60, 60, 'glass');
+            return { events: [{ at: 0, what: 'the block falls into the pool', run() {} }], watch: { block } };
+        }
+    },
+    'molten-stone': {
+        about: 'a fixed stone slab (400x24) on the floor; 120 drops of molten glass poured onto it from 1 s to 3 s: they set into beads',
+        build(rand) {
+            const slab = box(800, FLOOR - 12, 400, 24, 'stone', true);
+            const events = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({
+                at: 1 + i / 4, what: `15 drops of molten glass let go 100 px above the slab (${i + 1} of 8)`,
+                run: () => pour(800, FLOOR - 124, 15, 'moltenGlass', rand)
+            }));
+            return { events, watch: { slab } };
+        }
+    },
+    'molten-water': {
+        about: 'a puddle of 100 drops of molten glass in a fixed stone basin; 120 water drops poured on it at 2 s',
+        build(rand) {
+            box(800, FLOOR - 8, 300, 16, 'stone', true);
+            box(644, FLOOR - 40, 12, 80, 'stone', true);
+            box(956, FLOOR - 40, 12, 80, 'stone', true);
+            pour(800, FLOOR - 60, 100, 'moltenGlass', rand, 240, 60);
+            return { events: [{ at: 2, what: '120 water drops let go 120 px above the puddle', run: () => drops(730, FLOOR - 140, 120, 'water', 16) }] };
+        }
     }
 };
+
+// count drops of a liquid at random in a w x h box centred on (x, y): a pour, which runs (drops in rows stand in a column)
+function pour(x, y, count, kind, rand, w = 40, h = 40, r = 4.2) {
+    const list = [];
+    for (let i = 0; i < count; i++) list.push(makeFluidDrop(x + (rand() - 0.5) * w, y + (rand() - 0.5) * h, kind, r));
+    worldAdd(list);
+    return list;
+}
+
+// The glass-lava scene's pool: 160 drops of lava between two fixed walls
+function lavaPool() {
+    box(640, FLOOR - 54, 12, 108, null, true);
+    box(960, FLOOR - 54, 12, 108, null, true);
+    drops(652, FLOOR - 5, 160, 'lava', 34);
+}
 
 // The scene names; 'tuz' only where dev/lab/fire-tuz.json is (dev/lab is kept per machine)
 export async function scenes() {

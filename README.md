@@ -30,6 +30,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and
   the sizzle of water on heat, measured from the burning bodies 8 times a second and scheduled ahead on the audio
   clock. It moves nothing and uses its own random numbers.
+- `js/physics/glassworks.js`: sand and glass melting in lava, molten glass, its beads and the shards water cracks it into.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
   bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`. `burning.js` is
@@ -349,7 +350,7 @@ ash too: painted ash stays, and a thick layer slows a fire.
 | ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; water puts it out, but it relights easily |
 | ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit |
 | 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
-| 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water |
+| 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water; loose glass softens in lava and melts into molten glass, as sand does: molten glass glows, flows thickly, lights what it touches and sets into glass beads as it cools, and water cracks it into shards |
 | 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline |
 | 🪨 Stone | heavy | barely reacts: acid and lava only warm it |
 | 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |

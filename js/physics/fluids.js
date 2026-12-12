@@ -1,4 +1,4 @@
-// Water, sand, acid and lava particles, and how acid and lava melt things.
+// Water, sand, acid and lava particles, and how acid and lava melt things. (Molten glass: glassworks.js.)
 import { playFxNote, playHiss } from '../audio/audio.js';
 import { Bodies, Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -19,7 +19,10 @@ export const FLUID_TYPES = {
     // What fires leave (physics/burning.js), and the brush paints: fine, light and grey. It drifts down slowly (thick
     // air for its weight: about 100 px a second at most), settles in drifts (it grips), and a fire's own rides its
     // plume and fades slowly. A thick layer smothers a fire a little.
-    ash: { color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15 }
+    ash: { color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15 },
+    // What sand and glass melt into in lava (physics/glassworks.js): thick (it drags and doesn't bounce), and
+    // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
+    moltenGlass: { color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true }
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.

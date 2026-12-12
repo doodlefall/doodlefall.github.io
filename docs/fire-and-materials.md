@@ -188,7 +188,10 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   smothers only weakly.
   Was: shrinking, weakening and breaking, a fire front along long things; embers and charcoal from wood,
   crumbs from coal, ash from all of them.
-- [ ] **Stage 3: each material's own:** rubber softening, melting and dripping tar; coal cracking and
+- [ ] **Stage 3: each material's own** (glass done 2026-12-12, `glassworks.js`: sand melts after about 4 s in lava,
+  licence, as it really needs 1,700 °C; loose glass softens at 0.7 and melts inward at 1.2 px a second from 0.85;
+  molten glass is a drop kind that sets below 0.6 into beads and lumps of up to 6 drops, and water cracks it into
+  shards; fixed glass keeps its shape; at most 200 drops and 80 beads): rubber softening, melting and dripping tar; coal cracking and
   crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
   melting into molten glass that sets into beads.
 - [ ] **Stage 4: new matter:** paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,

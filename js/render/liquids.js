@@ -11,7 +11,7 @@ import { perfNote } from '../core/perf.js';
 import { lowGraphics } from '../core/settings.js';
 import { view } from '../core/view.js';
 import {
-    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM, lookOf
 } from './liquid-looks.js';
 import { renderLiquidsGl, warmUpLiquidsGl } from './liquids-gl.js';
 
@@ -257,7 +257,7 @@ export function drawLiquids(droplets) {
     const byKind = new Map();
     const rest = [];
     for (const b of droplets) {
-        const kind = b.customMeta.fluidKind;
+        const kind = lookOf(b.customMeta);
         if (!isSurfaceLiquid(kind)) {
             rest.push(b);
             continue;
