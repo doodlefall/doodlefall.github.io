@@ -73,7 +73,18 @@ The changes that make the biggest difference, in `materials.js`:
    - Through contact: in proportion to how much of two bodies touch, not once per contact, and with a cap, so a
      packed pile no longer catches all at once.
    - Out to the air: big and heavy things (stone) cool slowly, small ones fast.
-5. **Randomness that repeats.** Everything random in fire goes through a seeded random function, so the fire
+5. **Size matters.** Bigger things hold more, give more and take longer, as real ones do:
+   - A fire gives heat by how much is burning: a heap of logs gives many times what a twig does, and its
+     radiant heat and plume reach further (with the square root of the burning area, so a bonfire lights a
+     crate a body length away and a match only what it touches). Fires side by side add up, so a pile burns
+     hotter than one log alone, which is why a single log goes out and a stack keeps going.
+   - What a body takes to warm up, and what it gives back as it cools, grows with its mass and its material's
+     heat capacity: a big stone takes long to heat and stays hot long after, warming what is near; a pebble
+     cools at once. (Today a body's heat store stops growing at 6 times a 40×40 block.)
+   - How long a body burns grows with its thickness, as fire eats inward from the surface: a long thin plank
+     burns out fast, a thick log slowly. A big log takes more to light than a stick (point 2).
+   - Flames are drawn taller for a bigger fire.
+6. **Randomness that repeats.** Everything random in fire goes through a seeded random function, so the fire
    lab (below) can fingerprint fire scenes as holelab does motion.
 
 ## Burning changes the body
@@ -146,11 +157,12 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   (logs crossed over coal, lit with kindling); a wooden tower; a wooden bridge with a car crossing; a rubber tyre
   over a fire; a metal pan on a fire with ice on it; a bed of coal lit by lava; a bucket of water and a pile of
   sand on a fire; glass in lava; a fire in zero gravity and upside down; a fire next to a black hole; acid on
-  each material. Measures: when each material first catches, how many burn over time, the most at once, how
+  each material; size: a twig, a plank, a log and a beam lit alone, a small and a big fire with a crate at the
+  same gap, a small and a big hot stone. Measures: when each material first catches, how many burn over time, the most at once, how
   long it lasts, what is left, ms a step and ms a frame. The materials' random numbers seeded first, so fire
   scenes repeat to the bit.
-- [ ] **Stage 1: the fire model:** temperature, lighting takes time, air, plume, radiant heat by fire size,
-  contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
+- [ ] **Stage 1: the fire model:** temperature, lighting takes time, air, size (heat given by how much burns,
+  heat stored by mass, burn time by thickness), plume, radiant heat by fire size, contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
   10–20 s, the wood catches after 20–40 s, the coal glows from about a minute and burns on for two or three;
   never more than a third of the pile burning at once.
 - [ ] **Stage 2: burning changes the body, and leaves remains:** shrinking, weakening and breaking, a fire front
