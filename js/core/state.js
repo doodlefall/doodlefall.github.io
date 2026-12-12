@@ -69,6 +69,7 @@ export const state = {
     jointStart: null,
     thrusterStart: null,
     grabbedBody: null,
+    grabbedPickup: null, // a star pickup or the goal zone the Grab tool is moving in the level editor
     grabOffset: { x: 0, y: 0 },
     grabPrevPos: { x: 0, y: 0 },
     grabVelocity: { x: 0, y: 0 },

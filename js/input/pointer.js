@@ -4,10 +4,10 @@ import {
     challengeAllowsNewPiece, challengeAllowsTool, finishChallengeStroke, isLockedInChallenge, nextChallengeStrokeId
 } from '../challenges/challenge.js';
 import { canvas } from '../core/canvas.js';
-import { EDITOR_TOOLS, editorPointerDown, editorPointerUp } from '../editor/level.js';
+import { EDITOR_TOOLS, editorPointerDown, editorPointerUp, goalAt, pickupAt } from '../editor/level.js';
 import { Bodies, Body, Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { screenToWorld } from '../core/view.js';
+import { WORLD, screenToWorld } from '../core/view.js';
 import { moveGrabbed, recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
@@ -167,6 +167,30 @@ export function addDrawn(items) {
     return accepted;
 }
 
+// Grab and right-click drag: what's under the pointer. In the level editor that includes the fixed walls and
+// the star pickups, so a level can be rearranged; in play only loose bodies move.
+function grabAt(pt) {
+    if (state.mode === 'editor') {
+        // A star first (it may sit inside the goal), then the goal zone; both are {x, y, ...} the editor saves
+        const spot = pickupAt(pt) || (!getUserBodyAtPoint(pt, true) && goalAt(pt));
+        if (spot) {
+            state.grabbedPickup = spot;
+            state.grabOffset = { x: pt.x - spot.x, y: pt.y - spot.y };
+            canvas.style.cursor = 'grabbing';
+            return true;
+        }
+    }
+    const target = getUserBodyAtPoint(pt, state.mode === 'editor');
+    if (!target || isLockedInChallenge(target)) return false;
+    wakeBody(target);
+    state.grabbedBody = target;
+    state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
+    state.grabPrevPos = { x: target.position.x, y: target.position.y };
+    state.grabVelocity = { x: 0, y: 0 };
+    canvas.style.cursor = 'grabbing';
+    return true;
+}
+
 function handlePointerDown(e) {
     if (e.button === 2 || e.button === 1) {
         e.preventDefault();
@@ -181,16 +205,7 @@ function handlePointerDown(e) {
             state.isQuickGrabbing = true;
             return;
         }
-        const target = getUserBodyAtPoint(pt, false);
-        if (target && !isLockedInChallenge(target)) {
-            wakeBody(target);
-            state.isQuickGrabbing = true;
-            state.grabbedBody = target;
-            state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
-            state.grabPrevPos = { x: target.position.x, y: target.position.y };
-            state.grabVelocity = { x: 0, y: 0 };
-            canvas.style.cursor = 'grabbing';
-        }
+        if (grabAt(pt)) state.isQuickGrabbing = true;
         return;
     }
 
@@ -198,15 +213,7 @@ function handlePointerDown(e) {
 
     if (tool === 'grab') {
         if (grabToyAt(pt)) return;
-        const target = getUserBodyAtPoint(pt, false);
-        if (target && !isLockedInChallenge(target)) {
-            wakeBody(target);
-            state.grabbedBody = target;
-            state.grabOffset = { x: pt.x - target.position.x, y: pt.y - target.position.y };
-            state.grabPrevPos = { x: target.position.x, y: target.position.y };
-            state.grabVelocity = { x: 0, y: 0 };
-            canvas.style.cursor = 'grabbing';
-        }
+        grabAt(pt);
         return;
     }
 
@@ -420,10 +427,21 @@ function handlePointerMove(e) {
         return;
     }
 
+    if (state.grabbedPickup) {
+        const spot = state.grabbedPickup; // a star, or the goal zone (kept wholly inside the world)
+        spot.x = Math.max(0, Math.min(WORLD.w - (spot.w || 0), pt.x - state.grabOffset.x));
+        spot.y = Math.max(0, Math.min(WORLD.h - (spot.h || 0), pt.y - state.grabOffset.y));
+        return;
+    }
+
     // Active object grabbing (either Grab tool or right-click quick-grab)
     if (state.grabbedBody) {
-        const targetX = pt.x - state.grabOffset.x;
-        const targetY = pt.y - state.grabOffset.y;
+        let targetX = pt.x - state.grabOffset.x;
+        let targetY = pt.y - state.grabOffset.y;
+        if (state.mode === 'editor') { // a level's pieces stay inside the world, where the player can see them
+            targetX = Math.max(0, Math.min(WORLD.w, targetX));
+            targetY = Math.max(0, Math.min(WORLD.h, targetY));
+        }
         state.grabVelocity = {
             x: (targetX - state.grabPrevPos.x) * 0.65,
             y: (targetY - state.grabPrevPos.y) * 0.65
@@ -513,6 +531,14 @@ function handlePointerUpInner(e) {
 
     if (state.gunStart) {
         gunPointerUp(pt);
+        return;
+    }
+
+    if (state.grabbedPickup) {
+        state.grabbedPickup = null;
+        state.isQuickGrabbing = false;
+        canvas.style.cursor = TOOL_META[state.activeTool].cursor;
+        autoSaveScene();
         return;
     }
 

@@ -244,6 +244,19 @@ export function editorPointerDown(tool, pt, add) {
     }
 }
 
+// The star pickup at pt, if there is one, so the Grab tool can move it
+export function pickupAt(pt) {
+    const ed = state.editorLevel;
+    if (!ed) return null;
+    return ed.pickups.find(p => Math.hypot(p.x - pt.x, p.y - pt.y) <= PICKUP_HIT) || null;
+}
+
+// The goal zone, if pt is inside it, so the Grab tool can move it
+export function goalAt(pt) {
+    const g = state.editorLevel && state.editorLevel.goal;
+    return g && pt.x >= g.x && pt.x <= g.x + g.w && pt.y >= g.y && pt.y <= g.y + g.h ? g : null;
+}
+
 // The rectangle between two corners
 export function dragRect(a, b) {
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
