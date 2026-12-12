@@ -1,4 +1,5 @@
 // The fixed-timestep physics step and the render loop.
+import { fireSoundFrame } from './audio/fire-sound.js';
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { canvas, ctx } from './core/canvas.js';
 import { Composite, Engine, engine, world } from './core/engine.js';
@@ -9,7 +10,7 @@ import { arenaBounds } from './physics/arena.js';
 import { steerGrabbed } from './physics/body-utils.js';
 import { processDissolves, soakStep } from './physics/fluids.js';
 import { crushCrumbs } from './physics/fracture.js';
-import { applyBalloonLift, stepMaterials } from './physics/materials.js';
+import { applyBalloonLift, burningBodies, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
 import { drawKeptBackdrop, keepBackdrop } from './render/backdrop-cache.js';
@@ -171,6 +172,7 @@ export function renderLoop(now) {
         perfNote('backdrop', kept ? 'kept' : 'drawn');
         perfFrame(rawDelta, steps, allBodiesNow.length - arenaBounds.length);
     }
+    fireSoundFrame(burningBodies()); // (silent while paused, rewinding or behind a menu)
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
     if (state.challenge && frameCounter % 6 === 0) updateChallengeClock();
 

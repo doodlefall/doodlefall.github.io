@@ -193,7 +193,10 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   melting into molten glass that sets into beads.
 - [ ] **Stage 4: new matter:** paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,
   hydrogen); acid that fizzes into gas and leaves slag.
-- [ ] **Stage 5: smoke, embers and sound:** sparks in the plume that can start new fires, smoke as gas, crackle
+- [ ] **Stage 5: smoke, embers and sound** (sound done 2026-12-12, `js/audio/fire-sound.js`: the crackle grows with
+  the square root of what burns, pops from wood and coal at most 3 a second, a roar from 4,000 to 30,000 px²
+  burning, a sizzle that follows the steam; about 0.02 ms a frame; the note on lighting plays only when a fire
+  starts from nothing): sparks in the plume that can start new fires, smoke as gas, crackle
   and roar.
 - [ ] **Stage 6: drawing big fires,** and the speed: a grid for finding what is near a fire (today each fire
   looks at every body), measured on the lab's biggest scenes.

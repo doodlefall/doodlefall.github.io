@@ -26,6 +26,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
   (`motors.js`). `geometry.js` holds sums on outlines.
+- `js/audio/`: `audio.js` holds the Tone.js sounds (chimes, the bomb, the acid hiss, the holes' drone); `fire-sound.js`
+  is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and
+  the sizzle of water on heat, measured from the burning bodies 8 times a second and scheduled ahead on the audio
+  clock. It moves nothing and uses its own random numbers.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
   bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`. `burning.js` is

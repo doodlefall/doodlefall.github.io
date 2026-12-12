@@ -13,7 +13,8 @@
 // fire. Glass and ice shatter when hit hard enough, by the energy of the hit, and TNT explodes. The sums of
 // size, the grid and the fires as a whole are in heat.js. What burning does to the body (it shrinks, breaks, burns
 // along a long thing from where it was lit, and leaves charcoal, crumbs, a lump and ash) is in burning.js.
-import { playFxNote, playHiss } from '../audio/audio.js';
+import { playFxNote } from '../audio/audio.js';
+import { noteSteam } from '../audio/fire-sound.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -372,7 +373,8 @@ function ignite(b, mat, at = null) {
     meta.fireSize = b.area * meta.fireStrength;
     meta.heat = Math.max(meta.heat || 0, mat.burnHeat * SMOULDER_HEAT);
     wakeBody(b);
-    playFxNote('D3', 0.25, 80);
+    // A note when a fire starts from nothing; what it spreads to after that is the crackle's (fire-sound.js)
+    if (burning.size === 1) playFxNote('D3', 0.25, 80);
     if (at && meta.burnLeft === meta.burnTotal) frontCut(b, meta, mat, at, takeAway);
 }
 
@@ -453,9 +455,10 @@ function puff(x, y, count, color) {
     }
 }
 
+// Water boils off: a puff of steam, and the sizzle grows with how much boils (audio/fire-sound.js)
 function steam(x, y, count) {
     puff(x, y, count, 'rgba(241, 245, 249, 0.75)');
-    playHiss();
+    noteSteam(count);
 }
 
 // A pebble of dark stone (obsidian). fixed: a piece of a pool's crust (harden)

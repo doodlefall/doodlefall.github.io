@@ -1,4 +1,4 @@
-// Tone.js sound: collision chimes, notes, bomb boom, acid hiss and the menus' clicks.
+// Tone.js sound: collision chimes, notes, bomb boom, acid hiss and the menus' clicks (fire's own: fire-sound.js).
 import { settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 
@@ -175,7 +175,7 @@ let droneQuietAt = 0; // since when it has been told to be silent (ms)
 
 // Sound is on and the browser has let it start. Until the first click it holds the audio clock still, and
 // whatever is scheduled meanwhile would all sound at once when it lets go.
-function audioRunning() {
+export function audioRunning() {
     return audioReady() && Tone.context.state === 'running';
 }
 
