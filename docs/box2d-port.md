@@ -407,18 +407,69 @@ For stage 4: jets and thrusters turn things 4× faster under Box2D, as Box2D's i
 (decision 1), so `JET_TWIST` may want a look. A hole fixed on a body that rests on a slope pushes it uphill
 more, as the balls it draws in bump it (no static friction, decision 3).
 
-### Stage 4: tuning and checking
+### Stage 4: tuning and checking (done 2026-12-12)
 
-- [ ] **Decisions:** apply the ones below (real spin, the friction callback, no static friction), then
-  re-tune the px/step thresholds that read different under Box2D.
-- [ ] **Levels:** each level loads under Box2D with no console errors. Whether it still plays well is not
-  checked here: the owner re-tunes levels in the editor. The ones most likely to need it are the car pack,
-  rope and pulley, seesaws and the fling, Lift Off's frictionless balloon, Bounce House, the liquid levels,
-  the timed ones (Slow Burn, `gravityFlip`) and the Singularity pack.
-- [ ] **Baselines:** take new simcheck and holelab ones under Box2D. Box2D is deterministic on one thread, so
-  they keep working as the checks for later changes.
-- [ ] **Speed:** bench.js and the `?perf` meter against Matter, on the big scenes (pour, pile, terrain, a
-  hole eating ground).
+Numbers are Matter | Box2D, from `dev/compare.js` unless said otherwise. Matter's path is unchanged: holelab and
+the level fingerprints still match.
+
+- [x] **Decisions:** real spin, the friction callback and no static friction went in with stages 1–2. Of the
+  speed and spin thresholds, one needed re-tuning: the twist a jet gives a thing it hits off-centre
+  (`JET_TWIST`) is a made-up share of the push, set for Matter's 4× inertia, and is a quarter under Box2D (a
+  box hit 12 px off-centre turns 0.037 | 0.037 rad/step after 10 steps; 0.148 before). A real push off the
+  middle keeps the real spin (decision 1): a thruster 30 px off-centre spins a box at 0.095 | 0.377 rad/step.
+  What sets the spin outright needed nothing: the car's tilt control (2.21 | 2.49 rad in 1 s in the air),
+  bombs, fracture pieces, Launch. The rest reads alike: glass, TNT and ice breaking, a note block rings from
+  a 4 | 4 px drop, the resting and still-in-the-pool speeds, motion streaks, the jets' speed cap. Challenge
+  goals go by position, pickups, spikes, chimes and feeding, so they fire alike.
+  Different, and not tuned: the level ball is Box2D's true circle and rolls cleanly where Matter's polygon
+  slipped and bumped (1.64 | 2.59 px/step after 2 s on a 20° ramp, `roll`). Dropped wooden boxes bounce once
+  more (30 boxes: 30 | 42 clacks).
+- [x] **Levels:** `js/dev/levelcheck.js` plays all 100 campaign levels for 10 s under each engine and ranks
+  how differently they behave (`run`, `save`, `compare`; `driveLevel` drives a car level). Under Box2D no
+  level throws, gives NaN, fails to build a body or breaks a joint at load, and the level select, the level
+  editor (open, test, save) and the goals work. What plays differently, mostly from the ball rolling more:
+  - It solves itself: Seesaw (the loose plank tips the other way), Retro Rocket (the ball stays in the goal
+    instead of bouncing out), Thin Ice and Stunt Park (the resting ball rolls into the goal).
+  - The resting ball rolls off a slight slope: Furnace, Melt the Gate, Powder Keg. It rolls further down
+    ramps: Bridge the Gap (694 | 1036 px), The Vault, First Note, Heavy Lid. A rolling resistance on the ball
+    alone would bring most of these back (0.02 for Thin Ice, Stunt Park and Furnace, 0.05 for Powder Keg,
+    about 0.1 for the ramps); it is left real instead (decision 6).
+  - Black Ice: the rover's wheels spin on the ice beads (friction 0.002) and it gets to x 398 | 1033 in 15 s.
+    Sled: the thruster sled slides further (82 | 416 px).
+  - Glass Jar: a hole at its centre eats the jar and the ball (the jar held under Matter). Rube and Cushion:
+    the ball pops under Box2D only.
+  - The car levels: Box2D's cars stay upright and push the ball further (Test Drive, Tunnel Vision, Hill
+    Climb). Bridge Out's bridge holds the ball where Matter's dropped it. Cut the Rope's rope settles at load
+    and sways less (163 | 37 px).
+  - Starve levels: Round and Round's hole eats fewer drops (1 | 19 of 55 left).
+
+  Box2D's WebAssembly can finish loading after the page's load event; `main.js` now starts the screens either
+  way (under Box2D the menu didn't always come up).
+- [x] **Baselines:** Box2D runs repeat to the last bit within a page. Clearing the world (the Clear button,
+  loading a scene or a level, Retry, and holelab's and simcheck's scene builds) makes a new Box2D world
+  (`renewWorld` in `world.js`), so a scene built from scratch moves as on a fresh page, whatever ran before;
+  Rewind and Undo never clear it. holelab's `check()` and `checkLevels()` compare against
+  `dev/lab/simbaseline-box2d.json` and `levelbaseline-box2d.json` under `?engine=box2d`, Matter's files
+  without it: 46 scenes and 92 levels (the 8 levels with holes are among the scenes).
+- [x] **Speed:** Box2D's physics step is 3–5× Matter's speed on the big scenes:
+
+  | ms a step | Matter | Box2D |
+  |---|---|---|
+  | deepPool (1,005 bodies) | 6.1 | 1.1 |
+  | pool (355) | 1.8 | 0.38 |
+  | pile (405) | 2.8 | 0.57 |
+  | pour (323) | 1.1 | 0.28 |
+  | terrain (257) | 1.3 | 0.30 |
+  | a hole eating ground (152) | 1.1 | 0.33 |
+  | Black Ice, the heaviest level (299) | 1.7 | 0.34 |
+
+  `bench.benchSteps()` times them (`STEP_SCENES`, `heaviestLevels()`); under Box2D it splits out
+  `b2World_Step` (about 70% of the step), the write-back (about 15%) and the event reads (`stepTimes` in
+  `step.js`). Contact passes loop over the maps' values, so they make no garbage per contact, and an impact's
+  point and approach are read from Box2D only when something asks (each its own object: glass that shatters
+  after the step breaks where it was hit, not where the step's last contact was). Drawing doesn't depend on
+  the engine. Not done: one call that reads every body's state needs a custom build of the binding (about
+  0.25 ms per 1,000 bodies); move events help only once sleep is on.
 
 ### Stage 5: switch over
 
@@ -455,6 +506,9 @@ Made 2026-12-12.
    in the level editor, which can now open and save the campaign's levels.
 5. **Car suspension: along the axis.** The wheel joint moves only along its axis, where today's axle spring
    gives in every direction. That's what a car does.
+6. **The level ball rolls as a real ball.** Box2D's ball is a true circle and rolls cleanly, where Matter's
+   many-sided one slipped and bumped, so it rolls further and won't rest on a slight slope. It gets no rolling
+   resistance to make up for that; the levels it changes (stage 4) are re-tuned in the editor.
 
 ## Risks
 
@@ -475,7 +529,8 @@ Made 2026-12-12.
 - **Stage 0:** `simcheck` fingerprints and `holelab.check()` identical before and after.
 - **Stages 1–3:** the browser pane with `?engine=box2d` and `?engine=matter` side by side; no console errors;
   bench.js times.
-- **Stage 4:** every level loads without errors; new fingerprint baselines.
+- **Stage 4:** every level loads without errors (`levelcheck.js`); Box2D's own fingerprint baselines, which
+  `check()` and `checkLevels()` use under `?engine=box2d`.
 - **Each push to `main` deploys.** Until stage 5 the default stays Matter, so a half-done Box2D side never
   reaches players unless they ask for it with the switch.
 

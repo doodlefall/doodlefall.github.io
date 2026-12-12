@@ -3,12 +3,18 @@
 //     const bench = await import('/js/dev/bench.js');
 //     bench.benchScene('pour');          // build one and watch it with the frame meter (F2)
 //     console.table(bench.benchRun());   // or time them all; this doesn't need frames to be running
+//     console.table(await bench.benchSteps());   // the physics step alone, on bigger scenes and levels
 // Building a scene clears the sandbox (without saving over the autosaved one).
+import { loadChallenge } from '../challenges/challenge.js';
+import { CHALLENGES } from '../challenges/levels.js';
 import { ctx } from '../core/canvas.js';
-import { Bodies, Composite, world, worldAdd } from '../core/engine.js';
+import { Bodies, Composite, Engine, engine, usingBox2D, world, worldAdd } from '../core/engine.js';
 import { useWorldTransform } from '../core/view.js';
 import { physicsStep } from '../loop.js';
+import { createPrimitiveShape } from '../physics/factories.js';
 import { makeFluidDrop } from '../physics/fluids.js';
+import { buildGround } from '../terrain/build.js';
+import { addWell, makeWell } from '../toys/holes/core.js';
 import { drawPhysicsBodies } from '../render/bodies.js';
 import { finishLiquidsGl } from '../render/liquids-gl.js';
 import { drawLiquids, lastLiquidRenderer, setLiquidRenderer } from '../render/liquids.js';
@@ -125,4 +131,132 @@ export function benchRun(names = Object.keys(BENCH_SCENES), reps = 20) {
         row.allBodies = timed(drawPhysicsBodies, reps);
         return row;
     });
+}
+
+// ---- The physics step ------------------------------------------------------------------------------
+// Bigger scenes for timing the physics step alone, under either engine: liquids, a pile of solids, terrain
+// with things on it, and holes eating that terrain. They aren't among the fingerprinted scenes (simcheck).
+function pile(count, x0, x1) {
+    const kinds = ['rectangle', 'circle', 'triangle', 'pentagon', 'square'];
+    const bodies = [];
+    for (let i = 0; bodies.length < count; i++) {
+        const x = x0 + 20 + ((i * 37) % (x1 - x0 - 40));
+        const y = 860 - Math.floor(i / 20) * 34 - Math.random() * 4;
+        const size = 18 + ((i * 7) % 14);
+        bodies.push(createPrimitiveShape(kinds[i % kinds.length], x, y, size, size * 0.8, '#94a3b8'));
+    }
+    worldAdd(bodies);
+}
+
+function ground(x0, x1, y) {
+    const pts = [];
+    for (let x = x0; x <= x1; x += 20) pts.push({ x, y: y + Math.sin(x / 90) * 14 + Math.sin(x / 31) * 5 });
+    worldAdd(buildGround(pts, 'earth'));
+}
+
+export const STEP_SCENES = {
+    pool: BENCH_SCENES.pool,
+    deepPool: BENCH_SCENES.deepPool,
+    threeKinds: BENCH_SCENES.threeKinds,
+    pour: { settle: 60, build: BENCH_SCENES.pour.build },
+    pile: {
+        settle: 240,
+        build() {
+            basin(300, 1300, 500);
+            pile(400, 300, 1300);
+        }
+    },
+    terrain: {
+        settle: 180,
+        build() {
+            ground(20, 1580, 640);
+            pile(250, 200, 1400);
+        }
+    },
+    holeGround: {
+        settle: 60,
+        build() {
+            ground(20, 1580, 640);
+            pile(150, 200, 1400);
+            addWell(makeWell({ x: 500, y: 650, eatsGround: true }));
+            addWell(makeWell({ x: 1100, y: 640, eatsGround: true, strength: 0.7 }));
+        }
+    }
+};
+
+function buildStepScene(name) {
+    clearCanvas(true);
+    const level = /^level:(\d+)$/.exec(name);
+    if (level) {
+        loadChallenge(Number(level[1]));
+        setGravityState(true, true);
+        return 60;
+    }
+    const scene = STEP_SCENES[name];
+    if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(STEP_SCENES).join(', ')}, level:<n>`);
+    scene.build();
+    setGravityState(true, true);
+    return scene.settle;
+}
+
+// Runs fn and puts the saved game, progress and settings back afterwards (loading a level writes them)
+function keepingStorage(fn) {
+    const kept = {};
+    for (let i = 0; i < localStorage.length; i++) kept[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+    try {
+        return fn();
+    } finally {
+        clearCanvas(true);
+        localStorage.clear();
+        Object.keys(kept).forEach(k => localStorage.setItem(k, kept[k]));
+    }
+}
+
+// The n levels with the most bodies, as level:<n> names for benchSteps
+export function heaviestLevels(n = 4) {
+    return keepingStorage(() => {
+        const counts = CHALLENGES.map((_, i) => {
+            loadChallenge(i);
+            return [i, Composite.allBodies(world).length];
+        });
+        return counts.sort((a, b) => b[1] - a[1]).slice(0, n).map(([i]) => `level:${i}`);
+    });
+}
+
+const round = (ms, steps) => Math.round((ms / steps) * 1000) / 1000;
+
+// Times the physics step on each scene, after letting it settle: the whole step (physicsStep, with the
+// game's own work around the engine), the engine's step (Engine.update) and, under Box2D, the parts of
+// that (box2d/step.js: what goes in, Box2D's own step, writing back, joints, contacts). ms a step.
+export async function benchSteps(names = Object.keys(STEP_SCENES), steps = 120) {
+    const parts = usingBox2D ? (await import('../physics/box2d/step.js')).stepTimes : null;
+    const update = Engine.update;
+    let inEngine = 0;
+    Engine.update = (...args) => {
+        const t = performance.now();
+        const out = update.apply(Engine, args);
+        inEngine += performance.now() - t;
+        return out;
+    };
+    try {
+        return keepingStorage(() => names.map(name => {
+            const settle = buildStepScene(name);
+            for (let i = 0; i < settle; i++) physicsStep();
+            inEngine = 0;
+            if (parts) {
+                for (const k of Object.keys(parts)) if (typeof parts[k] === 'number') parts[k] = 0;
+                parts.on = true;
+            }
+            const t = performance.now();
+            for (let i = 0; i < steps; i++) physicsStep();
+            const total = performance.now() - t;
+            if (parts) parts.on = false;
+            const row = { scene: name, bodies: Composite.allBodies(world).length, physicsStep: round(total, steps), engine: round(inEngine, steps) };
+            if (parts) for (const k of ['passIn', 'step', 'writeBack', 'joints', 'contacts']) row[k] = round(parts[k], steps);
+            return row;
+        }));
+    } finally {
+        Engine.update = update;
+        if (parts) parts.on = false;
+    }
 }

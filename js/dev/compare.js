@@ -19,7 +19,10 @@ import { kit } from '../challenges/levels.js';
 import { lightFuseOf } from '../physics/materials.js';
 import { buildGround } from '../terrain/build.js';
 import { orbitSpeed, path, predictPath } from '../toys/holes/orbits.js';
-import { HOLE_SCENES, ball, box, drops, go, hole, jelly, reset, step } from './holelab.js';
+import { HOLE_SCENES, ball, box, drops, go, hole, jelly, reset, step, stroke } from './holelab.js';
+import { makeHero } from '../challenges/kit.js';
+import { onImpact } from '../physics/contacts.js';
+import { createNoteBlock } from '../toys/notes.js';
 
 const ENGINE = usingBox2D ? 'box2d' : 'matter';
 const K = kit((x, y) => ({ x, y }));
@@ -712,8 +715,110 @@ export const SCENES = {
         }
         state.portals.length = 0;
         return { speedIn: round(before, 2), speedOut: round(after, 2) };
+    },
+    // Turning (decision 1: Box2D's bodies resist it as real ones do, Matter's 4 times as much). A 40 px box
+    // hit 12 px off-centre by a jet: how fast it turns at step 10, and how far by 20 (the jet's twist is an
+    // effect, scaled to look as it did: holes/jets.js). A box with a thruster 30 px off its middle, without
+    // gravity, after 1 s: a real push off-centre, left real. A racer and a monster truck in the air with the
+    // tilt key held 1 s (it sets the body's spin outright, tools/car.js): how far they turned.
+    spin() {
+        reset();
+        const w = hole(800, 640, { jets: true, jetAngle: -90 });
+        const hit = box(812, 470, 40, 40, 'wood');
+        zeroG();
+        let at10 = 0;
+        for (let i = 1; i <= 20; i++) {
+            w.fed = 5000; // feeding hard: the jets fire at full power
+            step(1);
+            if (i === 10) at10 = hit.angularVelocity;
+        }
+        const out = { jet: `${round(at10, 3)} rad/step at step 10, ${round(hit.angle, 2)} rad by 20` };
+        reset();
+        const pushed = box(800, 400, 80, 40, 'wood');
+        state.thrusters.push({ body: pushed, localPos: { x: 30, y: 0 }, localDir: { x: 0, y: -1 }, power: 1, autoFire: true });
+        zeroG();
+        step(60);
+        state.thrusters.length = 0;
+        out.thruster = `${round(pushed.angularVelocity, 3)} rad/step`;
+        for (const type of ['racer', 'monster']) {
+            reset();
+            const made = buildCar(carDefaults(type), { x: 800, y: 120 }, 1);
+            worldAdd([...made.bodies, ...made.constraints]);
+            go();
+            state.driveInput = 1;
+            step(60);
+            state.driveInput = 0;
+            out[`${type}Tilt`] = `${round(made.bodies[0].angle, 2)} rad`;
+        }
+        return out;
+    },
+    // What rings and clacks (physics/collisions.js): the least height a 12 px ball must fall onto a note
+    // block to ring it (hit at over 0.8 px/step); thirty boxes dropped on the floor from 100 to 300 px, how
+    // many hits in 4 s are over the speed that clacks (2.6 px/step) and the one that throws sparks (5.2)
+    chimes() {
+        const hits = heardImpacts();
+        const noteFrom = lowest([1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30], h => {
+            reset();
+            const top = floorTop();
+            const block = createNoteBlock({ x: 760, y: top - 60 }, { x: 840, y: top - 60 });
+            worldAdd(block);
+            ball(800, top - 60 - 6 - 12 - h, 12);
+            go();
+            hits.length = 0;
+            step(60);
+            return hits.some(i => (i.a === block ? i.speedB : i.b === block ? i.speedA : 0) > 0.8);
+        });
+        reset();
+        const top = floorTop();
+        for (let i = 0; i < 30; i++) box(300 + (i % 10) * 90, top - 120 - Math.floor(i / 10) * 100, 30 + (i % 3) * 10, 30, 'wood');
+        go();
+        hits.length = 0;
+        step(240);
+        const out = {
+            noteFrom,
+            hits: hits.length,
+            clacks: hits.filter(i => i.speed > 2.6).length,
+            sparks: hits.filter(i => i.speed > 5.2).length
+        };
+        hits.length = 0;
+        return out;
+    },
+    // The level ball let go on a 20 degree ramp: how fast it goes after 1 s and 2 s (px/step), and how fast it
+    // turns against how fast it would turn rolling without slipping
+    roll() {
+        reset();
+        const top = floorTop();
+        const slope = Math.tan((20 * Math.PI) / 180);
+        const x0 = 200;
+        const y0 = top - 40 - 900 * slope;
+        stroke([[x0, y0], [x0 + 900, y0 + 900 * slope]], 16, null, true);
+        const hero = makeHero(x0 + 60, y0 + 60 * slope - 25);
+        worldAdd(hero);
+        go();
+        const out = {};
+        for (let i = 1; i <= 120; i++) {
+            step(1);
+            if (i % 60 === 0) {
+                const v = Math.hypot(hero.velocity.x, hero.velocity.y);
+                out[`after${i / 60}s`] = `${round(v, 2)} px/step, turning ${round((hero.angularVelocity * 15) / v, 2)} of rolling`;
+            }
+        }
+        return out;
     }
 };
+
+// Every impact (physics/contacts.js: onImpact) while a scene listens, in the list this returns: a, b, speed,
+// speedA, speedB. It listens from the first call on; a scene empties the list before the part it counts.
+let heard = null;
+function heardImpacts() {
+    if (!heard) {
+        heard = [];
+        onImpact((a, b, impact) => {
+            if (heard.length < 10000) heard.push({ a, b, speed: impact.speed, speedA: impact.speedA, speedB: impact.speedB });
+        });
+    }
+    return heard;
+}
 
 // Runs the scenes and saves what they measured. Leaves the sandbox empty, the saved data as it was.
 export async function run(names = Object.keys(SCENES)) {

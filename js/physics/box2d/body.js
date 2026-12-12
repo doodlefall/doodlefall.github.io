@@ -6,6 +6,7 @@
 // - the friction, static friction, restitution, air friction, filter, sensor and static flag passed on to
 //   Box2D, so a change the game makes to the body's fields can be noticed and passed on (passOnChanges)
 // - joints: the game's joints on it, which Box2D destroys with it
+import { keepImpact } from './contacts.js';
 import { box2d as B } from './load.js';
 import { PER_SECOND, b2, dampingOf } from './world.js';
 
@@ -220,6 +221,7 @@ export function realizeBody(body) {
 export function destroyBody(body) {
     const rec = body._b2;
     if (!rec) return;
+    keepImpact(); // (its contacts end with it)
     for (const shape of rec.shapes) {
         b2.shapeOwner[shape.index1] = undefined;
         b2.shapePart[shape.index1] = undefined;
@@ -324,6 +326,7 @@ export function passOnType(body) {
     const rec = body._b2;
     if (!rec) return;
     rec.isStatic = !!body.isStatic;
+    keepImpact(); // (a new type ends its contacts)
     B.b2Body_SetType(rec.id, rec.isStatic ? B.b2BodyType.b2_staticBody : B.b2BodyType.b2_dynamicBody);
     if (rec.isStatic) return;
     passOnMass(body);

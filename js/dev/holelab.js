@@ -13,14 +13,16 @@
 //
 // check() compares fingerprints (a hash of every body's position, angle and speed, to the last bit, every
 // 100 steps) of the benchmark scenes, every preset, the hole scenes below and every level that places a
-// hole or hands the player one, against the ones in simbaseline.json. A hole without any of the newer traits must behave exactly
-// as it did when the baseline was taken; so must everything that has no hole in it.
+// hole or hands the player one, against the ones in the engine's baseline (simbaseline.json for Matter,
+// simbaseline-box2d.json under ?engine=box2d); checkLevels() does the same for the other levels. A hole without
+// any of the newer traits must behave exactly as it did when the baseline was taken; so must everything
+// that has no hole in it. "Baselines" below says how to take them.
 // shot() and check() keep their files through dev/serve.py, in dev/lab/ (POST /__out/<name>,
 // GET /__lab/<name>).
 import { loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES, kit, makeCrate } from '../challenges/levels.js';
 import { canvas } from '../core/canvas.js';
-import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, usingBox2D, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { view } from '../core/view.js';
 import { physicsStep, renderLoop } from '../loop.js';
@@ -357,23 +359,70 @@ export function fingerprints(names) {
     return untouched(() => Object.fromEntries(names.map(name => [name, fingerprintOf(name)])));
 }
 
-// Takes the baseline, a part at a time: call with part = 0 .. parts - 1, then saveBaseline()
+// ---- Baselines -------------------------------------------------------------------------------------
+// Each engine has its own: Matter's in dev/lab/simbaseline.json and levelbaseline.json, Box2D's (the page
+// opened with ?engine=box2d) in simbaseline-box2d.json and levelbaseline-box2d.json. Two of them:
+// - the scenes: the benchmark scenes, every preset, the hole scenes and the levels with holes (sceneNames)
+//     takeBaseline(0, 2); takeBaseline(1, 2); await saveBaseline();      then, after a change:
+//     await check(0, 2); await check(1, 2);                             // [] for each: nothing changed
+// - the other levels of the campaign, 400 steps each (levelNames)
+//     takeLevelBaseline(); await saveLevelBaseline();   ...   await checkLevels();
+// Under either engine a scene is built in a world just emptied (Box2D's is made new when it is cleared), so
+// the same scene gives the same fingerprints whatever ran before it in the page.
+const SUFFIX = usingBox2D ? '-box2d' : '';
+const SCENES_FILE = `simbaseline${SUFFIX}.json`;
+const LEVELS_FILE = `levelbaseline${SUFFIX}.json`;
+
+// The levels of the campaign, as scene names, but for those the scenes' baseline holds (with a hole of their own)
+export function levelNames() {
+    const inScenes = new Set(sceneNames());
+    return CHALLENGES.map((_, i) => `level:${i}`).filter(name => !inScenes.has(name));
+}
+
+// Takes the scenes' baseline, a part at a time: call with part = 0 .. parts - 1, then saveBaseline()
 const taken = {};
 export function takeBaseline(part = 0, parts = 1) {
-    const names = sceneNames().filter((_, i) => i % parts === part);
-    Object.assign(taken, fingerprints(names));
-    return Object.keys(taken).length;
+    return takeInto(taken, sceneNames(), part, parts);
 }
 
 export async function saveBaseline() {
-    await fetch('/__out/simbaseline.json', { method: 'POST', body: JSON.stringify(taken, null, 1) });
-    return Object.keys(taken).length;
+    return save(SCENES_FILE, taken);
 }
 
 // The scenes that no longer simulate as in the baseline ([] is what a change should give). In parts, as
 // the whole run is long: check(0, 3), check(1, 3), check(2, 3).
 export async function check(part = 0, parts = 1) {
-    const baseline = await (await fetch('/__lab/simbaseline.json')).json();
+    return differences(SCENES_FILE, part, parts);
+}
+
+// The same for the other levels
+const takenLevels = {};
+export function takeLevelBaseline(part = 0, parts = 1) {
+    return takeInto(takenLevels, levelNames(), part, parts);
+}
+
+export async function saveLevelBaseline() {
+    return save(LEVELS_FILE, takenLevels);
+}
+
+export async function checkLevels(part = 0, parts = 1) {
+    return differences(LEVELS_FILE, part, parts);
+}
+
+function takeInto(into, names, part, parts) {
+    Object.assign(into, fingerprints(names.filter((_, i) => i % parts === part)));
+    return Object.keys(into).length;
+}
+
+async function save(file, fingerprints) {
+    await fetch(`/__out/${file}`, { method: 'POST', body: JSON.stringify(fingerprints, null, 1) });
+    return Object.keys(fingerprints).length;
+}
+
+async function differences(file, part, parts) {
+    const res = await fetch(`/__lab/${file}`, { cache: 'reload' });
+    if (!res.ok) throw new Error(`No ${file} yet: take this engine's baseline first`);
+    const baseline = await res.json();
     const names = Object.keys(baseline).filter((_, i) => i % parts === part);
     const now = fingerprints(names);
     return names.filter(name => now[name] !== baseline[name]);

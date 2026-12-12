@@ -72,11 +72,35 @@ export function dampingOf(frictionAir) {
     return (Math.pow(keep, -1 / SUBSTEPS) - 1) * SUBSTEPS * PER_SECOND;
 }
 
-// Creates the world (once). engine: the game's engine object; its gravity is read every step.
+// Creates the world, and what is reused for every body and shape (once). engine: the game's engine object;
+// its gravity is read every step.
 export function createWorld(engine) {
     b2.engine = engine;
+    makeWorld();
+    b2.bodyDef = B.b2DefaultBodyDef();
+    b2.shapeDef = B.b2DefaultShapeDef();
+    b2.filter = B.b2DefaultFilter();
+    b2.scratch = B.b2Scratch_GetPointer();
+}
+
+// A new, empty world in place of the old one, for a scene built from nothing (the world is cleared). Box2D
+// is deterministic, but a world that has had other things in it hands out the ids of what left in another
+// order and keeps its broadphase tree's shape, so the same scene would not move the same; built in a new
+// world it moves to the last bit as on a fresh page. What was in the old world is forgotten, not taken out
+// one by one: the caller has let go of every body and joint (compat.js: box2dCleared).
+export function renewWorld() {
+    B.b2DestroyWorld(b2.world);
+    b2.shapeOwner.length = 0;
+    b2.shapePart.length = 0;
+    makeWorld();
+}
+
+function makeWorld() {
     const def = B.b2DefaultWorldDef();
-    const g = new B.b2Vec2(0, 0);
+    // The game's gravity as it is now. step.js passes it on only when it changes, so a new world must start
+    // with what it last passed on, which is what the game has now or is about to change
+    const eg = b2.engine.gravity;
+    const g = new B.b2Vec2(eg.x * eg.scale * FORCE_TO_BOX2D, eg.y * eg.scale * FORCE_TO_BOX2D);
     def.gravity = g;
     g.delete();
     // No sleeping, as under Matter: resting things that dozed off missed joints and things moving under them
@@ -94,11 +118,8 @@ export function createWorld(engine) {
     B.b2World_EnableProfiling(b2.world, false);
     B.b2World_SetFrictionCallback(b2.world, mixFriction);
 
-    const bd = B.b2DefaultBodyDef();
+    const bd = B.b2DefaultBodyDef(); // its own: body.js keeps track of what b2.bodyDef holds
     bd.type = B.b2BodyType.b2_staticBody;
     b2.ground = B.b2CreateBody(b2.world, bd);
-    b2.bodyDef = bd;
-    b2.shapeDef = B.b2DefaultShapeDef();
-    b2.filter = B.b2DefaultFilter();
-    b2.scratch = B.b2Scratch_GetPointer();
+    bd.delete();
 }

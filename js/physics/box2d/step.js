@@ -10,9 +10,24 @@ let gravityX = NaN;
 let gravityY = NaN;
 const rebuilds = [];
 
+// Where a step's time goes, in ms summed over the steps since it was switched on (js/dev/bench.js:
+// benchSteps). Off, it costs nothing but a test at each part.
+export const stepTimes = { on: false, steps: 0, passIn: 0, step: 0, writeBack: 0, joints: 0, contacts: 0 };
+let clock = 0;
+function lap(part) {
+    const now = performance.now();
+    stepTimes[part] += now - clock;
+    clock = now;
+}
+
 // engine: the game's engine object (its gravity); deltaMs: the step's length; allJoints(): the game's
 // joints in the world (for joints waiting on a body that came back)
 export function stepWorld(engine, deltaMs, allJoints) {
+    const timing = stepTimes.on;
+    if (timing) {
+        stepTimes.steps++;
+        clock = performance.now();
+    }
     const g = engine.gravity;
     const gx = g.x * g.scale * FORCE_TO_BOX2D;
     const gy = g.y * g.scale * FORCE_TO_BOX2D;
@@ -66,8 +81,10 @@ export function stepWorld(engine, deltaMs, allJoints) {
     }
     if (b2.jointsWaiting) realizeWaitingJoints(allJoints());
     steadyCarBodies();
+    if (timing) lap('passIn');
 
     B.b2World_Step(b2.world, deltaMs / 1000, SUBSTEPS);
+    if (timing) lap('step');
 
     const f64 = heap64();
     const out = b2.scratch;
@@ -84,8 +101,11 @@ export function stepWorld(engine, deltaMs, allJoints) {
         body.torque = 0;
         body._airless = false; // (spared the air for that step only: physics/body-utils.js)
     }
+    if (timing) lap('writeBack');
     turnJointEnds();
+    if (timing) lap('joints');
     readContactEvents();
+    if (timing) lap('contacts');
 }
 
 // Puts body where Box2D left it, as Matter's Body.update would: the corners of every part moved and

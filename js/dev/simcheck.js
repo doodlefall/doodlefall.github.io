@@ -37,7 +37,8 @@ function seededRandom(seed) {
 function build(name) {
     const [kind, scene] = name.split(':');
     // Ids start over before the clearing, which builds the arena's walls anew: the walls get the first
-    // ids and the scene's bodies the ones after, so no two bodies ever share one, as in the game
+    // ids and the scene's bodies the ones after, so no two bodies ever share one, as in the game. Under
+    // Box2D the clearing also makes its world new, so what ran before leaves nothing behind.
     setNextId(FIRST_ID);
     clearCanvas(true);
     Engine.update(engine, STEP_MS); // the last scene's contacts are forgotten

@@ -108,8 +108,10 @@ console.table(sim.simTimes());      // milliseconds per step in each scene: medi
 `js/dev/holelab.js` is the black holes' test bench: an empty stage stepped by hand (`reset`, `hole`, `box`,
 `drops`, `go`, `step`, `frame`), screenshots (`shot`), and `check()`, which fingerprints the benchmark scenes,
 the presets, a set of black hole scenes and every level with a hole against a saved baseline, to show that
-they still move exactly as before. `takeBaseline()` and `saveBaseline()` take the baseline. Under
-`dev/serve.py`, screenshots and the baseline are kept in `dev/lab/`, which git leaves out: each machine takes
+they still move exactly as before, and `checkLevels()` the levels without a hole. `takeBaseline()` and
+`saveBaseline()` take the baseline, `takeLevelBaseline()` and `saveLevelBaseline()` the levels'. Each engine
+has its own: under `?engine=box2d` they use `simbaseline-box2d.json` and `levelbaseline-box2d.json`. Under
+`dev/serve.py`, screenshots and the baselines are kept in `dev/lab/`, which git leaves out: each machine takes
 its own.
 
 `js/dev/compare.js` measures what a player sees, under whichever engine the page runs: how hard glass must
@@ -122,6 +124,11 @@ const cmp = await import('/js/dev/compare.js');
 await cmp.run();            // or cmp.run(['car', 'sand'])
 await cmp.table();
 ```
+
+`js/dev/levelcheck.js` plays every campaign level for 10 seconds, untouched, and `compare()` ranks the levels
+by how differently they behave under the two engines (`run()` and `await save()` under each first).
+`bench.benchSteps()` times the physics step alone on the bigger scenes and the heaviest levels, and under
+Box2D splits it into Box2D's own step and the game's work around it.
 
 Step times swing with whatever else the computer is doing, often by more than the change being measured, so
 don't compare a run from before a change with one from after. Serve a copy of the old code from a

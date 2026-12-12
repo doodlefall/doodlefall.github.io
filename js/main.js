@@ -55,4 +55,7 @@ initCollisions();
 initUiBindings();
 initPerfMeter();
 initLiquids();
-window.addEventListener('load', bootstrap);
+// Under Box2D this runs only once its WebAssembly has loaded (js/physics/box2d/load.js waits for it), which
+// can be after the page's load event
+if (document.readyState === 'complete') bootstrap();
+else window.addEventListener('load', bootstrap);

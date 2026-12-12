@@ -13,7 +13,7 @@ import {
 import { forgetContacts } from './contacts.js';
 import { destroyJoint, realizeJoint } from './joints.js';
 import { stepWorld } from './step.js';
-import { b2, createWorld } from './world.js';
+import { b2, createWorld, renewWorld } from './world.js';
 
 const MatterBody = Matter.Body;
 
@@ -152,9 +152,15 @@ export function box2dRemoved(things) {
     for (const body of bodies) destroyBody(body);
 }
 
+// Everything left the world: the game's bodies and joints let go of their Box2D ones, and a new world takes
+// the place of the old (world.js: renewWorld), so a scene built after this moves as on a fresh page.
+// Rewind and Undo never clear the world: they take bodies out and put them back.
 export function box2dCleared() {
-    while (b2.joints.length > 0) destroyJoint(b2.joints[b2.joints.length - 1]);
-    while (b2.bodies.length > 0) destroyBody(b2.bodies[b2.bodies.length - 1]);
+    for (const c of b2.joints) c._b2 = null;
+    for (const body of b2.bodies) body._b2 = null;
+    b2.joints.length = 0;
+    b2.bodies.length = 0;
     forgetContacts();
     b2.jointsWaiting = false;
+    renewWorld();
 }

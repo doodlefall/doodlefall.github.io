@@ -8,7 +8,7 @@ import { b2 } from './world.js';
 // reused index apart), the game's two bodies, their Box2D records when it began (a body that left the
 // world since has a new one, or none), and the parts of them that touch
 const touching = new Map();
-// A sensor shape's index1 · 2²¹ + the other shape's index1 → { a, b, recA, recB }, a being the sensor
+// A sensor shape's index1 · 2²¹ + the other shape's index1 → { key, a, b, recA, recB }, a being the sensor
 const sensing = new Map();
 const SHAPE_KEY = 2 ** 21;
 
@@ -35,7 +35,9 @@ const contact = {
 };
 
 // Reads the touching points of contact entry e: into out.depthNow (the deepest overlap, px) and
-// out.pointNow (the first point), and the normal from a to b into normalNow
+// out.pointNow (the first point), and the normal from a to b into normalNow. The point is a new object each
+// time, as the game may keep it past the call (materials.js keeps where glass was hit, and breaks it there
+// after the step): one object for every contact, it took the point of whatever was read after.
 const normalNow = { x: 0, y: 0 };
 function readManifold(e, out) {
     out.fetched = true;
@@ -54,8 +56,7 @@ function readManifold(e, out) {
         if (-p.separation > out.depthNow) out.depthNow = -p.separation;
         if (i === 0) {
             const anchor = p.anchorA;
-            out.pointNow.x = e.a.position.x + anchor.x;
-            out.pointNow.y = e.a.position.y + anchor.y;
+            out.pointNow = { x: e.a.position.x + anchor.x, y: e.a.position.y + anchor.y };
             out.hasPoint = true;
         }
         p.delete();
@@ -77,11 +78,13 @@ function stillHere(e) {
     return e.a._b2 === e.recA && e.b._b2 === e.recB;
 }
 
-// fn(a, b, contact) for each two things touching after the last step, then each overlap with a sensor
+// fn(a, b, contact) for each two things touching after the last step, then each overlap with a sensor.
+// (Over the maps' values: a loop over their entries makes a [key, value] pair for each, thousands a pass
+// in a pool, every few steps.)
 export function eachBox2DContact(fn) {
-    for (const [key, e] of touching) {
+    for (const e of touching.values()) {
         if (!stillHere(e)) {
-            touching.delete(key);
+            touching.delete(e.id.index1);
             continue;
         }
         contact.sensor = false;
@@ -89,9 +92,9 @@ export function eachBox2DContact(fn) {
         contact.fetched = false;
         fn(e.a, e.b, contact);
     }
-    for (const [key, e] of sensing) {
+    for (const e of sensing.values()) {
         if (!stillHere(e)) {
-            sensing.delete(key);
+            sensing.delete(e.key);
             continue;
         }
         contact.sensor = true;
@@ -140,7 +143,8 @@ export function readContactEvents() {
         const event = sv.GetBeginEvent(i);
         const a = b2.shapeOwner[event.sensorShapeId.index1], b = b2.shapeOwner[event.visitorShapeId.index1];
         if (!a || !b) continue;
-        sensing.set(event.sensorShapeId.index1 * SHAPE_KEY + event.visitorShapeId.index1, { a, b, recA: a._b2, recB: b._b2 });
+        const key = event.sensorShapeId.index1 * SHAPE_KEY + event.visitorShapeId.index1;
+        sensing.set(key, { key, a, b, recA: a._b2, recB: b._b2 });
     }
     sv.delete();
 
@@ -149,14 +153,48 @@ export function readContactEvents() {
 
 // Everything goes (the world was cleared)
 export function forgetContacts() {
+    keepImpact(); // (cleared by an impact fn: the hit it was handed keeps its manifold)
     touching.clear();
     sensing.clear();
     begun.length = 0;
 }
 
 // ---- Impacts --------------------------------------------------------------------------------------
-const impact = { point: null, speed: 0, approach: 0, mass: 0, speedA: 0, speedB: 0 };
+// The record handed to the impact fns, reused for every hit. Its point and approach come from the contact's
+// manifold, a few calls into Box2D, so they are read when first asked for: most hits never need them (drops
+// landing on drops). They read as they would have when the hit was handed out: should a fn take a body out
+// of the world first, which ends its contacts, the manifold is read just before (keepImpact).
 const probe = { fetched: false, depthNow: 0, pointNow: { x: 0, y: 0 }, hasPoint: false };
+const impact = {
+    speed: 0,
+    mass: 0,
+    speedA: 0,
+    speedB: 0,
+    entry: null, // the contact being handed out, until its manifold is read
+    dvx: 0, // a's speed less b's, going into the step
+    dvy: 0,
+    approachNow: 0,
+    get point() {
+        if (this.entry) fetchImpact();
+        return probe.hasPoint ? probe.pointNow : null;
+    },
+    get approach() {
+        if (this.entry) fetchImpact();
+        return this.approachNow;
+    }
+};
+
+function fetchImpact() {
+    readManifold(impact.entry, probe);
+    impact.entry = null;
+    impact.approachNow = Math.abs(impact.dvx * normalNow.x + impact.dvy * normalNow.y);
+}
+
+// Before a body leaves the world or changes type, or the world is cleared, while a hit is being handed out:
+// the hit keeps its manifold (box2d/body.js)
+export function keepImpact() {
+    if (impact.entry) fetchImpact();
+}
 
 // The speeds are the ones the bodies had going into the step. Speed and mass are those of the part that
 // hit, as under Matter, where a part of a body made of several never has a speed of its own.
@@ -164,17 +202,18 @@ function fireImpacts() {
     for (let i = 0; i < begun.length; i++) {
         const e = begun[i];
         const a = e.a, b = e.b, pa = e.partA, pb = e.partB;
-        readManifold(e, probe);
         const vax = e.recA.vx0, vay = e.recA.vy0, vbx = e.recB.vx0, vby = e.recB.vy0;
         const pax = pa === a ? vax : pa.velocity.x, pay = pa === a ? vay : pa.velocity.y;
         const pbx = pb === b ? vbx : pb.velocity.x, pby = pb === b ? vby : pb.velocity.y;
-        impact.point = probe.hasPoint ? probe.pointNow : null;
+        impact.entry = e;
+        impact.dvx = vax - vbx;
+        impact.dvy = vay - vby;
         impact.speed = Math.hypot(pax - pbx, pay - pby);
-        impact.approach = Math.abs((vax - vbx) * normalNow.x + (vay - vby) * normalNow.y);
         impact.mass = pa.isStatic ? pb.mass : (pb.isStatic ? pa.mass : Math.min(pa.mass, pb.mass));
         impact.speedA = Math.hypot(vax, vay);
         impact.speedB = Math.hypot(vbx, vby);
         for (let k = 0; k < impactFns.length; k++) impactFns[k](a, b, impact);
     }
+    impact.entry = null;
     begun.length = 0;
 }
