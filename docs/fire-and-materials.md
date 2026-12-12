@@ -1,0 +1,176 @@
+# Plan: lifelike fire and materials
+
+Fire and the materials around it (`js/physics/materials.js`, drawn by `js/render/materials.js`) work as
+switches: a body is cold, hot, burning or gone. This plan makes fire grow, spread and die the way a real one
+does, and gives each material what it really does in heat: rubber softens and melts, coal cracks and
+crumbles, wood chars and snaps, stone holds heat and cracks in water. The game still decides how long things
+take; the order, the look and the cause and effect come from the real thing.
+
+## What the scenario shows
+
+`tuz.json` (982 pieces: 392 rubber on top, 296 wood in the middle, 291 coal at the bottom, three drops of lava
+above), stepped from the console on Box2D:
+
+| Run | What happened |
+|---|---|
+| As saved: the lava falls on the rubber | 15 rubber pieces burn in the first 10 s, the lava cools to stone, and the fire dies. No wood or coal ever catches. |
+| One piece lit inside the settled pile (rubber, wood or coal: all the same) | 8 s later about 540 pieces burn at once, coal included. Wood and rubber are gone by 13–18 s, the coal by 28 s. Nothing is left, not even ash. |
+
+The fire is all or nothing, and why:
+
+- **Touching spreads it at once.** A burning piece holds heat 1 and passes each piece touching it enough to
+  light it in under a second. In a packed pile each piece touches about 4 others, so the whole pile catches
+  together.
+- **A gap stops it.** Heat across a gap (`radiate`) levels off at about 0.3 next to one fire, below what lights
+  wood (0.35), rubber or coal (0.6). The flames only warm what lies in a 24 px box straight above a burning
+  thing. Lit from the top, as the lava does it, a fire has nothing above it, and the bouncy rubber lies loose,
+  so it dies.
+- **Nothing needs air.** The middle of a pile burns as hard as its surface.
+- **Lighting is a threshold, not a time.** Coal's hint says "hard to light", but a pile of it lights in seconds
+  from burning wood, while lava barely can: `touchLava` gives coal so little that one drop brings it only up to
+  its lighting point and no further.
+- **Burning things vanish whole.** A body chars darker and then disappears in sparks: no shrinking, no embers,
+  no ash. The pile sank to a third of its height in 10 s.
+- **The look saturates.** 534 flames drawn on top of each other make one flat yellow-white sheet; the 500
+  particles allowed were all used, so smoke and embers stopped. Drawing took 5 ms a frame at the peak, and
+  physics 0.9 ms a step.
+
+## Materials: what they really do
+
+| Material | Real behaviour in heat | Now in the game | Suggested |
+|---|---|---|---|
+| Wood | Lights at about 300 °C, thin sticks first and logs only from a fire under them. Burns in two phases: flames from its gases, then glowing embers. A char layer grows inward, the wood weakens and splits across the grain. Leaves a little ash. Wet wood steams and smokes white before it lights. | Lights at heat 0.35, burns, darkens, vanishes. Wet wood won't light. | Kindling lights fast, logs slowly. Flames, then embers. Shrinks as it burns, weakens and snaps under load, breaks into embers, then ash. White smoke while wet. |
+| Coal | Hard to light (400–600 °C for a long time), then burns as glowing embers with short flames, very hot and for a long time. Cracks and spits as it heats, and crumbles into smaller glowing pieces as it burns. Leaves ash and clinker. Needs air from below. | Lights at 0.6 from a fire, hardly ever from lava. Burns 4× as long as wood, darkens, vanishes. | Needs a long, strong heat (lava does it, slowly). Glows more than it flames. Cracks into 2–4 pieces as it heats and again as it burns down; the last bits turn to ash. Burns weakly with no air under it. |
+| Rubber | Softens and loses its bounce well before it burns (from about 150 °C), melts, and drips burning tar that spreads the fire downward. Heavy black smoke. Very hard to put out: water runs off and it lights again. | Lights at 0.6, stays just as bouncy while burning, black smoke, vanishes. | Goes soft (bounce 0.92 → 0.2, grip up) as it heats, sags, drips burning tar drops that light what they land on and cool to black blobs. Water only puts it out for a while. |
+| Metal | Never burns. Glows dull red at about 550 °C, orange at 900, yellow-white at 1,200. Steel has lost half its strength by 600 °C, so beams sag and joints give. Carries heat far. Water on it hisses into steam. | Carries heat, glows, never burns. | Glow by temperature in those colours. Red-hot metal weakens: the joints on it break under less. A burst of steam when water hits it. |
+| Stone | Takes a long time to heat and holds the heat; cracks when hot stone meets cold water (miners split rock that way). | Barely heats. | Warms slowly and stays hot, warming what is near it for a long time. Hot stone hit by water cracks (the `cells` breaking style). |
+| Glass | Softens and glows around 700 °C, melts near 1,000 °C. Cracks when heated or cooled unevenly. | Hot glass cracks when water hits it. | Near lava: glows, softens and melts into drops that harden into glass beads. |
+| Ice | Melts at 0 °C; water on something hot boils away. | Melts into water, steam on hot things. | As now; drips more as it melts. |
+| Sand | Smothers fire. Melts only above 1,700 °C, hotter than lava. | Smothers fire. | As now. (Lava turning sand to glass would be game licence, not real: only if you want it.) |
+| TNT | Lit in the open it burns; a shock or a fuse sets it off. | A fuse from heat, a knock sets it off. | As now. |
+| Balloon | Heat expands the air inside and it bursts; latex burns. | Pops when hot. | As now. |
+
+## The fire model
+
+The changes that make the biggest difference, in `materials.js`:
+
+1. **Heat as a temperature.** Keep the one number per body, but read heat 1 as about 1,000 °C, so every
+   threshold in the table above has a place: rubber softens at 0.15, wood lights at 0.3, metal glows from
+   0.55, glass softens at 0.7.
+2. **Lighting takes time.** Above its lighting point a body cooks: it gathers heat × time, and lights once it
+   has gathered its material's share, more for a bigger body. Kindling lights in a second, a log in ten, coal
+   in thirty from a strong fire. That alone turns kindling → logs → coal into the order things catch.
+3. **Fire needs air.** A burning body's strength (0 to 1) is how much of it is open: how few things touch it,
+   and whether there is room above it (against gravity). Open fires burn hard and fast; buried ones smoulder,
+   burn slowly and give less heat. A pile then burns from the outside in, over minutes rather than seconds.
+   Sand already smothers by the same idea.
+4. **Heat goes where it really goes.**
+   - Up, mostly: a plume above each fire, as wide as the fire and three or four times as tall as its flames,
+     bent by gravity's direction, so inverted gravity sends it down. In zero gravity there is no plume and fires
+     burn weak and round.
+   - Across gaps: radiant heat grows with the fire's size and strength, so a big blaze lights things a body
+     length away and a match doesn't. Dark things (coal, rubber) take it up faster.
+   - Through contact: in proportion to how much of two bodies touch, not once per contact, and with a cap, so a
+     packed pile no longer catches all at once.
+   - Out to the air: big and heavy things (stone) cool slowly, small ones fast.
+5. **Randomness that repeats.** Everything random in fire goes through a seeded random function, so the fire
+   lab (below) can fingerprint fire scenes as holelab does motion.
+
+## Burning changes the body
+
+- **It shrinks.** A burning body loses size and mass as it burns (`Body.scale` around its centre, a few times
+  a second), so a pile settles and sinks as it burns instead of vanishing.
+- **It weakens.** Char lowers the force that breaks a body; wood splits along its grain (fracture's `grain`
+  style) where it is loaded. A burning bridge, tower or shelf comes down where it burnt through, and a rope or
+  joint tied to a burnt part lets go.
+- **A fire front.** A long plank or a drawn stroke burns from where it was lit: the burning end breaks off as it
+  goes, instead of the whole plank lighting at once.
+- **Embers, then ash.** At the end of its flames wood breaks into a few glowing embers, which give heat, fade
+  and turn into a little grey ash (grains like sand, which settle and fade). Coal crumbles in steps as it
+  burns. Rubber leaves a black blob.
+
+## Smoke, steam, embers and sound
+
+- Smoke rises against gravity and spreads: black from rubber, grey from wood, white from wet wood, little from
+  coal. It gathers under ceilings.
+- Sparks ride the plume; one that lands on dry wood can start a new fire now and then, so fire can jump a gap
+  the way real fires spot.
+- Steam where water meets heat (there already).
+- Sound: a crackle that grows with the fire, a roar for a big one, pops from wood and coal cracking, the hiss
+  of water (there already).
+
+## Drawing big fires
+
+- Draw a fire as one shape: flame sources collected into a small buffer and drawn smoothly (as the WebGL
+  liquids are), with tongues only where burning bodies face open air and a glow inside, rather than one
+  flame per body. 500 burning pieces then look like one blaze, not a sheet.
+- Colour by temperature and strength: smouldering is dark red, strong flames orange to yellow, white only at
+  the hottest core.
+- Char as a texture: cracks with embers glowing in them, instead of a flat dark wash.
+- Smoke and embers get their own budget, not the 500 shared particles.
+
+## Decided (2026-12-12)
+
+1. **A big fire lasts two to three minutes,** its flames over in the first minute, the embers glowing on.
+2. **Burnt things leave remains:** embers, charcoal, ash, tar and slag stay in the scene as things that move.
+3. **The more real the better:** rubber melts into burning tar; sand melts into glass; acid turns what it eats
+   into gas and leaves remains.
+4. **Fire needs air:** piles burn from the outside in, buried fires smoulder, fires in zero gravity are weak.
+5. **Beyond the real, yes:** new kinds of matter where they make the game more fun, as long as they behave the
+   way their real selves would. The aim is a balance of fun and real: real cause and effect, game-length times.
+
+## New kinds of matter
+
+Each is chosen because it does something the others can't, and because a player can guess what it will do
+from the real thing. "Licence" marks where the game bends the real thing to be fun.
+
+| Matter | Kind | What it does | Why |
+|---|---|---|---|
+| Paper | solid (drawn) | Lights from a spark, burns in seconds with tall flames, curls and blackens, and leaves flakes of ash that drift up in the plume. Soaks water and goes limp. | Kindling: the easy way to start a fire, and a fuse you can draw. |
+| Charcoal | solid (remains of wood, also drawn) | What wood leaves when its flames are done: black, light, lights far more easily than coal and glows hot with almost no flame. | Remains that matter: a burnt-out fire can be relit. |
+| Oil | liquid (brush) | Floats on water, slippery, lights from a flame and burns on top of the water. Water poured on burning oil makes it spit and spread; sand smothers it. | The famous wrong way to put out a fire, and fire on water. |
+| Gunpowder | grains (brush) | Pours like sand. Lit, a trail of it burns along in a hiss of sparks; a heap goes up in a flash; packed into a closed space it bangs and pushes. Wet, it won't light. | A fuse you can pour, and a little explosive between fire and TNT. |
+| Tar | liquid (remains of rubber) | Black and thick, drips and sticks to what it lands on (slows it), burns with sooty flames, and sets into a black lump when it cools. | Rubber's remains, and how a rubber fire spreads downward. |
+| Ash | grains (remains) | Grey, light, drifts in the plume, settles in drifts and fades away slowly. A thick layer smothers a fire a little, like sand. | What every fire leaves behind. |
+| Molten glass | liquid (remains of sand or glass in lava) | Glows orange, flows slowly, and sets into glass beads and lumps as it cools. Water on it cracks it. Licence: sand really melts at about 1,700 °C, hotter than lava. | Sand to glass. |
+| Slag | grains (remains) | What acid leaves when it eats something: a grey-green residue. A little of it stays where the body was. | Acid's remains. |
+| Gas | rises (from reactions) | Rises against gravity, gathers under ceilings and in upturned cups, spreads and thins out. Four kinds: **steam** (from boiling water; it turns back into water drops on cold things, so rain can drip off a ceiling), **smoke** (from fire: black, grey or white), **fumes** (from acid, harmless, green-yellow), **hydrogen** (from acid on metal: invisible but for a shimmer, and it burns with a pop and a flash when fire reaches it). | Acid turning matter into gas; and steam that falls again as water. |
+
+Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag.
+Wood blackens before it goes, as it does in strong acid. Stone and glass still resist it.
+
+## Stages
+
+- [ ] **Stage 0: a fire lab.** `js/dev/firelab.js`, like holelab: scenes built from code, stepped by hand,
+  measured, and fingerprinted against a baseline. Scenes: this pile lit by lava and lit inside; a campfire
+  (logs crossed over coal, lit with kindling); a wooden tower; a wooden bridge with a car crossing; a rubber tyre
+  over a fire; a metal pan on a fire with ice on it; a bed of coal lit by lava; a bucket of water and a pile of
+  sand on a fire; glass in lava; a fire in zero gravity and upside down; a fire next to a black hole; acid on
+  each material. Measures: when each material first catches, how many burn over time, the most at once, how
+  long it lasts, what is left, ms a step and ms a frame. The materials' random numbers seeded first, so fire
+  scenes repeat to the bit.
+- [ ] **Stage 1: the fire model:** temperature, lighting takes time, air, plume, radiant heat by fire size,
+  contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
+  10–20 s, the wood catches after 20–40 s, the coal glows from about a minute and burns on for two or three;
+  never more than a third of the pile burning at once.
+- [ ] **Stage 2: burning changes the body, and leaves remains:** shrinking, weakening and breaking, a fire front
+  along long things; embers and charcoal from wood, crumbs from coal, ash from all of them.
+- [ ] **Stage 3: each material's own:** rubber softening, melting and dripping tar; coal cracking and
+  crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
+  melting into molten glass that sets into beads.
+- [ ] **Stage 4: new matter:** paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,
+  hydrogen); acid that fizzes into gas and leaves slag.
+- [ ] **Stage 5: smoke, embers and sound:** sparks in the plume that can start new fires, smoke as gas, crackle
+  and roar.
+- [ ] **Stage 6: drawing big fires,** and the speed: a grid for finding what is near a fire (today each fire
+  looks at every body), measured on the lab's biggest scenes.
+- [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
+  Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
+  Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune
+  in the level editor. New hints for each material and the new matter in the pickers; new levels that need the
+  new behaviour (burn through the rope, melt the rubber plug, crack the boulder with fire and water, a
+  gunpowder trail, an oil slick on fire).
+
+Each stage changes how things move, so the holelab and level baselines are taken again after it, once its
+fire lab numbers are right. The drawing (stage 6) changes nothing that moves, so it can be built alongside the
+others.
