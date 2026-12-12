@@ -240,6 +240,18 @@ export function freeJoint(c) {
     rec.motor = false;
 }
 
+// How firmly joint c holds its two ends together: Box2D's own constraint softness (hertz; 60, damped 2, is
+// Box2D's default: firm). Softer, the joint gives and stretches under a load (physics/solids.js: joints on red-hot
+// metal or wet paper). Kept on its Box2D joint: one made again starts firm.
+export const FIRM_HERTZ = 60;
+export function tuneJoint(c, hertz) {
+    const rec = c._b2;
+    if (!rec || (rec.hertz || FIRM_HERTZ) === hertz || !B.b2Joint_IsValid(rec.id)) return;
+    B.b2Joint_SetConstraintTuning(rec.id, hertz, 2);
+    B.b2Joint_WakeBodies(rec.id);
+    rec.hertz = hertz;
+}
+
 export function destroyJoint(c) {
     if (!c._b2) return;
     for (const body of [c.bodyA, c.bodyB]) {

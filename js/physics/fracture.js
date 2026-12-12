@@ -4,7 +4,7 @@
 //   radial: glass. Cracks run out from where it was hit, and rings cut the wedges into shards.
 //   cells:  stone, ice, coal. Irregular chunks around random seeds (a Voronoi split of the outline).
 //   grain:  wood. Long splinters along the grain, snapped across at a slant.
-//   tear:   metal and rubber. One or two clean tears across the pull.
+//   tear:   metal, rubber and paper. One or two clean tears across the pull.
 // Broken edges are drawn rough (render/materials.js): the outline is roughened inwards only, so what is
 // drawn stays inside the body that collides.
 import { playFxNote } from '../audio/audio.js';
@@ -239,6 +239,7 @@ export const BREAK_STYLES = {
     metal: { pattern: 'tear', tears: 1, seg: 2.5, amp: 1.6, teeth: 0.1, smooth: false },
     rubber: { pattern: 'tear', tears: 1, seg: 5, amp: 1.8, teeth: 0, smooth: true },
     balloon: { pattern: 'tear', tears: 1, seg: 5, amp: 1.8, teeth: 0, smooth: true },
+    paper: { pattern: 'tear', tears: 2, seg: 2.5, amp: 1.4, teeth: 0.35, smooth: true }, // soft, with frayed fibres
     plain: { pattern: 'cells', cell: 20, seg: 5, amp: 2.4, teeth: 0.1, smooth: false }
 };
 
@@ -422,11 +423,12 @@ const DEBRIS = {
     metal: [['#fde047', 12, 'spark'], ['#fb923c', 10, 'spark'], ['#e2e8f0', 4, 'bit']],
     rubber: [['#db2777', 8, 'bit'], ['rgba(24,24,27,0.4)', 3, 'puff']],
     balloon: [['#ffffff', 6, 'bit']],
+    paper: [['#f3ecd8', 8, 'bit'], ['#d6d3d1', 4, 'bit']],
     plain: [['#ffffff', 6, 'spark'], [null, 10, 'bit']]
 };
 const BREAK_NOTES = {
     glass: ['E6', 'B5'], ice: ['F5', 'C6'], stone: ['G2', 'D3'], coal: ['C3', 'G3'], charcoal: ['E3', 'B3'], wood: ['D3', 'A3'],
-    tnt: ['D3', 'A3'], metal: ['A4', 'E5'], rubber: ['G3', 'C4'], balloon: ['A5', 'E6'], plain: ['C4', 'G4']
+    tnt: ['D3', 'A3'], metal: ['A4', 'E5'], rubber: ['G3', 'C4'], balloon: ['A5', 'E6'], paper: ['E4', 'B4'], plain: ['C4', 'G4']
 };
 
 // Debris thrown out from pt; well: a black hole it spirals into

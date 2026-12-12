@@ -8,6 +8,7 @@ import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from 
 import { pointInConvex } from '../physics/geometry.js';
 import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
+import { strengthOf } from '../physics/solids.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { SURFACE, biteOut, trianglesOf } from '../terrain/clip.js';
 import { digGround, earthGap, isGround } from '../terrain/dig.js';
@@ -681,7 +682,8 @@ function tidalStep(bodies) {
             if ((meta.gen || 0) >= TIDAL_MAX_GEN || meta.nextFractureAt > state.stepCounter) continue;
             const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
             if (size < TIDAL_MIN_SIZE) continue;
-            const reach = mat.tidal * Math.sqrt(size * power);
+            // (hot metal and wet paper tear far more easily: physics/solids.js)
+            const reach = (mat.tidal * Math.sqrt(size * power)) / Math.sqrt(strengthOf(b));
             if (d - size * 0.25 > reach) continue;
             const ux = dx / (d || 1);
             const uy = dy / (d || 1);

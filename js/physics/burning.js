@@ -519,7 +519,7 @@ export function mayCut(b) {
 // Where a long thing lies: its axis, how far along it it reaches (lo, hi), its thickness, and for a stroke the
 // world points of its line. null for what isn't long enough (least: its length at least, as its box shows it),
 // or can't be cut (the ground, cars, jelly). A fixed thing is cut into fixed pieces.
-function spanOf(b, meta, least) {
+export function spanOf(b, meta, least) {
     if (meta.terrain || meta.carLook || meta.carWheel || meta.isJellyNode || meta.isHero || b.circleRadius) return null;
     // (a thing turned at 45 degrees has a box side of its length / sqrt 2: most things in a heap are too short)
     const bb = b.bounds;
@@ -545,7 +545,7 @@ function spanOf(b, meta, least) {
 }
 
 // How far along a span a point lies (for a stroke: along its line, to the nearest point of it)
-function along(span, at) {
+export function along(span, at) {
     if (!span.pts) return Math.max(span.lo, Math.min(span.hi, at.x * span.axis.x + at.y * span.axis.y));
     let best = 0;
     let bestD = Infinity;
@@ -589,7 +589,7 @@ function strokeRun(pts, s0, s1) {
 }
 
 // Where a stroke's line is at s (px along it), and which way it runs there
-function strokeAt(pts, s) {
+export function strokeAt(pts, s) {
     let run = 0;
     for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1];
@@ -610,7 +610,7 @@ function strokeAt(pts, s) {
 // pinned together and look like one). Returns { pieces, pins }: the pieces in order along it, not yet in the
 // world, and for each cut the two points (world) where the pieces on either side meet, inset towards the
 // middle. null when a piece would come out empty.
-function cutAcross(b, span, cutsAt, tilt, rough) {
+export function cutAcross(b, span, cutsAt, tilt, rough) {
     const meta = b.customMeta;
     const bounds = [span.lo, ...cutsAt, span.hi];
     const pieces = [];
@@ -698,7 +698,7 @@ function cutAcross(b, span, cutsAt, tilt, rough) {
 // The pieces take b's place: b's joints move to the piece at their spot (or let go, if none is there), and
 // pinned: the pieces on either side of each cut are pinned together where they meet (not fixed pieces: they stay
 // where they are)
-function swapIn(b, pieces, pins, pinned, consume) {
+export function swapIn(b, pieces, pins, pinned, consume) {
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = [];
     for (const c of joints) {
@@ -830,7 +830,7 @@ export function snapUnderLoad(b, meta, mat, load, at, consume) {
 }
 
 // The point s along a body's middle line
-function pointAlong(b, span, s) {
+export function pointAlong(b, span, s) {
     const off = s - (b.position.x * span.axis.x + b.position.y * span.axis.y);
     return { x: b.position.x + span.axis.x * off, y: b.position.y + span.axis.y * off };
 }

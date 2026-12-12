@@ -34,6 +34,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
   near fire (hydrogen). `js/physics/acid.js`: what acid does to what it eats: fumes, hydrogen from metal,
   shrinking, slag. `js/render/gas.js` draws the gas and the pops' flashes.
+- `js/physics/solids.js`: metal, stone, coal and paper's own ways: hot metal and wet paper weaken (a beam gives
+  way under its load, joints on hot metal stretch), hot stone cracks in water, burning coal pops sparks.
+  `js/render/sparks.js` draws the sparks.
 - `js/physics/glassworks.js`: sand and glass melting in lava, molten glass, its beads and the shards water cracks it into.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
@@ -355,13 +358,14 @@ on metal gives off hydrogen instead, which pops with a flash when it meets fire 
 | Material | Moves | Reacts |
 |---|---|---|
 | 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet, and leaves charcoal and ash; acid eats it |
-| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows red to yellow; never burns; water cools it with steam; acid eats it slowly |
-| ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; water puts it out, but it relights easily |
+| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid eats it slowly |
+| ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; its cracks glow and it pops, throwing sparks that can light dry fuel; water puts it out, but it relights easily |
 | ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit |
 | 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
 | 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water; loose glass softens in lava and melts into molten glass, as sand does: molten glass glows, flows thickly, lights what it touches and sets into glass beads as it cools, and water cracks it into shards |
 | 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline |
-| 🪨 Stone | heavy | barely reacts: acid and lava only warm it |
+| 🪨 Stone | heavy | never burns, and holds heat long; hot (over 350 °C), water cracks it into pieces |
+| 📜 Paper | very light | a spark lights it (about 230 °C); burns in seconds with tall flames into ash flakes, so a stroke of it is a fuse; wet, it won't light and tears under its own weight |
 | 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |
 | 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat and blasts |
 

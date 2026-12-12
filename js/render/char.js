@@ -1,9 +1,12 @@
 // Char as a texture: as a body burns it darkens and cracks, embers glowing in the cracks while it burns, and
 // once it is out the cracks stay black. Wood checks into blocks across its grain (the "alligator" char of a
-// burnt log); coal, rubber and the rest crack in branching lines. A body's cracks are made once, from its id
-// and size, and kept as a path in its own frame. Drawn from render/materials.js in the body's own frame.
+// burnt log); coal splits in long fissures across the lump, which open and glow as it heats and burns, and flare
+// when it pops (physics/solids.js spit); paper blackens from a ragged burning edge; rubber and the rest crack in
+// branching lines. A body's cracks are made once, from its id and size, and kept as a path in its own frame. Drawn
+// from render/materials.js in the body's own frame.
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
+import { state } from '../core/state.js';
 
 const kept = new WeakMap(); // body -> { key, path }
 
@@ -84,6 +87,61 @@ function branching(path, e, rand) {
     }
 }
 
+// Coal: a few long fissures across the lump, jagged, edge to edge, with branches off them
+function coalFissures(path, e, rand) {
+    const count = Math.max(2, Math.min(5, Math.round(Math.sqrt(e.w * e.h) / 12)));
+    for (let c = 0; c < count; c++) {
+        // From a point on one side to the side across, the long way or the short way
+        const across = rand() < 0.5;
+        let x = across ? e.minX + e.w * (0.15 + 0.7 * rand()) : e.minX;
+        let y = across ? e.minY : e.minY + e.h * (0.15 + 0.7 * rand());
+        const tx = across ? e.minX + e.w * (0.15 + 0.7 * rand()) : e.maxX;
+        const ty = across ? e.maxY : e.minY + e.h * (0.15 + 0.7 * rand());
+        const steps = 4 + Math.floor(rand() * 3);
+        path.moveTo(x, y);
+        for (let s = 1; s <= steps; s++) {
+            const k = s / steps;
+            const jag = s < steps ? (rand() - 0.5) * Math.min(e.w, e.h) * 0.25 : 0;
+            const nx = x + (tx - x) / (steps - s + 1) + (across ? jag : 0);
+            const ny = y + (ty - y) / (steps - s + 1) + (across ? 0 : jag);
+            path.lineTo(nx, ny);
+            if (k < 0.9 && rand() < 0.35) {
+                const a = Math.atan2(ty - y, tx - x) + (rand() < 0.5 ? 1 : -1) * (0.7 + rand() * 0.6);
+                const r = Math.min(e.w, e.h) * (0.15 + rand() * 0.15);
+                path.lineTo(nx + Math.cos(a) * r, ny + Math.sin(a) * r);
+                path.moveTo(nx, ny);
+            }
+            x = nx;
+            y = ny;
+        }
+    }
+}
+
+// Paper: a ragged loop a little in from its edge, where it burns
+function paperEdge(path, e, rand) {
+    const inset = Math.max(1.2, Math.min(3, Math.min(e.w, e.h) * 0.2));
+    const pts = [];
+    const side = (x0, y0, x1, y1) => {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const n = Math.max(1, Math.round(len / 5));
+        for (let i = 0; i < n; i++) {
+            const t = i / n;
+            const j = (rand() - 0.5) * inset * 1.2;
+            const nx = (y1 - y0) / len;
+            const ny = -(x1 - x0) / len;
+            pts.push([x0 + (x1 - x0) * t - nx * j, y0 + (y1 - y0) * t - ny * j]);
+        }
+    };
+    const x0 = e.minX + inset, y0 = e.minY + inset, x1 = e.maxX - inset, y1 = e.maxY - inset;
+    side(x0, y0, x1, y0);
+    side(x1, y0, x1, y1);
+    side(x1, y1, x0, y1);
+    side(x0, y1, x0, y0);
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1]);
+    path.closePath();
+}
+
 // A drawn line: checks across it at intervals, and a broken crack along it
 function strokeChecks(path, meta, rand) {
     const pts = meta.localPoints;
@@ -126,6 +184,8 @@ function cracksOf(b, meta, e) {
     const rand = seeded(b.id + 101);
     if (meta.isStroke) strokeChecks(path, meta, rand);
     else if (meta.material === 'wood' && !meta.leaf) woodChecks(path, e, rand);
+    else if (meta.material === 'coal') coalFissures(path, e, rand);
+    else if (meta.material === 'paper') paperEdge(path, e, rand);
     else branching(path, e, rand);
     kept.set(b, { key, path });
     return path;
@@ -156,14 +216,27 @@ function depthOf(meta, char) {
     return meta.burning ? Math.max(0.3, char) : char;
 }
 
+// Coal that has just popped: its cracks flare for a third of a second (1 just now, 0 after)
+const FLARE_STEPS = 20;
+function flareOf(meta) {
+    const since = state.stepCounter - (meta.popAt ?? -FLARE_STEPS);
+    return since >= 0 && since < FLARE_STEPS ? 1 - since / FLARE_STEPS : 0;
+}
+
+// Coal heating up before it lights (or warm after water put it out): its fissures open and glow dull red, 0 to 1
+function heatingOf(meta) {
+    return meta.material === 'coal' && !meta.burning ? Math.max(0, Math.min(1, ((meta.heat || 0) - 0.35) / 0.4)) : 0;
+}
+
 // The cracks: black once the fire is out; while it burns, embers glowing in them (no darker groove under them,
-// so a burning body costs one line more, not two)
+// so a burning body costs one line more, not two). Coal's fissures open wider as it burns and flare as it pops.
 function strokeCracks(path, meta, b, char, width) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (meta.burning) {
-        const glow = crackGlow(b, meta, char);
-        ctx.lineWidth = width;
+        const flare = meta.material === 'coal' ? flareOf(meta) : 0;
+        const glow = crackGlow(b, meta, char) + flare * 0.6;
+        ctx.lineWidth = meta.material === 'coal' ? width * (1 + char + flare) : width;
         ctx.strokeStyle = emberColor(glow, Math.min(1, 0.4 + 0.6 * glow));
     } else {
         ctx.lineWidth = width * 1.2;
@@ -174,10 +247,20 @@ function strokeCracks(path, meta, b, char, width) {
 
 // A solid body, in its own frame, clipped to its outline (e: its extent there)
 export function drawCharSolid(b, meta, e, char) {
-    if (char <= 0 && !meta.burning) return;
+    const heating = heatingOf(meta);
+    if (char <= 0 && !meta.burning && heating <= 0) return;
     if (char > 0) {
         ctx.fillStyle = `rgba(22,15,11,${((meta.burning ? 0.6 : 0.72) * char).toFixed(3)})`;
         ctx.fillRect(e.minX, e.minY, e.w, e.h);
+    }
+    if (heating > 0) {
+        // Coal cracks as it heats: its fissures show, glowing dull red
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 0.8 + 0.9 * heating;
+        ctx.strokeStyle = emberColor(0.15 + 0.45 * heating, 0.25 + 0.6 * heating);
+        ctx.stroke(cracksOf(b, meta, e));
+        return;
     }
     if (depthOf(meta, char) < 0.05) return;
     strokeCracks(cracksOf(b, meta, e), meta, b, char, 1.4);

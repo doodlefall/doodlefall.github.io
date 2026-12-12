@@ -13,7 +13,7 @@
 // fire. Glass and ice shatter when hit hard enough, by the energy of the hit, and TNT explodes. The sums of
 // size, the grid and the fires as a whole are in heat.js. What burning does to the body (it shrinks, breaks, burns
 // along a long thing from where it was lit, and leaves charcoal, crumbs, a lump and ash) is in burning.js.
-import { playFxNote } from '../audio/audio.js';
+import { playBurst, playFxNote } from '../audio/audio.js';
 import { noteSteam } from '../audio/fire-sound.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -36,6 +36,7 @@ import {
 import { clearGas, emitGas, smokeFrom } from './gas.js';
 import { gapWithin } from './overlap.js';
 import { physicsRandom } from './random.js';
+import { clearSparks, quenchShock, solidTick, spit, stepSolids, wetBlow } from './solids.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it           specificHeat: heat it holds by mass (J/g·K, real)
@@ -49,6 +50,7 @@ import { physicsRandom } from './random.js';
 //     it (or touching it) to keep going, or it dies down: a lone log goes out, a stack keeps going
 //   catches: how much faster than other things its surface warms from a fire touching or near it
 //   seals: burning, it melts over what it lies on, which gets no air to light until it has burnt away
+//   thin: how much faster than its size says it warms from a fire's glow and rising heat (a sheet of paper)
 //   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
 //   brittle: impact energy that shatters a piece 12 px thick (thicker pieces take more)
 //   explodeImpact: impact energy that sets off a 36 px block of TNT (a bigger block takes more)
@@ -57,6 +59,11 @@ import { physicsRandom } from './random.js';
 //   pops: heat that pops a balloon
 //   softens, meltsAt: above the first it is soft (it doesn't bounce), above the second it melts into molten glass
 //     (glassworks.js)
+// Solids' own ways (solids.js):
+//   weakens: it weakens as it heats, as steel does    wetStrength: the share of its strength it keeps soaked
+//   yields: how much a beam of it holds (4 x this x thickness² / length): a weak one gives way under its load
+//   quench: how much faster than its heat store says water cools it (metal carries the heat out to it)
+//   shock: heat above which water hitting it cracks it (thermal shock)    spits: it pops and throws sparks as it burns
 // What burning does to it (burning.js):
 //   shrinksTo: the share of its area left when its fire has burnt all of it: it shrinks as it burns
 //   leaves: what is left of it then: 'charcoal' (a few glowing embers) or 'lump' (a black lump); else only ash
@@ -81,17 +88,38 @@ export const MATERIALS = {
         ash: 1, // (wood ash is about 1% of the wood: licence, so it shows)
         acid: 1, soaks: true
     },
+    paper: {
+        tidal: 5,
+        hint: 'Light and thin. A spark lights it, and it burns in seconds with tall flames, leaving flakes of ash: a stroke of it is a fuse. Wet, it goes limp, tears easily and won\'t light.',
+        label: 'Paper', emoji: '📜', color: '#f3ecd8', density: 0.3, friction: 0.5, restitution: 0.05,
+        conduct: 0.03, specificHeat: 1.3,
+        absorbs: 0.6, // (white: it reflects a good part of a fire's glow)
+        ignite: 0.23, // lights at about 230 °C...
+        cook: 0.3, // ...almost at once: a 5 px sheet in a tenth of a second in a flame, from a spark
+        catches: 6, // its thin edge warms at once where a flame touches it
+        thin: 12, // a sheet: the heat that reaches its faces warms it through, so a candle's flame lights it
+        burnTime: 0.3, // a 5 px sheet burns in about 2 s, a thick 14 px stroke in 4 to 6
+        burnHeat: 0.9,
+        shrinksTo: 0.08, // it curls, blackens and burns almost all away...
+        ash: 5, // ...into flakes of ash (licence: more than the real thing, so they show)
+        wetStrength: 0.08, // soaked, it keeps a twelfth of its strength: it goes limp and tears
+        yields: 4, // (a 200x5 strip holds about 2 dry; 0.16 soaked, less than it weighs across a gap)
+        acid: 1, soaks: true
+    },
     metal: {
         tidal: 3.5,
-        hint: 'Heavy, sinks. Heats fast over a fire, carries heat and glows; never burns.',
+        hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, specificHeat: 0.5,
         absorbs: 0.6, // bare metal reflects some of it
+        weakens: true, // half as strong at about 600 °C, a tenth at 800 (solids.js)
+        yields: 90, // a 300x12 beam holds 173 cold (21 stone blocks of 40 px), 81 at 600 °C, 19 at 800
+        quench: 3, // water cools it fast: it carries the heat out to the water
         acid: 0.3
     },
     coal: {
         tidal: 13,
-        hint: 'Hard to light: it takes a long, strong heat (lava does it slowly). Then glows for minutes, very hot.',
+        hint: 'Hard to light: it takes a long, strong heat (lava does it slowly). Then glows for minutes, very hot, cracking and spitting sparks as it burns.',
         label: 'Coal', emoji: '⚫', color: '#292524', density: 1.3, friction: 0.7, restitution: 0.05,
         conduct: 0.05, specificHeat: 1.3, absorbs: 1,
         ignite: 0.5, // it has to be held at 400-600 °C
@@ -104,6 +132,7 @@ export const MATERIALS = {
         shrinksTo: 0.3, // it burns down to a small glowing core...
         crumbles: true, // ...crumbling into smaller pieces on the way
         ash: 1.5, // coal leaves more ash than wood (and clinker)
+        spits: true, // it cracks and pops as it burns, throwing sparks (solids.js)
         acid: 1, warmAfterWater: 0.45
     },
     charcoal: {
@@ -162,9 +191,10 @@ export const MATERIALS = {
     },
     stone: {
         tidal: 11,
-        hint: 'Heavy and tough: acid and lava barely touch it. Slow to heat, and a big stone stays hot a long time.',
+        hint: 'Heavy and tough: acid and lava barely touch it, and it never burns. Slow to heat, and a big stone stays hot a long time; hot, water cracks it apart.',
         label: 'Stone', emoji: '🪨', color: '#78716c', density: 2.4, friction: 0.8, restitution: 0.05,
-        conduct: 0.15, specificHeat: 0.8, absorbs: 0.85, acid: 0
+        conduct: 0.15, specificHeat: 0.8, absorbs: 0.85, acid: 0,
+        shock: 0.35 // hotter than about 350 °C, water cracks it: miners split rock with fire and water
     },
     tnt: {
         tidal: 9,
@@ -383,6 +413,7 @@ function ignite(b, mat, at = null) {
     wakeBody(b);
     // A note when a fire starts from nothing; what it spreads to after that is the crackle's (fire-sound.js)
     if (burning.size === 1) playFxNote('D3', 0.25, 80);
+    if (mat.wetStrength) playBurst('whoosh'); // (paper catches with a whoosh)
     if (at && meta.burnLeft === meta.burnTotal) frontCut(b, meta, mat, at, takeAway);
 }
 
@@ -772,6 +803,7 @@ export function materialImpact(a, b, speed, at) {
         }
         // A bigger block of TNT takes a harder knock: it is the speed of the knock that counts, so no block
         // goes off just from being dropped
+        if (mat.wetStrength) wetBlow(self, meta, mat, blowOn(self, other, speed, energy), at); // (wet paper tears)
         if (mat.explodeImpact && energy > mat.explodeImpact * Math.max(1, self.area / TNT_BLOCK)) lightFuse(self, 1);
         if (mat.pops) {
             const om = other.customMeta || {};
@@ -880,12 +912,13 @@ function touchWater(b, meta, mat, water) {
         return;
     }
     const heat = meta.heat || 0;
+    if (mat.shock && heat >= mat.shock) quenchShock(b, meta, water); // (hot stone cracks: solids.js)
     if (mat.brittle && heat >= 0.7) {
         state.pendingShatter.set(b, water.position); // hot glass cracks when water hits it
     } else if (heat > BOILS) {
         // A big hot thing takes more water to cool than a small one. The crust of a lava pool has the
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.
-        meta.heat = Math.max(0, heat - (meta.crust ? CRUST_COOLS : 0.15 / Math.max(1, heatStoreOf(b, mat))));
+        meta.heat = Math.max(0, heat - (meta.crust ? CRUST_COOLS : (0.15 * (mat.quench || 1)) / Math.max(1, heatStoreOf(b, mat))));
         // (the drop boils off in a few touches: a wisp each, and its steam as it goes)
         const gone = meta.crust || physicsRandom() < 0.3;
         steam(water.position.x, water.position.y, gone ? 2 : 0.4);
@@ -1320,7 +1353,7 @@ function radiate(all) {
         // (what is buried in a pile sees little of the fire, and the hot air goes round it)
         const open = slot === undefined ? 1 : openShare(t, slot);
         const quick = Math.max(1, mat.conduct / CONDUCTOR); // (a conductor takes the heat in)
-        const take = Math.min(0.5, (RADIANT_TAKE * mat.absorbs * quick * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
+        const take = Math.min(0.5, (RADIANT_TAKE * mat.absorbs * quick * (mat.thin || 1) * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
         const own = meta.heat || 0;
         // (at most RADIANT_CAP, and that only through its open surface: half buried, it sees half as much of a fire
         // however big the fire is)
@@ -1431,6 +1464,7 @@ export function stepMaterials() {
             // What the fire does to it: it shrinks, coal crumbles, charred wood under a load snaps
             const slot = slotOf(b);
             if (crumble(b, meta, mat)) return;
+            if (mat.spits) spit(b, meta);
             if (slot !== undefined && loadAt[slot] > 0 && snapUnderLoad(b, meta, mat, loadAt[slot], { x: loadXAt[slot], y: loadYAt[slot] }, takeAway)) return;
             shrinkBurning(b, meta, mat, tickNow);
         });
@@ -1466,6 +1500,8 @@ export function stepMaterials() {
         meta.depth = depthAt[i] === NOTHING_ON ? 0 : Math.min(MAX_DEPTH, depthAt[i]);
         if (meta.smother) meta.smother = 0;
         if (meta.wet > 0 && !burning.has(b)) dry(b, meta);
+        // Hot metal and wet paper give way under a load (solids.js)
+        if (solidTick(b, meta, loadAt[i], loadXAt[i], loadYAt[i], tickNow, all, takeAway)) continue;
         const heat = meta.heat || 0;
         if (heat <= 0.001 && !(meta.iceMelt > 0) && !(meta.cook > 0)) continue;
         const mat = MATERIALS[meta.material];
@@ -1538,6 +1574,7 @@ export function stepMaterials() {
             if (explode && alive(b)) explode(b);
         });
     }
+    stepSolids(all, tickNow); // (stones crack, sparks fly, joints on hot metal soften)
     flushRemains(takeAway);
     processMaterialEvents();
     slotsLive = false; // (nothing kept from tick to tick)
@@ -1606,6 +1643,7 @@ export function materialSnapshot() {
 }
 
 export function restoreMaterialSnapshot(snap) {
+    clearSparks();
     burning.clear();
     fuses.clear();
     melting.clear();
@@ -1667,6 +1705,7 @@ export function restoreMaterialSnapshot(snap) {
 
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)
 export function resetMaterialState(bodies) {
+    clearSparks();
     burning.clear();
     fuses.clear();
     melting.clear();
@@ -1695,6 +1734,7 @@ export function resetMaterialState(bodies) {
         meta.wet = 0;
         meta.smother = 0;
         meta.cool = 0;
+        meta.shocked = 0;
     });
     resetGlass(bodies);
     forgetLetGo();
@@ -1702,6 +1742,6 @@ export function resetMaterialState(bodies) {
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue'];
+    'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');

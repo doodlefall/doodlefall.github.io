@@ -157,6 +157,37 @@ export function playHiss() {
     }
 }
 
+// Short bursts of noise (physics/solids.js): coal popping, hot stone cracking in water, paper catching with a
+// whoosh and wet paper tearing. Each kind: its noise, envelope (s), loudness (dB) and the least gap between two (ms)
+const BURSTS = {
+    pop: { noise: 'white', attack: 0.001, decay: 0.035, volume: -22, gap: 70 },
+    crack: { noise: 'white', attack: 0.001, decay: 0.12, volume: -12, gap: 120 },
+    whoosh: { noise: 'pink', attack: 0.05, decay: 0.4, volume: -24, gap: 350 },
+    tear: { noise: 'brown', attack: 0.01, decay: 0.16, volume: -16, gap: 150 }
+};
+const burstSynths = {};
+const burstLast = {};
+
+export function playBurst(kind) {
+    const k = BURSTS[kind];
+    const now = performance.now();
+    if (!k || now - (burstLast[kind] || 0) < k.gap || !audioReady()) return;
+    burstLast[kind] = now;
+    try {
+        let synth = burstSynths[kind];
+        if (!synth) {
+            synth = burstSynths[kind] = new Tone.NoiseSynth({
+                noise: { type: k.noise },
+                envelope: { attack: k.attack, decay: k.decay, sustain: 0 }
+            }).toDestination();
+            synth.volume.value = k.volume;
+        }
+        synth.triggerAttackRelease(k.attack + k.decay);
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
 // ---- Black holes: their drone, and notes that slide down (toys/holes/voice.js says when) ----
 const DRONE_LOUDEST = 0.4; // the drone's gain at level 1
 const DRONE_DULL = 170; // Hz: where its filter cuts off when it is a quiet hum...

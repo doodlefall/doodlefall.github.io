@@ -23,7 +23,9 @@ const KINDS = {
     coal: { flame: 0.38, ember: 1.35, soot: 0, sparks: 1.8, glows: true },
     // Charcoal glows hot with hardly a flame and hardly any smoke: its gases are gone
     charcoal: { flame: 0.18, ember: 1.6, soot: 0, sparks: 1.2, glows: true },
-    rubber: { flame: 1.15, ember: 0.45, soot: 1, sparks: 0.35 }
+    rubber: { flame: 1.15, ember: 0.45, soot: 1, sparks: 0.35 },
+    // Paper flares up in tall, bright flames and is soon gone
+    paper: { flame: 1.7, ember: 0.3, soot: 0, sparks: 0.7 }
 };
 
 // World units a cell: as fine as 2 for a small fire, coarser for a big one, so a blaze never needs more than

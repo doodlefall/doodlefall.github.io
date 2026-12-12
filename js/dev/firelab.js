@@ -661,6 +661,117 @@ export const SCENES = {
             for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) list.push(box(800 + (c - 1) * 22, 310 + 11 + r * 22, 22, 22, 'wood'));
             return { events: [{ at: 1, what: 'heatBody(middle block against the slab, 1.5)', run: () => light(list[1]) }] };
         }
+    },
+    // ---- solids: metal, stone and coal in heat (stage 3), and paper (stage 4): physics/solids.js ----
+    'metal-glow': {
+        about: 'a metal bar (300x16) on the floor, its left end in a pool of 10 lava drops held between a stone wall and '
+            + 'a fixed stone block resting on the bar: it glows dull red, cherry, orange and yellow',
+        build() {
+            box(548, FLOOR - 30, 16, 60, 'stone', true);
+            const bar = box(706, FLOOR - 8, 300, 16, 'metal');
+            box(614, FLOOR - 16 - 25, 16, 50, 'stone', true);
+            return { events: [{ at: 1, what: '10 lava drops let go 40 px above the bar between the wall and the block', run: () => drops(564, FLOOR - 56, 10, 'lava', 5) }], watch: { bar } };
+        }
+    },
+    'hot-beam': {
+        about: 'two metal beams (300x12) across stone posts, a 70 px stone block set on the middle of each at 2 s: the left '
+            + 'one cold, the right one heated to 900 °C at 1 s over a 6x3 wood fire (lit), which folds under the weight; and a '
+            + 'metal block (40 px) hung by a rope (120 px) from a fixed point, heated to 1,000 °C at 1 s: the rope stretches',
+        build() {
+            const beams = [420, 1060].map(x => {
+                box(x - 140, FLOOR - 40, 30, 80, 'stone', true);
+                box(x + 140, FLOOR - 40, 30, 80, 'stone', true);
+                return box(x, FLOOR - 86, 300, 12, 'metal');
+            });
+            const fire = heap(1060, FLOOR, 6, 3, 20, 'wood');
+            const block = box(740, FLOOR - 300, 40, 40, 'metal');
+            worldAdd(Constraint.create({ pointA: { x: 740, y: FLOOR - 440 }, bodyB: block, pointB: { x: 0, y: -20 }, length: 120, stiffness: 0.9, damping: 0.05, customMeta: { jointType: 'chain' } }));
+            return {
+                events: [
+                    {
+                        at: 1, what: 'heatBody(the right beam, 0.9), heatBody(the hung block, 1), heatBody(bottom middle wood block, 1.5)',
+                        run() {
+                            heatBody(beams[1], 0.9);
+                            heatBody(block, 1);
+                            light(bottomMiddle(fire, 6));
+                        }
+                    },
+                    { at: 2, what: 'a 70 px stone block made on the middle of each beam', run: () => beams.forEach(b => box(b.position.x, FLOOR - 92 - 36, 70, 70, 'stone')) }
+                ],
+                watch: { cold: beams[0], hot: beams[1], block }
+            };
+        }
+    },
+    'stone-quench': {
+        about: 'a stone block (64 px) heated to 800 °C, 90 water drops poured on it at 2 s: it cracks apart',
+        build() {
+            const stone = box(800, FLOOR - 32, 64, 64, 'stone');
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(the stone, 0.8)', run: () => heatBody(stone, 0.8) },
+                    { at: 2, what: '90 water drops let go 40 px above it', run: () => drops(768, FLOOR - 110, 90, 'water', 8) }
+                ],
+                watch: { stone }
+            };
+        }
+    },
+    'coal-pops': {
+        about: 'a bed of 24 coal lumps (12x2 of 18 px), its top row held in a torch for 20 s; a drawn paper strip (80 px, '
+            + '4 thick) and a wooden stick (60x8) on the floor beside it: it cracks, pops and throws sparks',
+        build() {
+            const bed = heap(800, FLOOR, 12, 2, 18, 'coal');
+            const watch = { sheet: stroke([[922, FLOOR - 2], [1002, FLOOR - 2]], 4, 'paper'), stick: box(640, FLOOR - 4, 60, 8, 'wood') };
+            return {
+                events: [{ at: 1, what: 'heatBody(each lump of the top row, 1.5) held 20 s', run: () => bed.slice(12).forEach(b => light(b, 20 * 60)) }],
+                watch
+            };
+        }
+    },
+    'paper-fuse': {
+        about: 'a drawn paper stroke (5 px thick, 450 px long) on the floor, its right end under a crate of TNT (40 px), 6 '
+            + 'lava drops let fall on its left end: the fire runs along it and sets the TNT off',
+        build() {
+            const fuse = stroke([[480, FLOOR - 2.5], [600, FLOOR - 2.5], [700, FLOOR - 9], [800, FLOOR - 2.5], [930, FLOOR - 2.5]], 5, 'paper');
+            const crate = box(920, FLOOR - 25.5, 40, 40, 'tnt');
+            return {
+                events: [{ at: 1, what: '6 lava drops let go 25 px above its left end', run: () => drops(482, FLOOR - 30, 6, 'lava', 3, 4.76) }],
+                watch: { fuse, crate }
+            };
+        }
+    },
+    'paper-candle': {
+        about: 'a drawn paper sheet (180 px, 4 thick) on two stone posts, 10 px over a candle-sized fire (a 10x30 wooden '
+            + 'stick standing, lit)',
+        build() {
+            box(720, FLOOR - 21, 20, 42, 'stone', true);
+            box(880, FLOOR - 21, 20, 42, 'stone', true);
+            const candle = box(800, FLOOR - 15, 10, 30, 'wood');
+            const sheet = stroke([[712, FLOOR - 44], [888, FLOOR - 44]], 4, 'paper');
+            return { events: [{ at: 1, what: 'heatBody(the candle, 1.5)', run: () => light(candle) }], watch: { sheet, candle } };
+        }
+    },
+    'wet-paper': {
+        about: 'two drawn paper strips (5 thick: 220 px across two stone posts, 200 px on the floor), 60 water drops on each at 1 s, a torch '
+            + 'held to the one on the floor for a second at 5 s: the one across tears under its own weight, neither lights',
+        build() {
+            box(590, FLOOR - 40, 20, 80, 'stone', true);
+            box(790, FLOOR - 40, 20, 80, 'stone', true);
+            const across = stroke([[582, FLOOR - 82.5], [798, FLOOR - 82.5]], 5, 'paper');
+            const flat = stroke([[900, FLOOR - 2.5], [1100, FLOOR - 2.5]], 5, 'paper');
+            return {
+                events: [
+                    {
+                        at: 1, what: '60 water drops let go 30 px above each strip',
+                        run() {
+                            drops(650, FLOOR - 120, 60, 'water', 10);
+                            drops(960, FLOOR - 40, 60, 'water', 10);
+                        }
+                    },
+                    { at: 5, what: 'heatBody(the strip on the floor, 1.5) held 1 s', run: () => light(flat) }
+                ],
+                watch: { across, flat }
+            };
+        }
     }
 };
 

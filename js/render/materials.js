@@ -29,6 +29,49 @@ function heatColor(heat, alpha) {
     return `rgba(${r},${g},${b},${alpha})`;
 }
 
+// Hot steel's own light, as a smith reads it: nothing below about 480 °C, then dull red at 500-600, cherry at
+// 700-800, orange at 900, yellow at 1,100 and near white at 1,300. [heat, r, g, b, alpha]
+const STEEL_GLOW = [
+    [0.48, 90, 10, 5, 0], [0.55, 130, 18, 8, 0.4], [0.65, 175, 25, 12, 0.55], [0.75, 215, 40, 18, 0.65],
+    [0.85, 245, 85, 25, 0.75], [0.95, 255, 135, 35, 0.82], [1.1, 255, 200, 80, 0.88], [1.2, 255, 232, 150, 0.9],
+    [1.3, 255, 248, 220, 0.92]
+];
+
+// Steel darkens as it heats (its oxide), so its dull red shows: the dark it is drawn over, 0 cold
+function metalDark(heat) {
+    return heat > 0.3 ? `rgba(41,37,36,${Math.min(0.65, (heat - 0.3) * 2.2).toFixed(3)})` : null;
+}
+
+// The colour hot metal glows at this heat (null: too cool to glow), its alpha times k
+function metalGlow(heat, k = 1) {
+    if (heat <= STEEL_GLOW[0][0]) return null;
+    let i = 1;
+    while (i < STEEL_GLOW.length - 1 && heat > STEEL_GLOW[i][0]) i++;
+    const a = STEEL_GLOW[i - 1];
+    const z = STEEL_GLOW[i];
+    const t = Math.max(0, Math.min(1, (heat - a[0]) / (z[0] - a[0])));
+    const c = j => Math.round(a[j] + (z[j] - a[j]) * t);
+    return `rgba(${c(1)},${c(2)},${c(3)},${((a[4] + (z[4] - a[4]) * t) * k).toFixed(3)})`;
+}
+
+// The glow a hot thing gives off around it: metal from cherry red up, brighter the hotter (added light)
+function drawHalo(b, meta, trace, width) {
+    const heat = meta.heat || 0;
+    if (meta.material !== 'metal' || heat < 0.65 || lowGraphics()) return;
+    const glow = metalGlow(heat, Math.min(0.45, (heat - 0.6) * 0.9));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const w of [width + 10, width + 4]) {
+        trace();
+        ctx.lineWidth = w;
+        ctx.strokeStyle = glow;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 // The body's extent in its own turned frame: half-width, half-height and whether it is longer than tall
 function localExtent(b) {
     const cos = Math.cos(-b.angle);
@@ -72,7 +115,7 @@ export function traceRough(b) {
 // The bright line along fresh cracks, fading over half a second
 const FLASH_COLORS = {
     glass: '#e0f2fe', ice: '#ffffff', stone: '#f5f5f4', coal: '#fb923c', charcoal: '#fdba74', wood: '#fde68a', tnt: '#fde68a',
-    metal: '#fdba74', rubber: '#f9a8d4'
+    metal: '#fdba74', rubber: '#f9a8d4', paper: '#ffffff'
 };
 
 export function drawCrackFlash(b, meta) {
@@ -214,6 +257,11 @@ function drawStroke(b, meta, mat, fade) {
             // Silvery checks across it, as on a burnt stick
             line(t * 0.8, 'rgba(212,212,216,0.22)', [1.2, 5, 0.8, 7]);
             break;
+        case 'paper':
+            // A sheet seen edge on: a brighter middle, and a faint ruled line
+            line(t * 0.5, 'rgba(255,255,255,0.45)');
+            line(Math.max(0.8, t * 0.1), 'rgba(96,165,250,0.35)', [10, 6]);
+            break;
         case 'stone':
             line(Math.max(2, t * 0.2), 'rgba(41,37,36,0.45)', [0.1, 7]);
             line(Math.max(1.5, t * 0.12), 'rgba(214,211,209,0.3)', [0.1, 11]);
@@ -237,7 +285,13 @@ function drawStroke(b, meta, mat, fade) {
     traceStroke(meta);
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
-    if (heat > 0.3 && !meta.burning) line(t, heatColor(heat, Math.min(0.75, heat - 0.25)));
+    if (name === 'metal') {
+        const dark = metalDark(heat);
+        if (dark) line(t, dark);
+        const glow = metalGlow(heat);
+        if (glow) line(t, glow);
+        drawHalo(b, meta, () => traceStroke(meta), t);
+    } else if (heat > 0.3 && !meta.burning) line(t, heatColor(heat, Math.min(0.75, heat - 0.25)));
 }
 
 // ---- Solid shapes: fill, clip to the outline, and draw the material in the body's own frame --------
@@ -265,11 +319,18 @@ function drawSolid(b, meta, mat, fade) {
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
         const heat = meta.heat || 0;
-        if (heat > 0.3 && !meta.burning) {
-            ctx.fillStyle = heatColor(heat, Math.min(0.7, heat - 0.25));
+        const dark = name === 'metal' ? metalDark(heat) : null;
+        if (dark) {
+            ctx.fillStyle = dark;
+            ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        }
+        const glow = name === 'metal' ? metalGlow(heat) : heat > 0.3 && !meta.burning ? heatColor(heat, Math.min(0.7, heat - 0.25)) : null;
+        if (glow) {
+            ctx.fillStyle = glow;
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
         ctx.restore();
+        drawHalo(b, meta, () => tracePolygons(b), 0);
         if (meta.fuse > 0 && Math.floor(meta.fuse / 6) % 2 === 0) {
             tracePolygons(b);
             ctx.fillStyle = 'rgba(255,255,255,0.45)';
@@ -437,6 +498,48 @@ const PAINTERS = {
         ctx.moveTo(e.minX + e.w * 0.2 + d * 0.25, e.maxY - d * 0.15);
         ctx.lineTo(e.minX + e.w * 0.2 + d * 0.6, e.maxY - d * 0.5);
         ctx.stroke();
+    },
+    paper(e, rand, meta) {
+        // Ruled lines along the long side, a margin on a big sheet, and a little shade at one end, as of a curl.
+        // Wet, it is greyer and the lines run
+        const along = e.w >= e.h;
+        const len = along ? e.w : e.h;
+        const span = along ? e.h : e.w;
+        const cx = (e.minX + e.maxX) / 2;
+        const cy = (e.minY + e.maxY) / 2;
+        const seg = (s0, o0, s1, o1) => {
+            if (along) {
+                ctx.moveTo(cx + s0, cy + o0);
+                ctx.lineTo(cx + s1, cy + o1);
+            } else {
+                ctx.moveTo(cx + o0, cy + s0);
+                ctx.lineTo(cx + o1, cy + s1);
+            }
+        };
+        const wet = Math.min(1, meta.wet || 0);
+        if (span >= 9) {
+            ctx.strokeStyle = `rgba(96,165,250,${(0.4 - 0.2 * wet).toFixed(2)})`;
+            ctx.lineWidth = 1 + wet;
+            ctx.beginPath();
+            for (let o = -span / 2 + 6; o < span / 2 - 2; o += 7) seg(-len / 2, o, len / 2, o);
+            ctx.stroke();
+            if (len >= 60 && span >= 30) {
+                ctx.strokeStyle = 'rgba(248,113,113,0.4)';
+                ctx.beginPath();
+                seg(-len / 2 + 12, -span / 2, -len / 2 + 12, span / 2);
+                ctx.stroke();
+            }
+        }
+        const g = along ? ctx.createLinearGradient(e.maxX - Math.min(16, len / 3), 0, e.maxX, 0)
+            : ctx.createLinearGradient(0, e.maxY - Math.min(16, len / 3), 0, e.maxY);
+        g.addColorStop(0, 'rgba(120,113,108,0)');
+        g.addColorStop(1, 'rgba(120,113,108,0.22)');
+        ctx.fillStyle = g;
+        ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        if (wet > 0.05) {
+            ctx.fillStyle = `rgba(148,163,184,${(0.35 * wet).toFixed(2)})`;
+            ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        }
     },
     rubber(e) {
         const g = ctx.createLinearGradient(0, e.minY, 0, e.maxY);
