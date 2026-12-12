@@ -1,0 +1,778 @@
+// A test bench for fire and heat (docs/fire-and-materials.md, stage 0). The game doesn't load this module:
+// import it from the console on the Sandbox screen of http://localhost:8137/ (dev/serve.py),
+//     const lab = await import('/js/dev/firelab.js');
+//     await lab.scenes();                        // the scene names ('tuz' only where dev/lab/fire-tuz.json is)
+//     await lab.build('campfire'); lab.step(600); lab.frame();   // build one and step it by hand (events too)
+//     const r = await lab.run('campfire', 60);   // { summary, timeline }: sampled every second
+//     await lab.report(['campfire', 'tower']);   // a compact table, a row a scene
+//     await lab.saveReport('before');            // every scene, into dev/lab/fire-before.json
+//     await lab.shots('campfire', [3, 10, 20]);  // pictures at those seconds: dev/lab/fire-campfire-10s.png ...
+//     await lab.takeBaseline(); await lab.saveBaseline();   ... after a change:   await lab.check();   // []
+// Every scene is built in an emptied world with body ids, Math.random and the physics' own random numbers
+// (physics/random.js) started over, so it repeats to the bit, frames drawn or not. Its lighting event says
+// what is heated, when and how. Times are seconds from the start of the scene; the report gives them from
+// the lighting event ('+s').
+//
+// The measures, sampled every second: for each material how many are in the world, burning, hot (not burning,
+// heat > 0.3) and gone (seen before, not in the world now); per step: when each material first caught, how
+// many ever burned, the most burning at once, when nothing burns any more; at the end what is left (bodies
+// by material, drops and grains by kind); ms a physics step and ms a frame (renderLoop called by hand: rAF
+// doesn't run in the Browser pane). Size scenes watch single bodies: when each lit, went out and went, its
+// highest heat and until when it was hot.
+//
+// check() compares fingerprints (every body's position, angle, speed, heat, fire, wetness, to the last bit,
+// every 10 s) against dev/lab/firebaseline.json, through dev/serve.py (POST /__out/<name>, GET /__lab/<name>).
+// Long runs give the page a breath every 10 s of scene time; status says where a run is.
+import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { physicsStep } from '../loop.js';
+import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
+import { makeFluidDrop } from '../physics/fluids.js';
+import { MATERIALS, applyMaterial, burningBodies, heatBody } from '../physics/materials.js';
+import { seedPhysicsRandom } from '../physics/random.js';
+import { menuDemoRunning, startMenuDemo, stopMenuDemo } from '../scene/demo.js';
+import { clearCanvas } from '../scene/editing.js';
+import { deserializeScene } from '../scene/serialize.js';
+import { applyGravityDirection, setGravityState } from '../scene/simulation.js';
+import { buildCar, carDefaults } from '../tools/car.js';
+import { addWell, makeWell } from '../toys/holes/core.js';
+import { frame, shot } from './holelab.js';
+
+export { frame };
+
+const FIRST_ID = 1000000;
+const STEP_MS = 1000 / 60;
+const SEED = 20240229;
+const SECONDS = 60;
+const FLOOR = 894; // the top of the arena floor
+const HOT = 0.3;
+const PLAIN = '#38bdf8';
+const BASELINE_FILE = 'firebaseline.json';
+
+export const status = { scene: null, second: 0 };
+
+// mulberry32, as holelab.js
+function seeded(seed) {
+    return () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// ---- Building ------------------------------------------------------------------------------------------
+const colorOf = m => (m && MATERIALS[m] ? MATERIALS[m].color : PLAIN);
+
+function add(body, material) {
+    if (material) applyMaterial(body, material);
+    worldAdd(body);
+    return body;
+}
+
+function shape(kind, x, y, w, h, material = null, fixed = false, angle = 0) {
+    const body = createPrimitiveShape(kind, x, y, w, h, colorOf(material), fixed);
+    if (angle) Body.setAngle(body, angle);
+    return add(body, material);
+}
+
+const box = (x, y, w, h, material = null, fixed = false, angle = 0) => shape('rectangle', x, y, w, h, material, fixed, angle);
+
+function stroke(points, thickness, material = null, fixed = false) {
+    return add(createStrokeRigidBody(points.map(([x, y]) => ({ x, y })), thickness, colorOf(material), fixed), material);
+}
+
+// count drops of a liquid (or grains of sand) in rows from (x, y) going up
+function drops(x, y, count, kind, perRow = 16, r = 4.2) {
+    const list = [];
+    const gap = r * 2 + 0.6;
+    for (let i = 0; i < count; i++) list.push(makeFluidDrop(x + (i % perRow) * gap, y - Math.floor(i / perRow) * gap, kind, r));
+    worldAdd(list);
+    return list;
+}
+
+// Blocks in a grid, cols x rows, standing on y (the bottom row's underside), centred on x
+function heap(x, y, cols, rows, size, material) {
+    const list = [];
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) list.push(box(x + (c - (cols - 1) / 2) * size, y - size / 2 - r * size, size, size, material));
+    }
+    return list;
+}
+
+const bottomMiddle = (list, cols) => list[Math.floor(cols / 2)];
+const light = b => heatBody(b, 1.5);
+
+// The scenario's pile: coal at the bottom, wood in the middle, rubber on top, 300 pieces each of mixed small
+// shapes (the shape factory's smallest: squares and circles 14-18 px, triangles and stars a little bigger)
+const PILE_GAP = 28;
+function pile(rand) {
+    const kinds = ['rectangle', 'circle', 'triangle', 'star'];
+    const perRow = Math.floor(1500 / PILE_GAP);
+    let n = 0;
+    for (const material of ['coal', 'wood', 'rubber']) {
+        for (let i = 0; i < 300; i++, n++) {
+            const row = Math.floor(n / perRow);
+            const col = n % perRow;
+            const x = 50 + col * PILE_GAP + (row % 2) * (PILE_GAP / 2) + (rand() - 0.5) * 4;
+            const y = FLOOR - 16 - row * PILE_GAP + (rand() - 0.5) * 4;
+            const size = 14 + rand() * 4;
+            shape(kinds[Math.floor(rand() * kinds.length)], x, y, size, size, material, false, rand() * Math.PI * 2);
+        }
+    }
+}
+
+function pileTop() {
+    let top = FLOOR;
+    Composite.allBodies(world).forEach(b => {
+        if (b.customMeta && b.customMeta.material && !b.isStatic) top = Math.min(top, b.bounds.min.y);
+    });
+    return top;
+}
+
+// The wood piece nearest the middle of the wood
+function middleWood() {
+    const wood = Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.material === 'wood');
+    const cy = wood.reduce((s, b) => s + b.position.y, 0) / wood.length;
+    let best = null;
+    let bestD = Infinity;
+    wood.forEach(b => {
+        const d = Math.hypot(b.position.x - 800, b.position.y - cy);
+        if (d < bestD) {
+            bestD = d;
+            best = b;
+        }
+    });
+    return best;
+}
+
+function link(bodyA, pointA, bodyB, pointB, length, stiffness = 0.9) {
+    return Constraint.create({ bodyA, pointA, bodyB, pointB, length, stiffness, damping: 0.05, customMeta: { jointType: 'chain', hidden: true } });
+}
+
+// A racer that drives itself to the right (state.material would make it of a material: not here)
+function car(x, y) {
+    const material = state.material;
+    state.material = null;
+    try {
+        const made = buildCar({ ...carDefaults('racer'), drive: 'auto' }, { x, y }, 1);
+        worldAdd([...made.bodies, ...made.constraints]);
+        state.thrusters.push(...made.thrusters);
+        return made.bodies[0];
+    } finally {
+        state.material = material;
+    }
+}
+
+// A small wooden fire (a 3x3 heap of 22 px blocks) for the gravity and hole scenes
+function smallFire(x, y) {
+    const list = heap(x, y, 3, 3, 22, 'wood');
+    return { list, lit: list[1] };
+}
+
+// ---- The scenes ----------------------------------------------------------------------------------------
+// build(rand) makes the bodies and returns { events: [{ at, what, run }], watch: { label: body } }; gravity:
+// 'down' (default), 'zero' or 'up'.
+let tuzData; // undefined: not looked for yet; null: there is no dev/lab/fire-tuz.json here
+
+export const SCENES = {
+    'pile-lava': {
+        about: 'the layered pile (300 rubber on top, 300 wood, 300 coal), settled 3 s, then 3 lava drops falling on top',
+        build(rand) {
+            pile(rand);
+            return {
+                events: [{
+                    at: 3, what: '3 lava drops let go 320 px above the pile top, at x 800',
+                    run() {
+                        const y = Math.max(20, pileTop() - 320);
+                        worldAdd([[800, y], [804, y + 3], [797, y + 1]].map(([x, yy]) => makeFluidDrop(x, yy, 'lava', 4.76)));
+                    }
+                }]
+            };
+        }
+    },
+    'pile-inside': {
+        about: 'the same pile, settled 3 s, then the wood piece nearest the middle of the wood heated',
+        build(rand) {
+            pile(rand);
+            return { events: [{ at: 3, what: 'heatBody(middle wood piece, 1.5)', run: () => light(middleWood()) }] };
+        }
+    },
+    tuz: {
+        about: "the user's own scene (dev/lab/fire-tuz.json): 392 rubber, 296 wood, 291 coal, 3 lava drops above",
+        build() {
+            deserializeScene(structuredClone(tuzData));
+            return { events: [{ at: 0, what: 'the 3 lava drops in the save fall on the pile', run() {} }] };
+        }
+    },
+    campfire: {
+        about: 'two logs leaning together on a flat log over a bed of coal, lit with a small piece of wood',
+        build() {
+            heap(800, FLOOR, 12, 2, 16, 'coal');
+            box(800, 853, 160, 18, 'wood');
+            box(768, 811, 90, 16, 'wood', false, -Math.PI / 4);
+            box(832, 811, 90, 16, 'wood', false, Math.PI / 4);
+            const kindling = box(800, 837, 14, 14, 'wood');
+            return { events: [{ at: 1, what: 'heatBody(14 px kindling between the logs, 1.5)', run: () => light(kindling) }] };
+        }
+    },
+    tower: {
+        about: 'a wooden frame of 5 storeys (posts 12x60, beams 120x12), lit at its foot',
+        build() {
+            for (let i = 0; i < 5; i++) {
+                const base = FLOOR - i * 72;
+                box(760, base - 30, 12, 60, 'wood');
+                box(840, base - 30, 12, 60, 'wood');
+                box(800, base - 66, 120, 12, 'wood');
+            }
+            const kindling = box(747, FLOOR - 8, 16, 16, 'wood'); // against the left post's foot (1 px into it)
+            return { events: [{ at: 1, what: 'heatBody(16 px kindling against the left post\'s foot, 1.5)', run: () => light(kindling) }] };
+        }
+    },
+    bridge: {
+        about: 'a deck of 12 wooden planks between two stone banks, a fire on a pillar under its middle, a car driving across from 6 s',
+        build() {
+            const left = box(250, 750, 500, 300, 'stone', true);
+            const right = box(1350, 750, 500, 300, 'stone', true);
+            const n = 12;
+            const step = 600 / n;
+            const len = step - 3;
+            const group = state.nextCollisionGroup--;
+            const planks = [];
+            for (let i = 0; i < n; i++) {
+                const p = box(500 + step * (i + 0.5), 606, len, 12, 'wood');
+                p.collisionFilter.group = group;
+                p.parts.forEach(q => { q.collisionFilter.group = group; });
+                planks.push(p);
+            }
+            const corner = (end, side) => ({ x: (end * len) / 2, y: (side * 12) / 2 });
+            const joints = [];
+            for (let i = 0; i + 1 < n; i++) {
+                for (const side of [-1, 1]) joints.push(link(planks[i], corner(1, side), planks[i + 1], corner(-1, side), 3));
+            }
+            for (const side of [-1, 1]) {
+                const a = planks[0];
+                const z = planks[n - 1];
+                const pa = corner(-1, side);
+                const pz = corner(1, side);
+                joints.push(link(a, pa, left, { x: a.position.x + pa.x - left.position.x, y: a.position.y + pa.y - left.position.y }, 0, 1));
+                joints.push(link(z, pz, right, { x: z.position.x + pz.x - right.position.x, y: z.position.y + pz.y - right.position.y }, 0, 1));
+            }
+            worldAdd(joints);
+            box(800, 781, 60, 226, 'stone', true);
+            const fire = heap(800, 668, 3, 2, 20, 'wood');
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(bottom middle block of a 3x2 wood fire 16 px under the deck, 1.5)', run: () => light(bottomMiddle(fire, 3)) },
+                    { at: 6, what: 'a racer (auto drive) set on the left bank', run: () => car(200, 570) }
+                ]
+            };
+        }
+    },
+    tyre: {
+        about: 'a rubber wheel (68 px) on a 3x2 wood fire between two stone blocks',
+        build() {
+            box(740, FLOOR - 30, 40, 60, 'stone', true);
+            box(860, FLOOR - 30, 40, 60, 'stone', true);
+            const fire = heap(800, FLOOR, 3, 2, 20, 'wood');
+            const tyre = shape('circle', 800, 819, 68, 68, 'rubber');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 3)) }], watch: { tyre } };
+        }
+    },
+    pan: {
+        about: 'a metal plate on two stone blocks, 20 px over a 6x2 wood fire, 3 ice cubes on it',
+        build() {
+            box(690, FLOOR - 30, 30, 60, 'stone', true);
+            box(910, FLOOR - 30, 30, 60, 'stone', true);
+            const fire = heap(800, FLOOR, 6, 2, 20, 'wood');
+            const plate = box(800, 828, 260, 12, 'metal');
+            [760, 800, 840].forEach(x => box(x, 810, 22, 22, 'ice'));
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 6)) }], watch: { plate } };
+        }
+    },
+    coalbed: {
+        about: 'a bed of 60 coal blocks (16 px), 24 lava drops poured on it',
+        build() {
+            heap(800, FLOOR, 20, 3, 16, 'coal');
+            return { events: [{ at: 1, what: '24 lava drops let go 80 px above the bed', run: () => drops(750, 760, 24, 'lava', 12) }] };
+        }
+    },
+    douse: {
+        about: 'a 5x4 heap of wood (22 px) burning; 200 water drops poured on it 10 s after lighting',
+        build() {
+            const fire = heap(800, FLOOR, 5, 4, 22, 'wood');
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 5)) },
+                    { at: 11, what: '200 water drops let go above the heap', run: () => drops(730, 700, 200, 'water', 16) }
+                ]
+            };
+        }
+    },
+    smother: {
+        about: 'the same burning heap; 200 grains of sand poured on it 10 s after lighting',
+        build() {
+            const fire = heap(800, FLOOR, 5, 4, 22, 'wood');
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 5)) },
+                    { at: 11, what: '200 sand grains let go above the heap', run: () => drops(735, 700, 200, 'sand', 16, 3.6) }
+                ]
+            };
+        }
+    },
+    'glass-lava': {
+        about: 'a pool of 160 lava drops between two walls, 6 glass blocks (30 px) dropped into it',
+        build() {
+            box(640, FLOOR - 54, 12, 108, null, true);
+            box(960, FLOOR - 54, 12, 108, null, true);
+            drops(652, FLOOR - 5, 160, 'lava', 34);
+            for (let i = 0; i < 6; i++) box(680 + i * 48, 760, 30, 30, 'glass');
+            return { events: [{ at: 0, what: 'the glass falls into the pool', run() {} }] };
+        }
+    },
+    'zero-g': {
+        about: 'a 3x3 heap of wood (22 px) in zero gravity, its middle block lit',
+        gravity: 'zero',
+        build() {
+            const fire = smallFire(800, 500);
+            return { events: [{ at: 1, what: 'heatBody(bottom middle block, 1.5)', run: () => light(fire.lit) }] };
+        }
+    },
+    'upside-down': {
+        about: 'a 3x3 heap of wood (22 px) under a fixed slab, gravity up',
+        gravity: 'up',
+        build() {
+            box(800, 300, 400, 20, null, true);
+            const list = [];
+            for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) list.push(box(800 + (c - 1) * 22, 310 + 11 + r * 22, 22, 22, 'wood'));
+            return { events: [{ at: 1, what: 'heatBody(middle block against the slab, 1.5)', run: () => light(list[1]) }] };
+        }
+    },
+    hole: {
+        about: 'a 3x3 heap of wood (22 px) on the floor, a black hole (strength 1) 300 px to its right',
+        build() {
+            const fire = smallFire(600, FLOOR);
+            addWell(makeWell({ x: 900, y: 700 }));
+            return { events: [{ at: 1, what: 'heatBody(bottom middle block, 1.5)', run: () => light(fire.lit) }] };
+        }
+    },
+    acid: {
+        about: 'a 40 px block of each material on the floor, 6 drops of acid let go over each',
+        build() {
+            ['wood', 'coal', 'rubber', 'metal', 'stone', 'glass', 'ice', 'tnt'].forEach((m, i) => {
+                const x = 240 + i * 160;
+                box(x, FLOOR - 20, 40, 40, m);
+                drops(x - 9, FLOOR - 70, 6, 'acid', 3);
+            });
+            return { events: [{ at: 0, what: 'the acid falls on the blocks', run() {} }] };
+        }
+    },
+    'size-burn': {
+        about: 'wood 160 px long: a twig (4 px thick), a plank (12), a log (30) and a beam (60), 400 px apart, each lit alone',
+        build() {
+            const watch = {};
+            [['twig', 4], ['plank', 12], ['log', 30], ['beam', 60]].forEach(([name, t], i) => {
+                const x = 200 + i * 400;
+                watch[name] = stroke([[x - 80, FLOOR - t / 2], [x + 80, FLOOR - t / 2]], t, 'wood');
+            });
+            return { events: [{ at: 1, what: 'heatBody(each of the four, 1.5)', run: () => Object.values(watch).forEach(light) }], watch };
+        }
+    },
+    'size-reach': {
+        about: 'a small wood fire (one 20 px block) and a big one (6x5 blocks); a 30 px wooden crate 40 px beside each '
+            + '(loose, on the floor) and one 40 px above each (fixed)',
+        build() {
+            const small = [box(400, FLOOR - 10, 20, 20, 'wood')];
+            const big = heap(1100, FLOOR, 6, 5, 20, 'wood');
+            const watch = {
+                smallSide: box(465, FLOOR - 15, 30, 30, 'wood'),
+                smallAbove: box(400, FLOOR - 20 - 40 - 15, 30, 30, 'wood', true),
+                bigSide: box(1215, FLOOR - 15, 30, 30, 'wood'),
+                bigAbove: box(1100, FLOOR - 100 - 40 - 15, 30, 30, 'wood', true)
+            };
+            return { events: [{ at: 1, what: 'heatBody(every block of both fires, 1.5)', run: () => [...small, ...big].forEach(light) }], watch };
+        }
+    },
+    'size-store': {
+        about: 'a small (20 px) and a big (80 px) stone block heated to the same heat, a 30 px wooden crate touching each',
+        build() {
+            const watch = {
+                smallStone: box(400, FLOOR - 10, 20, 20, 'stone'),
+                smallCrate: box(425, FLOOR - 15, 30, 30, 'wood'),
+                bigStone: box(1100, FLOOR - 40, 80, 80, 'stone'),
+                bigCrate: box(1155, FLOOR - 15, 30, 30, 'wood')
+            };
+            return { events: [{ at: 1, what: 'heatBody(each stone, 1)', run: () => [watch.smallStone, watch.bigStone].forEach(b => heatBody(b, 1)) }], watch };
+        }
+    }
+};
+
+// The scene names; 'tuz' only where dev/lab/fire-tuz.json is (dev/lab is kept per machine)
+export async function scenes() {
+    await findTuz();
+    return Object.keys(SCENES).filter(n => n !== 'tuz' || tuzData);
+}
+
+async function findTuz() {
+    if (tuzData !== undefined) return;
+    const res = await fetch('/__lab/fire-tuz.json', { cache: 'reload' });
+    tuzData = res.ok ? await res.json() : null;
+}
+
+// ---- Building and stepping by hand ---------------------------------------------------------------------
+let current = null; // { events (still to come), watch, steps } of the scene built last
+
+function emptyWorld() {
+    state.menuPaused = true;
+    setNextId(FIRST_ID);
+    state.nextCollisionGroup = -1;
+    state.floorEnabled = true;
+    clearCanvas(true);
+    Engine.update(engine, STEP_MS); // the last scene's contacts are forgotten
+    state.stepCounter = 0;
+    state.gravityDir = 'down';
+    state.shake = 0;
+    state.driveInput = 0;
+}
+
+function buildNow(name) {
+    const scene = SCENES[name];
+    if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(SCENES).join(', ')}`);
+    if (name === 'tuz' && !tuzData) throw new Error('No dev/lab/fire-tuz.json here');
+    seedPhysicsRandom(SEED);
+    emptyWorld();
+    const made = scene.build(seeded(SEED)) || {};
+    const dir = scene.gravity || 'down';
+    state.gravityDir = dir;
+    setGravityState(true, true);
+    if (dir !== 'down') applyGravityDirection(dir, false, true);
+    current = { events: [...(made.events || [])].sort((a, b) => a.at - b.at), watch: made.watch || {}, steps: 0 };
+    return current;
+}
+
+// Builds a scene to look at or step by hand. The physics' random numbers stay seeded until done().
+export async function build(name) {
+    await findTuz();
+    stopMenuDemo(); // (its shapes would rain into the scene)
+    const made = buildNow(name);
+    return { about: SCENES[name].about, events: made.events.map(e => `${e.at} s: ${e.what}`), watch: Object.keys(made.watch) };
+}
+
+// n physics steps of the scene built last, its events on time
+export function step(n = 1) {
+    for (let i = 0; i < n; i++) stepOnce();
+}
+
+function stepOnce() {
+    const c = current;
+    if (c) {
+        while (c.events.length > 0 && c.events[0].at * 60 <= c.steps) c.events.shift().run();
+        c.steps++;
+    }
+    physicsStep();
+}
+
+// An empty sandbox again, and the physics' random numbers back on Math.random
+export function done() {
+    current = null;
+    seedPhysicsRandom(null);
+    clearCanvas(true);
+    state.gravityDir = 'down';
+    setGravityState(false, true);
+}
+
+// ---- Measuring -----------------------------------------------------------------------------------------
+const r2 = x => Math.round(x * 100) / 100;
+const r3 = x => Math.round(x * 1000) / 1000;
+const kindOf = b => b.customMeta.material || (b.isStatic ? 'fixed' : 'plain');
+// A breath for the page: a message, not a timer, as a hidden tab's timers are held back to one a second or less
+const pause = () => new Promise(done => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => done();
+    channel.port2.postMessage(0);
+});
+const clock = () => performance.now();
+
+function fingerprint() {
+    const all = Composite.allBodies(world);
+    const values = new Float64Array(all.length * 10);
+    for (let i = 0, o = 0; i < all.length; i++, o += 10) {
+        const b = all[i];
+        const m = b.customMeta || {};
+        values[o] = b.position.x;
+        values[o + 1] = b.position.y;
+        values[o + 2] = b.angle;
+        values[o + 3] = b.velocity.x;
+        values[o + 4] = b.velocity.y;
+        values[o + 5] = b.angularVelocity;
+        values[o + 6] = m.heat || 0;
+        values[o + 7] = m.burning ? 1 : 0;
+        values[o + 8] = m.burnLeft || 0;
+        values[o + 9] = m.wet || 0;
+    }
+    const bytes = new Uint8Array(values.buffer);
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < bytes.length; i++) {
+        h1 = Math.imul(h1 ^ bytes[i], 0x01000193);
+        h2 = Math.imul(h2 + bytes[i], 0x85ebca6b) ^ (h2 >>> 13);
+    }
+    const hex = h => (h >>> 0).toString(16).padStart(8, '0');
+    return `${all.length}:${hex(h1)}${hex(h2)}`;
+}
+
+// Runs fn with the saved game, settings and floor put back afterwards. The menu's live scene drops shapes
+// into the world on a timer, which fires while a long run gives the page a breath: it is stopped for the run.
+async function keeping(fn) {
+    const kept = {};
+    for (let i = 0; i < localStorage.length; i++) kept[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+    const was = { paused: state.menuPaused, floor: state.floorEnabled, random: Math.random, demo: menuDemoRunning() };
+    if (was.demo) stopMenuDemo();
+    try {
+        return await fn();
+    } finally {
+        Math.random = was.random;
+        current = null;
+        seedPhysicsRandom(null);
+        state.floorEnabled = was.floor;
+        clearCanvas(true); // (the floor as it was)
+        state.gravityDir = 'down';
+        setGravityState(false, true);
+        localStorage.clear();
+        Object.keys(kept).forEach(k => localStorage.setItem(k, kept[k]));
+        state.menuPaused = was.paused;
+        status.scene = null;
+        if (was.demo) startMenuDemo();
+    }
+}
+
+// One scene, seconds long. frameEvery: draw a frame every that many steps (0: none); shotsAt: seconds to
+// take a picture at (dev/lab/fire-<scene>-<s>s.png). The world is left as the run ends.
+async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
+    Math.random = seeded(SEED);
+    const made = buildNow(name);
+    const lit = made.events.length > 0 ? made.events[0].at : 0;
+    const events = made.events.map(e => `${e.at} s: ${e.what}`);
+    const watched = Object.entries(made.watch).map(([label, b]) => ({ label, b, max: 0, hotUntil: null, lit: null, out: null, gone: null }));
+    const steps = Math.round(seconds * 60);
+    const burning = burningBodies();
+    const ever = new Set();
+    const firstCatch = {};
+    const everBurned = {};
+    const firstGone = {};
+    const seen = new Map();
+    const timeline = [];
+    const marks = [];
+    let peak = { n: 0, at: null };
+    let lastBurning = 0;
+    let stepMs = 0;
+    let stepMax = 0;
+    let frameMs = 0;
+    let frameMax = 0;
+    let frames = 0;
+    status.scene = name;
+
+    const sample = t => {
+        const all = Composite.allBodies(world);
+        const inWorld = new Set(all);
+        const mats = {};
+        const fluids = {};
+        for (const b of all) {
+            const meta = b.customMeta;
+            if (!meta || meta.isArenaBound) continue;
+            if (meta.isFluid) {
+                fluids[meta.fluidKind] = (fluids[meta.fluidKind] || 0) + 1;
+                continue;
+            }
+            const kind = kindOf(b);
+            if (!seen.has(b)) seen.set(b, kind);
+            const row = mats[kind] || (mats[kind] = [0, 0, 0, 0]);
+            row[0]++;
+            if (meta.burning) row[1]++;
+            else if ((meta.heat || 0) > HOT) row[2]++;
+        }
+        seen.forEach((kind, b) => {
+            if (inWorld.has(b)) return;
+            const row = mats[kind] || (mats[kind] = [0, 0, 0, 0]);
+            row[3]++;
+            if (firstGone[kind] === undefined) firstGone[kind] = t;
+        });
+        const row = { t, burning: burning.size, mats, drops: fluids };
+        if (watched.length > 0) row.watch = Object.fromEntries(watched.map(w => [w.label, w.b.customMeta.consumed ? 'gone' : r3(w.b.customMeta.heat || 0)]));
+        return row;
+    };
+
+    timeline.push(sample(0));
+    for (let i = 1; i <= steps; i++) {
+        const t0 = clock();
+        stepOnce();
+        const ms = clock() - t0;
+        stepMs += ms;
+        if (ms > stepMax) stepMax = ms;
+        const t = i / 60;
+        if (burning.size > peak.n) peak = { n: burning.size, at: r2(t) };
+        if (burning.size > 0) lastBurning = i;
+        for (const b of burning) {
+            if (ever.has(b)) continue;
+            ever.add(b);
+            const m = b.customMeta.material;
+            everBurned[m] = (everBurned[m] || 0) + 1;
+            if (firstCatch[m] === undefined) firstCatch[m] = r2(t);
+        }
+        for (const w of watched) {
+            const meta = w.b.customMeta;
+            const heat = meta.heat || 0;
+            if (heat > w.max) w.max = heat;
+            if (heat > HOT && !meta.consumed) w.hotUntil = r2(t);
+            if (meta.burning && w.lit === null) w.lit = r2(t);
+            if (w.lit !== null && w.out === null && !meta.burning) w.out = r2(t);
+            if (meta.consumed && w.gone === null) w.gone = r2(t);
+        }
+        if (frameEvery > 0 && i % frameEvery === 0) {
+            const f0 = clock();
+            frame();
+            const fm = clock() - f0;
+            frameMs += fm;
+            if (fm > frameMax) frameMax = fm;
+            frames++;
+        }
+        if (i % 60 === 0) timeline.push(sample(i / 60));
+        if (i % 600 === 0 || i === steps) marks.push(fingerprint());
+        if (shotsAt.includes(i / 60)) await shot(`fire-${name}-${i / 60}s`);
+        if (i % 600 === 0) {
+            status.second = i / 60;
+            await pause();
+        }
+    }
+
+    const end = timeline[timeline.length - 1];
+    const left = {};
+    Object.entries(end.mats).forEach(([kind, row]) => { if (row[0] > 0) left[kind] = row[0]; });
+    const summary = {
+        scene: name,
+        seconds,
+        lit,
+        events,
+        firstCatch,
+        everBurned,
+        peak,
+        out: burning.size > 0 ? null : lastBurning > 0 ? r2((lastBurning + 1) / 60) : 'never lit',
+        stillBurning: burning.size,
+        firstGone,
+        left: { bodies: left, drops: end.drops },
+        msStep: r3(stepMs / steps),
+        msStepMax: r2(stepMax),
+        msFrame: frames > 0 ? r3(frameMs / frames) : null,
+        msFrameMax: frames > 0 ? r2(frameMax) : null,
+        frames,
+        fingerprint: marks.join(' ')
+    };
+    if (watched.length > 0) {
+        summary.watch = Object.fromEntries(watched.map(w => [w.label, {
+            maxHeat: r3(w.max), hotUntil: w.hotUntil, lit: w.lit, out: w.out, gone: w.gone,
+            burnTime: w.lit !== null && w.out !== null ? r2(w.out - w.lit) : null
+        }]));
+    }
+    return { summary, timeline };
+}
+
+// One scene: { summary, timeline }. Frames are drawn every step (frameEvery: 0 for none) to time them.
+export async function run(name, seconds = SECONDS, { frameEvery = 1 } = {}) {
+    await findTuz();
+    return keeping(() => simulate(name, seconds, { frameEvery }));
+}
+
+// Pictures of a scene at the given seconds, in dev/lab/fire-<scene>-<s>s.png (frames drawn every step, as in play)
+export async function shots(name, at, seconds = Math.max(...at)) {
+    await findTuz();
+    await keeping(() => simulate(name, seconds, { frameEvery: 1, shotsAt: at }));
+    return at.map(s => `dev/lab/fire-${name}-${s}s.png`);
+}
+
+// ---- The report ----------------------------------------------------------------------------------------
+const since = (t, lit) => (t === null || t === undefined ? '-' : `+${r2(t - lit)}`);
+const list = o => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
+
+function row(s) {
+    const watch = s.watch
+        ? Object.entries(s.watch).map(([k, w]) => `${k}: max ${w.maxHeat}${w.lit !== null ? `, lit ${since(w.lit, s.lit)}` : ''}`
+            + `${w.burnTime !== null ? `, burnt ${w.burnTime} s` : ''}${w.hotUntil !== null ? `, hot to ${since(w.hotUntil, s.lit)}` : ''}`).join('; ')
+        : '';
+    return {
+        scene: s.scene,
+        lit: `${s.lit} s`,
+        firstCatch: Object.entries(s.firstCatch).map(([m, t]) => `${m} ${since(t, s.lit)}`).join(', ') || '-',
+        everBurned: list(s.everBurned) || '-',
+        peak: s.peak.n > 0 ? `${s.peak.n} at ${since(s.peak.at, s.lit)}` : '0',
+        out: s.out === null ? `burning (${s.stillBurning})` : typeof s.out === 'number' ? since(s.out, s.lit) : s.out,
+        left: `${list(s.left.bodies)}${Object.keys(s.left.drops).length > 0 ? ` | ${list(s.left.drops)}` : ''}`,
+        msStep: s.msStep,
+        msFrame: s.msFrame,
+        watch
+    };
+}
+
+const results = {}; // the last run of each scene, by name
+
+async function runAll(names, seconds) {
+    await findTuz();
+    const all = names || (await scenes());
+    return keeping(async () => {
+        for (const name of all) results[name] = await simulate(name, seconds, { frameEvery: 1 });
+        return all;
+    });
+}
+
+// A row a scene (seconds from the lighting event). Runs the scenes named, all of them if none are.
+export async function report(names = null, seconds = SECONDS) {
+    const ran = await runAll(names, seconds);
+    return ran.map(name => row(results[name].summary));
+}
+
+// Runs every scene (or those named) and writes dev/lab/fire-<label>.json: each scene's summary and timeline
+export async function saveReport(label, names = null, seconds = SECONDS) {
+    const ran = await runAll(names, seconds);
+    const out = { taken: new Date().toISOString(), seconds, scenes: Object.fromEntries(ran.map(n => [n, results[n]])) };
+    await fetch(`/__out/fire-${label}.json`, { method: 'POST', body: JSON.stringify(out) });
+    return ran.map(name => row(results[name].summary));
+}
+
+// ---- Baseline ------------------------------------------------------------------------------------------
+// takeBaseline(); await saveBaseline();   then, after a change:   await check();   // [] for each: nothing changed
+// Each takes about a minute for all the scenes; pass names to do a part.
+const taken = {};
+
+async function fingerprints(names = null, seconds = SECONDS) {
+    await findTuz();
+    const all = names || (await scenes());
+    return keeping(async () => {
+        const out = {};
+        for (const name of all) out[name] = (await simulate(name, seconds)).summary.fingerprint;
+        return out;
+    });
+}
+
+export async function takeBaseline(names = null, seconds = SECONDS) {
+    Object.assign(taken, await fingerprints(names, seconds));
+    return Object.keys(taken).length;
+}
+
+export async function saveBaseline() {
+    await fetch(`/__out/${BASELINE_FILE}`, { method: 'POST', body: JSON.stringify({ seconds: SECONDS, scenes: taken }, null, 1) });
+    return Object.keys(taken).length;
+}
+
+// The scenes that no longer run as in the baseline ([] is what a change that moves nothing gives)
+export async function check(names = null) {
+    await findTuz();
+    const res = await fetch(`/__lab/${BASELINE_FILE}`, { cache: 'reload' });
+    if (!res.ok) throw new Error(`No ${BASELINE_FILE} yet: takeBaseline() and saveBaseline() first`);
+    const baseline = await res.json();
+    const all = (names || Object.keys(baseline.scenes)).filter(n => n !== 'tuz' || tuzData !== null);
+    const now = await fingerprints(all, baseline.seconds);
+    return all.filter(name => now[name] !== baseline.scenes[name]);
+}
+
+// The fingerprints of the scenes now, to compare runs by hand
+export { fingerprints };

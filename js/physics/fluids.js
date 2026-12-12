@@ -5,6 +5,7 @@ import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
 import { materialOf } from './materials.js';
+import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 
 // Liquid or Sand particle emitter
@@ -40,8 +41,8 @@ export function spawnFluidParticles(x, y) {
     const spread = Math.max(state.brushSize * 1.1, r * 4);
     const spawned = [];
     for (let i = 0; i < type.count; i++) {
-        const ox = x + (Math.random() - 0.5) * spread;
-        const oy = y + (Math.random() - 0.5) * spread;
+        const ox = x + (physicsRandom() - 0.5) * spread;
+        const oy = y + (physicsRandom() - 0.5) * spread;
         spawned.push(makeFluidDrop(ox, oy, kind, r));
     }
     if (spawned.length > 0) {
@@ -72,7 +73,7 @@ export function corrode(victim, drop, at, share = 1) {
     }
     if (meta.melt >= 1) state.pendingDissolve.add(victim);
     // Each splash uses up some of the liquid
-    if (Math.random() < share * (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
+    if (physicsRandom() < share * (drop.customMeta.fluidKind === 'lava' ? 0.08 : 0.22)) state.pendingDissolve.add(drop);
 }
 
 // ---- Acid at rest ----------------------------------------------------
@@ -112,7 +113,7 @@ export function mixFluids(a, b, chance = THIN_CHANCE) {
     const acid = a.customMeta.fluidKind === 'acid' ? a : b.customMeta.fluidKind === 'acid' ? b : null;
     const water = acid === a ? b : a;
     if (!acid || water.customMeta.fluidKind !== 'water' || water.customMeta.sour) return;
-    if (acid.customMeta.thinned || water.customMeta.thinned || Math.random() > chance) return;
+    if (acid.customMeta.thinned || water.customMeta.thinned || physicsRandom() > chance) return;
     acid.customMeta.thinned = true;
     water.customMeta.thinned = true;
     state.pendingDissolve.add(acid);

@@ -6,6 +6,7 @@ import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { setGravityState } from '../scene/simulation.js';
 import { blastHits, setExploder } from '../physics/materials.js';
+import { physicsRandom } from '../physics/random.js';
 import { burstSparks, consumeBodies } from './common.js';
 import { resumeFromRewind } from './rewind.js';
 
@@ -38,7 +39,7 @@ export function blast(pt, radius, power, { costsPiece = false, heat = 0 } = {}) 
             x: b.velocity.x + nx * kick,
             y: b.velocity.y + ny * kick - power * 2 * falloff
         });
-        Body.setAngularVelocity(b, b.angularVelocity + (Math.random() - 0.5) * 0.4 * falloff * power);
+        Body.setAngularVelocity(b, b.angularVelocity + (physicsRandom() - 0.5) * 0.4 * falloff * power);
     }
     state.shockwaves.push({ x: pt.x, y: pt.y, maxR: radius, life: 1 });
     state.shake = Math.min(18, Math.max(state.shake, 6 + power * 5));

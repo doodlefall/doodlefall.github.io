@@ -1,13 +1,13 @@
 // How each material looks: wood grain, metal sheen and rivets, coal speckles, ice and glass, TNT bands,
-// balloons; heat glow, charring, and the flames on burning things.
+// balloons; heat glow and char (render/char.js). The flames themselves are render/fire.js.
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
-import { MATERIALS, burningBodies } from '../physics/materials.js';
+import { MATERIALS } from '../physics/materials.js';
+import { drawCharSolid, drawCharStroke } from './char.js';
 
 const TAU = Math.PI * 2;
-const MAX_PARTICLES = 500;
 
 // A small repeatable random sequence per body, so its grain and speckles stay put from frame to frame
 function bodyRng(seed) {
@@ -227,12 +227,12 @@ function drawStroke(b, meta, mat, fade) {
     ctx.setLineDash([]);
     if (b.isStatic && !see) line(1.5, 'rgba(0,0,0,0.4)', [4, 6]);
     ctx.setLineDash([]);
-    const char = charOf(meta);
-    if (char > 0) line(t, `rgba(28,25,23,${0.7 * char})`);
+    // Char: darker, with cracks that glow while it burns
+    drawCharStroke(b, meta, charOf(meta), () => traceStroke(meta));
+    traceStroke(meta);
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
     if (heat > 0.3 && !meta.burning) line(t, heatColor(heat, Math.min(0.75, heat - 0.25)));
-    if (meta.burning && name === 'coal') line(Math.max(2, t * 0.3), heatColor(1.2, 0.5 + 0.4 * Math.random()), [5, 9]);
 }
 
 // ---- Solid shapes: fill, clip to the outline, and draw the material in the body's own frame --------
@@ -253,11 +253,8 @@ function drawSolid(b, meta, mat, fade) {
         const rand = bodyRng(b.id);
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
         if (painter) painter(e, rand, meta, b);
-        const char = charOf(meta);
-        if (char > 0) {
-            ctx.fillStyle = `rgba(28,25,23,${0.75 * char})`;
-            ctx.fillRect(e.minX, e.minY, e.w, e.h);
-        }
+        // Char: darker, with cracks that glow while it burns
+        drawCharSolid(b, meta, e, charOf(meta));
         if (meta.wet > 0.05 && !meta.burning) {
             ctx.fillStyle = wetShade(meta);
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
@@ -299,13 +296,21 @@ function drawSolid(b, meta, mat, fade) {
     if (name === 'balloon') drawKnot(b, meta);
 }
 
+// Dots in turn of each colour, each colour filled at once (the same dots as one by one)
 function speckles(e, rand, count, colors, size) {
-    for (let i = 0; i < count; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        const x = e.minX + rand() * e.w;
-        const y = e.minY + rand() * e.h;
+    const n = colors.length;
+    const at = [];
+    for (let i = 0; i < count; i++) at.push(e.minX + rand() * e.w, e.minY + rand() * e.h, size * (0.5 + rand()));
+    for (let c = 0; c < n; c++) {
         ctx.beginPath();
-        ctx.arc(x, y, size * (0.5 + rand()), 0, TAU);
+        for (let i = c; i < count; i += n) {
+            const x = at[i * 3];
+            const y = at[i * 3 + 1];
+            const r = at[i * 3 + 2];
+            ctx.moveTo(x + r, y);
+            ctx.arc(x, y, r, 0, TAU);
+        }
+        ctx.fillStyle = colors[c];
         ctx.fill();
     }
 }
@@ -323,10 +328,10 @@ const PAINTERS = {
         const gap = 5 + rand() * 2;
         ctx.strokeStyle = 'rgba(69,26,3,0.32)';
         ctx.lineWidth = 1;
+        ctx.beginPath();
         for (let o = -span / 2 + gap * rand(); o < span / 2; o += gap) {
             const wave = 1 + rand() * 1.5;
             const phase = rand() * TAU;
-            ctx.beginPath();
             for (let s = -len / 2; s <= len / 2 + 6; s += 6) {
                 const off = o + Math.sin(s / 18 + phase) * wave;
                 const x = along ? s + (e.minX + e.maxX) / 2 : off + (e.minX + e.maxX) / 2;
@@ -334,8 +339,8 @@ const PAINTERS = {
                 if (s === -len / 2) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
             }
-            ctx.stroke();
         }
+        ctx.stroke();
         if (e.w * e.h > 1600) {
             ctx.strokeStyle = 'rgba(69,26,3,0.45)';
             const kx = e.minX + e.w * (0.2 + rand() * 0.6);
@@ -378,29 +383,9 @@ const PAINTERS = {
             });
         }
     },
-    coal(e, rand, meta) {
+    coal(e, rand) {
+        // (burning coal glows in its cracks: render/char.js)
         speckles(e, rand, Math.min(40, Math.round((e.w * e.h) / 60)), ['rgba(168,162,158,0.3)', 'rgba(87,83,78,0.5)'], 1.1);
-        if (meta.burning) {
-            // Glowing cracks
-            const flick = 0.55 + 0.45 * Math.sin(performance.now() / 90 + meta.burnLeft);
-            ctx.strokeStyle = heatColor(1.1, 0.85 * flick);
-            ctx.lineWidth = 1.6;
-            const cracks = 2 + Math.round((e.w * e.h) / 900);
-            for (let c = 0; c < Math.min(8, cracks); c++) {
-                let x = e.minX + rand() * e.w;
-                let y = e.minY + rand() * e.h;
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                for (let s = 0; s < 4; s++) {
-                    x += (rand() - 0.5) * 14;
-                    y += (rand() - 0.5) * 14;
-                    ctx.lineTo(x, y);
-                }
-                ctx.stroke();
-            }
-            ctx.fillStyle = heatColor(0.9, 0.25 * flick);
-            ctx.fillRect(e.minX, e.minY, e.w, e.h);
-        }
     },
     ice(e, rand, meta) {
         speckles(e, rand, Math.min(30, Math.round((e.w * e.h) / 90)), ['rgba(255,255,255,0.45)'], 0.8);
@@ -507,101 +492,4 @@ export function drawMaterialBody(b, meta, fade) {
     else drawSolid(b, meta, mat, fade);
     ctx.restore();
     return true;
-}
-
-// ---- Fire -------------------------------------------------------------------------------------------
-// The highest point of a body at x (world), or null where the body isn't
-function topAt(b, x) {
-    let best = null;
-    const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
-    for (const part of parts) {
-        const v = part.vertices;
-        for (let i = 0; i < v.length; i++) {
-            const p = v[i];
-            const q = v[(i + 1) % v.length];
-            if ((p.x <= x && q.x >= x) || (q.x <= x && p.x >= x)) {
-                const y = p.x === q.x ? Math.min(p.y, q.y) : p.y + ((x - p.x) / (q.x - p.x)) * (q.y - p.y);
-                if (best === null || y < best) best = y;
-            }
-        }
-    }
-    return best;
-}
-
-function flame(x, y, h, w, now, seed) {
-    const sway = Math.sin(now / 140 + seed) * w * 0.6;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y);
-    ctx.quadraticCurveTo(x - w * 0.9, y - h * 0.55, x + sway, y - h);
-    ctx.quadraticCurveTo(x + w * 0.9, y - h * 0.55, x + w, y);
-    ctx.closePath();
-    ctx.fill();
-}
-
-// Flames along the top of everything burning, a warm glow around it, and smoke and embers rising
-export function drawFires() {
-    const fires = burningBodies();
-    if (fires.size === 0) return;
-    const low = lowGraphics();
-    const now = performance.now();
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    fires.forEach(b => {
-        const meta = b.customMeta;
-        if (!meta || meta.consumed) return;
-        const bb = b.bounds;
-        const width = bb.max.x - bb.min.x;
-        const coal = meta.material === 'coal';
-        const strength = coal ? 0.6 : 1;
-        // Glow
-        if (!low) {
-            const r = Math.max(width, bb.max.y - bb.min.y) * 0.8 + 30;
-            const g = ctx.createRadialGradient(b.position.x, b.position.y, 4, b.position.x, b.position.y, r);
-            g.addColorStop(0, `rgba(251,146,60,${0.28 * strength})`);
-            g.addColorStop(1, 'rgba(251,146,60,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(b.position.x - r, b.position.y - r, r * 2, r * 2);
-        }
-        // Tongues of flame, one per step along the top edge, flickering
-        const step = low ? 18 : 10;
-        const count = Math.max(1, Math.floor(width / step));
-        const left = bb.min.x + (width - (count - 1) * step) / 2;
-        const char = charOf(meta);
-        const tall = (coal ? 9 : 16) * (1 - 0.5 * char) + 4;
-        for (let i = 0; i < count; i++) {
-            const x = left + i * step + Math.sin(i * 7.3) * 2;
-            const top = topAt(b, x);
-            if (top === null) continue;
-            const seed = i * 1.7 + b.id;
-            const h = tall * (0.65 + 0.35 * Math.sin(now / 110 + seed * 3)) * (0.8 + 0.4 * ((i * 37) % 5) / 5);
-            ctx.fillStyle = `rgba(249,115,22,${0.55 * strength})`;
-            flame(x, top + 3, h, step * 0.55, now, seed);
-            if (!low) {
-                ctx.fillStyle = `rgba(253,224,71,${0.5 * strength})`;
-                flame(x, top + 2, h * 0.55, step * 0.3, now, seed + 1);
-            }
-        }
-        // Embers and smoke
-        if (!low && state.particles.length < MAX_PARTICLES) {
-            if (Math.random() < 0.35 * strength) {
-                const x = bb.min.x + Math.random() * width;
-                state.particles.push({
-                    x, y: (topAt(b, x) ?? bb.min.y) - 4,
-                    vx: (Math.random() - 0.5) * 0.8, vy: -1 - Math.random() * 1.4,
-                    life: 0.8, color: Math.random() < 0.5 ? '#fdba74' : '#fde047', size: 1.6, decay: 0.03
-                });
-            }
-            if (Math.random() < 0.25 + 0.1 * width / 60) {
-                const x = bb.min.x + Math.random() * width;
-                const dark = meta.material === 'rubber';
-                state.particles.push({
-                    x, y: (topAt(b, x) ?? bb.min.y) - tall,
-                    vx: (Math.random() - 0.5) * 0.5, vy: -0.5 - Math.random() * 0.6,
-                    life: 1, color: dark ? 'rgba(24,24,27,0.55)' : 'rgba(120,113,108,0.32)',
-                    size: dark ? 5 : 4, grow: true, decay: 0.012
-                });
-            }
-        }
-    });
-    ctx.restore();
 }

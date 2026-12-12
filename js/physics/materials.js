@@ -17,6 +17,7 @@ import { eachContact } from './contacts.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { gapWithin } from './overlap.js';
+import { physicsRandom } from './random.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it          ignite: heat at which it catches fire
@@ -502,8 +503,8 @@ function meltIce(b) {
     const r = 4.2;
     const drops = [];
     for (let i = 0; i < count; i++) {
-        const x = b.bounds.min.x + Math.random() * (b.bounds.max.x - b.bounds.min.x);
-        const y = b.bounds.min.y + Math.random() * (b.bounds.max.y - b.bounds.min.y);
+        const x = b.bounds.min.x + physicsRandom() * (b.bounds.max.x - b.bounds.min.x);
+        const y = b.bounds.min.y + physicsRandom() * (b.bounds.max.y - b.bounds.min.y);
         const d = Bodies.circle(x, y, r, {
             restitution: 0.15,
             friction: 0.002,
@@ -542,7 +543,7 @@ export function shatter(b, from = null) {
         const dx = piece.position.x - at.x;
         const dy = piece.position.y - at.y;
         const d = Math.hypot(dx, dy) || 1;
-        const kick = 0.8 + Math.random() * 1.6;
+        const kick = 0.8 + physicsRandom() * 1.6;
         Body.setVelocity(piece, { x: piece.velocity.x + (dx / d) * kick, y: piece.velocity.y + (dy / d) * kick });
         const size = Math.max(piece.bounds.max.x - piece.bounds.min.x, piece.bounds.max.y - piece.bounds.min.y);
         if (size < SHARD_SIZE) piece.customMeta.shard = true;
@@ -668,7 +669,7 @@ function touchLava(b, meta, mat, lava) {
     } else if (mat.melts) {
         meta.iceMelt = (meta.iceMelt || 0) + 0.004 * size;
         melting.add(b);
-        if (Math.random() < 0.04 && alive(lava)) {
+        if (physicsRandom() < 0.04 && alive(lava)) {
             // Now and then the drop freezes into stone on the ice
             const pebble = harden(lava);
             steam(pebble.position.x, pebble.position.y, 5);
@@ -710,7 +711,7 @@ function touchWater(b, meta, mat, water) {
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.
         meta.heat = heat - (meta.crust ? CRUST_COOLS : 0.15 / thermalMass(b));
         steam(water.position.x, water.position.y, 2);
-        if (meta.crust || Math.random() < 0.3) consumeBodies([water], false);
+        if (meta.crust || physicsRandom() < 0.3) consumeBodies([water], false);
     }
     if (mat.soaks && !(meta.wet >= 1)) meta.wet = Math.min(1, (meta.wet || 0) + 1 / dropsToDouse(b));
 }

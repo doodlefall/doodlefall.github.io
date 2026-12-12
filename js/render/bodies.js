@@ -8,7 +8,8 @@ import { surfaceSkin } from '../terrain/surfaces.js';
 import { horizonOf } from '../toys/holes/size.js';
 import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
-import { drawCrackFlash, drawFires, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
+import { drawFires } from './fire.js';
+import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -123,7 +124,7 @@ export function drawPhysicsBodies() {
         ctx.restore();
     }
 
-    // Flames on top of everything that burns
+    // Fire over everything that burns: one blaze, embers, smoke and sparks
     drawFires();
 }
 
