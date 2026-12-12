@@ -34,6 +34,12 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Document-Policy', 'js-profiling')
         super().end_headers()
 
+    def log_message(self, format, *args):
+        # Started without a console (pythonw, as scripts/play-dev.ps1 does) there is nowhere to log to: writing to
+        # it would fail every request before its answer is sent
+        if sys.stderr is not None:
+            super().log_message(format, *args)
+
     def from_localhost(self):
         # Only this machine's own pages: a page elsewhere can't name this server as its host
         host = (self.headers.get('Host') or '').rsplit(':', 1)[0]
