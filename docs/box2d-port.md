@@ -200,9 +200,8 @@ match the commit before to within the timer's 0.1 ms.
   Box2D bodies, the levels load. Re-tuning them is the owner's job in the editor, not part of the port.
 - [x] **Vendoring:** box2d3-wasm 7.0.1 `compat` is in `vendor/box2d3-wasm/` (147 KB JS + 680 KB wasm, each
   file checked against jsDelivr's SHA-256), with both MIT licences. `dev/engines.html` loads it from there.
-  `dev/serve.py` sends `.mjs` as JavaScript and `.wasm` as `application/wasm`. Still to check after the next
-  deploy: that Netlify sends `application/wasm` too. If it doesn't, the loader falls back to a slower start and
-  logs a warning.
+  `dev/serve.py` sends `.mjs` as JavaScript and `.wasm` as `application/wasm`. GitHub Pages sends
+  `application/wasm` too. A server that doesn't makes the loader fall back to a slower start and log a warning.
 
 Left on Matter for stage 1 to replace: `Engine.update` in the test benches (forgetting the last scene's
 contacts), and the reads of `Composite.allBodies`/`allConstraints`, which the wrapper's `Composite` keeps.
@@ -603,8 +602,7 @@ Made 2026-12-12.
   `check()` and `checkLevels()` use under `?engine=box2d`.
 - **Each push to `main` deploys.** Until stage 5 the default stayed Matter, so a half-done Box2D side never
   reached players unless they asked for it with the switch. From stage 5's first push, players get Box2D and
-  nothing else: with Matter deleted, the way back is a Netlify rollback (Deploys → an earlier deploy →
-  Publish deploy) or reverting the commits.
+  nothing else: with Matter deleted, the way back is reverting the commits.
 
 ## Rough size
 
