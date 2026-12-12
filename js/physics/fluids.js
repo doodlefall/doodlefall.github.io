@@ -41,7 +41,7 @@ export const FLUID_HINTS = {
     water: 'Puts fires out and soaks wood. Floats wood and ice.',
     sand: 'Heavy grains that pile up. Smothers fire.',
     acid: 'Runny. Eats metal fastest, fizzing hydrogen; paper, ice and balloons quickly; wood slowly, charring it black; coal and rubber hardly at all; glass and stone not at all. Each drop is used up by what it eats; water thins it and ash neutralises it.',
-    lava: 'Thick and heavy. Melts what it touches, sets wood alight, and turns to stone in water.',
+    lava: 'Thick and heavy. Melts what it touches and sets wood alight. A splash cools to stone in the open, a pool stays molten; water or acid turns it to stone at once.',
     ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
     oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
     powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap goes up in a flash; packed in a closed box it bangs. Wet, it won\'t light.'

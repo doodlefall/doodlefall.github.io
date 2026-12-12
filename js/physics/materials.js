@@ -164,7 +164,8 @@ export const MATERIALS = {
     ice: {
         tidal: 15,
         hint: 'Slippery and floats. Melts into water near heat, or in acid; a hard hit cracks it.',
-        label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.45, friction: 0.02, frictionStatic: 0.02,
+        label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.63, friction: 0.02, frictionStatic: 0.02, // (0.9 of
+        // water's, as real ice)
         restitution: 0.05, conduct: 0.3, specificHeat: 2.1, absorbs: 0.9,
         melts: 0.05, // (licence: it keeps in a warm room, and melts on anything hot, as on a pan over a fire)
         acid: 0.4, brittle: 15
@@ -233,8 +234,18 @@ const WET_BLOCKS = 0.15; // wetter than this (0 dry, 1 soaked), wood and TNT won
 const DRYING = 0.0015; // wetness lost per tick in the air: soaked wood is dry again in about 20 seconds
 const DRYING_HEAT = 0.015; // and per tick for each unit of heat: heat dries things, and drying cools them
 const FIRE_DRIES = 0.01; // wetness a fire boils off the thing it burns, per tick
-const LAVA_COOLS = 1 / 300; // per tick: a drop of lava on its own hardens into stone in about 10 seconds
-const LAVA_KEEPS = 2; // touching this many other drops (a pool, a stream), lava stays molten
+// Lava cools by how open it is and how big a body of lava it is part of (coolLava, poolLava):
+const LAVA_COOLS = 1 / 300; // per tick: a drop of lava on its own hardens into stone in about 10 seconds...
+const LAVA_KEEPS = 4; // ...one touching others cools less, by how many of this many it touches...
+const KEPT_COOLS = 0.1; // ...down to this share when it is surrounded: a splash or a small puddle sets in 15-30 s, its
+// thin edges first
+const LAVA_SHARES = 0.03; // share of the way to the mean of its body of lava a drop's heat goes a tick: a puddle cools
+// nearly as one, its edges first
+const POOL_KEEPS = 30; // drops (of 4.2 px): a body of lava this big (a pool, a flow) keeps molten and warms back up, as
+// a real pool does for hours under its crust (licence: no level lasts that long)
+const POOL_WARMS = LAVA_COOLS * 6; // a drop of such a pool warms back up this much a tick...
+const POOL_STIRS = 12; // ...and gives this many times as fast (spendLava): the pool turns over, and fresh lava keeps
+// coming to what it touches
 
 // The fire model (docs/fire-and-materials.md). Heat stores are in 40x40 blocks of wood (heat.js).
 // Through contact, by how much touches:
@@ -302,14 +313,28 @@ const LAVA_FUEL = 4; // ...wood and rubber four times as fast: an insulator's su
 const LAVA_METAL = 8; // ...metal eight times: it carries the heat in
 const LAVA_STONE = 1; // ...stone and glass as coal: dense rock
 const MOLTEN_TAKES = 0.5; // molten glass (glassworks.js) warms what it touches half as fast as lava, and only as hot as it is
+// What lava gives it gives up (spendLava): a drop has its heat, and sets once it has given it all (cool reaches 1)
+const LAVA_STORE = 0.07; // the heat a drop of 4.2 px gives before it sets, in 40x40 blocks of wood at heat 1 (it is
+// a thirtieth of a block, and rock holds about four times what wood does, more as it sets): twelve drops bring a
+// 40x40 block of metal to about 200 °C (all they have would take it to 400), a pool that keeps itself molten
+// (POOL_KEEPS) as hot as it is
+const LAVA_SPENT = 30; // s: it gives what it touches and what is near it at most its heat in this long: the lava's
+// own skin chills and holds the rest in (a splash on a cold stone slab sets in about 15 s, with what it loses to the
+// air). Through contact it gives a better conductor faster, by its conduct over stone's (LAVA_SKIN): metal 3.3 times
+// as fast, ice twice, wood a quarter as fast.
+// A thing takes the heat into all of itself only if it carries the heat in: a poor conductor warms only at its
+// surface, which is what lights (LAVA_FUEL) and melts: wood under lava is at 900 °C at once, at little cost to the
+// lava. The share of its store the heat goes into, by its conduct over stone's to the sixth: metal, ice and stone
+// 1, glass 0.09 (twelve drops on a 40x40 block melt its top), coal 0.001, wood 0.0004, paper and rubber 0.0001.
+const LAVA_SKIN = 0.15;
 // A good conductor takes up the heat of flames, plumes and hot things near it faster: its surface doesn't stay hot
 // and push the heat back, the heat runs inside. By its conduct over this (but never slower than an insulator): a pan
 // over a fire gets hot in seconds.
 const CONDUCTOR = 0.1;
 // Water and ice:
 const BOILS = 0.1; // water on a thing hotter than this (100 °C) boils away
-const ICE_LATENT = 0.3; // heat (over its melting point) that melts ice through: latent heat 334 J/g at 2.1 J/g·K is
-// about 0.16, slowed for the game
+const ICE_LATENT = 0.21; // heat (over its melting point) that melts ice through: latent heat 334 J/g at 2.1 J/g·K is
+// about 0.16, slowed for the game (a 40x40 block takes what it took when ice was lighter, 0.45: 0.3 then)
 
 export function materialOf(body) {
     const m = body && body.customMeta && body.customMeta.material;
@@ -700,17 +725,128 @@ function quench(lava, water) {
     steam(pebble.position.x, pebble.position.y, 5);
 }
 
-// Lava cools in the open. In a pool each drop is kept hot by the drops around it; a splash on its own, or
-// the thin edge of a puddle, hardens into stone.
-function coolLava(b, meta) {
-    const kept = (meta.near || 0) >= LAVA_KEEPS;
-    meta.near = 0;
-    if (kept) {
-        if (meta.cool > 0) meta.cool = Math.max(0, meta.cool - LAVA_COOLS * 3);
-        return;
+// A drop of acid meets lava: acid is mostly water, so it flashes off as steam with a puff of fumes, and the lava
+// hardens as it does under water
+const ACID_FUMES = 2; // (what acid gives off eating a drop's worth of wood: acid.js)
+function acidQuench(lava, acid) {
+    if (!alive(lava) || !alive(acid)) return;
+    const pebble = harden(lava, true);
+    consumeBodies([acid], false);
+    steam(pebble.position.x, pebble.position.y, 4);
+    emitGas('fumes', pebble.position.x, pebble.position.y, ACID_FUMES);
+}
+
+// ---- Lava's heat ------------------------------------------------------------------------------------
+// A drop of lava has its heat to give (LAVA_STORE, by its size): what it gives to what it touches or is near it
+// gives up (spendLava), and it loses some to the open air (coolLava). How far it has gone is its cool, 0 to 1: at 1
+// it sets into stone. The drops touching each other are one body of lava (a splash, a puddle, a pool): they share
+// their heat, so a puddle cools as one and the drops against something cold set first. A big body keeps molten.
+// Kept by place in the tick's list of bodies (slot), worked out afresh each tick.
+let lavaRoot = new Int32Array(1024); // the drop it is joined to, towards the root of its body of lava (union-find)
+let lavaGaveAt = new Float64Array(1024); // heat it has given what it touches this tick
+let lavaSizeAt = new Float64Array(1024); // (at a root) how big its body of lava is, in drops of 4.2 px
+let lavaSumAt = new Float64Array(1024); // (at a root) its drops' cool, by their size, all told
+let lavaOnAt = new Int32Array(1024); // (a loose thing) a drop of lava touching it, or -1
+
+function beginLava(n) {
+    if (lavaRoot.length < n) {
+        lavaRoot = new Int32Array(n * 2);
+        lavaGaveAt = new Float64Array(n * 2);
+        lavaSizeAt = new Float64Array(n * 2);
+        lavaSumAt = new Float64Array(n * 2);
+        lavaOnAt = new Int32Array(n * 2);
+    } else {
+        lavaGaveAt.fill(0, 0, n);
+        lavaSizeAt.fill(0, 0, n);
+        lavaSumAt.fill(0, 0, n);
     }
-    meta.cool = (meta.cool || 0) + LAVA_COOLS;
-    if (meta.cool >= 1) harden(b);
+    lavaOnAt.fill(-1, 0, n);
+    for (let i = 0; i < n; i++) lavaRoot[i] = i;
+}
+
+function lavaRootOf(i) {
+    while (lavaRoot[i] !== i) {
+        lavaRoot[i] = lavaRoot[lavaRoot[i]];
+        i = lavaRoot[i];
+    }
+    return i;
+}
+
+// Two drops of lava touch: one body of lava
+function joinLava(a, b) {
+    const sa = slotOf(a);
+    const sb = slotOf(b);
+    if (sa !== undefined && sb !== undefined) joinSlots(sa, sb);
+}
+
+function joinSlots(sa, sb) {
+    const ra = lavaRootOf(sa);
+    const rb = lavaRootOf(sb);
+    if (ra < rb) lavaRoot[rb] = ra;
+    else if (rb < ra) lavaRoot[ra] = rb;
+}
+
+// A drop of lava touches a loose thing: the lava all round it is one pool (a block in a pool doesn't cut it in
+// three). Not through fixed things: the puddles on a floor are each their own.
+function lavaAround(b, lava) {
+    const sb = slotOf(b);
+    const sl = slotOf(lava);
+    if (b.isStatic || sb === undefined || sl === undefined) return;
+    if (lavaOnAt[sb] < 0) lavaOnAt[sb] = sl;
+    else joinSlots(lavaOnAt[sb], sl);
+}
+
+// How big a drop of lava is, in drops of 4.2 px (the brush's at size 14), and the heat it has to give
+const lavaSize = lava => ((lava.circleRadius || 4.2) / 4.2) ** 2;
+const lavaStore = lava => LAVA_STORE * lavaSize(lava);
+
+// The share of a thing's heat store that lava's heat goes into, and how fast lava gives it heat through contact
+// (LAVA_SPENT, LAVA_SKIN)
+const skinOf = mat => Math.min(1, (mat.conduct / LAVA_SKIN) ** 6);
+const fluxOf = mat => Math.min(4, mat.conduct / LAVA_SKIN);
+
+// A drop of lava gives a thing of mat touching it heat (in 40x40 blocks of wood at heat 1): as much as it can this
+// tick, and no more than it has left. Returns what it gave; that much it has cooled.
+function spendLava(lava, want, mat) {
+    const slot = slotOf(lava);
+    if (slot === undefined || !(want > 0)) return 0;
+    const meta = lava.customMeta;
+    const store = lavaStore(lava);
+    const fast = (fluxOf(mat) * (meta.pooled ? POOL_STIRS : 1)) / LAVA_SPENT;
+    const room = Math.min(store * DT * fast - lavaGaveAt[slot], (1 - (meta.cool || 0)) * store);
+    const give = Math.max(0, Math.min(want, room));
+    lavaGaveAt[slot] += give;
+    meta.cool = (meta.cool || 0) + give / store;
+    return give;
+}
+
+// Before the drops of lava cool, each tick: how big each body of lava is and how far its drops have cooled
+function poolLava(all) {
+    for (let i = 0; i < all.length; i++) {
+        const meta = all[i].customMeta;
+        if (!meta || meta.consumed || meta.fluidKind !== 'lava') continue;
+        const root = lavaRootOf(i);
+        const size = lavaSize(all[i]);
+        lavaSizeAt[root] += size;
+        lavaSumAt[root] += (meta.cool || 0) * size;
+    }
+}
+
+// Lava cools in the open, by how open it is: a drop on its own sets in about 10 s, one in a puddle more slowly. A
+// drop shares its heat with its body of lava, so a puddle sets in 15-30 s, from its edges in; a pool, or a flow, big
+// enough (POOL_KEEPS) stays molten, and warms back up what it has given (a pool on a hot plate keeps it hot).
+function coolLava(b, meta, slot) {
+    const near = meta.near || 0;
+    meta.near = 0;
+    let cool = meta.cool || 0;
+    const root = lavaRootOf(slot);
+    const size = lavaSizeAt[root];
+    cool += (lavaSumAt[root] / size - cool) * LAVA_SHARES;
+    meta.pooled = size >= POOL_KEEPS;
+    if (meta.pooled) cool = Math.max(0, cool - POOL_WARMS);
+    else cool += LAVA_COOLS * Math.max(KEPT_COOLS, 1 - near / LAVA_KEEPS);
+    meta.cool = cool;
+    if (cool >= 1) harden(b);
 }
 
 // Acid melts ice, as salt does (fluids.js corrode): share of it melted just now. It goes to water as heat melts it,
@@ -960,11 +1096,49 @@ export function applyBalloonLift(bodies) {
     }
 }
 
-// Each lava drop touching a body, each tick: it draws the body towards lava's heat by the drop's share of what
-// the body holds, so a big thing takes longer. Lava lights coal by holding it hot, slowly. A drop of molten glass
-// does the same, as hot as it is (hot) and slower (take).
-function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
+const ICE_MELTS = 0.0004; // of the way to melting a 40x40 block of ice a tick, for each drop of lava on it: the drop
+// chills and crusts on the ice, which melts slowly under it, with steam
+const ICE_CRUSTS = 0.02; // the chance a tick that a drop of lava lying on ice sets into stone (in a second or two)...
+const ICE_KEEPS = 0.75; // ...and the share of the heat it still has that melts the ice under it: the rest boils the
+// melt off as steam (twelve drops on a 40x40 block melt it in about 4 s)
+const crustOnIce = new WeakMap(); // a pebble lava left on ice -> the ice: lava on it melts the ice through it
+
+// A drop of lava (or molten glass) lying on ice, or on the crust lava has left on it: the ice melts under it, slowly,
+// as the drop gives it heat. Now and then a drop of lava sets into stone there, in a hiss of steam, and the heat it
+// still had goes on melting the ice under it.
+function lavaOnIce(b, meta, mat, lava, take) {
     const size = Math.min(1, 1600 / Math.max(400, b.area));
+    const latent = ICE_LATENT * heatStoreOf(b, mat);
+    let melt = ICE_MELTS * size * take;
+    const spends = lava.customMeta.fluidKind === 'lava';
+    if (spends) melt = spendLava(lava, melt * latent, mat) / latent;
+    meta.iceMelt = (meta.iceMelt || 0) + melt;
+    melting.add(b);
+    if (spends && physicsRandom() < ICE_CRUSTS && alive(lava)) {
+        meta.iceMelt += (ICE_KEEPS * (1 - Math.min(1, lava.customMeta.cool || 0)) * lavaStore(lava)) / latent;
+        const pebble = harden(lava);
+        crustOnIce.set(pebble, b);
+        steam(pebble.position.x, pebble.position.y, 5);
+    }
+}
+
+// Each lava drop touching a body, each tick: it draws the body towards lava's heat by the drop's share of what
+// the body holds, so a big thing takes longer, and gives up what it gives (spendLava). Lava lights coal by holding
+// it hot, slowly. A drop of molten glass does the same, as hot as it is (hot) and slower (take); it cools by its own
+// rules (glassworks.js).
+function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
+    const spends = lava.customMeta.fluidKind === 'lava';
+    if (spends && crustOnIce.has(b)) {
+        const ice = crustOnIce.get(b);
+        const ib = ice.bounds;
+        const pb = b.bounds;
+        // (while it still lies on it)
+        if (alive(ice) && pb.max.x > ib.min.x - 2 && pb.min.x < ib.max.x + 2 && pb.max.y > ib.min.y - 2 && pb.min.y < ib.max.y + 2) {
+            lavaOnIce(ice, ice.customMeta, MATERIALS.ice, lava, take);
+            return;
+        }
+    }
+    if (spends) lavaAround(b, lava);
     feed(b, hot); // lava keeps a fire on it going, and lights what it touches as a flame would
     source(slotOf(b), hot, lava.position.x, lava.position.y);
     if (mat.pops) {
@@ -974,17 +1148,18 @@ function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
     } else if (mat.fuse) {
         lightFuse(b, mat.fuse);
     } else if (mat.melts) {
-        meta.iceMelt = (meta.iceMelt || 0) + 0.004 * size * take;
-        melting.add(b);
-        if (lava.customMeta.fluidKind === 'lava' && physicsRandom() < 0.04 && alive(lava)) {
-            // Now and then the drop freezes into stone on the ice
-            const pebble = harden(lava);
-            steam(pebble.position.x, pebble.position.y, 5);
-        }
+        lavaOnIce(b, meta, mat, lava, take);
     } else if (!burning.has(b)) {
         const rate = mat === MATERIALS.coal ? 1 : mat.ignite ? LAVA_FUEL : mat === MATERIALS.metal ? LAVA_METAL : LAVA_STONE;
         const heat = meta.heat || 0;
-        if (heat < hot) meta.heat = heat + (hot - heat) * Math.min(0.5, (LAVA_TAKE * rate * take) / heatStoreOf(b, mat));
+        if (heat < hot) {
+            let gain = (hot - heat) * Math.min(0.5, (LAVA_TAKE * rate * take) / heatStoreOf(b, mat));
+            if (spends) {
+                const store = heatStoreOf(b, mat) * skinOf(mat);
+                gain = spendLava(lava, gain * store, mat) / store;
+            }
+            meta.heat = heat + gain;
+        }
     }
 }
 
@@ -1274,11 +1449,14 @@ function touchPair(a, b, contact) {
     }
     if (!matA && !matB) {
         if (fa === 'lava' && fb === 'lava') {
-            // Drops of lava keep each other hot (coolLava)
+            // Drops of lava keep each other hot, and are one body of lava (coolLava)
             ma.near = (ma.near || 0) + 1;
             mb.near = (mb.near || 0) + 1;
+            joinLava(a, b);
         } else if (fa === 'lava' && fb === 'water') quench(a, b);
         else if (fa === 'water' && fb === 'lava') quench(b, a);
+        else if (fa === 'lava' && fb === 'acid') acidQuench(a, b);
+        else if (fa === 'acid' && fb === 'lava') acidQuench(b, a);
         else if (fa || fb) glassFluids(a, b, fa, fb); // molten glass, and sand in lava
         return;
     }
@@ -1339,6 +1517,18 @@ const fireAround = new Map(); // burning body -> the size of the fire it is part
 let radAt = new Float64Array(1024); // by place in targets: the heat coming in from fires across a gap, up their
 let hotAt = new Float64Array(1024); // plumes and from lava and hot things, and the hottest source
 let radTopAt = new Float64Array(1024);
+const shineTo = []; // what a drop of lava warms in a radiant pass (by place in targets), and by how much
+const shineK = [];
+
+// The share of the way to what shines on it a thing goes in a radiant pass: by how dark it is, how much of it is open
+// (what is buried in a pile sees little of the fire, and the hot air goes round it), its side over its heat store, and
+// faster for a conductor, which takes the heat in
+function radiantTake(t, mat) {
+    const slot = slotOf(t);
+    const open = slot === undefined ? 1 : openShare(t, slot);
+    const quick = Math.max(1, mat.conduct / CONDUCTOR);
+    return Math.min(0.5, (RADIANT_TAKE * mat.absorbs * quick * (mat.thin || 1) * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
+}
 
 function radiate(all) {
     targets.length = 0;
@@ -1429,10 +1619,13 @@ function radiate(all) {
         }
     }
     for (const src of hotSources) {
-        const heat = src.customMeta.fluidKind === 'lava' ? LAVA_HEAT : src.customMeta.heat;
+        const lava = src.customMeta.fluidKind === 'lava';
+        const heat = lava ? LAVA_HEAT : src.customMeta.heat;
         const sb = src.bounds;
         const count = gatherNear(sb.min.x - HOT_REACH, sb.min.y - HOT_REACH, sb.max.x + HOT_REACH, sb.max.y + HOT_REACH);
         const near = nearList;
+        let shone = 0;
+        let asked = 0;
         for (let n = 0; n < count; n++) {
             const j = near[n];
             const t = targets[j];
@@ -1441,10 +1634,34 @@ function radiate(all) {
             if (heat <= own) continue;
             const gap = gapWithin(src, t, HOT_REACH);
             if (gap === Infinity) continue;
-            hotAt[j] += (heat - own) * (1 - gap / HOT_REACH);
+            const k = (heat - own) * (1 - gap / HOT_REACH);
+            if (lava) {
+                // (what it would take, by the share of its store that warms: spendLava)
+                const mat = MATERIALS[t.customMeta.material];
+                const ask = k * radiantTake(t, mat) * heatStoreOf(t, mat) * skinOf(mat);
+                if (ask > 0) {
+                    shineTo[shone] = j;
+                    shineK[shone] = k;
+                    shone++;
+                    asked += ask;
+                }
+            } else hotAt[j] += k;
             if (heat > radTopAt[j]) radTopAt[j] = heat;
             // (lava or a red-hot thing is where it would light from; a merely warm one isn't)
             if (heat >= RED_HOT && mayCut(t)) source(slotOf(t), heat * (1 - gap / HOT_REACH), src.position.x, src.position.y);
+        }
+        if (shone > 0) {
+            // A drop of lava warms what is near it no faster than it can give (spendLava: what it gave what it touches
+            // this tick, it gives in each tick till the next pass), and gives up what it gives
+            const meta = src.customMeta;
+            const store = lavaStore(src);
+            const slot = slotOf(src);
+            const gave = slot === undefined ? 0 : lavaGaveAt[slot];
+            const fast = (meta.pooled ? POOL_STIRS : 1) / LAVA_SPENT;
+            const most = Math.min(RADIANT_EVERY * Math.max(0, store * DT * fast - gave), (1 - (meta.cool || 0)) * store);
+            const share = asked > most ? Math.max(0, most) / asked : 1;
+            for (let s = 0; s < shone; s++) hotAt[shineTo[s]] += shineK[s] * share;
+            meta.cool = (meta.cool || 0) + (asked * share) / store;
         }
     }
     for (let i = 0; i < targets.length; i++) {
@@ -1456,7 +1673,7 @@ function radiate(all) {
         // (what is buried in a pile sees little of the fire, and the hot air goes round it)
         const open = slot === undefined ? 1 : openShare(t, slot);
         const quick = Math.max(1, mat.conduct / CONDUCTOR); // (a conductor takes the heat in)
-        const take = Math.min(0.5, (RADIANT_TAKE * mat.absorbs * quick * (mat.thin || 1) * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
+        const take = radiantTake(t, mat);
         const own = meta.heat || 0;
         // (at most RADIANT_CAP, and that only through its open surface: half buried, it sees half as much of a fire
         // however big the fire is)
@@ -1518,6 +1735,7 @@ export function stepMaterials() {
     upNow = upward();
     tickNow = state.stepCounter / TICK;
     beginScratch(all);
+    beginLava(all.length);
     beginRemainsTick();
     if ((state.stepCounter / TICK) % STATIC_LINK_EVERY === 0 || staticStale) {
         staticLinks = findStaticLinks(all);
@@ -1587,12 +1805,13 @@ export function stepMaterials() {
     // Thresholds: whatever has cooked long enough catches fire; whatever got hot enough lights its fuse, melts
     // or pops. Wet things dry first, things cool to the air, and lava on its own cools.
     if ((state.stepCounter / TICK) % FOOTING_EVERY === 0) settleCrust(all);
+    poolLava(all);
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const meta = b.customMeta;
         if (!meta || meta.consumed) continue;
         if (meta.fluidKind === 'lava') {
-            coolLava(b, meta);
+            coolLava(b, meta, i);
             continue;
         }
         if (meta.fluidKind === 'ash') {
@@ -1760,7 +1979,10 @@ export function restoreMaterialSnapshot(snap) {
     // Lava is as far cooled as it was then: a drop that has hardened since is molten again
     for (let i = 0; i < all.length; i++) {
         const meta = all[i].customMeta;
-        if (meta && meta.fluidKind === 'lava') meta.cool = 0;
+        if (meta && meta.fluidKind === 'lava') {
+            meta.cool = 0;
+            meta.pooled = false;
+        }
     }
     snap.lava.forEach((b, d) => {
         const meta = b.customMeta;
@@ -1844,6 +2066,7 @@ export function resetMaterialState(bodies) {
         meta.wet = 0;
         meta.smother = 0;
         meta.cool = 0;
+        meta.pooled = false;
         meta.shocked = 0;
     });
     resetGlass(bodies);
@@ -1853,7 +2076,7 @@ export function resetMaterialState(bodies) {
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
+    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
 // (fuels.js: drops of fuel, and rubber softening and dripping tar)

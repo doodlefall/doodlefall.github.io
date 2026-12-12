@@ -240,8 +240,9 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made
   of a material react their own way (see Materials). Acid bites as it splashes and goes on eating, more slowly,
   whatever it lies against, a fixed wooden or metal piece included. Each drop is used up by what it eats, metal
-  fastest; water thins it by steps (the third drop of water leaves sour water) and ash neutralises it with a fizz. Lava left on
-  its own cools into stone.
+  fastest; water thins it by steps (the third drop of water leaves sour water) and ash neutralises it with a fizz. Lava cools
+  into stone in the open (a drop in about 10 s, a small puddle in 15–30 s); a pool or flow of 30 drops or more
+  stays molten. Water or acid turns it to stone at once.
 - Water, acid, lava and sand pool into one lit surface, drawn at screen resolution: water clear and glossy, acid
   glowing and bubbling, lava orange under a dark crust with embers, sand matte with grains in it. The graphics
   card draws it (WebGL); a browser without WebGL gets the same surface, worked out more slowly. Low graphics
@@ -384,8 +385,8 @@ on metal gives off hydrogen instead, which pops with a flash when it meets fire 
 | 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid eats it slowly; acid eats it fastest, fizzing hydrogen, and is used up quickly |
 | ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; its cracks glow and it pops, throwing sparks that can light dry fuel; water puts it out, but it relights easily; acid barely touches it |
 | ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit; acid barely touches it |
-| 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks; acid melts it into water |
-| 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water; loose glass softens in lava and melts into molten glass, as sand does: molten glass glows, flows thickly, lights what it touches and sets into glass beads as it cools, and water cracks it into shards |
+| 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it hisses, mostly sets into stone and melts it slowly (twelve drops take a 40×40 block in about 4 s); a hard hit cracks it into chunks; acid melts it into water |
+| 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water; loose glass softens in lava and melts into molten glass, as sand does: molten glass glows, flows thickly, lights what it touches and sets into glass beads as it cools, and water or acid cracks it into shards |
 | 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline; acid barely touches it |
 | 🪨 Stone | heavy | never burns, and holds heat long; hot (over 350 °C), water cracks it into pieces |
 | 📜 Paper | very light | a spark lights it (about 230 °C); burns in seconds with tall flames into ash flakes, so a stroke of it is a fuse; wet, it won't light and tears under its own weight; acid eats it quickly |
@@ -401,8 +402,10 @@ it goes off just from being dropped.
 Water puts fires out, and a bigger fire takes more of it: each drop boils off and beats the fire down a
 little, while the fire dries itself again. Water soaks wood and TNT (they turn darker), and soaked they won't
 light until they have dried, slowly in the air and fast near heat. Sand smothers a fire once enough grains
-lie on it. Lava meeting water leaves a pebble of dark stone, and so does a splash of lava left on its own
-after about ten seconds: only a pool, where the drops keep each other hot, stays molten. Water on a still
+lie on it. Lava meeting water leaves a pebble of dark stone, and so does lava left in the open: a drop
+after about ten seconds, a small puddle after 15–30 s. A pool of 30 drops or more stays molten. Lava has only so
+much heat: what it warms cools it, so a splash takes a metal block to about 200 °C, while a pool makes it glow.
+Acid on lava hardens it too, with a puff of fumes. Water on a still
 pool of lava in a fixed basin sets its top into a crust of rock that stays where it is, hot enough to boil off
 the water that follows: a road over the lava. The crust stays put only while something holds it up: when the
 lava runs out from under it, its basin goes, or a black hole pulls at it harder than gravity, it is loose

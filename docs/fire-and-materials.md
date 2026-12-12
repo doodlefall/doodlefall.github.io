@@ -45,7 +45,7 @@ The fire is all or nothing, and why:
 | Metal | Never burns. Glows dull red at about 550 °C, orange at 900, yellow-white at 1,200. Steel has lost half its strength by 600 °C, so beams sag and joints give. Carries heat far. Water on it hisses into steam. | Carries heat, glows, never burns. | Glow by temperature in those colours. Red-hot metal weakens: the joints on it break under less. A burst of steam when water hits it. |
 | Stone | Takes a long time to heat and holds the heat; cracks when hot stone meets cold water (miners split rock that way). | Barely heats. | Warms slowly and stays hot, warming what is near it for a long time. Hot stone hit by water cracks (the `cells` breaking style). |
 | Glass | Softens and glows around 700 °C, melts near 1,000 °C. Cracks when heated or cooled unevenly. | Hot glass cracks when water hits it. | Near lava: glows, softens and melts into drops that harden into glass beads. |
-| Ice | Melts at 0 °C; water on something hot boils away. | Melts into water, steam on hot things. | As now; drips more as it melts. |
+| Ice | Melts at 0 °C; water on something hot boils away. | Melts into water, steam on hot things; lava on it sets into stone and melts it in seconds. Weighs 0.9 of water. | As now; drips more as it melts. |
 | Sand | Smothers fire. Melts only above 1,700 °C, hotter than lava. | Smothers fire. | As now. (Lava turning sand to glass would be game licence, not real: only if you want it.) |
 | TNT | Lit in the open it burns; a shock or a fuse sets it off. | A fuse from heat, a knock sets it off. | As now. |
 | Balloon | Heat expands the air inside and it bursts; latex burns. | Pops when hot. | As now. |
@@ -146,6 +146,10 @@ from the real thing. "Licence" marks where the game bends the real thing to be f
 | Molten glass | liquid (remains of sand or glass in lava) | Glows orange, flows slowly, and sets into glass beads and lumps as it cools. Water on it cracks it. Licence: sand really melts at about 1,700 °C, hotter than lava. | Sand to glass. |
 | Slag | grains (remains) | What acid leaves when it eats something: a grey-green residue. A little of it stays where the body was. | Acid's remains. |
 | Gas | rises (from reactions) | Rises against gravity, gathers under ceilings and in upturned cups, spreads and thins out. Four kinds: **steam** (from boiling water; it turns back into water drops on cold things, so rain can drip off a ceiling), **smoke** (from fire: black, grey or white), **fumes** (from acid, harmless, green-yellow), **hydrogen** (from acid on metal: invisible but for a shimmer, and it burns with a pop and a flash when fire reaches it). | Acid turning matter into gas; and steam that falls again as water. |
+
+Lava, then: a drop has a heat store and pays for what it warms, so a splash takes a metal block to about 200 °C and a
+pool makes it glow; puddles set in 15–30 s, pools of 30 drops or more stay molten; acid quenches lava and molten
+glass as water does, with fumes.
 
 Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag. How fast, by
 material: metal fastest (fizzing hydrogen, and using the acid up fastest), then paper, ice (into water) and balloons

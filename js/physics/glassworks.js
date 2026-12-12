@@ -15,7 +15,8 @@
 //   something cold, a drop cools in seconds. Below 0.6 it sets, with the drops beside it that are nearly as cool: one
 //   drop makes a bead, a few a small lump, a body of glass that glows dull red until it has cooled. It warms and lights what it touches as lava does, but only as hot
 //   as it still is, and half as fast (materials.js touchLava). Fresh from the lava it keeps lava and glass molten as
-//   lava does; cooler, it sets on them. Water on it sets it at once into a cracked shard, with a hiss and steam.
+//   lava does; cooler, it sets on them. Water on it sets it at once into a cracked shard, with a hiss and steam;
+//   acid too, as it is mostly water, with a puff of fumes.
 // - Caps: 200 drops of molten glass, 80 beads and shards. With the drops at their cap, sand and glass wait to melt;
 //   with the beads at theirs, a drop that sets goes into the glass around it (it is taken away).
 // What is made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
@@ -29,6 +30,7 @@ import { bodyTime } from './body-utils.js';
 import { scaleBody } from './burning.js';
 import { makeFluidDrop } from './fluids.js';
 import { BREAK_STYLES, attachRough, centroidOf, polyArea } from './fracture.js';
+import { emitGas } from './gas.js';
 import { DT, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, steam } from './materials.js';
 import { physicsRandom } from './random.js';
@@ -43,6 +45,7 @@ const JOINS = 0.15; // the drops beside one that sets join it when they are this
 const BEAD_MOST = 6; // ...this many drops to a lump at most
 const COOLS = 0.0025; // heat lost a tick in the open: a drop on its own sets in about 7 s
 const POOL_KEEPS = 0.3; // a drop touching two or more others cools this share as fast: a puddle stays molten longer
+const ACID_FUMES = 2; // fumes a drop of acid gives off on it (as on lava: materials.js acidQuench)
 const CHILL = 0.002; // heat lost a tick to each colder thing it touches, by how much colder: a drop on cold stone
 // sets in about 4 s, and a puddle on it from the bottom up
 const LAVA_WARMS = 0.03; // heat a tick from each drop of lava it touches, up to lava's heat: on a pool it stays molten
@@ -122,8 +125,9 @@ function moltenMeets(drop, other, kind) {
         m.heat = Math.min(MOLTEN_HEAT, heatOf(m) + LAVA_WARMS);
         // (and molten glass as hot as lava keeps it molten as the lava around it would: materials.js coolLava)
         if (m.heat >= LAVA_KEPT) other.customMeta.near = (other.customMeta.near || 0) + 1;
-    } else if (kind === 'water') {
-        quench(drop, other);
+    } else if (kind === 'water' || kind === 'acid') {
+        // (acid is mostly water: it flashes off as steam, with a puff of fumes)
+        quench(drop, other, kind === 'acid');
     } else if (kind === 'sand') {
         if (heatOf(m) >= LAVA_KEPT) sandInLava(other);
     } else if (!kind) {
@@ -287,7 +291,7 @@ function asGlass(body, heat, shard = false) {
 
 // Water on molten glass: the drop sets at once and cracks, a jagged shard of glass, still hot inside; the water
 // boils off it
-function quench(drop, water) {
+function quench(drop, water, acid = false) {
     if (!live(drop) || !live(water)) return;
     const r = drop.circleRadius;
     const points = [];
@@ -307,6 +311,7 @@ function quench(drop, water) {
     worldAdd(shard);
     burstSparks(shard.position.x, shard.position.y, 3, ['#fde68a', '#e0f2fe'], 1.5);
     steam(shard.position.x, shard.position.y, 3);
+    if (acid) emitGas('fumes', shard.position.x, shard.position.y, ACID_FUMES);
 }
 
 // The points' convex hull, in order round it (monotone chain)
