@@ -6,25 +6,21 @@
 //   soft), and a black hole tears hot metal from further out (toys/wells.js). It cools fast in water.
 // - Stone cracks when it is hot and water hits it (thermal shock): enough drops at once split it into pieces
 //   (fracture.js cells), with a crack and sparks. A big piece, still hot, can crack again.
-// - Coal spits as it burns: now and then a pop throws a spark. A spark is drawn (render/sparks.js) and moves
-//   nothing, but one that lands on dry fuel is a little heat on it: enough to light paper, where it lands.
+// - (Coal spits as it burns: now and then a pop throws a spark. Sparks are physics/sparks.js's.)
 // - Paper soaks water: wet, it keeps a small share of its strength, so it tears under its own weight where it
 //   spans a gap, under a load and from a light blow, and joints on it stretch. (Wet, it won't light: materials.js.)
 // Everything that moves things or warms them draws on physicsRandom, so the fire lab's scenes repeat.
 import { playBurst, playFxNote } from '../audio/audio.js';
-import { Body, Composite, Constraint, engine, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { burstSparks, consumeBodies } from '../toys/common.js';
+import { burstSparks } from '../toys/common.js';
 import { FIRM_HERTZ, tuneJoint } from './box2d/joints.js';
-import { along, cutAcross, frontCut, mayCut, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
+import { along, cutAcross, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
 import { fractureBody } from './fracture.js';
-import { DT, heatStoreOf, thicknessOf, upward } from './heat.js';
+import { thicknessOf, upward } from './heat.js';
 import { MATERIALS, applyMaterial, steam } from './materials.js';
 import { pointInBody } from './queries.js';
 import { physicsRandom } from './random.js';
-
-const TICK = 2; // physics steps a materials tick stands for
-const WET = 0.15; // wetter than this, a thing won't light (materials.js WET_BLOCKS)
 
 // ---- Strength in heat and water ----------------------------------------------------------------------------
 // Steel's strength by temperature, as a share of its strength cold: [heat, share] (heat 1 is about 1,000 °C; the
@@ -222,113 +218,16 @@ function crackStones() {
     cracking.clear();
 }
 
-// ---- Coal spits sparks ---------------------------------------------------------------------------------------
-const SPIT_RATE = 0.12; // pops a second from a lump of coal burning in the open (fewer as it smoulders)
-const SPARKS_MOST = 24;
-const SPARK_LIFE = 40; // ticks a spark flies at most
-const SPARK_DRAG = 0.97; // share of its speed it keeps a tick
-const SPARK_HEAT = 0.9; // a spark is about 900 °C...
-const SPARK_TAKE = 0.02; // ...and warms a 40x40 block of wood by this share of the way to that: nothing much,
-const SPARK_MOST = 0.6; // but a thin scrap of paper by up to this, which lights it
-const FRONT_PIECE = 24; // px: the piece of a long thing a spark lands on (burning.js FRONT_PIECE_MIN)
-const sparks = []; // { x, y, vx, vy (px a step), age, life (ticks), from (the coal it came from) }
-const STEP_S = 1 / 60;
-
-export function solidSparks() {
-    return sparks;
-}
-
-export function clearSparks() {
-    sparks.length = 0;
+// ---- Clearing ----------------------------------------------------------------------------------------------------
+// (a level's Retry, a cleared canvas, Rewind: materials.js)
+export function clearSolids() {
     cracking.clear();
 }
 
-// A burning lump of coal, each tick: now and then it pops and throws a spark
-export function spit(b, meta) {
-    if (physicsRandom() >= SPIT_RATE * DT * (meta.fireStrength || 0) || sparks.length >= SPARKS_MOST) return;
-    const up = upward();
-    const ux = up ? (up.vertical ? 0 : up.up) : 0;
-    const uy = up ? (up.vertical ? up.up : 0) : -1;
-    const bb = b.bounds;
-    const half = (Math.abs(uy) * (bb.max.y - bb.min.y) + Math.abs(ux) * (bb.max.x - bb.min.x)) / 2;
-    const side = (physicsRandom() - 0.5) * 2 * half * 0.7;
-    const x = b.position.x + ux * half - uy * side;
-    const y = b.position.y + uy * half + ux * side;
-    const speed = 1.6 + 2.6 * physicsRandom();
-    const turn = (physicsRandom() - 0.5) * 1.8;
-    const c = Math.cos(turn), s = Math.sin(turn);
-    sparks.push({
-        x, y, vx: (ux * c - uy * s) * speed, vy: (ux * s + uy * c) * speed, age: 0,
-        life: SPARK_LIFE * (0.6 + 0.4 * physicsRandom()), from: b
-    });
-    meta.popAt = state.stepCounter; // (its cracks flare: render/char.js)
-    playBurst('pop');
-}
-
-// Sparks fly, fall and cool; one landing on dry fuel warms it a little, where it lands
-function stepSparks(all) {
-    if (sparks.length === 0) return;
-    const g = engine.gravity;
-    const ga = g.scale * 1000 * 1000 * STEP_S * STEP_S; // (px a step² for gravity 1)
-    const gx = g.x * ga;
-    const gy = g.y * ga;
-    let keep = 0;
-    for (let i = 0; i < sparks.length; i++) {
-        const s = sparks[i];
-        for (let k = 0; k < TICK; k++) {
-            s.vx = (s.vx + gx) * SPARK_DRAG;
-            s.vy = (s.vy + gy) * SPARK_DRAG;
-            s.x += s.vx;
-            s.y += s.vy;
-        }
-        s.age++;
-        const hit = landedOn(s, all);
-        if (hit) {
-            warm(hit, s);
-            continue;
-        }
-        if (s.age < s.life) sparks[keep++] = s;
-    }
-    sparks.length = keep;
-}
-
-function landedOn(s, all) {
-    for (let i = 0; i < all.length; i++) {
-        const b = all[i];
-        const meta = b.customMeta;
-        if (!meta || meta.consumed || meta.isFluid || (b === s.from && s.age < 8)) continue;
-        const bb = b.bounds;
-        if (s.x < bb.min.x || s.x > bb.max.x || s.y < bb.min.y || s.y > bb.max.y) continue;
-        if (pointInBody(b, s)) return b;
-    }
-    return null;
-}
-
-// A spark on dry fuel: a little heat. A long thing (a stroke of paper: a fuse) is cut where it lands when that
-// lights the piece there, so the fire runs from there (burning.js frontCut).
-function warm(b, s) {
-    const meta = b.customMeta;
-    const mat = meta.material ? MATERIALS[meta.material] : null;
-    if (!mat || !mat.burnTime || meta.burning || meta.wet > WET || mat.fuse) return;
-    const heat = meta.heat || 0;
-    if (heat >= SPARK_HEAT) return;
-    const takes = store => heat + (SPARK_HEAT - heat) * Math.min(SPARK_MOST, (SPARK_TAKE * (mat.catches || 1)) / store);
-    let target = b;
-    if (mayCut(b) && !b.isStatic) {
-        const thick = thicknessOf(b);
-        const piece = Math.min(b.area, Math.max(FRONT_PIECE, 2.5 * thick) * thick);
-        if (takes((heatStoreOf(b, mat) * piece) / b.area) > mat.ignite) {
-            target = frontCut(b, meta, mat, s, list => consumeBodies(list, true), false) || b;
-        }
-    }
-    target.customMeta.heat = takes(heatStoreOf(target, mat));
-}
-
 // ---- The tick's end ---------------------------------------------------------------------------------------------
-// After the materials step (materials.js): stones that cracked break, sparks fly, joints soften or firm up
+// After the materials step (materials.js): stones that cracked break, joints soften or firm up
 export function stepSolids(all, tick) {
     if (cracking.size > 0) crackStones();
-    stepSparks(all);
     if (tick % JOINTS_EVERY === 0) softenJoints();
 }
 

@@ -36,7 +36,8 @@ import {
 import { clearGas, emitGas, smokeFrom } from './gas.js';
 import { gapWithin } from './overlap.js';
 import { physicsRandom } from './random.js';
-import { clearSparks, quenchShock, solidTick, spit, stepSolids, wetBlow } from './solids.js';
+import { clearSolids, quenchShock, solidTick, stepSolids, wetBlow } from './solids.js';
+import { clearSparks, spit, stepSparks } from './sparks.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it           specificHeat: heat it holds by mass (J/g·K, real)
@@ -51,6 +52,8 @@ import { clearSparks, quenchShock, solidTick, spit, stepSolids, wetBlow } from '
 //   catches: how much faster than other things its surface warms from a fire touching or near it
 //   seals: burning, it melts over what it lies on, which gets no air to light until it has burnt away
 //   thin: how much faster than its size says it warms from a fire's glow and rising heat (a sheet of paper)
+//   tinder: how readily a spark that lands on it chars the spot it lies on into flame (sparkLands); none: a spark
+//     only warms it a little
 //   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
 //   brittle: impact energy that shatters a piece 12 px thick (thicker pieces take more)
 //   explodeImpact: impact energy that sets off a 36 px block of TNT (a bigger block takes more)
@@ -80,6 +83,7 @@ export const MATERIALS = {
         conduct: 0.04, specificHeat: 1.7, absorbs: 0.85,
         ignite: 0.3, // lights at about 300 °C
         cook: 2.4, // a 14 px stick lights in about a second in a strong fire, a log in about ten
+        tinder: 3, // a hot spark lights a twig, a few a stick; a log hardly notices them
         burnTime: 1.2, // a 12 px plank burns about 15 s in the open, a 30 px log about 40
         burnHeat: 1, // a wood fire burns at about 1,000 °C
         selfThick: 22, // sticks and planks burn on their own; a log needs others beside it
@@ -99,6 +103,7 @@ export const MATERIALS = {
         cook: 0.3, // ...almost at once: a 5 px sheet in a tenth of a second in a flame, from a spark
         catches: 6, // its thin edge warms at once where a flame touches it
         thin: 12, // a sheet: the heat that reaches its faces warms it through, so a candle's flame lights it
+        tinder: 3, // and a spark lights it
         burnTime: 0.3, // a 5 px sheet burns in about 2 s, a thick 14 px stroke in 4 to 6
         burnHeat: 0.9,
         shrinksTo: 0.08, // it curls, blackens and burns almost all away...
@@ -144,6 +149,7 @@ export const MATERIALS = {
         ignite: 0.3, // about 300-350 °C, as wood...
         cook: 0.8, // ...and it has no gases to drive off first: a 10 px ember lights in half a second in a fire
         catches: 4, // its rough, porous surface glows at once where a flame touches it
+        tinder: 2, // and where a spark lands: a hot one lights a small ember
         burnTime: 6, // it glows on, longer than coal for its thickness (a heap's embers about as long as its coal: a
         // pile is out 2-3 minutes after it lit); its last embers go out unburnt once the bed around them has burnt
         // down (selfThick), and the charcoal they leave can be lit again
@@ -765,6 +771,35 @@ export function heatBody(b, amount) {
     addHeat(b, amount);
 }
 
+// ---- Sparks (physics/sparks.js) --------------------------------------------------------------------------
+// A spark is a glowing grain of heat. Landing on a thing that burns, it warms it a little, by its heat store (as a
+// small hot thing touching it would: a scrap of paper, not a log), and chars the spot it lies on for as long as it
+// glows there: cook, by how readily the material takes a spark (tinder) and how much hotter than its lighting point
+// the spark is. A thing lights once it has its share (cookShare: more for a thicker thing): paper from one spark, a
+// twig or a small ember of charcoal from a hot one, a stick from a few landing close together in time (what a thing
+// has cooked fades while it is cool: COOK_FADES), a log hardly ever; coal and rubber not at all, wet things never.
+// A long thing lights at the spot (burning.js frontCut). Returns true when it lit, false when it didn't, null when b
+// doesn't burn.
+const SPARK_STORE = 0.02; // the heat a spark holds, in 40x40 blocks of wood at heat 1
+const SPARK_GLOW = 0.4; // s: how long a spark chars the spot it lands on
+export function sparkLands(b, heat, at) {
+    const meta = b.customMeta;
+    const mat = meta.material ? MATERIALS[meta.material] : null;
+    if (!mat || !mat.burnTime || mat.fuse || meta.terrain || burning.has(b)) return null;
+    const own = meta.heat || 0;
+    if (heat > own) meta.heat = own + (heat - own) * Math.min(0.5, SPARK_STORE / heatStoreOf(b, mat));
+    if (!mat.tinder || meta.wet > WET_BLOCKS || heat <= mat.ignite) return false;
+    meta.cook = (meta.cook || 0) + (heat - mat.ignite) * SPARK_GLOW * mat.tinder * bodyTime(b);
+    if (meta.cook < cookShare(b, mat)) return false;
+    ignite(b, mat, at);
+    return true;
+}
+
+// A spark landing on a drop of fuel (fuels.js decides): true when it lit it
+export function sparkOnDrop(d, heat) {
+    return fuel && fuel.spark ? fuel.spark(d, heat) : false;
+}
+
 export function lightFuseOf(b, steps) {
     if (materialOf(b) && materialOf(b).fuse) lightFuse(b, steps);
 }
@@ -846,7 +881,8 @@ export function blastHits(b, falloff, heat, pt) {
 // ---- Drops of fuel (physics/fuels.js) ------------------------------------------------------------------
 // fuels.js sets these, so the two modules don't import each other: touch(a, b, contact) for two things touching
 // where one is a drop of fuel; step(all, tick, up) once a tick; fires(), the burning drops (a Set); blast(drop,
-// falloff, heat); snapshot(), restore(snap, all) and reset(bodies) for Rewind and Retry
+// falloff, heat); spark(drop, heat), a spark landing on a drop (true: it lit it); snapshot(), restore(snap, all) and
+// reset(bodies) for Rewind and Retry
 let fuel = null;
 
 export function setFuelHooks(hooks) {
@@ -1550,7 +1586,7 @@ export function stepMaterials() {
             continue;
         }
         if (meta.fluidKind === 'ash') {
-            ageAsh(b, meta, ashPlume, tickNow);
+            ageAsh(b, meta, plumeHere, tickNow);
             continue;
         }
         if (glassTick(b, meta)) continue; // molten glass cools and sets, sand melts (glassworks.js)
@@ -1633,14 +1669,16 @@ export function stepMaterials() {
             if (explode && alive(b)) explode(b);
         });
     }
-    stepSolids(all, tickNow); // (stones crack, sparks fly, joints on hot metal soften)
+    stepSolids(all, tickNow); // (stones crack, joints on hot metal soften)
+    stepSparks(all, upNow, plumeHere); // (fires throw sparks, sparks fly and land: physics/sparks.js)
     flushRemains(takeAway);
     processMaterialEvents();
     slotsLive = false; // (nothing kept from tick to tick)
 }
 
-// How strongly a fire's plume rises at (x, y), for ash (burning.js ageAsh), and which way its middle is (out.side)
-function ashPlume(x, y, out) {
+// How strongly a fire's plume rises at (x, y), for ash (burning.js ageAsh) and sparks (physics/sparks.js), and which
+// way its middle is (out.side)
+function plumeHere(x, y, out = null) {
     return plumeAt(x, y, upNow, PLUME, CELL_FULL, out);
 }
 
@@ -1703,6 +1741,7 @@ export function materialSnapshot() {
 
 export function restoreMaterialSnapshot(snap) {
     clearSparks();
+    clearSolids();
     burning.clear();
     fuses.clear();
     melting.clear();
@@ -1766,6 +1805,7 @@ export function restoreMaterialSnapshot(snap) {
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)
 export function resetMaterialState(bodies) {
     clearSparks();
+    clearSolids();
     burning.clear();
     fuses.clear();
     melting.clear();

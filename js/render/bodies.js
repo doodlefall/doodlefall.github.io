@@ -131,7 +131,7 @@ export function drawPhysicsBodies() {
     // Gas (steam, smoke, fumes, hydrogen), then fire over everything that burns: one blaze, embers and sparks
     drawGas();
     drawFires();
-    drawSparks(); // (coal's sparks: physics/solids.js)
+    drawSparks(); // (fires' embers and coal's sparks: physics/sparks.js)
 }
 
 // How far a body is drawn out by the nearest black hole: null when it isn't close to one

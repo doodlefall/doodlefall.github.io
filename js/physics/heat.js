@@ -251,7 +251,7 @@ export function boxGap(x0, y0, x1, y1, bb) {
 // size is how much of it burns: the area of its bodies, each by how strongly it burns (fireSize). Returns the
 // cells: { size, heat (the cell's bodies' heat, by their size), x0, y0, x1, y1 (their bounds), fire (the size of
 // the whole fire the cell is part of) }, and sets around (a Map) to each burning body's fire's size.
-const FIRE_CELL = 40; // px
+export const FIRE_CELL = 40; // px (plumeAt is the same all over a cell: physics/sparks.js keeps it by the cell)
 const fireCells = new Map();
 const cellList = [];
 
@@ -314,6 +314,13 @@ export function gatherFires(burning, around) {
 // The cells gatherFires found last (none once there are no fires): fires warm drops of fuel by them (fuels.js)
 export function lastFireCells() {
     return cellList;
+}
+
+// Does fire burn in the cell right above c (against gravity; up: upward())? Sparks fly from the top of a fire
+// (physics/sparks.js).
+export function fireCellAbove(c, up) {
+    const n = up.vertical ? fireCells.get(keyOf(c.cx, c.cy + up.up)) : fireCells.get(keyOf(c.cx + up.up, c.cy));
+    return !!(n && n.size > 0);
 }
 
 // No fires any more: plumeAt finds none

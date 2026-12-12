@@ -211,7 +211,14 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   fire or anything at 0.5); acid shrinks what it eats to a fifth, then it goes, and leaves slag (at most 160
   grains); fire.js no longer draws smoke of its own): paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,
   hydrogen); acid that fizzes into gas and leaves slag.
-- [ ] **Stage 5: smoke, embers and sound** (sound done 2026-12-12, `js/audio/fire-sound.js`: the crackle grows with
+- [x] **Stage 5: smoke, embers and sound** (sparks done 2026-12-12, `sparks.js`: a fire of more than 1,500 px²
+  throws embers from the top of its flames at (√size − √1,500)/4 a second, at most 64 in the air with coal's pops;
+  they rise in the plume, drift, glow 2 to 5 s and die, and stop at what they hit, ceilings included; a landing heats
+  the spot by the material's tinder (paper and wood 3, charcoal 2), so paper, gunpowder and oil light from one
+  spark, kindling and charcoal from a hot one or several, and logs, coal and rubber barely warm; the biggest piles'
+  sparks land up to about 460 px away; 3–4% more time a step on the biggest scenes. Left: sparks don't pop
+  balloons or light tar drops, Rewind and saves drop them, and the plume isn't blocked by what is over it. Sound
+  done the same day, `js/audio/fire-sound.js`: the crackle grows with
   the square root of what burns, pops from wood and coal at most 3 a second, a roar from 4,000 to 30,000 px²
   burning, a sizzle that follows the steam; about 0.02 ms a frame; the note on lighting plays only when a fire
   starts from nothing): sparks in the plume that can start new fires, smoke as gas, crackle

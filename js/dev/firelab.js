@@ -23,7 +23,9 @@
 // (each step), when the flames were over (the last step wood or rubber burned) and where the fire was (the
 // burning bodies' x span, each second: a fire front runs along a plank). Gas (stages 4 and 5, physics/gas.js): how
 // much of each kind there is each second and at most, slag grains at most, drops made from steam, hydrogen pops,
-// and what the gas costs a physics step, in the second with the most gas and at worst.
+// and what the gas costs a physics step, in the second with the most gas and at worst. Sparks (stage 5,
+// physics/sparks.js): how many were thrown, landed, landed on fuel and lit it, the most in the air at once, and the
+// highest and farthest one flew from where it was thrown.
 //
 // check() compares fingerprints (every body's position, angle, speed, heat, fire, wetness, to the last bit,
 // every 10 s) against dev/lab/firebaseline.json, through dev/serve.py (POST /__out/<name>, GET /__lab/<name>).
@@ -37,6 +39,7 @@ import { gasStats, gasTotals } from '../physics/gas.js';
 import { burningDropCounts } from '../physics/fuels.js';
 import { MATERIALS, applyMaterial, burningBodies, burningDrops, heatBody } from '../physics/materials.js';
 import { seedPhysicsRandom } from '../physics/random.js';
+import { sparkStats } from '../physics/sparks.js';
 import { menuDemoRunning, startMenuDemo, stopMenuDemo } from '../scene/demo.js';
 import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene } from '../scene/serialize.js';
@@ -881,6 +884,60 @@ export const SCENES = {
             });
             return { events: [pour(1), pour(2), pour(3)], watch: { plank } };
         }
+    },
+
+    // ---- sparks (stage 5, physics/sparks.js): a big fire's embers ride its plume and can start fires across a gap ----
+    'sparks-campfire': {
+        about: 'the campfire (two logs leaning on a flat log over a bed of coal), its three logs lit; a paper sheet (80 px, 4 '
+            + 'thick) on a fixed stone post (40x94) 60 px to the side of the coal bed, as high as the logs\' tops',
+        build() {
+            heap(800, FLOOR, 12, 2, 16, 'coal');
+            const logs = [box(800, 853, 160, 18, 'wood'), box(768, 811, 90, 16, 'wood', false, -Math.PI / 4), box(832, 811, 90, 16, 'wood', false, Math.PI / 4)];
+            box(996, FLOOR - 47, 40, 94, 'stone', true);
+            const sheet = stroke([[956, FLOOR - 96], [1036, FLOOR - 96]], 4, 'paper');
+            return { events: [{ at: 1, what: 'heatBody(each of the three logs, 1.5)', run: () => logs.forEach(b => light(b)) }], watch: { sheet } };
+        }
+    },
+    'sparks-powder': {
+        about: 'a big wood fire (a 6x5 heap of 20 px blocks), all of it lit; a trail of gunpowder (2 grains deep, 300 px long) '
+            + 'on the floor, its end 100 px from the heap',
+        build() {
+            const fire = heap(800, FLOOR, 6, 5, 20, 'wood');
+            drops(960 + POWDER_R, FLOOR - POWDER_R, 76, 'powder', 38, POWDER_R);
+            return { events: [{ at: 1, what: 'heatBody(every block of the heap, 1.5)', run: () => fire.forEach(b => light(b)) }] };
+        }
+    },
+    'sparks-kindling': {
+        about: 'the same big fire, all of it lit; kindling (a 3x2 heap of 12 px sticks) 80 px to its left; 80 px to its right a log (120x30) '
+            + 'with a rubber block and a coal lump (24 px) on it',
+        build() {
+            const fire = heap(800, FLOOR, 6, 5, 20, 'wood');
+            const kindling = kindlingAt(660);
+            const log = box(1000, FLOOR - 15, 120, 30, 'wood');
+            const rubber = box(970, FLOOR - 42, 24, 24, 'rubber');
+            const coal = box(1030, FLOOR - 42, 24, 24, 'coal');
+            return {
+                events: [{ at: 1, what: 'heatBody(every block of the heap, 1.5)', run: () => fire.forEach(b => light(b)) }],
+                watch: { kindling: kindling[4], log, rubber, coal }
+            };
+        }
+    },
+    'sparks-small': {
+        about: 'a small wood fire (a 2x2 heap of 20 px blocks) lit at its foot; a paper sheet (80 px, 4 thick) on the floor '
+            + '80 px to its side: it must not light',
+        build() {
+            const fire = heap(800, FLOOR, 2, 2, 20, 'wood');
+            const sheet = stroke([[900, FLOOR - 2], [980, FLOOR - 2]], 4, 'paper');
+            return { events: [{ at: 1, what: 'heatBody(both bottom blocks, 1.5)', run: () => fire.slice(0, 2).forEach(b => light(b)) }], watch: { sheet } };
+        }
+    },
+    'sparks-ceiling': {
+        about: 'the same big fire, all of it lit, under a fixed stone slab (400x20) 100 px over the heap: no spark gets higher than the slab',
+        build() {
+            const fire = heap(800, FLOOR, 6, 5, 20, 'wood');
+            box(800, FLOOR - 100 - 100 - 10, 400, 20, 'stone', true);
+            return { events: [{ at: 1, what: 'heatBody(every block of the heap, 1.5)', run: () => fire.forEach(b => light(b)) }] };
+        }
     }
 };
 
@@ -1095,6 +1152,7 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
     let gasMsSecond = gas0.ms;
     let gasPeak = null; // the second with the most gas: { t, total, msStep }
     let gasMsWorst = 0; // ms a step, the worst second
+    for (const k in sparkStats) if (typeof sparkStats[k] === 'number') sparkStats[k] = 0;
     status.scene = name;
 
     const sample = t => {
@@ -1239,6 +1297,8 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
             pops: gasStats.pops - gas0.pops,
             flashes: gasStats.flashes - gas0.flashes
         },
+        sparks: { thrown: sparkStats.thrown, fromFires: sparkStats.fromFires, landed: sparkStats.landed, onFuel: sparkStats.onFuel, lit: sparkStats.lit,
+            most: sparkStats.most, highest: Math.round(sparkStats.highest), farthest: Math.round(sparkStats.farthest) },
         msStep: r3(stepMs / steps),
         msStepMax: r2(stepMax),
         msFrame: frames > 0 ? r3(frameMs / frames) : null,
@@ -1293,6 +1353,8 @@ function row(s) {
                 + `${s.gas.slagMost ? `; slag most ${s.gas.slagMost}, now ${s.gas.slagNow}` : ''}${s.gas.drips ? `; drips ${s.gas.drips}` : ''}`
                 + `${s.gas.pops || s.gas.flashes ? `; pops ${s.gas.pops}, flashes ${s.gas.flashes}` : ''}`
             : '-',
+        sparks: s.sparks && s.sparks.thrown > 0 ? `${s.sparks.thrown} thrown (${s.sparks.fromFires} by fires), ${s.sparks.landed} landed, ${s.sparks.onFuel} on fuel, `
+            + `${s.sparks.lit} lit it; most ${s.sparks.most} at once, ${s.sparks.highest} px up, ${s.sparks.farthest} px off at most` : '-',
         msStep: s.msStep,
         msFrame: s.msFrame,
         watch

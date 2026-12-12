@@ -37,8 +37,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/physics/fuels.js`: drops of fuel: oil, gunpowder and tar warm, cook, light, burn down and go out drop by drop,
   and join the fires; rubber softening, dripping burning tar and melting into it.
 - `js/physics/solids.js`: metal, stone, coal and paper's own ways: hot metal and wet paper weaken (a beam gives
-  way under its load, joints on hot metal stretch), hot stone cracks in water, burning coal pops sparks.
-  `js/render/sparks.js` draws the sparks.
+  way under its load, joints on hot metal stretch), hot stone cracks in water.
+- `js/physics/sparks.js`: sparks. A fire big enough throws embers up its plume and burning coal pops; they fly,
+  cool and land, and one that lands on dry fuel can light it. `js/render/sparks.js` draws them.
 - `js/physics/glassworks.js`: sand and glass melting in lava, molten glass, its beads and the shards water cracks it into.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
@@ -364,6 +365,10 @@ water. Water landing on burning oil spits it up, and sand soaks in and smothers 
 along a trail like a fuse; a heap goes up in a flash, and packed into a closed space it bangs. Wet, it won't light.
 Hot rubber softens (it loses its bounce and grips harder); burning, it drips burning tar, which sticks to what it lands
 on, spreads the fire downward, and sets into black lumps as it cools.
+
+A big fire throws sparks up its plume. They drift, cool and fall, and one that lands on paper, gunpowder or oil
+lights it; dry kindling and charcoal take a hot one or several; thick logs, coal and rubber barely notice; wet
+things never light. A small fire throws none, so a big fire can jump a small gap but not cross the screen.
 
 Smoke and steam are gas: they rise, gather under ceilings and in upturned cups, and drift out from under an edge
 (in zero gravity they only spread). Steam turns back into water drops on cold things, so a cold ceiling over boiling

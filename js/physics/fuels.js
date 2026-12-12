@@ -46,6 +46,8 @@ import { physicsRandom } from './random.js';
 //   flames: how big it burns for its area (fireSize: its radiant heat, and how much flame is drawn)
 //   smothers: grains of sand (or ash, half as good) on a burning drop that put it out (two beside or under it count
 //   as one; 0: they don't). Oil soaks into sand: one grain touching it puts it out (touch).
+//   sparks: a spark hotter than its lighting point that lands on a drop of it lights it (licence for oil, whose
+//   fire point is about that of paper: so a slick catches from a fire's embers)
 const FUELS = {
     oil: {
         ignite: 0.3, // cooking oil's fire point is about 300 °C...
@@ -55,7 +57,8 @@ const FUELS = {
         spread: 12, // a fire runs across a slick at about 40 px a second
         takes: 0.8,
         flames: 2, // a burning slick's flames stand far taller than it is deep: it burns as big as twice its area
-        smothers: 1
+        smothers: 1,
+        sparks: true
     },
     tar: {
         ignite: 0.35, // as the rubber it came from
@@ -75,7 +78,8 @@ const FUELS = {
         spread: 0, // (its own grains light by their gas: POWDER_GAS)
         takes: 0.8,
         airless: true,
-        smothers: 0
+        smothers: 0,
+        sparks: true
     }
 };
 const DROP_AREA = Math.PI * 4.2 * 4.2; // px²: a drop of the brush's size at 14, the size burnTime is given for
@@ -323,6 +327,19 @@ function stick(d, o, contact) {
 // ---- A blast nearby (toys/bomb.js through materials.js blastHits) ------------------------------------------
 function blastOn(d, falloff, heat) {
     if (heat > 0) heatBody(d, heat * falloff * 2);
+}
+
+// ---- A spark landing on a drop (physics/sparks.js through materials.js sparkOnDrop) -----------------------------
+// A grain of powder or a drop of oil is no bigger than a spark: it takes the spark's heat, and lights next tick if
+// that is past its lighting point. Tar is thick and cold: a spark only warms it. Returns true when it will light.
+function sparkOn(d, heat) {
+    const m = d.customMeta;
+    const fuel = kindOf(m);
+    if (!fuel || m.burning || m.spent || m.wet > WET) return false;
+    if (heat > (m.heat || 0)) m.heat = fuel.sparks ? heat : (m.heat || 0) + (heat - (m.heat || 0)) * TOUCH_TAKES;
+    if (!fuel.sparks || heat <= fuel.ignite) return false;
+    m.cook = Math.max(m.cook || 0, 2 * fuel.cook); // (twice its share: it lights however much it cools by then)
+    return true;
 }
 
 // ---- The step (materials.js, once a tick, after its radiant pass) -------------------------------------------
@@ -978,7 +995,7 @@ function fires() {
 
 export function initFuels() {
     setFuelHooks({
-        touch, fires, snapshot, restore, reset,
+        touch, fires, snapshot, restore, reset, spark: sparkOn,
         step(all, tick, upNow) {
             allNow = all;
             step(all, tick, upNow);
