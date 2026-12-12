@@ -43,7 +43,7 @@ export const WELL_TRAITS = {
     jets: 'Jets', // jets.js: feeding fast, it fires a beam along its jet angle
     slowsTime: 'Slows time', // time.js: things move and burn slower close to it
     orbits: 'Clean orbits', // orbits.js: things circle it without spiralling in
-    whirls: 'Whirlpool', // whirl.js: liquids spiral in as a stream and boil near the core
+    whirls: 'Whirlpool', // whirl.js: liquids spiral in as a stream and boil near the core (and wells.js: long strokes are torn up)
     eatsGround: 'Eats ground' // ground.js: it bites through walls and terrain too
 };
 export const TRAIT_NAMES = Object.keys(WELL_TRAITS);

@@ -7,6 +7,7 @@
 // into a spiral arm and goes down over a few seconds, instead of falling straight in and vanishing.
 // In the ring around the core water boils off as steam and acid fizzes, a share of the drops that pass;
 // lava stays molten there and glows hotter. Sand is grains, not a liquid: it falls in as it always did.
+// A whirlpool unwinds long drawn strokes too: toys/wells.js does that (tearStroke, pullPartByPart).
 // The whirl turns the way the hole's own swirl does (spinOf: none at 0, the other way below 0), is as big
 // as the hole is now (size.js) and goes with a hole that moves. All of it is forces on the drops, added
 // before toys/wells.js adds the hole's pull; nothing new is kept on the hole or on a drop.

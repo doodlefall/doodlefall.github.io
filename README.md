@@ -489,6 +489,13 @@ the level hands it out, and a hole with none of them behaves exactly as black ho
   With gravity on, only tight orbits round a strong hole last.
 - **Whirlpool**: water, acid and lava wind into a spiral around it the way it spins and go down over a few
   seconds instead of at once. Close in, water boils off as steam, acid spits sparks and lava glows yellow-hot.
+  It unwinds long drawn strokes too. Once part of a stroke comes close (further out the bigger the stroke),
+  that stretch tears off with ragged ends and swings in round the hole, and the rest stays put until its next
+  stretch comes near; pieces that are still long tear again further in. A stroke is pulled part by part, its
+  near end harder than its far end, so it turns to point that end at the core and slowly round the hole the
+  way it spins, instead of being shoved about as one block. A big spiral drawn round the hole goes down in a
+  few seconds as a swirling stream of shorter and shorter bits. Strokes of a material that breaks further out
+  (glass, ice, coal, stone, wood, TNT) break their own way first.
 - **Eats ground**: it bites through walls, fixed shapes and terrain as well as loose things (never the world's
   own walls and floor). Left standing, it slowly carves a crater as wide as its pull and then stops; set moving
   (thrown, or on a rail), it cuts a tunnel straight through a hill. What it leaves stays fixed where it was, so

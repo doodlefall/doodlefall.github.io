@@ -26,7 +26,7 @@ export const TRAIT_HINTS = {
     jets: 'While it feeds fast, it fires a beam along its jet angle that pushes and heats what it hits.',
     slowsTime: 'Close to it, things move more slowly and fires and fuses burn more slowly.',
     orbits: 'Things circle it without spiralling in.',
-    whirls: 'Liquids spiral in as a stream and boil near the core.',
+    whirls: 'Liquids spiral in as a stream and boil near the core; long strokes are torn off bit by bit and swirl in.',
     eatsGround: 'It bites through walls and terrain too.'
 };
 // The behaviours a white hole has a use for. The rest are about eating or about pulling things in.

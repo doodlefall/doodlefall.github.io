@@ -2,7 +2,7 @@
 import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { bodyTime, prevPosition, wakeBody } from '../physics/body-utils.js';
-import { addDrag, addKick } from '../physics/forces.js';
+import { addDrag, addKick, addTorque } from '../physics/forces.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
 import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from '../physics/fracture.js';
 import { pointInConvex } from '../physics/geometry.js';
@@ -78,9 +78,14 @@ export function applyGravityWells(bodies) {
         const disc = discOf(well);
         const drags = sign > 0 && !well.orbits; // (no drag around a hole of clean orbits)
         const reach = reachOf(well);
+        const byParts = sign > 0 && well.whirls === true && !well.orbits; // a whirlpool pulls a stroke part by part
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic || b === well.anchorBody) continue;
+            if (byParts && b.parts.length > 2 && b.customMeta && b.customMeta.isStroke) {
+                pullPartByPart(b, well, swirl, power, disc, reach, drags);
+                continue;
+            }
             let dx = well.x - b.position.x;
             let dy = well.y - b.position.y;
             let dist = Math.hypot(dx, dy);
@@ -108,6 +113,49 @@ export function applyGravityWells(bodies) {
             if (drags && dist < disc) addDrag(b, discKeep(power, disc, dist, bodyTime(b)));
         }
     }
+}
+
+// A whirlpool's pull on a drawn stroke, part by part, each as heavy as its share of the stroke: its near end
+// is pulled harder than its far end, so it swings round to point that end at the core, and the swirl on
+// every part turns all of it round the hole. (Pulled as a whole, a stroke wrapped round the core is pulled
+// by its nearest part as if all of it were there, and once a whirlpool tears that part off before it
+// arrives (tearStroke) nothing stops the rest from being flung about.) What wraps all the way round the
+// core is pulled from every side at once and falls as it would without the hole, so it is nudged towards
+// its nearest part as well, as if only that part were pulled.
+function pullPartByPart(b, well, swirl, power, disc, reach, drags) {
+    let fx = 0;
+    let fy = 0;
+    let torque = 0;
+    let slow = 0; // the share of it in the disc, each part counted by how deep in it is
+    let gap = Infinity;
+    let near = null;
+    for (let i = 1; i < b.parts.length; i++) {
+        const part = b.parts[i];
+        const dx = well.x - part.position.x;
+        const dy = well.y - part.position.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > reach || dist < 0.001) continue;
+        const share = part.area / b.area;
+        const p = pullOf(dx, dy, dist, CLOSEST, b.mass * share, 1, swirl, power);
+        fx += p.x;
+        fy += p.y;
+        torque += (part.position.x - b.position.x) * p.y - (part.position.y - b.position.y) * p.x;
+        if (dist < disc) slow += share * (1 - dist / disc);
+        if (dist < gap) {
+            gap = dist;
+            near = part;
+        }
+    }
+    if (!near) return;
+    if (well.x > b.bounds.min.x && well.x < b.bounds.max.x && well.y > b.bounds.min.y && well.y < b.bounds.max.y) {
+        const p = pullOf(well.x - near.position.x, well.y - near.position.y, gap, CLOSEST, b.mass * (near.area / b.area), 1, swirl, power);
+        fx += p.x;
+        fy += p.y;
+    }
+    wakeBody(b);
+    addKick(b, fx, fy);
+    addTorque(b, torque);
+    if (drags && slow > 0) addDrag(b, 1 - 0.05 * power * slow * bodyTime(b));
 }
 
 // The same pull on a point `mass` heavy that is (dx, dy) short of the hole, added to `force` ({ x, y }).
@@ -439,34 +487,39 @@ function strokeLeftovers(b, well, radius) {
     if (lastKept && runs[runs.length - 1] === finalRun) finalRun.toEnd = true;
     if (runs.length === 1 && finalRun.fromStart && finalRun.toEnd) return null; // the core reached none of it
     const lengthOf = r => r.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r[i - 1].x, p.y - r[i - 1].y) : 0), 0);
-    const wasFrayed = b.customMeta.frayed || [false, false];
     return runs
         .filter(r => lengthOf(r) > t * 0.6)
-        .map(r => {
-            const stroke = createStrokeRigidBody(r, t, b.customMeta.color, b.isStatic);
-            if (!stroke) return null;
-            // Same material; the ends where the core bit through are torn
-            const own = stroke.customMeta;
-            stroke.customMeta = {
-                ...pieceMeta(b), ...own, frayed: [r.fromStart ? wasFrayed[0] : true, r.toEnd ? wasFrayed[1] : true]
-            };
-            if (materialOf(b)) {
-                applyMaterial(stroke, b.customMeta.material);
-                stroke.customMeta.color = own.color;
-            } else if (!b.isStatic) {
-                Body.setDensity(stroke, b.density);
-            }
-            if (b.isStatic) {
-                fixLike(stroke, b);
-                if (stroke.customMeta.terrain) {
-                    // A stroke of terrain (an ice slab, snow, a tunnel's ceiling) stays that; it carries no earth
-                    const { outline, at, piece, below, hollow, ...kept } = stroke.customMeta.terrain;
-                    stroke.customMeta.terrain = { ...kept, fill: false };
-                }
-            }
-            return stroke;
-        })
+        .map(r => strokePiece(b, r, r.fromStart, r.toEnd))
         .filter(Boolean);
+}
+
+// A stroke made of part of stroke b (r: its points, in the world), of the same thickness, colour and
+// material. fromStart, toEnd: does it run from b's own start, or to its own end? Its other ends are torn.
+function strokePiece(b, r, fromStart, toEnd) {
+    const t = b.customMeta.thickness || 10;
+    const wasFrayed = b.customMeta.frayed || [false, false];
+    const stroke = createStrokeRigidBody(r, t, b.customMeta.color, b.isStatic);
+    if (!stroke) return null;
+    // Same material; the ends where the core bit through are torn
+    const own = stroke.customMeta;
+    stroke.customMeta = {
+        ...pieceMeta(b), ...own, frayed: [fromStart ? wasFrayed[0] : true, toEnd ? wasFrayed[1] : true]
+    };
+    if (materialOf(b)) {
+        applyMaterial(stroke, b.customMeta.material);
+        stroke.customMeta.color = own.color;
+    } else if (!b.isStatic) {
+        Body.setDensity(stroke, b.density);
+    }
+    if (b.isStatic) {
+        fixLike(stroke, b);
+        if (stroke.customMeta.terrain) {
+            // A stroke of terrain (an ice slab, snow, a tunnel's ceiling) stays that; it carries no earth
+            const { outline, at, piece, below, hollow, ...kept } = stroke.customMeta.terrain;
+            stroke.customMeta.terrain = { ...kept, fill: false };
+        }
+    }
+    return stroke;
 }
 
 // Where on its new pieces a joint that held the body is now attached (null if that spot was eaten).
@@ -708,6 +761,150 @@ function tidalStep(bodies) {
     }
 }
 
+// ---- A whirlpool unwinds a long stroke -----------------------------------------------------------
+// A drawn stroke is one rigid body, however long. Far longer than the hole is wide, it can't come to the
+// core whole: wrapped round the hole, or lying on the floor with one end near it, it hangs there and is
+// nibbled from a distance by the starving reach. A hole that whirls (holes/whirl.js) tears it instead,
+// whatever it is made of, once it comes as close as charcoal would break (tidalStep: the bigger, the
+// further out): the stretch nearest the core comes off as a stroke of its own, about as long as it is far
+// from the core, and swings in round the hole the way it spins, while the rest stays where it was until
+// its next stretch comes near (pullPartByPart draws it in). A piece that is still long tears again
+// further in, so a long stroke goes down as a stream of shorter and shorter bits, its torn ends ragged.
+const TEAR_TIDAL = 8; // a stroke tears closer than this x sqrt(size x strength) to the core (charcoal breaks there)
+const TEAR_PIECE = 0.8; // the stretch torn off is this many times its distance from the core long...
+const TEAR_SHORTEST = 3; // ...but no shorter than this many horizons
+const TEAR_LEAVES = 0.5; // of a stretch: what would be left at an end shorter than this goes with it
+const TEAR_GAP = 12; // steps before a stroke, or a piece torn off it, tears again
+const TEAR_PER_STEP = 2; // tears per step at most
+const TEAR_SWING = 0.6; // of the speed of an orbit where it is torn off: the speed round the hole a piece is given
+// A pull's speed of orbit, px a step, for a hole of strength 1: the pull falls off as 1 / distance
+// (pullOf), so an orbit is as fast at any distance
+const ORBIT_SPEED = Math.sqrt(WORLD_G * 400 * (1000 / 60) ** 2);
+
+function tearStep(bodies) {
+    if (!state.gravityEnabled) return;
+    let tears = 0;
+    for (let w = 0; w < state.attractors.length && tears < TEAR_PER_STEP; w++) {
+        const well = state.attractors[w];
+        // (a hole of clean orbits takes only what comes to its core: what circles it is left to circle)
+        if (!well.whirls || well.orbits || well.mode !== 'pull' || !well.swallow) continue;
+        const horizon = horizonOf(well);
+        const power = powerOf(well);
+        for (let i = 0; i < bodies.length && tears < TEAR_PER_STEP; i++) {
+            const b = bodies[i];
+            if (!tearable(b, well) || b.customMeta.nextTearAt > state.stepCounter) continue;
+            const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
+            const range = TEAR_TIDAL * Math.sqrt(size * power);
+            if (well.x < b.bounds.min.x - range || well.x > b.bounds.max.x + range
+                || well.y < b.bounds.min.y - range || well.y > b.bounds.max.y + range) continue;
+            if (tearStroke(b, well, horizon, range)) tears++;
+        }
+    }
+}
+
+// Is b a loose stroke a whirlpool may tear?
+function tearable(b, well) {
+    const meta = b.customMeta;
+    return !b.isStatic && !!meta && meta.isStroke === true && !!meta.localPoints && !meta.consumed && !meta.isHero
+        && b !== well.anchorBody;
+}
+
+// Tears the stretch of stroke b nearest the core off, when it is within range. Returns whether it did.
+function tearStroke(b, well, horizon, range) {
+    const pts = worldStrokePoints(b);
+    const along = [0]; // how far along the stroke each point is
+    for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const total = along[along.length - 1];
+    // The point of it nearest the core
+    let gap = Infinity;
+    let s = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const c = pts[i + 1];
+        const len = along[i + 1] - along[i];
+        const t = len > 0 ? Math.max(0, Math.min(1, ((well.x - a.x) * (c.x - a.x) + (well.y - a.y) * (c.y - a.y)) / (len * len))) : 0;
+        const d = Math.hypot(well.x - (a.x + (c.x - a.x) * t), well.y - (a.y + (c.y - a.y) * t));
+        if (d < gap) {
+            gap = d;
+            s = along[i] + len * t;
+        }
+    }
+    gap = Math.max(0, gap - (b.customMeta.thickness || 10) / 2);
+    if (gap > range) return false;
+    const piece = Math.max(horizon * TEAR_SHORTEST, gap * TEAR_PIECE);
+    let from = Math.max(0, Math.min(total - piece, s - piece / 2));
+    let to = Math.min(total, from + piece);
+    if (from < piece * TEAR_LEAVES) from = 0;
+    if (total - to < piece * TEAR_LEAVES) to = total;
+    if (from === 0 && to === total) return false; // short enough to go in whole
+    // The stroke's points from distance s0 to s1 along it
+    const stretch = (s0, s1) => {
+        const out = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+            const a = along[i];
+            const c = along[i + 1];
+            if (c < s0 || a > s1 || c === a) continue;
+            const p = pts[i];
+            const q = pts[i + 1];
+            const at = k => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+            if (out.length === 0) out.push(at(Math.max(0, (s0 - a) / (c - a))));
+            out.push(at(Math.min(1, (s1 - a) / (c - a))));
+        }
+        return out;
+    };
+    const runs = [];
+    if (from > 0) runs.push({ pts: stretch(0, from), fromStart: true, toEnd: false });
+    const torn = { pts: stretch(from, to), fromStart: from === 0, toEnd: to === total, torn: true };
+    runs.push(torn);
+    if (to < total) runs.push({ pts: stretch(to, total), fromStart: false, toEnd: true });
+    const color = b.customMeta.color || '#a78bfa';
+    const pieces = [];
+    let swung = null;
+    for (const run of runs) {
+        const p = run.pts.length >= 2 ? strokePiece(b, run.pts, run.fromStart, run.toEnd) : null;
+        if (!p) {
+            if (run.torn) return false;
+            continue;
+        }
+        carryMotion(b, p);
+        // As slippery and bouncy as the stroke was (a new stroke takes the sliders'), in its collision group
+        if (!materialOf(b)) {
+            p.friction = b.friction;
+            p.frictionStatic = b.frictionStatic;
+            p.restitution = b.restitution;
+        }
+        p.collisionFilter = { ...b.collisionFilter };
+        p.customMeta = { ...p.customMeta, color, wasConsumed: true, derived: true, nextTearAt: state.stepCounter + TEAR_GAP };
+        if (run.torn) swung = p;
+        pieces.push(p);
+    }
+    // The torn piece swings round the hole the way it spins, as it falls in
+    const spin = Math.sign(spinOf(well));
+    if (swung && spin !== 0) {
+        const dx = swung.position.x - well.x;
+        const dy = swung.position.y - well.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const want = TEAR_SWING * ORBIT_SPEED * Math.sqrt(powerOf(well));
+        // (sideways as pullOf swirls what it pulls)
+        const ux = (dy / d) * spin;
+        const uy = (-dx / d) * spin;
+        const round = swung.velocity.x * ux + swung.velocity.y * uy;
+        if (round < want) Body.setVelocity(swung, { x: swung.velocity.x + ux * (want - round), y: swung.velocity.y + uy * (want - round) });
+    }
+    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
+    const moved = joints.map(c => reattach(c, [b], pieces)).filter(Boolean);
+    consumeBodies([b], false);
+    worldAdd([...pieces, ...moved]);
+    // Dust spirals in from where it tore
+    const name = b.customMeta.material || 'plain';
+    [from > 0 ? from : null, to < total ? to : null].forEach(cut => {
+        if (cut === null) return;
+        const p = stretch(cut, cut)[0];
+        if (p) breakDebris(name, p, color, well, 0.25);
+    });
+    return true;
+}
+
 // ---- A starving hole reaches further --------------------------------------------------------------
 // Pieces wedged against each other around a hole hold each other just outside its horizon, and a harder
 // pull only wedges them tighter. So a hole with matter in its disc and nothing eaten for a while reaches
@@ -748,6 +945,7 @@ function fixedIsBig(b, horizon) {
 
 export function swallowIntoWells(bodies) {
     tidalStep(bodies);
+    tearStep(bodies);
     let bites = null; // { body, well, d2 } for everything inside a horizon
     let bitten = null;
     let starved = null; // { well, horizon, body, gap, big }: what each starving hole reaches for
@@ -908,7 +1106,9 @@ export function swallowIntoWells(bodies) {
                 return;
             }
             if (big) {
-                if (biteBody(body, well, horizon, gap)) well.hungry = 1;
+                // (a whirlpool tears off the stretch of a stroke it reaches, which falls in)
+                const tears = well.whirls === true && !well.orbits && tearable(body, well) && tearStroke(body, well, horizon, Infinity);
+                if (tears || biteBody(body, well, horizon, gap)) well.hungry = 1;
                 return;
             }
             const meta = body.customMeta || {};

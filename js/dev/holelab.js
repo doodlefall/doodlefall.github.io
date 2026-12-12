@@ -226,6 +226,19 @@ export const HOLE_SCENES = {
         }
         box(480, 450, 70, 70, 'ice');
     },
+    // The one scene here with a hole of the newer traits: a whirlpool tears up a spiral drawn round it and
+    // a long line on the floor, stretch by stretch (toys/wells.js: tearStroke, pullPartByPart)
+    whirlStrokes() {
+        hole(800, 450, { whirls: true, grows: true });
+        const spiral = [];
+        for (let i = 0; i <= 28; i++) {
+            const a = i * 0.75;
+            const r = 110 + i * 12;
+            spiral.push([800 + Math.cos(a) * r, 450 + Math.sin(a) * r * 0.75]);
+        }
+        stroke(spiral, 14);
+        stroke([[200, 880], [520, 885], [840, 878], [1150, 884]], 14, 'metal');
+    },
     // Hole gun shots through crates, a stroke and a slab: what is left of each bitten thing goes on
     // moving the way it was
     gun() {
