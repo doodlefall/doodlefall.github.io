@@ -838,6 +838,11 @@ function strengthOf(meta) {
     return meta.fireStrength === undefined ? 1 : Math.max(0, Math.min(1, meta.fireStrength));
 }
 
+// How much of a body burns (px²): the fire model's own fireSize (physics/materials.js), else its area by strength
+function sizeOfFire(b, meta) {
+    return meta.fireSize !== undefined ? Math.max(0, meta.fireSize) : (b.area || 0) * strengthOf(meta);
+}
+
 function gather() {
     lit.length = 0;
     for (const b of burningBodies()) {
@@ -867,7 +872,7 @@ function boxesFor(dir, low) {
         if (bb.min.y < g.minY) g.minY = bb.min.y;
         if (bb.max.x > g.maxX) g.maxX = bb.max.x;
         if (bb.max.y > g.maxY) g.maxY = bb.max.y;
-        g.area += (b.area || 0) * strengthOf(meta);
+        g.area += sizeOfFire(b, meta);
         g.full += b.area || 0;
         const kind = KINDS[meta.material] || KINDS.wood;
         if (kind.flame > g.flame) g.flame = kind.flame;

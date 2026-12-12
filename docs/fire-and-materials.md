@@ -152,7 +152,8 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
 
 ## Stages
 
-- [ ] **Stage 0: a fire lab.** `js/dev/firelab.js`, like holelab: scenes built from code, stepped by hand,
+- [x] **Stage 0: a fire lab** (done 2026-12-12; the "before" numbers are in `dev/lab/fire-before.json`, and the
+  fire drawing of stage 6 came with it: `js/render/fire.js`, `char.js`). `js/dev/firelab.js`, like holelab: scenes built from code, stepped by hand,
   measured, and fingerprinted against a baseline. Scenes: this pile lit by lava and lit inside; a campfire
   (logs crossed over coal, lit with kindling); a wooden tower; a wooden bridge with a car crossing; a rubber tyre
   over a fire; a metal pan on a fire with ice on it; a bed of coal lit by lava; a bucket of water and a pile of
@@ -161,7 +162,9 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   same gap, a small and a big hot stone. Measures: when each material first catches, how many burn over time, the most at once, how
   long it lasts, what is left, ms a step and ms a frame. The materials' random numbers seeded first, so fire
   scenes repeat to the bit.
-- [ ] **Stage 1: the fire model:** temperature, lighting takes time, air, size (heat given by how much burns,
+- [x] **Stage 1: the fire model** (done 2026-12-12, in `materials.js` and `heat.js`; known gaps: at its peak a
+  third of a pile and a little more burns at once (34–44%), rubber takes longer than 20 s to burn through, and
+  a metal pan over a fire no longer gets hot enough to melt ice): temperature, lighting takes time, air, size (heat given by how much burns,
   heat stored by mass, burn time by thickness), plume, radiant heat by fire size, contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
   10–20 s, the wood catches after 20–40 s, the coal glows from about a minute and burns on for two or three;
   never more than a third of the pile burning at once.

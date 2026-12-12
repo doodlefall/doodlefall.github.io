@@ -26,6 +26,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
   (`motors.js`). `geometry.js` holds sums on outlines.
+- `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
+  open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
+  bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`.
 - `js/physics/model/`: the game's own bodies, joints and world list: `body.js`, `bodies.js`, `vertices.js`,
   `vector.js`, `bounds.js`, `axes.js` and `common.js` for bodies and their outlines, `constraint.js` for joints,
   `world.js` for the list of what is in the world (`Composite`) and the engine object, `ids.js` for the ids they
