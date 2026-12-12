@@ -188,7 +188,7 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   smothers only weakly.
   Was: shrinking, weakening and breaking, a fire front along long things; embers and charcoal from wood,
   crumbs from coal, ash from all of them.
-- [ ] **Stage 3: each material's own** (metal, stone and coal done 2026-12-12, `solids.js`: metal glows by temperature
+- [x] **Stage 3: each material's own** (metal, stone and coal done 2026-12-12, `solids.js`: metal glows by temperature
   from dull red at about 500 °C to near white at 1,300, and weakens on steel's curve, half as strong at 600 °C and a
   tenth at 800, so a hot beam folds under its load and joints on it go soft; water cools it three times as fast;
   hot stone (over 350 °C) cracks in water into 2 to 5 pieces; burning coal shows glowing cracks and pops sparks
@@ -198,7 +198,7 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   shards; fixed glass keeps its shape; at most 200 drops and 80 beads): rubber softening, melting and dripping tar; coal cracking and
   crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
   melting into molten glass that sets into beads.
-- [ ] **Stage 4: new matter** (oil, gunpowder and tar done 2026-12-12, `fuels.js`: drops that cook, light, burn down
+- [x] **Stage 4: new matter** (oil, gunpowder and tar done 2026-12-12, `fuels.js`: drops that cook, light, burn down
   and join the fires; oil burns across a slick at about 40 px a second, a drop about 30 s, spits when water lands on
   it, and sand smothers it; gunpowder burns along a trail at about 30 px a second, a lit heap rushes up in a flash, and
   12 or more grains going up together in a closed space bang through bomb.js; rubber softens from about 150 °C and,
