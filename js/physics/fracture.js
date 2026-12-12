@@ -8,7 +8,7 @@
 // Broken edges are drawn rough (render/materials.js): the outline is roughened inwards only, so what is
 // drawn stays inside the body that collides.
 import { playFxNote } from '../audio/audio.js';
-import { Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { consumeBodies } from '../toys/common.js';
@@ -471,8 +471,20 @@ function isCrushedBy(s, o) {
     return !(o.isStatic || o.mass < s.mass * CRUSH_MASS_RATIO);
 }
 
+// Is there a crumb in the world at all? (Most of the time there is none, and then the contacts needn't be gone
+// over: a pile has thousands)
+function anyCrumb() {
+    const all = Composite.allBodies(world);
+    for (let i = 0; i < all.length; i++) {
+        const s = all[i];
+        const m = s.customMeta;
+        if (m && m.derived && !m.isFluid && !m.consumed && !s.isStatic && !(s.area > CRUMB_AREA)) return true;
+    }
+    return false;
+}
+
 export function crushCrumbs() {
-    if (state.stepCounter % 2 !== 0) return;
+    if (state.stepCounter % 2 !== 0 || !anyCrumb()) return;
     let crushed = null;
     eachContact((a, b, contact) => {
         // The depth last: reading it is a call into Box2D for each contact

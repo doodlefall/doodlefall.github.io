@@ -80,13 +80,14 @@ export function lookOf(meta) {
     return kind === 'moltenGlass' && meta.heat < GLASS_COOLS ? 'moltenGlassCool' : kind;
 }
 
-// On the graphics card each kind has a colour channel of a field picture: the first four share one picture,
-// the rest (ash, molten glass hot and cooling, slag) a second picture, made only when there is some. A kind that
-// isn't listed is drawn on the canvas.
-export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool', 'slag'];
+// On the graphics card each kind has a colour channel of a field picture, four to a picture: the first four share
+// one; ash, molten glass hot and cooling and slag a second; the fuels (oil, tar, gunpowder) a third. The second and
+// third are made only when there is some. A kind that isn't listed is drawn on the canvas.
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool', 'slag', 'oil', 'tar', 'powder'];
 // The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash and slag under the rest,
-// molten glass over lava (it floats on it)
-export const GL_ORDER = [4, 7, 0, 1, 6, 5, 2, 3];
+// molten glass over lava (it floats on it), the fuels over everything (as the canvas drew them: after the rest),
+// oil on top (it floats)
+export const GL_ORDER = [4, 7, 0, 1, 6, 5, 2, 3, 10, 9, 8];
 
 // A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
 export const BLOB = [0.75, 0.36, 0];

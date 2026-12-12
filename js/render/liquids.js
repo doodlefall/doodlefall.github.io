@@ -21,11 +21,14 @@ const CLUSTER = 48; // world units: droplets this close share one field; others 
 const GLOW_REACH = 14; // world units of room around a glowing liquid
 const FLAT_DIFFUSE = LIGHT[2];
 
-// 'auto': the graphics card when it can; 'canvas': always the canvas (to compare the two)
+// 'auto': the graphics card when it can; 'canvas': always the canvas (to compare the two). onCanvas: kinds drawn on
+// the canvas even so (js/dev/firespeed.js times a kind drawn either way)
 let renderer = 'auto';
 let lastUsed = 'none';
-export function setLiquidRenderer(mode) {
+let onCanvasKinds = new Set();
+export function setLiquidRenderer(mode, onCanvas = []) {
     renderer = mode;
+    onCanvasKinds = new Set(onCanvas);
 }
 
 // Which one drew the liquids last: 'webgl', 'canvas' or 'none' (nothing drawn yet)
@@ -272,7 +275,9 @@ export function drawLiquids(droplets) {
     if (byKind.size === 0) return rest;
 
     // The graphics card draws every kind it has a layer for, in one picture of the world
-    const picture = renderer === 'auto' ? renderLiquidsGl(byKind) : null;
+    let forGl = byKind;
+    if (onCanvasKinds.size > 0) forGl = new Map([...byKind].filter(([kind]) => !onCanvasKinds.has(kind)));
+    const picture = renderer === 'auto' ? renderLiquidsGl(forGl) : null;
     if (picture) {
         ctx.save();
         ctx.imageSmoothingEnabled = true;
@@ -280,14 +285,14 @@ export function drawLiquids(droplets) {
         const { x, y, w, h, cellX, cellY } = picture;
         if (w > 0 && h > 0) ctx.drawImage(picture.canvas, x, y, w, h, x * cellX, y * cellY, w * cellX, h * cellY);
         GL_LAYERS.forEach(kind => {
-            if (byKind.has(kind)) drawExtras(byKind.get(kind), LOOKS[kind]);
+            if (forGl.has(kind)) drawExtras(forGl.get(kind), LOOKS[kind]);
         });
         ctx.restore();
     }
     lastUsed = picture ? 'webgl' : 'canvas';
     perfNote('liquids', lastUsed);
     byKind.forEach((list, kind) => {
-        if (picture && GL_LAYERS.includes(kind)) return;
+        if (picture && forGl.has(kind) && GL_LAYERS.includes(kind)) return;
         clusters(list).forEach(group => {
             if (!drawLiquid(kind, group)) rest.push(...group);
         });

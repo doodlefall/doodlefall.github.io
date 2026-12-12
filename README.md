@@ -84,7 +84,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   codes and level previews.
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop. The liquid
   surface is drawn by the graphics card (`liquids-gl.js`, WebGL) and put on the canvas by `liquids.js`, which
-  also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`. The backdrop and
+  also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`. Every kind of liquid
+  is drawn by the graphics card (eleven, in three field pictures). The backdrop and
   the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
   `resolution.js` sets how sharp the canvas is.
 - `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes and the physics checker, which the game
@@ -114,6 +115,12 @@ const bench = await import('/js/dev/bench.js');
 bench.benchScene('pour');           // build one and watch the meter
 console.table(bench.benchRun());    // or time them all: liquids on the canvas and with WebGL, physics, bodies
 ```
+
+`js/dev/firespeed.js` times a fire scene's steps and frames and shows where the time goes, by module and
+function: `await sp.profile('pile-lava', 40)` (it needs `dev/serve.py`, which lets the page use the browser's
+profiler). `compare(name, seconds, { newLab, oldLab })` steps two copies of the code under `dev/lab/<name>/` in
+turns, with Box2D's part of the step; `compareFrames(name, seconds, a, b)` draws each step's frame two ways in
+the page's own code (`setLiquidRenderer('auto', ['tar'])` draws a kind on the canvas).
 
 `js/dev/simcheck.js` is for changes to the physics that should only make it faster. It builds the benchmark
 scenes and every preset the same way each time and gives each a fingerprint: a hash of every body's

@@ -30,6 +30,8 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
+        # The JS Self-Profiling API (new Profiler(...)): js/dev/firespeed.js samples where a step's time goes
+        self.send_header('Document-Policy', 'js-profiling')
         super().end_headers()
 
     def from_localhost(self):

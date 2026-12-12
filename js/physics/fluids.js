@@ -1,7 +1,7 @@
 // Water, sand, acid, lava, ash, oil, tar and gunpowder particles, and how acid and lava melt things. (Molten
 // glass: glassworks.js; the fuels' fire: fuels.js.)
 import { playFxNote, playHiss } from '../audio/audio.js';
-import { Bodies, Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
+import { Bodies, Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
@@ -115,8 +115,19 @@ const SOAK = 0.12; // of a splash, each pass, for every drop lying against a thi
 // block at the bottom of a pool goes on dissolving, and a puddle against a wooden gate is through it in a
 // few seconds. (Lava too, on things with no material; a material it heats instead.)
 export function soakStep() {
-    if (state.stepCounter % SOAK_EVERY !== 0 || !state.gravityEnabled) return;
+    if (state.stepCounter % SOAK_EVERY !== 0 || !state.gravityEnabled || !anyCorrosive()) return;
     eachContact(soakPair);
+}
+
+// Is there a drop of acid or lava in the world? Without one a pass does nothing (soakPair: only those eat, and
+// only acid mixes), and the contacts needn't be gone over: a pile has thousands
+function anyCorrosive() {
+    const all = Composite.allBodies(world);
+    for (let i = 0; i < all.length; i++) {
+        const kind = all[i].customMeta && all[i].customMeta.fluidKind;
+        if (kind && FLUID_TYPES[kind] && FLUID_TYPES[kind].corrosion) return true;
+    }
+    return false;
 }
 
 function soakPair(a, b, contact) {

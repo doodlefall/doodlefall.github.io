@@ -216,8 +216,14 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   burning, a sizzle that follows the steam; about 0.02 ms a frame; the note on lighting plays only when a fire
   starts from nothing): sparks in the plume that can start new fires, smoke as gas, crackle
   and roar.
-- [ ] **Stage 6: drawing big fires,** and the speed: a grid for finding what is near a fire (today each fire
-  looks at every body), measured on the lab's biggest scenes.
+- [x] **Stage 6: drawing big fires,** and the speed (done 2026-12-12: the grid for what is near a fire had been
+  there since stage 1, and fires were drawn as one blaze from stage 0. Oil, tar and gunpowder are drawn by WebGL
+  instead of on the canvas, which was half of a burning pile's frame: pile-lava 10.1 → 4.2 ms a frame (worst
+  37 → 17), tuz 17.4 → 5.1 (worst 63 → 14). The crumb and acid passes over the contacts are skipped when there is
+  nothing for them. A step is unchanged: 2.7 ms in pile-lava, Box2D 1.3 of it, the contact heat pass 0.8. Left:
+  ash grains as bodies cost 11% of a step in a burning pile's second minute, the remains cap 40 → 10 would save
+  2% and sleeping saves nothing; the bodies' own drawing is now most of a frame): a grid for finding what is near
+  a fire, measured on the lab's biggest scenes.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
   Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune
