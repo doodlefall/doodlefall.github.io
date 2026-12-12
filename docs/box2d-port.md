@@ -1,0 +1,315 @@
+# Porting Gravity Sketch from Matter.js to Box2D v3
+
+Plan written and its decisions made 2026-12-12. Nothing in it is built yet.
+
+## Why
+
+`dev/engines.html` runs the same scenes in Matter 0.19, Rapier 0.21 and Box2D v3 (box2d3-wasm 7.0.1). Against
+Matter, Box2D:
+
+- steps a 1200-body pile in 0.7 ms instead of 4.2 ms;
+- stops 30 of 30 fast balls at a 10 cm wall, where Matter lets 29 through, from 20 m/s up;
+- keeps a 210-box pyramid still (3 cm of drift against 23 cm);
+- holds heavy loads up, where Matter collapses: it holds a slab 100× a box's mass, though the slab sinks 21 cm
+  at default settings;
+- keeps a crate on a rope bridge, where Matter flings the bridge past its posts and drops the crate through;
+- has firmer joints and a real wheel joint.
+
+Rapier came close, but needed tuning to get there and has no wheel joint.
+
+## What the game depends on
+
+Matter is the game's data model, not just its solver. The body objects are the game's things:
+
+- **Spread:** 50 files import from `js/core/engine.js`.
+- **Reads:** the code reads `.position` 438 times, `.bounds` 110 times and `.parts` 66 times, and keeps its own
+  data in `customMeta` (467 uses).
+- **Writes:** direct writes to physics fields are rare: about 80, in 18 files.
+
+The work falls into four groups:
+
+- **Goes away:** `js/core/matter-patches.js` (1006 lines) only makes Matter faster, to the bit, so the port
+  deletes it. So do the unused `MouseConstraint` in `engine.js` and the solver-pass switching in `loop.js`.
+- **Maps directly:**
+  - collision groups and category/mask: `b2Filter.groupIndex/categoryBits/maskBits`
+  - restitution, which both engines combine with max
+  - sensors, static bodies, setting position, velocity and angle
+  - bodies made of several parts: one body with several shapes
+  - pins, rods and springs: revolute and distance joints
+  - Rewind's snapshots of position, angle and speeds
+- **Needs a stand-in.** These are Matter internals the game reads or writes:
+  - `engine.pairs.list`, read in fluids, fracture, materials and the car's "in the air" test
+  - `collision.supports` and `depth`
+  - `positionPrev`, read in level pickups, black hole swallowing and orbits
+  - `body.force` and `torque` writes, in wells, gun, jets, whirl and balloons
+  - the per-body `timeScale`, in time holes, fuses and burning
+  - `frictionStatic`, `slop` and `sleepThreshold` per body
+  - Matter's insertion order, which `gun.js` `ate()` relies on
+  - `Common._nextId`
+  - the world's `afterAdd`/`afterRemove` events, which Rewind listens to
+- **Needs a rewrite:**
+  - Jelly: it moves beads with `setPosition` every step and uses soft springs between beads.
+  - Car axles: a zero-length soft spring, with a motor that sets the wheel's spin every step. Box2D's wheel
+    joint does this properly.
+  - Orbits: it bends paths with `setPosition`, and its throw preview copies Matter's integrator step by step.
+  - Polygons with more than 8 corners: chamfered rectangles, stars, fracture pieces, bitten pieces. Box2D
+    shapes have at most 8, so these need splitting.
+  - Pointer dragging: it teleports the body every move.
+
+## Approach
+
+1. **Seams first, on Matter.** Move every use of a Matter internal behind a small game function, while Matter
+   still runs. `js/dev/simcheck.js` and `holelab.check()` prove each change leaves every body moving exactly
+   as before. This shrinks what has to change when the engine does, and can ship at any point.
+2. **A compatibility layer for Box2D.** Write `js/physics/box2d/`. Its body objects keep the shape the game
+   reads: `position`, `angle`, `velocity` in px/step, `parts[].vertices`, `bounds`, `area`, `circleRadius`,
+   `customMeta`. A Matter-named namespace (`Bodies`, `Body`, `Composite`, `Constraint`, `Events`, `Query`,
+   `Vertices`, `Bounds`, `Sleeping`) covers only the subset the game uses. Most of the 29,000 lines keep
+   working unchanged.
+3. **Both engines behind a switch.** `?engine=box2d` picks Box2D and Matter stays the default. Levels and
+   scenes can then be compared side by side until Box2D is ready.
+4. **Native once it's the default.** Move the hot paths to Box2D's own API, then delete Matter and the
+   switch.
+
+### Units
+
+- Box2D's `b2SetLengthUnitsPerMeter(40)` lets it work in the game's pixels, scaling its internal tolerances to
+  match. The game's world stays 1600×900 px, and a 4 px drop is 0.1 m.
+- **Position:** pixels in both engines, unconverted. Box2D needs no y flip either: Matter already runs y-down,
+  and angles keep their sense.
+- **Velocity:** the game uses px/step, Box2D px/s. The wrapper converts ×60 / ÷60, so thresholds like the
+  throw clamp of 22 and impact speeds keep their meaning.
+- **Spin:** rad/step in the game, rad/s in Box2D, also ×60 / ÷60.
+- **Gravity:** the game's 0.95 × 0.00045 px/ms² is 427.5 px/s².
+- **Force:** the game uses Matter's units (mass·px/ms², applied over one step). One helper converts them.
+  Mass and density follow Matter's per-px² density.
+- **Air friction:** Matter's `frictionAir` *f* per step becomes linear damping ≈ −60·ln(1−*f*) per second.
+  Gravity-off's 0.14 becomes about 9.
+
+## The body wrapper
+
+`js/physics/box2d/body.js`: one JS object per Box2D body, holding its `b2BodyId`.
+
+- **Plain fields, refreshed after every step:** `position`, `angle`, `velocity` and `angularVelocity` (in game
+  units), plus `positionPrev` and `anglePrev` (the values before the step).
+  - Reads stay cheap: one `BodyStateBuffer.UpdateMoved` per step, then a loop over the moved bodies.
+- **Worked out when first read after a step, then kept:**
+  - `vertices`: world corners of the first shape.
+  - `parts`: Matter's convention is `[self, ...shapes]`, each with its own world `vertices`.
+  - `bounds`.
+- **Stored when the body is made:** `area`, `mass`, `inertia`, `circleRadius`, `label`, `customMeta`, and `id`
+  from the game's own counter.
+- **Setters that pass the change on to Box2D:**
+  - `friction`, `restitution` → every shape of the body
+  - `frictionAir` → damping
+  - `isSensor`, `collisionFilter` → filters on every shape
+  - `isStatic` → `b2Body_SetType`
+  - `density` → `b2Shape_SetDensity` + `b2Body_UpdateMassFromShapes`
+  - `frictionStatic`, `slop` → stored, unused
+- **Collected, then applied and cleared at the next step, as Matter does:** `force` and `torque`.
+- **Game-side:** `timeScale`, emulated around the step. Before the step, multiply the body's velocity by *s*
+  and set its gravity scale to *s*². After the step, divide its velocity by *s*.
+- **Not in the world for a while:** Rewind, ground swaps and Retry put the same objects back. A removed body
+  is disabled (`b2Body_Disable`) rather than destroyed, so the same object can come back. Its joints are
+  stored as definitions and rebuilt when it does.
+
+### Shapes
+
+- **Rectangle:** `b2MakeOffsetBox`. A chamfered one is `b2MakeRoundedBox`.
+- **Circle:** a true circle. Matter's are polygons with 10 to 25 sides (a drop has 10), so drops will pack and
+  roll a little differently.
+- **Polygon:** `b2ComputeHull`. Anything over 8 corners is split into several shapes on one body. Slivers the
+  hull rejects are dropped.
+- **Stroke:** one body with a box shape per segment, as now.
+  - Later, a capsule per segment.
+  - Ground strokes become chain shapes.
+- **Body origin:** at the centre of mass, as in Matter. `carLook` points and joint anchors keep their meaning.
+
+### Joints
+
+The scene format keeps Matter's `stiffness`, `damping`, `length` and `pointA/B`, and the mapping happens on
+load, so old saves and share codes still load.
+
+| Matter constraint | Box2D | Notes |
+|---|---|---|
+| Length 0 (pins, presets) | Revolute joint | A pin motor becomes the joint's motor (`motorSpeed`, `maxMotorTorque`) instead of setting spin every step |
+| Rod (stiffness ≥ 0.5) | Distance joint, no spring | Rope and chain beads (0.85) too |
+| Spring (stiffness < 0.5) | Distance joint with spring | `hertz` and `dampingRatio` from a calibration table (see stage 1) |
+| End tied to a point in the world | The same joint, to one shared static "ground" body | |
+| Car axle | Wheel joint with spring, limit and motor | Brake = motor speed 0 at high torque |
+| Breakable joint (`breakStress` as stretch) | Keep the stretch test, with anchors from `b2Body_GetWorldPoint` | Or switch to `b2Joint_GetConstraintForce` |
+| Pointer drag | Velocity towards the pointer each move: (target − position) / dt | Or a motor joint. Pushes other things rather than going through them |
+
+## Stages
+
+Each stage leaves the game working and can be pushed on its own.
+
+### Stage 0: seams, still on Matter
+
+Behaviour must not change: simcheck fingerprints and `holelab.check()` stay identical after every step.
+
+- [ ] **`js/physics/contacts.js`:** the pairs touching now, with normal, depth and contact point, read from
+  `engine.pairs.list` for now. Moves over: `fluids.js` (soak, corrode), `fracture.js` (crushing crumbs),
+  `materials.js` (heat, lava, smothering), `car.js` (in the air).
+- [ ] **`js/physics/forces.js`:** `addForce(body, fx, fy, at?)` and `addTorque`. Replaces the direct
+  `b.force`/`b.torque` writes in `wells.js`, `gun.js`, `jets.js`, `whirl.js` and `materials.js` (balloon
+  lift).
+- [ ] **`prevPosition(body)`:** for `challenge.js` (pickups), `wells.js` (swallowing) and `orbits.js`.
+- [ ] **`bodyTime(body)` get and set:** for `holes/time.js`, `materials.js` (fuses, burning) and `wells.js`.
+- [ ] **`impactOf(pair)`:** how hard two things met, for `collisions.js`. Matter fires `collisionStart` before
+  solving and Box2D reports after, so the handler must stop reading the bodies' velocities. That also fixes
+  the stroke impact speed, which today reads a part's velocity that Matter never updates.
+- [ ] **Queries as game functions:** `pointQuery`, `pointInBody` and `shapesOverlap`, in
+  `js/physics/queries.js`. They take over from `Query.point`, `Query.ray`, `Vertices.contains`,
+  `Collision.collides` and `Bounds.contains`, from `joints.js`, `select.js`, `fracture.js`, `wells.js`,
+  `feeds.js`, `belly.js` and `overlap.js`.
+- [ ] **`worldAdd`/`worldRemove`:** the game's own, used instead of `Composite.add`/`remove` and Matter's world
+  events. Rewind's version counter moves onto them.
+- [ ] **`gun.js` `ate()`:** take the pieces from the meal instead of relying on Matter's body order.
+- [ ] **Clean-ups:** the game's own id counter in place of `Common._nextId` (simcheck, holelab), and remove the
+  unused `MouseConstraint`.
+- [ ] **A level solution recorder:** saves what a player added to a level plus the step they pressed Go, and
+  replays it headless with the result (solved, steps, stars). Record a solution for each of the 100 levels
+  while they still run on Matter. Nothing checks that a level can be solved today. Without this, stage 4 means
+  replaying 100 levels by hand.
+- [ ] **Vendoring:** box2d3-wasm 7.0.1 `compat` into `vendor/box2d3-wasm/` (147 KB JS + 680 KB wasm), served by
+  Netlify with the site rather than from a CDN. Check that Netlify sends `application/wasm`.
+
+### Stage 1: the Box2D core, behind `?engine=box2d`
+
+- [ ] **`js/physics/box2d/load.js`:** loads the module and sets length units. `main.js` awaits it before the
+  other `init…()` calls, only when Box2D is chosen.
+- [ ] **`world.js`:**
+  - the world: gravity, 4 substeps, sleep off as now, contact settings
+  - the step: forces in, the time-scale wrap, `b2World_Step`, bulk state out
+  - turning Box2D's events into `collisionStart` (from begin-touch and hit events) and the contacts list
+- [ ] **`body.js`, `shapes.js` and `joints.js`:** as above.
+- [ ] **`compat.js`:** the Matter-named namespace. `engine.js` exports Matter's or this one, depending on the
+  switch.
+- [ ] **Push-apart speed:** set `contactSpeed` so that things drawn overlapping still come apart the way the
+  README promises.
+- [ ] **Joint calibration:** match oscillation for the spring settings in use. That covers springs at 0.035,
+  jelly at 0.05–0.30, car suspension at 0.6, 0.016 and 0.007, the bridge and the trailer brace. Turn the
+  results into a table from stiffness to `hertz`/`dampingRatio`, using a scene in `dev/engines.html`.
+- [ ] **Done when:** drawing, shapes, gravity on/off, the presets, the bench scenes, save/load and undo run
+  without console errors, and bench.js times are at least as good as Matter's.
+
+### Stage 2: the sandbox features
+
+- [ ] **Materials:** contacts from stage 0, and impact thresholds (`brittle`, `explodeImpact`) re-tuned for hit
+  event speeds. Balloons get a negative gravity scale instead of a per-step force.
+- [ ] **Liquids and sand:** soak and corrode through contacts. Check how pools pack with true circles; the
+  kit's hex-packed pools must not slump.
+- [ ] **Fracture:** pieces through the hull/split helper, and crushing crumbs through contacts.
+- [ ] **Jelly:** a rewrite on distance joints with springs.
+  - The beads' shared group and the self-contact and edge-separation teleports can mostly go, since Box2D
+    joints already stop joined bodies colliding.
+  - The pressure force stays.
+  - The ribbon's cap of 156 beads and 538 springs needs a speed check.
+- [ ] **Car:** wheel joints, the motor and brake, the suspension presets as `hertz`, and the tilt control. The
+  trailer, balloons, plow and booster on joints and thrusters.
+- [ ] **Joint tool:** motors and breakable joints, and thrusters through `addForce`.
+- [ ] **Everything else:** pointer drag and throw, select and the property panel, portals (teleport with
+  `b2Body_SetTransform`, speed kept), bomb, Rewind, serialize.
+
+### Stage 3: black holes and terrain
+
+- [ ] **Pull, tides, gun, jets, whirl:** through `addForce`. Narrow each hole's targets with
+  `b2World_OverlapAABB` instead of scanning every body. Jets can cast a ray (`b2World_CastRay`) and push at
+  the hit point, instead of working out torque by hand.
+- [ ] **Time holes:** the time-scale wrap. Check fuses and burning in a slowed zone.
+- [ ] **Orbits:** bend paths with a sideways force instead of `setPosition`. Rewrite `predictPath` for Box2D's
+  integrator.
+- [ ] **Biting:** when what's left is one piece, swap the body's shapes and keep its id, speed and joints;
+  only a split makes new bodies.
+- [ ] **Ground eating and `dig.js`:** at first the same rectangle strokes rebuilt, then measured. The
+  native-wins list has the chain version.
+- [ ] **The rest:** `feeds.js` rebuilding eaten bodies, `ground.js` swaps, `belly.js` thick rays.
+
+### Stage 4: tuning and checking
+
+- [ ] **Decisions:** apply the ones below (real spin, the friction callback, no static friction), then
+  re-tune the px/step thresholds that read different under Box2D.
+- [ ] **Levels:** replay all 100 recorded solutions. Re-tune or re-solve the ones that fail or go over par.
+  Most at risk:
+  - the car pack
+  - rope and pulley
+  - seesaws and the fling
+  - Lift Off's frictionless balloon
+  - Bounce House
+  - liquid levels
+  - timed levels: Slow Burn, `gravityFlip`
+  - the Singularity pack
+- [ ] **Baselines:** take new simcheck and holelab ones under Box2D. Box2D is deterministic on one thread, so
+  they keep working as the checks for later changes.
+- [ ] **Speed:** bench.js and the `?perf` meter against Matter, on the big scenes (pour, pile, terrain, a
+  hole eating ground).
+
+### Stage 5: switch over
+
+- [ ] **Default:** Box2D becomes the default, with `?engine=matter` as the fallback for one release.
+- [ ] **Delete:** Matter's script tag, `matter-patches.js`, the switch, and the compat calls left in hot paths.
+- [ ] **Docs:** update the README's code layout and CLAUDE.md.
+
+### Native wins, once on Box2D
+
+- [ ] **Terrain:** a closed chain loop per earth polygon, so a bite rebuilds one chain instead of dozens of
+  compound bodies. This also removes bumps where rectangles meet.
+- [ ] **Strokes:** capsules, which are smooth and cheaper than overlapping rectangles.
+- [ ] **Sleeping:** turn it on for big settled piles. It's off today because sleeping bodies missed joints
+  and slider changes; Box2D wakes connected groups itself.
+- [ ] **Fewer wasm calls per step:** reads only for bodies that moved, through move events, and garbage-free
+  force helpers for the per-body loops.
+
+## Decisions
+
+Made 2026-12-12.
+
+1. **Spin: real.** Matter gives every body 4× the true rotational inertia, except the level ball, so today's
+   things turn sluggishly. Box2D keeps its own inertia: things spin as they really would. This is part of why
+   Box2D feels right. It changes how levels play, so stage 4 re-tunes them.
+2. **Friction mixing: ice stays slippery.** Box2D's default mix is √(a·b), which would make ice far grippier:
+   0.055 instead of 0.02 under ordinary things (0.15), and 0.14 instead of 0.02 under a car's tyres (1). A
+   friction callback (`b2World_SetFrictionCallback`) takes the lower of the two, as Matter does, so ice stays
+   at 0.02 against anything. Box2D calls it when a contact starts, not every step; still measure it in a
+   liquid pour.
+3. **Static friction: dropped.** Box2D has one friction value, so bodies use `friction`. Where
+   `frictionStatic` was doing real work (wheels 1.6, sand piles), use a higher friction or
+   `rollingResistance`.
+4. **Levels: solvable within par.** Every level must still be solvable within par; a solution may change.
+5. **Car suspension: along the axis.** The wheel joint moves only along its axis, where today's axle spring
+   gives in every direction. That's what a car does.
+
+## Risks
+
+- **Jelly:** the biggest single rewrite, and the feel is easy to lose. Do it early in stage 2 and compare in
+  the browser side by side.
+- **The time-scale wrap:** approximate when slowed bodies touch normal ones. Fine for a toy; check it on the
+  time-hole levels.
+- **Contact data:** read through wasm per pair. Materials and fluids scan contacts every 2–8 steps over
+  thousands of drops, so this needs measuring early in stage 2. If it's slow, take contacts from begin/end
+  events and keep the list on the game's side.
+- **Loading:** about 830 KB more to download (compressed, much less) and an async start. Show the menu while
+  it loads.
+- **One maintainer:** box2d3-wasm is a community binding. Pin the version and vendor it; the API follows
+  Box2D's C API closely, so a future swap is mechanical.
+
+## How to check each stage
+
+- **Stage 0:** `simcheck` fingerprints and `holelab.check()` identical before and after.
+- **Stages 1–3:** the browser pane with `?engine=box2d` and `?engine=matter` side by side; no console errors;
+  bench.js times.
+- **Stage 4:** the level solution replays; new fingerprint baselines.
+- **Each push to `main` deploys.** Until stage 5 the default stays Matter, so a half-done Box2D side never
+  reaches players unless they ask for it with the switch.
+
+## Rough size
+
+| Stage | Size | Mostly |
+|---|---|---|
+| 0: seams + recorder | Medium | Small, mechanical moves verified by simcheck; recording 100 solutions is the long part |
+| 1: core | Large | The wrapper, shapes, joints, events |
+| 2: features | Large | Jelly, car, materials |
+| 3: holes and terrain | Large | Biting, orbits, time holes |
+| 4: tuning and levels | Medium to large | Real spin means most levels need a look |
+| 5: switch over | Small | |
