@@ -111,6 +111,14 @@ The times are the script's own, so a slow frame with small numbers under it mean
 limit. When that goes on for a few seconds on a sharp screen, the game draws a less sharp canvas (2, then
 1.5, then 1), keeps it only if frames got faster, and tries the sharper one again later.
 
+The sandbox's Benchmarks presets (pause menu → Load a preset) time a stress test for 10 seconds after a second
+to settle in, from the game's own frames, and list for each: frames a second, the slowest frame (ms), the
+script's time a frame (ms, physics and drawing), of which physics, and the world's speed against real time
+(under 100% the physics fell behind and the game slowed down). Frames while paused or behind a menu don't count;
+turning gravity off, clearing the scene, loading a preset or leaving the sandbox stops the run. The results also
+go to the console as a table. The scenes are in `js/scene/stress-presets.js`, the timing in
+`js/scene/benchmarks.js`; they aren't among simcheck's fingerprinted scenes.
+
 `js/dev/bench.js` has fixed scenes to compare a change against. Import it from the browser console on the
 Sandbox screen (building a scene clears the sandbox):
 
@@ -198,6 +206,18 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
     burns down a wooden wall, while everything it eats pours out of a white hole as splinters, shards and drops.
   - **Black Hole Zoo**: a water tank drains into a whirlpool, a hole patrols a rail through a crate stack, and two
     drifting holes pull each other in and merge with a shockwave, then the bigger one goes after the rest.
+
+  The Stress tests are big scenes for seeing how the game holds up (the same every time):
+  - **Shape Avalanche**: about 500 mixed shapes rain over three rows of pegs and pile up.
+  - **Brick Pyramid**: 465 bricks, 30 rows high, and a cannonball that rolls off a ramp into its side.
+  - **Liquid Flood**: about 1,500 drops of water pour down a ramp into a pool of wooden crates.
+  - **Water, Lava & Sand**: about 2,000 drops fall into one funnel; the lava boils the water into steam and stone.
+  - **Rope Curtain**: 26 ropes of 44 beads, and a wrecking ball on a rod that swings through them.
+  - **Jelly Pile**: 48 jellies squeeze through a funnel.
+  - **Inferno**: three wooden towers and a heap of coal on a pit of lava.
+
+  The Benchmarks run one of them (Shapes, Liquids, Ropes or Fire), or all four in turn, with gravity on for 10
+  seconds each and show how it went in a card in the bottom-left corner (see Measuring speed).
 - **Esc** (or the menu button; the pause button in a level) pauses the game: resume, retry or restart the level,
   options, or back to the menus. In a level the pause menu also shows the hint and how you are doing.
 - **Space** toggles gravity; the arrows in the top bar flip it or switch to zero-G.

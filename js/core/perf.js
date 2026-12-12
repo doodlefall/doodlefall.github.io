@@ -97,6 +97,19 @@ export function fpsFrame(now) {
     fpsValue.style.color = fps >= 55 ? '#6ee7b7' : fps >= 30 ? '#fcd34d' : '#fca5a5';
 }
 
+// ---- Something that wants every frame's times (scene/benchmarks.js), or null
+let frameWatcher = null;
+
+export function watchFrames(fn) {
+    frameWatcher = fn;
+}
+
+// At the end of each frame: its time since the last one, the physics' time in it, the physics steps it ran, the
+// script's whole time in it, and how many bodies there are
+export function frameDone(frameMs, physicsMs, steps, scriptMs, bodies) {
+    if (frameWatcher) frameWatcher(frameMs, physicsMs, steps, scriptMs, bodies);
+}
+
 function showFpsCounter() {
     if (fpsEl) fpsEl.style.display = perf.on ? 'none' : '';
 }

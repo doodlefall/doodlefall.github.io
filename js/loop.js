@@ -3,7 +3,7 @@ import { fireSoundFrame } from './audio/fire-sound.js';
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { canvas, ctx } from './core/canvas.js';
 import { Composite, Engine, engine, world } from './core/engine.js';
-import { fpsFrame, perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
+import { fpsFrame, frameDone, perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
@@ -103,6 +103,7 @@ export function renderLoop(now) {
     const allBodiesNow = Composite.allBodies(world);
 
     let steps = 0;
+    let physicsMs = 0;
     if (state.gravityEnabled && !state.timePaused && !state.menuPaused) {
         accumulator += clampedDelta * state.timeScale;
         const physicsStart = performance.now();
@@ -116,7 +117,8 @@ export function renderLoop(now) {
                 break;
             }
         }
-        perfAdd('physics', performance.now() - physicsStart);
+        physicsMs = performance.now() - physicsStart;
+        perfAdd('physics', physicsMs);
     } else {
         accumulator = 0;
     }
@@ -191,5 +193,6 @@ export function renderLoop(now) {
     }
 
     lastScriptMs = performance.now() - frameStart;
+    frameDone(rawDelta, physicsMs, steps, lastScriptMs, allBodiesNow.length - arenaBounds.length);
     requestAnimationFrame(renderLoop);
 }

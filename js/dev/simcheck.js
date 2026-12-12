@@ -17,10 +17,10 @@ import { BENCH_SCENES } from './bench.js';
 const FIRST_ID = 1000000;
 const STEP_MS = 1000 / 60;
 
-// The benchmark scenes and every preset
+// The benchmark scenes and every preset but the stress tests and benchmarks
 export const SIM_SCENES = [
     ...Object.keys(BENCH_SCENES).map(name => `bench:${name}`),
-    ...PRESET_GROUPS.flatMap(group => group.presets.map(([name]) => `preset:${name}`))
+    ...PRESET_GROUPS.filter(group => !group.heavy).flatMap(group => group.presets.map(([name]) => `preset:${name}`))
 ];
 
 // mulberry32

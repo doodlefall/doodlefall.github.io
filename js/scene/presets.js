@@ -7,12 +7,15 @@ import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factorie
 import { createSoftBodyJelly } from '../physics/jelly.js';
 import { linkCollisionGroups } from '../physics/queries.js';
 import { clearCanvas } from './editing.js';
+import { startBenchmark, stopBenchmark } from './benchmarks.js';
 import { buildMaterialPreset } from './material-presets.js';
 import { autoSaveScene } from './serialize.js';
 import { setGravityState } from './simulation.js';
+import { buildStressPreset } from './stress-presets.js';
 import { showToast } from '../ui/toast.js';
 
-// The presets, as the sandbox's pause menu lists them: [name, title] in groups
+// The presets, as the sandbox's pause menu lists them: [name, title] in groups. heavy: left out of the fingerprinted
+// scenes (dev/simcheck.js, dev/holelab.js), for being slow to step; a benchmark:<name> preset runs a benchmark.
 export const PRESET_GROUPS = [
     {
         title: 'Sandbox',
@@ -41,10 +44,39 @@ export const PRESET_GROUPS = [
             ['shredder', 'Hole Shredder'],
             ['holeZoo', 'Black Hole Zoo']
         ]
+    },
+    {
+        title: 'Stress tests',
+        heavy: true,
+        presets: [
+            ['avalanche', 'Shape Avalanche'],
+            ['pyramid', 'Brick Pyramid'],
+            ['flood', 'Liquid Flood'],
+            ['liquidMix', 'Water, Lava & Sand'],
+            ['ropes', 'Rope Curtain'],
+            ['jellies', 'Jelly Pile'],
+            ['inferno', 'Inferno']
+        ]
+    },
+    {
+        title: 'Benchmarks: 10 seconds each',
+        heavy: true,
+        presets: [
+            ['benchmark:shapes', 'Shapes'],
+            ['benchmark:liquids', 'Liquids'],
+            ['benchmark:ropes', 'Ropes'],
+            ['benchmark:fire', 'Fire'],
+            ['benchmark:all', 'All four (40 s)']
+        ]
     }
 ];
 
 export function loadPresetContraption(presetName) {
+    stopBenchmark();
+    if (presetName.startsWith('benchmark:')) {
+        startBenchmark(presetName.slice('benchmark:'.length));
+        return;
+    }
     clearCanvas(true);
     setGravityState(false);
     const w = WORLD.w;
@@ -52,7 +84,7 @@ export function loadPresetContraption(presetName) {
     const cx = w / 2;
     const cy = h / 2;
 
-    const materials = buildMaterialPreset(presetName);
+    const materials = buildMaterialPreset(presetName) || buildStressPreset(presetName);
     if (materials) {
         worldAdd(materials.list);
         showToast(materials.toast);
