@@ -12,7 +12,7 @@ const PX = 40;             // Matter works in pixels: 1 m = 40 px, close to the 
 // Solver settings, all at the engines' defaults; lab.config changes them for the next reset or measure.
 // contactHertz is how stiff Box2D's and Rapier's soft contacts are: under a heavy load they settle at a depth
 // that falls with its square. Box2D caps it at a quarter of the substep rate (60 Hz with 4 substeps).
-const config = { box2dSubsteps: 4, rapierIterations: 4, contactHertz: 30 };
+const config = { box2dSubsteps: 4, rapierIterations: 4, contactHertz: 30, rapierAxleMass: 0.05 };
 
 function seeded(seed) {
     return () => {
@@ -32,6 +32,171 @@ const meanSpeed = (specs, st) => {
     const d = dynamicIdx(specs);
     return d.reduce((sum, i) => sum + speedAt(st, i), 0) / d.length;
 };
+
+// ---- joints
+// A scene's specs array may carry specs.joints:
+//   { type: 'pin', a, b, x, y }   a hinge between bodies a and b at world point (x, y)
+//   { type: 'wheel', a, b, x, y, hz, zeta, travel, speed, torque }   b is a wheel on body a: sprung along a's
+//     local y axis (hz, damping ratio zeta, ±travel m), driven at speed rad/s (negative rolls right) by a motor
+//     of at most torque N·m
+// Bodies with the same `group` never collide with each other.
+
+// A world point in a body's own frame, from its spec (the pose it is built in)
+function toLocal(spec, x, y) {
+    const c = Math.cos(spec.a ?? 0), s = Math.sin(spec.a ?? 0), dx = x - spec.x, dy = y - spec.y;
+    return [c * dx + s * dy, -s * dx + c * dy];
+}
+function toWorld(st, i, l) {
+    const k = i * 5, c = Math.cos(st[k + 2]), s = Math.sin(st[k + 2]);
+    return [st[k] + c * l[0] - s * l[1], st[k + 1] + s * l[0] + c * l[1]];
+}
+const specMass = s => (s.shape === 'box' ? s.w * s.h : Math.PI * s.r * s.r) * (s.density ?? 1);
+// Each joint's anchor in both bodies' frames
+const jointLocals = specs => (specs.joints ?? []).map(j => ({ la: toLocal(specs[j.a], j.x, j.y), lb: toLocal(specs[j.b], j.x, j.y) }));
+// How far apart a pin's two anchors are (0 for a perfect joint)
+function pinGap(st, j, l) {
+    const p = toWorld(st, j.a, l.la), q = toWorld(st, j.b, l.lb);
+    return Math.hypot(p[0] - q[0], p[1] - q[1]);
+}
+// How far a wheel has slid off its axle sideways, along the car (0 for a perfect wheel joint)
+function wheelSlip(st, j, l) {
+    const p = toWorld(st, j.a, l.la), q = toWorld(st, j.b, l.lb), a = st[j.a * 5 + 2];
+    return Math.abs((q[0] - p[0]) * Math.cos(a) + (q[1] - p[1]) * Math.sin(a));
+}
+function maxPinGap(specs, st, locals) {
+    let worst = 0;
+    specs.joints.forEach((j, n) => { if (j.type === 'pin') worst = Math.max(worst, pinGap(st, j, locals[n])); });
+    return worst;
+}
+
+// A rope bridge: planks pinned end to end between two posts, with a heavy crate dropped on the middle
+function bridge() {
+    const plank = { w: 0.5, h: 0.15 }, n = 32, post = 7.5, y = 6;
+    const plankMass = plank.w * plank.h, ratio = 100;
+    return {
+        name: `Rope bridge with a heavy crate (${ratio} : 1)`,
+        about: `32 planks (16 m) pinned end to end, hanging slack between two posts 15 m apart; a crate ${ratio}× a plank's mass lands in the middle. A good joint solver keeps every pin together: the red marks show pins pulled apart.`,
+        steps: 600, sample: 5,
+        view: { x: 0, y: 3.5, w: 20 },
+        build() {
+            // The pins lie on a circular arc through both posts, one plank length apart: find the angle each plank
+            // turns through (theta) so that n of them span the gap
+            const ratioOf = t => Math.sin(n * t / 2) / Math.sin(t / 2);
+            let lo = 1e-6, hi = 2 * Math.PI / n;
+            for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (ratioOf(mid) > 2 * post / plank.w) lo = mid; else hi = mid; }
+            const theta = (lo + hi) / 2, R = plank.w / (2 * Math.sin(theta / 2)), cy = y + R * Math.cos(n * theta / 2);
+            const pin = i => { const al = -n * theta / 2 + i * theta; return [R * Math.sin(al), cy - R * Math.cos(al)]; };
+            const s = [ground(),
+                { shape: 'box', x: -post - 0.25, y, w: 0.5, h: 0.5, static: true },
+                { shape: 'box', x: post + 0.25, y, w: 0.5, h: 0.5, static: true }];
+            s.joints = [];
+            for (let i = 0; i < n; i++) {
+                const p = pin(i), q = pin(i + 1);
+                s.push({ shape: 'box', x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, w: plank.w, h: plank.h, a: Math.atan2(q[1] - p[1], q[0] - p[0]), group: 1, tag: i === n / 2 ? 'mid' : 'link' });
+                s.joints.push({ type: 'pin', a: i === 0 ? 1 : s.length - 2, b: s.length - 1, x: p[0], y: p[1] });
+            }
+            const last = pin(n);
+            s.joints.push({ type: 'pin', a: s.length - 1, b: 2, x: last[0], y: last[1] });
+            s.push({ shape: 'box', x: 0, y: pin(n / 2)[1] + 1.5, w: 1, h: 1, density: ratio * plankMass, tag: 'load' });
+            return s;
+        },
+        start: specs => ({ locals: jointLocals(specs), worst: 0 }),
+        sampleFn(acc, specs, st) { acc.worst = Math.max(acc.worst, maxPinGap(specs, st, acc.locals)); },
+        judge(specs, s0, s1, acc) {
+            const mid = specs.findIndex(s => s.tag === 'mid');
+            const sag = s0[mid * 5 + 1] - s1[mid * 5 + 1];
+            const end = maxPinGap(specs, s1, acc.locals);
+            const load = specs.findIndex(s => s.tag === 'load');
+            const held = s1[load * 5 + 1] > 1;
+            return [
+                { label: 'worst pin gap', value: (acc.worst * 100).toFixed(1) + ' cm', good: acc.worst < 0.02 },
+                { label: 'pin gap at end', value: (end * 100).toFixed(1) + ' cm', good: end < 0.01 },
+                { label: 'extra sag under the crate', value: (sag * 100).toFixed(0) + ' cm', good: held },
+                { label: 'crate still on the bridge', value: held ? 'yes' : 'no', good: held },
+            ];
+        },
+    };
+}
+
+// A chain hanging from a pin, released sideways with a heavy ball on its end
+function chain() {
+    const n = 40, len = 0.25, top = 12, ratio = 100;
+    const linkMass = len * 0.08, ballR = 0.4;
+    return {
+        name: `Swinging chain with a heavy ball (${ratio} : 1)`,
+        about: `40 light links released level from a pin, with a ball ${ratio}× a link's mass on the end. Iterative solvers let long chains with a heavy end stretch like rubber; the red marks show pins pulled apart.`,
+        steps: 600, sample: 2,
+        view: { x: 0, y: 6, w: 26 },
+        build() {
+            const s = [ground(), { shape: 'box', x: 0, y: top, w: 0.3, h: 0.3, static: true }];
+            s.joints = [];
+            for (let i = 0; i < n; i++) {
+                s.push({ shape: 'box', x: len * (i + 0.5), y: top, w: len, h: 0.08, group: 3 });
+                s.joints.push({ type: 'pin', a: i === 0 ? 1 : s.length - 2, b: s.length - 1, x: len * i, y: top });
+            }
+            s.push({ shape: 'circle', x: len * n + ballR, y: top, r: ballR, density: ratio * linkMass / (Math.PI * ballR * ballR), group: 3, tag: 'load' });
+            s.joints.push({ type: 'pin', a: s.length - 2, b: s.length - 1, x: len * n, y: top });
+            return s;
+        },
+        start: specs => ({ locals: jointLocals(specs), worst: 0, longest: 0 }),
+        sampleFn(acc, specs, st) {
+            acc.worst = Math.max(acc.worst, maxPinGap(specs, st, acc.locals));
+            const b = specs.length - 1;
+            acc.longest = Math.max(acc.longest, Math.hypot(st[b * 5], st[b * 5 + 1] - top));
+        },
+        judge(specs, s0, s1, acc) {
+            const nominal = len * n + ballR;
+            const stretch = acc.longest / nominal - 1;
+            return [
+                { label: 'worst pin gap', value: (acc.worst * 100).toFixed(1) + ' cm', good: acc.worst < 0.02 },
+                { label: 'chain stretched by', value: (stretch * 100).toFixed(1) + ' %', good: stretch < 0.01 },
+            ];
+        },
+    };
+}
+
+// A car with sprung, motor-driven wheels over hills and rocks
+function car() {
+    const hill = x => (x < 6 ? 0 : 1.1 * Math.sin(0.28 * (x - 6)) + 0.45 * Math.sin(0.9 * (x - 6) + 1) * Math.min(1, (x - 6) / 10));
+    const wheelR = 0.4, axleX = 0.85, axleY = -0.5;
+    return {
+        name: 'Car over hills and rocks',
+        about: 'A 2.4 m car on two sprung wheels driven by motors (Box2D: wheel joint; Rapier: a sliding axle plus a hinge, as it has no wheel joint; Matter: the app\'s springy pin, with the wheel spin set every step as the app does). It drives 10 s at up to 6 m/s over hills and rocks; the camera follows each car. Faster (speed -20 in car()) is more of a coin toss: whether a car flips then depends on how one jump lands, in every engine.',
+        steps: 600, sample: 2,
+        view: { x: 0, y: 2.5, w: 22, follow: 'chassis' },
+        build() {
+            const s = [];
+            for (let x = -10; x < 140; x += 1) {
+                const y0 = hill(x), y1 = hill(x + 1), ang = Math.atan2(y1 - y0, 1), len = Math.hypot(1, y1 - y0);
+                s.push({ shape: 'box', x: x + 0.5 + Math.sin(ang) * 0.15, y: (y0 + y1) / 2 - Math.cos(ang) * 0.15, w: len + 0.02, h: 0.3, a: ang, static: true });
+            }
+            for (const x of [22, 41, 63, 88]) s.push({ shape: 'box', x, y: hill(x) + 0.1, w: 0.5, h: 0.3, a: Math.atan2(hill(x + 0.5) - hill(x - 0.5), 1), static: true });
+            const cy = hill(0) + wheelR - axleY + 0.05;
+            const chassis = s.push({ shape: 'box', x: 0, y: cy, w: 2.4, h: 0.5, density: 2, group: 2, tag: 'chassis' }) - 1;
+            s.joints = [];
+            for (const dx of [-axleX, axleX]) {
+                const w = s.push({ shape: 'circle', x: dx, y: cy + axleY, r: wheelR, density: 1, friction: 1, group: 2, tag: 'wheel' }) - 1;
+                s.joints.push({ type: 'wheel', a: chassis, b: w, x: dx, y: cy + axleY, hz: 4, zeta: 0.7, travel: 0.25, speed: -15, torque: 15 });
+            }
+            return s;
+        },
+        start: specs => ({ locals: jointLocals(specs), flipped: false, slip: 0 }),
+        sampleFn(acc, specs, st) {
+            const c = specs.findIndex(s => s.tag === 'chassis');
+            if (Math.abs(st[c * 5 + 2]) > 1.75) acc.flipped = true;
+            specs.joints.forEach((j, n) => { acc.slip = Math.max(acc.slip, wheelSlip(st, j, acc.locals[n])); });
+        },
+        judge(specs, s0, s1, acc) {
+            const c = specs.findIndex(s => s.tag === 'chassis');
+            const dist = s1[c * 5] - s0[c * 5];
+            return [
+                { label: 'distance driven', value: dist.toFixed(1) + ' m', good: dist > 40 },
+                { label: 'flipped over', value: acc.flipped ? 'yes' : 'no', good: !acc.flipped },
+                { label: 'worst wheel wobble on its axle', value: (acc.slip * 100).toFixed(1) + ' cm', good: acc.slip < 0.02 },
+            ];
+        },
+    };
+}
 
 // A slab resting on two columns of six 0.25 kg boxes; ratio is the slab's mass over one box's
 function heavyOnLight(ratio) {
@@ -146,6 +311,10 @@ const SCENES = {
             ];
         },
     },
+
+    bridge: bridge(),
+    chain: chain(),
+    car: car(),
 };
 
 // ---------------------------------------------------------------- engines
@@ -159,7 +328,11 @@ function makeMatter(specs) {
     engine.gravity.scale = 0.00045;
     engine.gravity.y = (G * PX / 1e6) / engine.gravity.scale;
     const bodies = specs.map(s => {
-        const o = { isStatic: !!s.static, friction: FRICTION, frictionAir: 0, restitution: 0, density: 0.001 * (s.density ?? 1), angle: -(s.a ?? 0) };
+        const o = {
+            isStatic: !!s.static, friction: s.friction ?? FRICTION, frictionAir: 0, restitution: 0,
+            density: 0.001 * (s.density ?? 1), angle: -(s.a ?? 0),
+        };
+        if (s.group) o.collisionFilter = { group: -s.group };
         const b = s.shape === 'box'
             ? Bodies.rectangle(s.x * PX, -s.y * PX, s.w * PX, s.h * PX, o)
             : Bodies.circle(s.x * PX, -s.y * PX, s.r * PX, o);
@@ -167,8 +340,25 @@ function makeMatter(specs) {
         return b;
     });
     Composite.add(engine.world, bodies);
+    // Matter has only one joint: a constraint between two points. Pins use the app's settings (js/tools/joints.js),
+    // wheels its "Springy" axle (js/tools/car.js); it has no motors, so like the app this sets each wheel's spin
+    // every step.
+    const offset = (s, x, y) => ({ x: (x - s.x) * PX, y: -(y - s.y) * PX });
+    const motors = [];
+    for (const j of specs.joints ?? []) {
+        const wheel = j.type === 'wheel';
+        Composite.add(engine.world, Matter.Constraint.create({
+            bodyA: bodies[j.a], pointA: offset(specs[j.a], j.x, j.y),
+            bodyB: bodies[j.b], pointB: offset(specs[j.b], j.x, j.y),
+            length: 0, stiffness: wheel ? 0.016 : 0.95, damping: wheel ? 0.08 : 0.05,
+        }));
+        if (wheel) motors.push({ base: bodies[j.a], wheel: bodies[j.b], spin: -j.speed / HZ });
+    }
     return {
-        step: () => Engine.update(engine, 1000 / HZ),
+        step() {
+            for (const m of motors) Body.setAngularVelocity(m.wheel, m.base.angularVelocity + m.spin);
+            Engine.update(engine, 1000 / HZ);
+        },
         read(out) {
             for (let i = 0; i < bodies.length; i++) {
                 const b = bodies[i], k = i * 5;
@@ -192,10 +382,37 @@ function makeRapier(specs) {
         if (s.bullet) d.setCcdEnabled(true);
         const body = world.createRigidBody(d);
         const c = (s.shape === 'box' ? RAPIER.ColliderDesc.cuboid(s.w / 2, s.h / 2) : RAPIER.ColliderDesc.ball(s.r))
-            .setDensity(s.density ?? 1).setFriction(FRICTION).setRestitution(0);
+            .setDensity(s.density ?? 1).setFriction(s.friction ?? FRICTION).setRestitution(0);
+        // Collision groups: 16 membership bits over 16 filter bits; a group's bodies leave their own bit out
+        if (s.group) c.setCollisionGroups(((1 << s.group) << 16) | (0xffff & ~(1 << s.group)));
         world.createCollider(c, body);
         return body;
     });
+    for (const j of specs.joints ?? []) {
+        const la = toLocal(specs[j.a], j.x, j.y), lb = toLocal(specs[j.b], j.x, j.y);
+        const v = l => ({ x: l[0], y: l[1] });
+        if (j.type === 'pin') {
+            world.createImpulseJoint(RAPIER.JointData.revolute(v(la), v(lb)), bodies[j.a], bodies[j.b], true).setContactsEnabled(false);
+            continue;
+        }
+        // Rapier has no wheel joint: a light axle slides on the body along its y axis, held by a spring (a position
+        // motor), and the wheel turns on the axle, driven by a velocity motor
+        const axle = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setTranslation(j.x, j.y)
+            .setRotation(specs[j.a].a ?? 0).setAdditionalMassProperties(config.rapierAxleMass, { x: 0, y: 0 }, config.rapierAxleMass * 0.02));
+        // Motors in plain forces: Rapier's default scales them by the mass they move, here the light axle. The
+        // spring gets Box2D's meaning of hz: the frequency of the body and the wheel bouncing against each other.
+        const w = 2 * Math.PI * j.hz, ma = specMass(specs[j.a]), mb = specMass(specs[j.b]), m = ma * mb / (ma + mb);
+        const slide = world.createImpulseJoint(RAPIER.JointData.prismatic(v(la), { x: 0, y: 0 }, { x: 0, y: 1 }), bodies[j.a], axle, true);
+        slide.setLimits(-j.travel, j.travel);
+        slide.configureMotorModel(RAPIER.MotorModel.ForceBased);
+        slide.configureMotorPosition(0, m * w * w, 2 * j.zeta * m * w);
+        slide.setContactsEnabled(false);
+        const hinge = world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: 0 }, v(lb)), axle, bodies[j.b], true);
+        hinge.configureMotorModel(RAPIER.MotorModel.ForceBased);
+        hinge.configureMotorVelocity(j.speed, 10);
+        hinge.setMotorMaxForce(j.torque);
+        hinge.setContactsEnabled(false);
+    }
     return {
         step: () => world.step(),
         read(out) {
@@ -233,8 +450,9 @@ function makeBox2D(specs) {
         const sd = B.b2DefaultShapeDef();
         sd.density = s.density ?? 1;
         const m = sd.material;
-        m.friction = FRICTION; m.restitution = 0;
+        m.friction = s.friction ?? FRICTION; m.restitution = 0;
         sd.material = m;
+        if (s.group) { const f = sd.filter; f.groupIndex = -s.group; sd.filter = f; }
         if (s.shape === 'box') {
             const poly = B.b2MakeBox(s.w / 2, s.h / 2);
             B.b2CreatePolygonShape(id, sd, poly);
@@ -249,6 +467,31 @@ function makeBox2D(specs) {
         return id;
     });
     zero.delete();
+    // Joint frames: a transform per body; a wheel joint's axis is the x axis of body A's frame, turned to its y axis
+    const frame = (l, angle) => {
+        const t = new B.b2Transform(), p = new B.b2Vec2(l[0], l[1]), q = B.b2MakeRot(angle);
+        t.p = p; t.q = q; p.delete(); q.delete();
+        return t;
+    };
+    for (const j of specs.joints ?? []) {
+        const wheel = j.type === 'wheel';
+        const def = wheel ? B.b2DefaultWheelJointDef() : B.b2DefaultRevoluteJointDef();
+        const base = def.base;
+        base.bodyIdA = ids[j.a]; base.bodyIdB = ids[j.b];
+        const fa = frame(toLocal(specs[j.a], j.x, j.y), wheel ? Math.PI / 2 : 0);
+        const fb = frame(toLocal(specs[j.b], j.x, j.y), wheel ? Math.PI / 2 : 0);
+        base.localFrameA = fa; base.localFrameB = fb;
+        fa.delete(); fb.delete();
+        if (wheel) {
+            def.enableSpring = true; def.hertz = j.hz; def.dampingRatio = j.zeta;
+            def.enableLimit = true; def.lowerTranslation = -j.travel; def.upperTranslation = j.travel;
+            def.enableMotor = true; def.motorSpeed = j.speed; def.maxMotorTorque = j.torque;
+            B.b2CreateWheelJoint(world, def);
+        } else {
+            B.b2CreateRevoluteJoint(world, def);
+        }
+        def.delete();
+    }
     const scratch = B.b2Scratch_GetPointer(), k0 = scratch >> 3;
     let pages = -1, f64;
     return {
@@ -290,19 +533,25 @@ function runHeadless(sceneKey, engine, steps) {
     const sim = engine.make(specs);
     const s0 = new Float64Array(specs.length * 5), s1 = new Float64Array(specs.length * 5);
     sim.read(s0);
-    // performance.now() only ticks every 0.1 ms on a page that isn't cross-origin isolated, so the average comes
-    // from the whole run; the per-step times are only good for the spikes of the heavier scenes.
+    // performance.now() only ticks every 0.1 ms on a page that isn't cross-origin isolated: the per-step times
+    // are only good for the spikes of the heavier scenes.
+    // Scenes with a sampleFn also look at the bodies every `sample` steps (joints that stretch only mid-swing);
+    // that reading isn't timed.
     const times = new Float64Array(steps);
-    const start = performance.now();
+    const acc = scene.start ? scene.start(specs) : null;
+    let total = 0;
     for (let i = 0; i < steps; i++) {
         const t = performance.now();
         sim.step();
-        times[i] = performance.now() - t;
+        const dt = performance.now() - t;
+        times[i] = dt;
+        total += dt;
+        if (acc && (i + 1) % scene.sample === 0) { sim.read(s1); scene.sampleFn(acc, specs, s1); }
     }
-    const total = performance.now() - start;
     sim.read(s1);
     sim.free();
-    return { ...stats(times), avg: total / steps, results: scene.judge(specs, s0, s1) };
+    // Each step's time is rounded to 0.1 ms, but rounding both ends of thousands of steps averages out
+    return { ...stats(times), avg: total / steps, results: scene.judge(specs, s0, s1, acc) };
 }
 
 async function measure(sceneKeys = Object.keys(SCENES)) {
@@ -369,7 +618,7 @@ function reset() {
     ui.about.textContent = scene.about;
     const specs = scene.build();
     live = {
-        key, scene, specs, step: 0,
+        key, scene, specs, step: 0, locals: jointLocals(specs),
         sims: ENGINES.map(e => e.ok ? { e, sim: e.make(specs), state: new Float64Array(specs.length * 5), ms: 0 } : null),
     };
     for (const s of live.sims) if (s) s.sim.read(s.state);
@@ -402,7 +651,10 @@ function draw() {
         ctx.fillStyle = '#14171d';
         ctx.fillRect(0, 0, w, h);
         const k = w / scene.view.w;
-        ctx.setTransform(k, 0, 0, -k, w / 2 - scene.view.x * k, h / 2 + scene.view.y * k);
+        const followed = scene.view.follow ? specs.findIndex(sp => sp.tag === scene.view.follow) : -1;
+        const vx = followed >= 0 ? s.state[followed * 5] : scene.view.x;
+        const vy = followed >= 0 ? s.state[followed * 5 + 1] + scene.view.y - specs[followed].y : scene.view.y;
+        ctx.setTransform(k, 0, 0, -k, w / 2 - vx * k, h / 2 + vy * k);
         ctx.lineWidth = 1 / k;
         for (let i = 0; i < specs.length; i++) {
             const sp = specs[i], o = i * 5;
@@ -410,9 +662,10 @@ function draw() {
             ctx.translate(s.state[o], s.state[o + 1]);
             ctx.rotate(s.state[o + 2]);
             ctx.fillStyle = sp.static ? '#3a4150'
-                : sp.tag === 'top' ? '#f2c14e' : sp.tag === 'slab' ? '#e07a5f' : sp.tag === 'ball' ? '#7fd1f0'
+                : sp.tag === 'top' ? '#f2c14e' : sp.tag === 'slab' || sp.tag === 'load' ? '#e07a5f'
+                : sp.tag === 'ball' ? '#7fd1f0' : sp.tag === 'chassis' ? '#c084fc' : sp.tag === 'wheel' ? '#2a2f3a'
                 : sp.shape === 'circle' ? '#6cc59a' : '#5b8def';
-            ctx.strokeStyle = '#0f1115';
+            ctx.strokeStyle = sp.tag === 'wheel' ? '#8b93a3' : '#0f1115';
             if (sp.shape === 'box') {
                 ctx.fillRect(-sp.w / 2, -sp.h / 2, sp.w, sp.h);
                 if (!sp.static) ctx.strokeRect(-sp.w / 2, -sp.h / 2, sp.w, sp.h);
@@ -424,6 +677,19 @@ function draw() {
             }
             ctx.restore();
         }
+        // Pins: a dot, and a red line between the two anchors when they've come more than 2 cm apart
+        (specs.joints ?? []).forEach((j, n) => {
+            if (j.type !== 'pin') return;
+            const p = toWorld(s.state, j.a, live.locals[n].la), q = toWorld(s.state, j.b, live.locals[n].lb);
+            const gap = Math.hypot(p[0] - q[0], p[1] - q[1]);
+            ctx.fillStyle = '#d7dbe3';
+            ctx.fillRect(p[0] - 1.5 / k, p[1] - 1.5 / k, 3 / k, 3 / k);
+            if (gap > 0.02) {
+                ctx.strokeStyle = '#f07a6e'; ctx.lineWidth = 3 / k;
+                ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+                ctx.lineWidth = 1 / k;
+            }
+        });
         s.e.label.textContent = `${s.ms.toFixed(2)} ms / step`;
     }
     setStatus(`step ${live.step} (${(live.step / HZ).toFixed(1)} s)`);
@@ -460,7 +726,9 @@ document.getElementById('step').onclick = () => { pause(); advance(60); draw(); 
 document.getElementById('measure').onclick = () => measure();
 addEventListener('resize', () => live && draw());
 for (const key of Object.keys(config)) {
-    document.getElementById(`cfg-${key}`).onchange = ev => {
+    const input = document.getElementById(`cfg-${key}`);
+    if (!input) continue;   // console only (lab.config)
+    input.onchange = ev => {
         const v = Number(ev.target.value);
         if (v > 0) { config[key] = v; reset(); play(); }
     };
