@@ -4,6 +4,7 @@ import { Bodies, Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
+import { acidBite, acidGone } from './acid.js';
 import { materialOf } from './materials.js';
 import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -22,7 +23,9 @@ export const FLUID_TYPES = {
     ash: { color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15 },
     // What sand and glass melt into in lava (physics/glassworks.js): thick (it drags and doesn't bounce), and
     // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
-    moltenGlass: { color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true }
+    moltenGlass: { color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true },
+    // What acid leaves of what it eats (physics/acid.js): grey-green grains that settle like sand and stay
+    slag: { color: '#7d8b6a', count: 4, radius: 0.23, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.4, frictionAir: 0.008 }
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.
@@ -72,7 +75,10 @@ export function corrode(victim, drop, at, share = 1) {
     // Fixed things are safe (walls, the ground), except fixed pieces of a material acid eats: a wooden gate
     if (victim.isStatic && (!mat || meta.terrain)) return;
     // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35. Fragile things melt faster.
-    meta.melt = (meta.melt || 0) + share * (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
+    const before = meta.melt || 0;
+    meta.melt = before + share * (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
+    // Acid fizzes, gives off fumes, shrinks what it eats and leaves slag as it goes (physics/acid.js)
+    if (drop.customMeta.fluidKind === 'acid') acidBite(victim, Math.min(1, meta.melt) - Math.min(1, before), at || victim.position);
     if (share >= 1 || Math.random() < share) {
         const pt = at || victim.position;
         burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
@@ -140,8 +146,10 @@ export function processDissolves() {
     const list = [...state.pendingDissolve];
     state.pendingDissolve.clear();
     const melted = list.filter(b => !(b.customMeta && b.customMeta.isFluid));
+    const slag = [];
     melted.forEach(b => {
         burstSparks(b.position.x, b.position.y, 18, ['#d9f99d', '#a3e635', '#fde047', '#71717a'], 3);
+        slag.push(...acidGone(b)); // (what acid ate through leaves the last of its slag and fumes)
     });
     if (melted.length > 0) playFxNote('G3', 0.35, 100);
     // Thinned drops are replaced, not changed, so Rewind and Retry bring the acid and the water back
@@ -153,4 +161,5 @@ export function processDissolves() {
     });
     consumeBodies(list, true);
     if (sour.length > 0) worldAdd(sour);
+    if (slag.length > 0) worldAdd(slag);
 }

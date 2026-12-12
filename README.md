@@ -30,6 +30,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and
   the sizzle of water on heat, measured from the burning bodies 8 times a second and scheduled ahead on the audio
   clock. It moves nothing and uses its own random numbers.
+- `js/physics/gas.js`: the gas field (steam, smoke, soot, fumes, hydrogen) on a 12 px grid: it rises against gravity,
+  gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
+  near fire (hydrogen). `js/physics/acid.js`: what acid does to what it eats: fumes, hydrogen from metal,
+  shrinking, slag. `js/render/gas.js` draws the gas and the pops' flashes.
 - `js/physics/glassworks.js`: sand and glass melting in lava, molten glass, its beads and the shards water cracks it into.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
@@ -342,6 +346,11 @@ little air until the rubber has burnt away. What burns leaves remains: wood leav
 glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
 grey ash, which drifts up in the rising heat, flutters down around the fire and fades. The liquid brush paints
 ash too: painted ash stays, and a thick layer slows a fire.
+
+Smoke and steam are gas: they rise, gather under ceilings and in upturned cups, and drift out from under an edge
+(in zero gravity they only spread). Steam turns back into water drops on cold things, so a cold ceiling over boiling
+water drips. What acid eats fizzes, gives off fumes and shrinks, and leaves slag, grey-green grains that stay; acid
+on metal gives off hydrogen instead, which pops with a flash when it meets fire or anything hotter than 500 °C.
 
 | Material | Moves | Reacts |
 |---|---|---|

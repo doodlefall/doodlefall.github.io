@@ -21,7 +21,9 @@
 // highest heat and until when it was hot. What fires leave (stage 2, physics/burning.js): charcoal pieces now
 // and at most, live ash grains and remains bodies at most (each second), the most bodies in the world at once
 // (each step), when the flames were over (the last step wood or rubber burned) and where the fire was (the
-// burning bodies' x span, each second: a fire front runs along a plank).
+// burning bodies' x span, each second: a fire front runs along a plank). Gas (stages 4 and 5, physics/gas.js): how
+// much of each kind there is each second and at most, slag grains at most, drops made from steam, hydrogen pops,
+// and what the gas costs a physics step, in the second with the most gas and at worst.
 //
 // check() compares fingerprints (every body's position, angle, speed, heat, fire, wetness, to the last bit,
 // every 10 s) against dev/lab/firebaseline.json, through dev/serve.py (POST /__out/<name>, GET /__lab/<name>).
@@ -31,6 +33,7 @@ import { state } from '../core/state.js';
 import { physicsStep } from '../loop.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { makeFluidDrop } from '../physics/fluids.js';
+import { gasStats, gasTotals } from '../physics/gas.js';
 import { MATERIALS, applyMaterial, burningBodies, heatBody } from '../physics/materials.js';
 import { seedPhysicsRandom } from '../physics/random.js';
 import { menuDemoRunning, startMenuDemo, stopMenuDemo } from '../scene/demo.js';
@@ -580,6 +583,84 @@ export const SCENES = {
             pour(800, FLOOR - 60, 100, 'moltenGlass', rand, 240, 60);
             return { events: [{ at: 2, what: '120 water drops let go 120 px above the puddle', run: () => drops(730, FLOOR - 140, 120, 'water', 16) }] };
         }
+    },
+    // ---- gas (stages 4 and 5: physics/gas.js, physics/acid.js) ----
+    'gas-acid': {
+        about: 'a 40 px block of each material (and a plain one) on the floor, 14 drops of acid let go over each: what it '
+            + 'eats fizzes into fumes (hydrogen from metal), shrinks and leaves slag',
+        build() {
+            const watch = {};
+            ['wood', 'coal', 'rubber', 'metal', 'stone', 'glass', 'ice', 'tnt', 'charcoal', null].forEach((m, i) => {
+                const x = 170 + i * 140;
+                watch[m || 'plain'] = box(x, FLOOR - 20, 40, 40, m);
+                drops(x - 13, FLOOR - 70, 14, 'acid', 4);
+            });
+            return { events: [{ at: 0, what: 'the acid falls on the blocks', run() {} }], watch };
+        }
+    },
+    'gas-pop': {
+        about: 'a 40 px metal block in a pool of 24 acid drops (between two low stone walls), under an upturned stone cup '
+            + '(fixed: 180 wide, 120 deep, its rim 74 px over the floor), a stone post (fixed) beside the block up into the cup; '
+            + 'at 10 s a lit wooden stick is laid on the post',
+        build() {
+            box(735, FLOOR - 12, 10, 24, 'stone', true);
+            box(865, FLOOR - 12, 10, 24, 'stone', true);
+            const block = box(795, FLOOR - 20, 40, 40, 'metal');
+            drops(748, FLOOR - 50, 24, 'acid', 12);
+            box(800, FLOOR - 200, 180, 12, 'stone', true);
+            box(716, FLOOR - 134, 12, 120, 'stone', true);
+            box(884, FLOOR - 134, 12, 120, 'stone', true);
+            box(848, FLOOR - 62, 16, 124, 'stone', true);
+            return {
+                events: [{
+                    at: 10, what: 'a 36x8 wooden stick laid on the post (in the cup, 76 px under its roof), and heatBody(it, 1.5)',
+                    run() { light(box(848, FLOOR - 128, 36, 8, 'wood')); }
+                }],
+                watch: { block }
+            };
+        }
+    },
+    'gas-rain': {
+        about: 'a pool of 120 lava drops between two walls, a cold stone slab (fixed, 420 wide) 300 px over it; 90 water '
+            + 'drops let go between them at 2 s: the steam gathers under the slab and drips back',
+        build() {
+            box(640, FLOOR - 54, 12, 108, null, true);
+            box(960, FLOOR - 54, 12, 108, null, true);
+            drops(652, FLOOR - 5, 120, 'lava', 34);
+            box(800, FLOOR - 330, 420, 20, 'stone', true);
+            return { events: [{ at: 2, what: '90 water drops let go 120 px over the lava', run: () => drops(740, FLOOR - 120, 90, 'water', 10) }] };
+        }
+    },
+    'gas-ceiling': {
+        about: 'a 5x3 heap of wood (20 px) with a fixed slab (500x16, plain) 260 px over the floor, lit along its foot: the '
+            + 'smoke gathers under the slab and drifts out past its ends',
+        build() {
+            const fire = heap(800, FLOOR, 5, 3, 20, 'wood');
+            box(800, FLOOR - 260, 500, 16, null, true);
+            return { events: [{ at: 1, what: 'heatBody(the 5 bottom blocks, 1.5)', run: () => fire.slice(0, 5).forEach(b => light(b)) }] };
+        }
+    },
+    'gas-zero-g': {
+        about: 'a 3x3 heap of wood (22 px) with a 22 px rubber block beside it, in zero gravity, its middle lit: the smoke '
+            + 'only spreads',
+        gravity: 'zero',
+        build() {
+            const fire = smallFire(800, 500);
+            box(845, 467, 22, 22, 'rubber');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle block, 1.5)', run: () => light(fire.lit) }] };
+        }
+    },
+    'gas-upside-down': {
+        about: 'a 3x3 heap of wood (22 px) against a fixed slab, gravity up; a second fixed slab 300 px under it: the smoke '
+            + 'goes down and gathers on it',
+        gravity: 'up',
+        build() {
+            box(800, 300, 400, 20, null, true);
+            box(800, 700, 400, 20, null, true);
+            const list = [];
+            for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) list.push(box(800 + (c - 1) * 22, 310 + 11 + r * 22, 22, 22, 'wood'));
+            return { events: [{ at: 1, what: 'heatBody(middle block against the slab, 1.5)', run: () => light(list[1]) }] };
+        }
     }
 };
 
@@ -768,6 +849,11 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
     let frameMs = 0;
     let frameMax = 0;
     let frames = 0;
+    const gas0 = { ms: gasStats.msTotal, drips: gasStats.drips, pops: gasStats.pops, flashes: gasStats.flashes };
+    const gasMost = {};
+    let gasMsSecond = gas0.ms;
+    let gasPeak = null; // the second with the most gas: { t, total, msStep }
+    let gasMsWorst = 0; // ms a step, the worst second
     status.scene = name;
 
     const sample = t => {
@@ -807,6 +893,8 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         most.ash = Math.max(most.ash, fluids.ash || 0);
         most.remains = Math.max(most.remains, remains);
         const row = { t, burning: burning.size, mats, drops: fluids, remains };
+        const gas = gasTotals();
+        if (Object.keys(gas).length > 0) row.gas = Object.fromEntries(Object.entries(gas).map(([k, v]) => [k, r2(v)]));
         if (x1 > x0) row.fire = [Math.round(x0), Math.round(x1)];
         if (watched.length > 0) row.watch = Object.fromEntries(watched.map(w => [w.label, w.b.customMeta.consumed ? 'gone' : r3(w.b.customMeta.heat || 0)]));
         return row;
@@ -850,7 +938,19 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
             if (fm > frameMax) frameMax = fm;
             frames++;
         }
-        if (i % 60 === 0) timeline.push(sample(i / 60));
+        const gas = gasTotals();
+        let gasNow = 0;
+        for (const k in gas) {
+            gasNow += gas[k];
+            if (!(gasMost[k] >= gas[k])) gasMost[k] = gas[k];
+        }
+        if (i % 60 === 0) {
+            timeline.push(sample(i / 60));
+            const ms = (gasStats.msTotal - gasMsSecond) / 60;
+            gasMsSecond = gasStats.msTotal;
+            if (ms > gasMsWorst) gasMsWorst = ms;
+            if (gasNow > 0 && (!gasPeak || gasNow > gasPeak.total)) gasPeak = { t: i / 60, total: r2(gasNow), msStep: r3(ms) };
+        }
         if (i % 600 === 0 || i === steps) marks.push(fingerprint());
         if (shotsAt.includes(i / 60)) await shot(`fire-${name}-${i / 60}s`);
         if (i % 600 === 0) {
@@ -877,6 +977,17 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
             remainsMost: most.remains, bodiesMost: mostBodies },
         firstGone,
         left: { bodies: left, drops: end.drops },
+        gas: {
+            most: Object.fromEntries(Object.entries(gasMost).map(([k, v]) => [k, r2(v)])),
+            peak: gasPeak,
+            msStepWorst: r3(gasMsWorst),
+            msStepMean: r3((gasStats.msTotal - gas0.ms) / steps),
+            slagMost: Math.max(0, ...timeline.map(row => row.drops.slag || 0)),
+            slagNow: end.drops.slag || 0,
+            drips: gasStats.drips - gas0.drips,
+            pops: gasStats.pops - gas0.pops,
+            flashes: gasStats.flashes - gas0.flashes
+        },
         msStep: r3(stepMs / steps),
         msStepMax: r2(stepMax),
         msFrame: frames > 0 ? r3(frameMs / frames) : null,
@@ -926,6 +1037,11 @@ function row(s) {
         remains: s.remains ? `charcoal ${s.remains.charcoalNow} (most ${s.remains.charcoalMost}), ash most ${s.remains.ashMost}, `
             + `remains most ${s.remains.remainsMost}, bodies most ${s.remains.bodiesMost}` : '-',
         left: `${list(s.left.bodies)}${Object.keys(s.left.drops).length > 0 ? ` | ${list(s.left.drops)}` : ''}`,
+        gas: s.gas && Object.keys(s.gas.most).length > 0
+            ? `${list(s.gas.most)}; peak ${s.gas.peak ? `${s.gas.peak.total} at ${since(s.gas.peak.t, s.lit)}, ${s.gas.peak.msStep} ms/step` : '-'}`
+                + `${s.gas.slagMost ? `; slag most ${s.gas.slagMost}, now ${s.gas.slagNow}` : ''}${s.gas.drips ? `; drips ${s.gas.drips}` : ''}`
+                + `${s.gas.pops || s.gas.flashes ? `; pops ${s.gas.pops}, flashes ${s.gas.flashes}` : ''}`
+            : '-',
         msStep: s.msStep,
         msFrame: s.msFrame,
         watch

@@ -4,7 +4,9 @@ import { initPerfMeter } from './core/perf.js';
 import { initPointerInput } from './input/pointer.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
+import { initGas } from './physics/gas.js';
 import { initLiquids } from './render/liquids.js';
+import { blast } from './toys/bomb.js';
 import { initHoles } from './toys/holes/features.js';
 import { applyStartupSettings, initUiBindings } from './ui/bindings.js';
 import { initScreens, registerScreen } from './ui/screens.js';
@@ -60,6 +62,7 @@ initArena();
 initHoles();
 initPointerInput();
 initCollisions();
+initGas(blast); // (hydrogen goes off with the bomb's blast, small)
 initUiBindings();
 initPerfMeter();
 initLiquids();

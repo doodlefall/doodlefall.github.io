@@ -194,7 +194,12 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   shards; fixed glass keeps its shape; at most 200 drops and 80 beads): rubber softening, melting and dripping tar; coal cracking and
   crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
   melting into molten glass that sets into beads.
-- [ ] **Stage 4: new matter:** paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,
+- [ ] **Stage 4: new matter** (gas and acid done 2026-12-12, `gas.js`, `acid.js`: a 12 px gas field stepped every
+  other step only where there is gas; steam (rises 6 cells a second, half-life 6 s, condenses on things under 0.05
+  into water drops), smoke (grey, black from rubber, white from wet wood; lasts 5 s in the open and 30 s under a
+  ceiling), fumes, hydrogen (rises fast, lasts, and the whole cloud pops through bomb.js's blast when it touches
+  fire or anything at 0.5); acid shrinks what it eats to a fifth, then it goes, and leaves slag (at most 160
+  grains); fire.js no longer draws smoke of its own): paper, oil, gunpowder; gas (steam that turns back into water, smoke, fumes,
   hydrogen); acid that fizzes into gas and leaves slag.
 - [ ] **Stage 5: smoke, embers and sound** (sound done 2026-12-12, `js/audio/fire-sound.js`: the crackle grows with
   the square root of what burns, pops from wood and coal at most 3 a second, a roar from 4,000 to 30,000 px²

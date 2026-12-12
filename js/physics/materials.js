@@ -25,6 +25,7 @@ import {
     releaseBurntJoints, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
+import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
@@ -32,6 +33,7 @@ import {
     DT, boxGap, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt, sideOf, surfaceOf,
     thicknessOf, upward
 } from './heat.js';
+import { clearGas, emitGas, smokeFrom } from './gas.js';
 import { gapWithin } from './overlap.js';
 import { physicsRandom } from './random.js';
 
@@ -421,7 +423,7 @@ function extinguish(b, mat, smothered = false) {
     meta.heat = mat.warmAfterWater || 0.2;
     // Wood and TNT stay soaked; coal and rubber shed the water, so coal relights easily
     meta.wet = mat.soaks && !smothered ? 1 : 0;
-    if (smothered) puff(b.position.x, b.bounds.min.y, 6, 'rgba(87, 83, 78, 0.6)');
+    if (smothered) emitGas('smoke', b.position.x, b.bounds.min.y, 3);
     else steam(b.position.x, b.bounds.min.y, 8);
 }
 
@@ -435,7 +437,7 @@ function dieDown(b, mat) {
     meta.fireSize = 0;
     meta.cook = 0.5 * cookShare(b, mat);
     meta.heat = meta.core || mat.ignite;
-    puff(b.position.x, b.bounds.min.y, 4, 'rgba(87, 83, 78, 0.5)');
+    emitGas('smoke', b.position.x, b.bounds.min.y, 2);
 }
 
 function lightFuse(b, steps) {
@@ -445,25 +447,12 @@ function lightFuse(b, steps) {
     fuses.add(b);
 }
 
-function puff(x, y, count, color) {
-    for (let i = 0; i < count && state.particles.length < 600; i++) {
-        state.particles.push({
-            x: x + (Math.random() - 0.5) * 16,
-            y,
-            vx: (Math.random() - 0.5) * 0.8,
-            vy: -0.6 - Math.random() * 0.9,
-            life: 1,
-            color,
-            size: 3.5,
-            grow: true,
-            decay: 0.02
-        });
-    }
-}
-
-// Water boils off: a puff of steam, and the sizzle grows with how much boils (audio/fire-sound.js)
+// Steam where water boils: into the gas (physics/gas.js), where it rises, fades, and turns back into water on
+// cold things; and the sizzle grows with how much boils (audio/fire-sound.js). count: about how many puffs of it
+// (a drop boiling off is 2)
+const STEAM_PUFF = 1.2;
 export function steam(x, y, count) {
-    puff(x, y, count, 'rgba(241, 245, 249, 0.75)');
+    emitGas('steam', x, y, count * STEAM_PUFF);
     noteSteam(count);
 }
 
@@ -897,8 +886,10 @@ function touchWater(b, meta, mat, water) {
         // A big hot thing takes more water to cool than a small one. The crust of a lava pool has the
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.
         meta.heat = Math.max(0, heat - (meta.crust ? CRUST_COOLS : 0.15 / Math.max(1, heatStoreOf(b, mat))));
-        steam(water.position.x, water.position.y, 2);
-        if (meta.crust || physicsRandom() < 0.3) consumeBodies([water], false);
+        // (the drop boils off in a few touches: a wisp each, and its steam as it goes)
+        const gone = meta.crust || physicsRandom() < 0.3;
+        steam(water.position.x, water.position.y, gone ? 2 : 0.4);
+        if (gone) consumeBodies([water], false);
     }
     if (mat.soaks && !(meta.wet >= 1)) meta.wet = Math.min(1, (meta.wet || 0) + 1 / dropsToDouse(b));
 }
@@ -908,7 +899,9 @@ function touchWater(b, meta, mat, water) {
 function dry(b, meta) {
     const heat = meta.heat || 0;
     const boiled = Math.min(meta.wet, heat * DRYING_HEAT);
-    if (boiled > 0.002 && Math.random() < 0.15) steam(b.position.x, b.bounds.min.y, 1);
+    // The water in it boils off as steam: a drop's worth (dropsToDouse) gives what a drop boiling off does
+    if (boiled > 0) emitGas('steam', b.position.x, b.bounds.min.y, boiled * dropsToDouse(b) * 2 * STEAM_PUFF);
+    if (boiled > 0.002 && Math.random() < 0.15) noteSteam(1); // (the sizzle only: Math.random moves nothing)
     meta.heat = Math.max(0, heat - boiled * 4);
     meta.wet = Math.max(0, meta.wet - boiled - DRYING);
 }
@@ -1449,6 +1442,7 @@ export function stepMaterials() {
             consumeBodies([b], true);
         });
         if (tickNow % JOINTS_EVERY === 0) releaseBurntJoints();
+        smokeFrom(burning, upNow); // (physics/gas.js)
     }
 
     // Thresholds: whatever has cooked long enough catches fire; whatever got hot enough lights its fuse, melts
@@ -1678,6 +1672,8 @@ export function resetMaterialState(bodies) {
     melting.clear();
     state.pendingShatter.clear();
     state.pendingPop.clear();
+    clearGas();
+    resetAcid();
     bodies.forEach(b => {
         const meta = b.customMeta;
         if (!meta) return;
@@ -1706,6 +1702,6 @@ export function resetMaterialState(bodies) {
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom'];
+    'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');

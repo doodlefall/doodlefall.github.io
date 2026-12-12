@@ -7,9 +7,11 @@ import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
+import { flushAcid } from './physics/acid.js';
 import { steerGrabbed } from './physics/body-utils.js';
 import { processDissolves, soakStep } from './physics/fluids.js';
 import { crushCrumbs } from './physics/fracture.js';
+import { stepGas } from './physics/gas.js';
 import { applyBalloonLift, burningBodies, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
@@ -72,6 +74,8 @@ export function physicsStep() {
     soakStep();
     crushCrumbs();
     if (state.pendingDissolve.size > 0) processDissolves();
+    flushAcid();
+    stepGas();
     if (state.challenge) checkChallengeGoal();
     if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();
 }

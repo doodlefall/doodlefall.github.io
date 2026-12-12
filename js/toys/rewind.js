@@ -6,6 +6,8 @@ import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
 import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
 import { dropFixedSwapsBefore, fixedSwapMark, forgetFixedSwaps, restoreFixedSwaps } from './holes/ground.js';
+import { acidSnapshot, restoreAcid } from '../physics/acid.js';
+import { gasSnapshot, restoreGas } from '../physics/gas.js';
 import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
 
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
@@ -43,8 +45,11 @@ export function recordRewindSnapshot() {
         data[o + 5] = b.angularVelocity;
     }
     // Heat, fires and fuses too (static bodies included: a burnt bridge comes back), the holes, and how
-    // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back)
-    state.history.push({ bodies, data, mat: materialSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark() });
+    // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back); how far acid has
+    // eaten things, and the gas (physics/gas.js keeps it every few snapshots)
+    state.history.push({
+        bodies, data, mat: materialSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark(), acid: acidSnapshot(), gas: gasSnapshot()
+    });
     if (state.history.length > REWIND_MAX) {
         spareData = state.history.shift().data;
         // (what a hole ate before the oldest snapshot left can't be rewound to; a level's Retry still needs it)
@@ -113,6 +118,8 @@ export function restoreRewindSnapshot(index) {
         if (back.length > 0) worldAdd(back);
     }
     if (snap.mat) restoreMaterialSnapshot(snap.mat);
+    restoreAcid(snap.acid);
+    restoreGas(state.history, i0);
     if (snap.wells) restoreWellSnapshot(snap.wells);
     const isBead = b => b.customMeta && b.customMeta.isJellyNode;
     if (revive.some(isBead) || banish.some(isBead)) refreshJellyMembers();

@@ -5,7 +5,8 @@
 // core. Flames of pieces side by side merge, and a burning mass grows taller flames the more of it burns
 // together (with the square root of the burning area near it). Inside a pile, where no air reaches, the
 // pieces glow as embers instead. The grid is put on the canvas as one small picture, smoothed, with a soft
-// glow around it. Smoke and sparks have pools of their own, apart from state.particles.
+// glow around it. Sparks have a pool of their own, apart from state.particles; smoke is gas (physics/gas.js, drawn
+// by render/gas.js).
 // This only reads the world (the burning bodies, their heat and fireStrength, and gravity): it never changes
 // it, and its randomness is its own, so drawing can't shift anything the physics draws from Math.random.
 import { ctx } from '../core/canvas.js';
@@ -16,15 +17,14 @@ import { WORLD } from '../core/view.js';
 import { burningBodies } from '../physics/materials.js';
 
 // How each material burns in the picture: flame (how tall), ember (how much it glows inside), soot (darker,
-// redder flames), smoke (its colour: 0 black, 1 grey; wet wood smokes white) and how much, and sparks
+// redder flames) and sparks
 const KINDS = {
-    wood: { flame: 1, ember: 0.75, soot: 0.1, smoke: 1, smokeRate: 1, sparks: 1 },
-    coal: { flame: 0.38, ember: 1.35, soot: 0, smoke: 1, smokeRate: 0.12, sparks: 1.8, glows: true },
+    wood: { flame: 1, ember: 0.75, soot: 0.1, sparks: 1 },
+    coal: { flame: 0.38, ember: 1.35, soot: 0, sparks: 1.8, glows: true },
     // Charcoal glows hot with hardly a flame and hardly any smoke: its gases are gone
-    charcoal: { flame: 0.18, ember: 1.6, soot: 0, smoke: 1, smokeRate: 0.04, sparks: 1.2, glows: true },
-    rubber: { flame: 1.15, ember: 0.45, soot: 1, smoke: 0, smokeRate: 2, sparks: 0.35 }
+    charcoal: { flame: 0.18, ember: 1.6, soot: 0, sparks: 1.2, glows: true },
+    rubber: { flame: 1.15, ember: 0.45, soot: 1, sparks: 0.35 }
 };
-const WHITE_SMOKE = 2;
 
 // World units a cell: as fine as 2 for a small fire, coarser for a big one, so a blaze never needs more than
 // about MAX_CELLS cells (a big fire is big on the screen: its cells don't show). The finest size only while
@@ -39,10 +39,8 @@ const FLAME_MIN = 6;
 const FLAME_MAX = 320;
 const MASS_REACH = 150; // world units: burning within this distance adds up into one fire
 const SIDE_ROOM = 18; // world units of room beside a fire
-const SITES = 48; // places along the flames' base kept each frame for smoke and sparks to rise from
-const SMOKE_MAX = 150;
+const SITES = 48; // places along the flames' base kept each frame for sparks to rise from
 const SPARK_MAX = 120;
-const LOW_SMOKE_MAX = 40;
 const LOW_SPARK_MAX = 30;
 
 // Colour by heat (premultiplied, 0..255 a channel): [heat, r, g, b, alpha]
@@ -105,13 +103,12 @@ let sat; // the burning fuel added up (a summed-area table), for the burning mas
 let cap = 0; // cells the arrays have room for (they only grow; a coarser grid uses the start of them)
 // By row, the cells that may hold heat (hotLo..hotHi) and fuel (fuelLo..fuelHi): the rest is skipped
 let hotLo, hotHi, fuelLo, fuelHi;
-// Each burning body's looks this frame, by slot: heat at the flames' base, flame height, embers, soot, smoke
+// Each burning body's looks this frame, by slot: heat at the flames' base, flame height, embers, soot
 let slots = 0;
 let bTemp = new Float32Array(256);
 let bFlame = new Float32Array(256);
 let bEmber = new Float32Array(256);
 let bSoot = new Float32Array(256);
-let bSmoke = new Uint8Array(256);
 const SIN = new Float32Array(256).map((_, k) => Math.sin((k / 256) * Math.PI * 2));
 // A sine from the table (close enough for wavering flames)
 function sinOf(a) {
@@ -193,7 +190,6 @@ function newSlot() {
         bFlame = grow(bFlame, Float32Array);
         bEmber = grow(bEmber, Float32Array);
         bSoot = grow(bSoot, Float32Array);
-        bSmoke = grow(bSmoke, Uint8Array);
     }
     return ++slots;
 }
@@ -318,7 +314,7 @@ function layBody(b) {
 const lit = []; // the burning bodies drawn this frame
 const colMod = new Float32Array(2048); // tongues: flame height along the fire, by column
 const rowSway = new Int8Array(1024); // the flames' sideways drift, by row
-const site = { x: new Float32Array(SITES), y: new Float32Array(SITES), tall: new Float32Array(SITES), smoke: new Uint8Array(SITES), rate: new Float32Array(SITES), sparks: new Float32Array(SITES), strength: new Float32Array(SITES) };
+const site = { x: new Float32Array(SITES), y: new Float32Array(SITES), tall: new Float32Array(SITES), sparks: new Float32Array(SITES), strength: new Float32Array(SITES) };
 let sites = 0;
 let openSeen = 0;
 
@@ -484,10 +480,8 @@ function keepSite(at, from, tall, strength) {
     site.y[k] = (y + 0.5) * C;
     site.tall[k] = tall;
     const slot = who[from];
-    site.smoke[k] = bSmoke[slot];
     site.strength[k] = strength;
-    const kind = bSmoke[slot] === 0 ? KINDS.rubber : bFlame[slot] < 0.5 ? KINDS.coal : KINDS.wood;
-    site.rate[k] = bSmoke[slot] === WHITE_SMOKE ? 1.4 : kind.smokeRate;
+    const kind = bSoot[slot] === KINDS.rubber.soot ? KINDS.rubber : bFlame[slot] < 0.5 ? KINDS.coal : KINDS.wood;
     site.sparks[k] = kind.sparks;
 }
 
@@ -675,77 +669,16 @@ function drawLight(box, dir) {
     ctx.restore();
 }
 
-// ---- Smoke and sparks: their own pools --------------------------------------------------------------------
-const smoke = {
-    n: 0, x: new Float32Array(SMOKE_MAX), y: new Float32Array(SMOKE_MAX), vx: new Float32Array(SMOKE_MAX),
-    vy: new Float32Array(SMOKE_MAX), r: new Float32Array(SMOKE_MAX), grow: new Float32Array(SMOKE_MAX),
-    life: new Float32Array(SMOKE_MAX), end: new Float32Array(SMOKE_MAX), kind: new Uint8Array(SMOKE_MAX),
-    alpha: new Float32Array(SMOKE_MAX)
-};
+// ---- Sparks: their own pool --------------------------------------------------------------------------------
 const sparks = {
     n: 0, x: new Float32Array(SPARK_MAX), y: new Float32Array(SPARK_MAX), vx: new Float32Array(SPARK_MAX),
     vy: new Float32Array(SPARK_MAX), life: new Float32Array(SPARK_MAX), end: new Float32Array(SPARK_MAX),
     hue: new Uint8Array(SPARK_MAX)
 };
-// Black (rubber), grey (wood, coal) and white (wet wood)
-// (black smoke is a dark brown-grey, as the fire under it lights it: true black would not show on the night sky)
-const SMOKE_LOOK = [{ rgb: '56,48,44', alpha: 0.75 }, { rgb: '128,121,116', alpha: 0.3 }, { rgb: '226,229,233', alpha: 0.34 }];
-let puffs = null;
-
-function puffSprites() {
-    puffs = SMOKE_LOOK.map(({ rgb }) => {
-        const c = document.createElement('canvas');
-        c.width = c.height = 64;
-        const g = c.getContext('2d');
-        const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-        grad.addColorStop(0, `rgba(${rgb},1)`);
-        grad.addColorStop(0.45, `rgba(${rgb},0.6)`);
-        grad.addColorStop(1, `rgba(${rgb},0)`);
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 64, 64);
-        return c;
-    });
-}
-
 function spawn(dir, v, low) {
     if (sites === 0) return;
-    const smokeMax = low ? LOW_SMOKE_MAX : SMOKE_MAX;
     const sparkMax = low ? LOW_SPARK_MAX : SPARK_MAX;
-    const root = Math.sqrt(openSeen);
-    // Each try picks a place along the flames; it gives as many puffs as its material smokes (rubber two, wood
-    // one or none, coal seldom one)
-    const tries = Math.floor((0.16 + 0.05 * root) * v + rnd());
-    let made = 0;
-    for (let k = 0; k < tries; k++) {
-        const s = Math.floor(rnd() * sites);
-        for (let p = Math.floor(site.rate[s] * 0.5 + rnd()); p > 0 && made < 6; p--, made++) addPuff(s, dir, smokeMax);
-    }
-    sparkTries(dir, v, root, sparkMax);
-}
-
-// One puff of smoke above the flames at site s
-function addPuff(s, dir, smokeMax) {
-    if (smoke.n >= smokeMax) return;
-    const tall = site.tall[s];
-    const n = smoke.n++;
-    smoke.kind[n] = site.smoke[s];
-    smoke.x[n] = site.x[s] + (rnd() - 0.5) * C * 2;
-    if (dir === 0) {
-        const a = rnd() * Math.PI * 2;
-        smoke.y[n] = site.y[s] + (rnd() - 0.5) * tall;
-        smoke.vx[n] = Math.cos(a) * 0.18;
-        smoke.vy[n] = Math.sin(a) * 0.18;
-        smoke.end[n] = 70 + rnd() * 50;
-    } else {
-        smoke.y[n] = site.y[s] + dir * (tall * (0.6 + 0.4 * rnd()) + 4);
-        smoke.vx[n] = (rnd() - 0.5) * 0.35;
-        smoke.vy[n] = dir * (0.45 + 0.35 * rnd()) * (1 + tall / 180);
-        smoke.end[n] = 130 + rnd() * 90;
-    }
-    smoke.r[n] = 5 + tall * 0.14 + rnd() * 4;
-    smoke.grow[n] = 0.08 + tall * 0.0025 + rnd() * 0.08;
-    smoke.life[n] = 0;
-    smoke.alpha[n] = SMOKE_LOOK[smoke.kind[n]].alpha * (0.5 + 0.5 * site.strength[s]);
+    sparkTries(dir, v, Math.sqrt(openSeen), sparkMax);
 }
 
 // Sparks from the flames' base, more from coal
@@ -770,35 +703,6 @@ function sparkTries(dir, v, root, sparkMax) {
         sparks.end[n] = 25 + rnd() * 45;
         sparks.hue[n] = rnd() < 0.5 ? 0 : 1;
     }
-}
-
-function drawSmoke(v) {
-    if (smoke.n === 0) return;
-    if (!puffs) puffSprites();
-    for (let n = 0; n < smoke.n; n++) {
-        smoke.life[n] += v;
-        if (smoke.life[n] >= smoke.end[n]) {
-            // The last one takes its place
-            const last = --smoke.n;
-            smoke.x[n] = smoke.x[last]; smoke.y[n] = smoke.y[last]; smoke.vx[n] = smoke.vx[last]; smoke.vy[n] = smoke.vy[last];
-            smoke.r[n] = smoke.r[last]; smoke.grow[n] = smoke.grow[last]; smoke.life[n] = smoke.life[last];
-            smoke.end[n] = smoke.end[last]; smoke.kind[n] = smoke.kind[last]; smoke.alpha[n] = smoke.alpha[last];
-            n--;
-            continue;
-        }
-        const t = smoke.life[n] / smoke.end[n];
-        smoke.vx[n] = smoke.vx[n] * 0.995 + (rnd() - 0.5) * 0.04 * v;
-        smoke.vy[n] *= 1 - 0.003 * v;
-        smoke.x[n] += smoke.vx[n] * v;
-        smoke.y[n] += smoke.vy[n] * v;
-        smoke.r[n] += smoke.grow[n] * v;
-        const a = smoke.alpha[n] * Math.min(1, smoke.life[n] / 12) * (1 - t) * (1 - t);
-        if (a < 0.01) continue;
-        const r = smoke.r[n];
-        ctx.globalAlpha = a;
-        ctx.drawImage(puffs[smoke.kind[n]], smoke.x[n] - r, smoke.y[n] - r, r * 2, r * 2);
-    }
-    ctx.globalAlpha = 1;
 }
 
 function drawSparks(v, dir) {
@@ -983,7 +887,6 @@ function burnBox(box, dir, v, now, fires, bodies) {
         const burnt = meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
         bEmber[vSlot] = kind.ember * (0.8 + 0.3 * temp) * (kind.glows ? 1 : 0.3 + 0.7 * burnt);
         bSoot[vSlot] = kind.soot;
-        bSmoke[vSlot] = meta.wet > 0.05 && kind !== KINDS.rubber ? WHITE_SMOKE : kind.smoke;
         layBody(b);
     }
     mode = 0;
@@ -1010,7 +913,7 @@ function burnBox(box, dir, v, now, fires, bodies) {
     return paint(box.ax);
 }
 
-// Flames, embers, the glow, smoke and sparks of everything burning (called after the bodies are drawn)
+// Flames, embers, the glow and sparks of everything burning (called after the bodies are drawn)
 export function drawFires() {
     const now = performance.now();
     const dt = lastNow ? Math.min(50, Math.max(0, now - lastNow)) : 16.7;
@@ -1021,9 +924,8 @@ export function drawFires() {
     const count = gather();
     if (count === 0 && !glowing) {
         prevBoxes = [];
-        if (smoke.n === 0 && sparks.n === 0) return;
+        if (sparks.n === 0) return;
         ctx.save();
-        drawSmoke(v);
         drawSparks(v, dir);
         ctx.restore();
         return;
@@ -1037,7 +939,6 @@ export function drawFires() {
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    drawSmoke(v);
     ctx.globalCompositeOperation = 'lighter';
     sites = 0;
     openSeen = 0;

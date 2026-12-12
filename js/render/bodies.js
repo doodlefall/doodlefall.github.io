@@ -9,6 +9,7 @@ import { horizonOf } from '../toys/holes/size.js';
 import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
 import { drawFires } from './fire.js';
+import { drawGas } from './gas.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 
 export function drawPhysicsBodies() {
@@ -126,7 +127,8 @@ export function drawPhysicsBodies() {
         ctx.restore();
     }
 
-    // Fire over everything that burns: one blaze, embers, smoke and sparks
+    // Gas (steam, smoke, fumes, hydrogen), then fire over everything that burns: one blaze, embers and sparks
+    drawGas();
     drawFires();
 }
 

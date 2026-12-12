@@ -157,7 +157,8 @@ function traceStroke(meta) {
 
 // How far a wooden or rubber thing has burnt: 0 fresh, 1 about to fall to ash
 function charOf(meta) {
-    return meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
+    const burnt = meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
+    return meta.blackened > burnt ? meta.blackened : burnt; // (acid blackens wood: physics/acid.js)
 }
 
 // Soaked wood and TNT are darker until they dry: wet, they won't light

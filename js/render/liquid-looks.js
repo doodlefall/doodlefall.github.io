@@ -46,6 +46,12 @@ export const LOOKS = {
     moltenGlassCool: {
         rim: [224, 242, 254, 0.75], body: [253, 186, 116, 0.24], core: [254, 215, 170, 0.3],
         blob: 2.5, diffuse: 0.35, spec: 0.95, shine: 34, glow: true
+    },
+    // What acid leaves: dull grey-green, gritty, with dark and pale flecks
+    slag: {
+        rim: [150, 163, 128, 0.95], body: [112, 126, 94, 1], core: [82, 94, 70, 1],
+        blob: 2.0, diffuse: 0.55, spec: 0.06, shine: 8,
+        grains: ['rgba(40, 48, 32, 0.55)', 'rgba(214, 224, 190, 0.5)', 'rgba(96, 112, 64, 0.5)']
     }
 };
 
@@ -59,12 +65,12 @@ export function lookOf(meta) {
 }
 
 // On the graphics card each kind has a colour channel of a field picture: the first four share one picture,
-// the next four (ash, molten glass hot and cooling) a second picture of their own, made only when there is some. A
-// kind that isn't listed is drawn on the canvas.
-export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool'];
-// The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash under the rest, molten glass
-// over lava (it floats on it)
-export const GL_ORDER = [4, 0, 1, 6, 5, 2, 3];
+// the rest (ash, molten glass hot and cooling, slag) a second picture, made only when there is some. A kind that
+// isn't listed is drawn on the canvas.
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool', 'slag'];
+// The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash and slag under the rest,
+// molten glass over lava (it floats on it)
+export const GL_ORDER = [4, 7, 0, 1, 6, 5, 2, 3];
 
 // A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
 export const BLOB = [0.75, 0.36, 0];
