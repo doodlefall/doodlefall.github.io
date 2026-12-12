@@ -466,6 +466,26 @@ export const SCENES = {
             };
         }
     },
+    'fixed-plank': {
+        about: 'a fixed wooden plank (300x12) 120 px over the floor, 6 lava drops let fall on its left end: it burns along '
+            + 'from there in fixed pieces',
+        build() {
+            const plank = box(800, FLOOR - 120, 300, 12, 'wood', true);
+            return {
+                events: [{ at: 1, what: '6 lava drops let go 20 px above its left end', run: () => drops(660, FLOOR - 146, 6, 'lava', 3, 4.76) }],
+                watch: { plank }
+            };
+        }
+    },
+    'fixed-floor': {
+        about: 'a fixed wooden platform (400x12) 60 px over the floor with a 3x3 wood fire (22 px blocks) on its middle: '
+            + 'it burns through under the fire and stays fixed either side',
+        build() {
+            const floor = box(800, FLOOR - 60, 400, 12, 'wood', true);
+            const fire = smallFire(800, FLOOR - 66);
+            return { events: [{ at: 1, what: 'heatBody(bottom middle block of the fire, 1.5)', run: () => light(fire.lit) }], watch: { floor } };
+        }
+    },
     shelf: {
         about: 'a wooden shelf (200x12) hung by two ropes from fixed points, 2 stone blocks on it, a 4x3 wood fire 20 px '
             + 'under its left end: it burns through there, the rope lets go and the shelf swings down',

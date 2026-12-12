@@ -16,11 +16,17 @@ let snapshotVersion = -1;
 let spareData = null;
 let lastRewindUiKey = '';
 
+// Loose things, and the fixed ones that come and go: the crust on a lava pool (materials.js) and the pieces a fire
+// cuts a fixed plank into as it burns along it (burning.js frontCut)
+function comesAndGoes(b) {
+    return !b.isStatic || (b.customMeta && (b.customMeta.crust || b.customMeta.cutFrom));
+}
+
 export function recordRewindSnapshot() {
     if (!snapshotBodies || snapshotVersion !== worldVersion()) {
         // Snapshots share one body list until something is added or removed. Fixed things are left out,
-        // except the crust on a lava pool (materials.js), whose pieces come and go like loose things
-        snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic || (b.customMeta && b.customMeta.crust));
+        // except those that come and go like loose things (comesAndGoes)
+        snapshotBodies = Composite.allBodies(world).filter(comesAndGoes);
         snapshotVersion = worldVersion();
     }
     const bodies = snapshotBodies;
@@ -83,7 +89,7 @@ export function restoreRewindSnapshot(index) {
     // ...and ones that were already gone by then disappear again
     inWorld.forEach(b => {
         const meta = b.customMeta;
-        if (meta && meta.wasConsumed && (!b.isStatic || meta.crust) && !inSnap.has(b)) banish.push(b);
+        if (meta && meta.wasConsumed && comesAndGoes(b) && !inSnap.has(b)) banish.push(b);
     });
     if (revive.length > 0) worldAdd(revive);
     if (banish.length > 0) {

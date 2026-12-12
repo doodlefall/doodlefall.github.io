@@ -16,9 +16,10 @@ export const FLUID_TYPES = {
     sand: { color: '#fbbf24', count: 4, radius: 0.26, restitution: 0.05, friction: 0.75, frictionStatic: 0.9, density: 1.6, frictionAir: 0.008 },
     acid: { color: '#a3e635', count: 3, radius: 0.3, restitution: 0.1, friction: 0.002, frictionStatic: 0, density: 0.8, frictionAir: 0.008, alwaysAwake: true, corrosion: 1 },
     lava: { color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7 },
-    // What fires leave (physics/burning.js): fine, light and grey. It drifts in the air (thick air for its weight),
-    // settles in drifts (it grips), rises in a fire's plume and fades slowly. A thick layer smothers a fire a little.
-    ash: { color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.04 }
+    // What fires leave (physics/burning.js), and the brush paints: fine, light and grey. It drifts down slowly (thick
+    // air for its weight: about 100 px a second at most), settles in drifts (it grips), and a fire's own rides its
+    // plume and fades slowly. A thick layer smothers a fire a little.
+    ash: { color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15 }
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.

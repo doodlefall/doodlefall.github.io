@@ -139,8 +139,15 @@ const ASH_R = 2.6; // px: a grain of ash (sand's are 3.6)
 const ASH_LIFE = 50; // seconds a grain lasts on average (0.6 to 1.4 of this): ash blows away little by little
 const ASH_FADE = 12; // seconds over which it fades at the end of its life (drawn smaller: liquid-looks.js)
 const ASH_THROWN = 1.2; // px a step a fresh grain is thrown up off the fire, at most
-const ASH_LIFT = 2.2; // in a full plume a grain is pushed up with this many times its weight on top of it: it rises
-const ASH_FLUTTER = 0.6; // and is pushed sideways at random by up to this share of its weight: it drifts
+// It rides the plume: the hot air carries it up, slower the higher it is (heat.js plumeAt), and it spreads sideways
+// as the plume widens; it cools as it goes, so it is carried less and less, falls back out of the plume, and settles
+// around the fire, slowly (light ash in thick air: fluids.js), fluttering as it falls.
+const ASH_LIFT = 4; // in a full plume a fresh grain is pushed up with this many times its weight...
+const ASH_RIDE = 7; // ...less as it cools, none after this many seconds (0.6 to 1.4 of it): it rises, slows and falls back
+const ASH_SPREAD = 0.5; // the plume pushes it out sideways, away from its middle, by up to this share of its weight,
+// more the higher (the weaker the plume) it is...
+const ASH_FLUTTER = 0.4; // ...and at random sideways by up to this share of its weight, in the plume and as it falls
+const ASH_FALLING = 0.3; // px a step: a grain falling faster than this flutters (one lying in a drift doesn't)
 const ASH_AT_ONCE = 6; // grains a body leaves at most in one go as it burns out (the rest is let go)
 const BURIED = 2; // a body this deep in a pile (materials.js depth) keeps its ash until it is nearer the top
 
@@ -187,6 +194,7 @@ function spawnAsh(b, inside) {
     m.derived = true;
     m.wasConsumed = true;
     m.ashLife = ASH_LIFE * (0.6 + 0.8 * physicsRandom());
+    m.ashRide = ASH_RIDE * (0.6 + 0.8 * physicsRandom());
     m.fade = 1;
     const thrown = ASH_THROWN * (0.4 + 0.6 * physicsRandom());
     const side = (physicsRandom() - 0.5) * 0.8;
@@ -195,27 +203,50 @@ function spawnAsh(b, inside) {
 }
 
 const PLUME_EVERY = 3; // ticks between looks at the plume a grain is in (it is kicked each tick by the last look)
+const across = { side: 0 }; // (plumeAt's answer: which way the plume's middle lies)
 
-// Each grain of ash, each tick: it ages and fades, and in a fire's plume the hot air carries it up.
-// plume: (x, y) -> how strongly a plume rises there (materials.js, from heat.js plumeAt); tick: the materials tick
+// Each grain of ash, each tick: the fire's ash ages and fades (ash painted with the brush stays: no ashLife, and not
+// derived), and the hot air of a fire's plume carries it up and out while it is warm; as it falls it flutters.
+// plume: (x, y, out) -> how strongly a plume rises there (materials.js, from heat.js plumeAt); tick: the materials tick
 export function ageAsh(b, meta, plume, tick) {
-    ashNow++;
-    if (meta.ashLife === undefined) meta.ashLife = ASH_LIFE; // (a grain from a save)
-    meta.ashLife -= DT * b.timeScale * (ashLast > ASH_CAP * ASH_CROWDED ? 2 : 1);
-    meta.fade = Math.max(0, Math.min(1, meta.ashLife / ASH_FADE));
-    if (meta.ashLife <= 0) {
-        faded.push(b);
-        return;
+    if (meta.ashLife !== undefined || meta.derived) {
+        ashNow++;
+        if (meta.ashLife === undefined) meta.ashLife = ASH_LIFE; // (fire's ash from a save)
+        meta.ashLife -= DT * b.timeScale * (ashLast > ASH_CAP * ASH_CROWDED ? 2 : 1);
+        meta.fade = Math.max(0, Math.min(1, meta.ashLife / ASH_FADE));
+        if (meta.ashLife <= 0) {
+            faded.push(b);
+            return;
+        }
     }
-    if ((tick + b.id) % PLUME_EVERY === 0) meta.lift = plume(b.position.x, b.position.y);
-    const up = meta.lift || 0;
-    if (up <= 0) return;
-    // Two steps' worth (the materials step runs every second step): its weight and more, up the plume
     const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    if (!(gl > 0)) return;
+    const ride = meta.ashRide || 0;
+    if (ride > 0) meta.ashRide = Math.max(0, ride - DT * b.timeScale);
+    const turn = (tick + b.id) % PLUME_EVERY === 0;
+    if (turn) {
+        meta.lift = ride > 0 ? plume(b.position.x, b.position.y, across) : 0;
+        meta.lean = across.side;
+    }
+    const up = ride > 0 ? meta.lift || 0 : 0;
+    let lift = 0;
+    let side = 0;
+    if (up > 0) {
+        lift = ASH_LIFT * up * Math.min(1, ride / ASH_RIDE);
+        // Out, away from the plume's middle (either way right above it), and at random
+        const away = meta.lean > 0 ? -1 : meta.lean < 0 ? 1 : b.id % 2 ? 1 : -1;
+        side = ASH_SPREAD * (1 - up) * away + (physicsRandom() - 0.5) * 2 * ASH_FLUTTER;
+    } else {
+        // Falling, it flutters: a push every few ticks, as big as those ticks' worth
+        if (!turn || (b.velocity.x * g.x + b.velocity.y * g.y) / gl < ASH_FALLING) return;
+        side = (physicsRandom() - 0.5) * 2 * ASH_FLUTTER * PLUME_EVERY;
+    }
+    // Two steps' worth (the materials step runs every second step): up against gravity by lift times its weight,
+    // across by side times it
     const weight = b.mass * g.scale * 2;
-    const lift = 1 + ASH_LIFT * up;
-    const flutter = (physicsRandom() - 0.5) * ASH_FLUTTER;
-    addKick(b, -g.x * weight * lift - g.y * weight * flutter, -g.y * weight * lift + g.x * weight * flutter);
+    const vertical = Math.abs(g.y) >= Math.abs(g.x);
+    addKick(b, (-g.x * lift + (vertical ? gl * side : 0)) * weight, (-g.y * lift + (vertical ? 0 : gl * side)) * weight);
 }
 
 // ---- Embers, crumbs and lumps ----------------------------------------------------------------------------
@@ -487,9 +518,9 @@ export function mayCut(b) {
 
 // Where a long thing lies: its axis, how far along it it reaches (lo, hi), its thickness, and for a stroke the
 // world points of its line. null for what isn't long enough (least: its length at least, as its box shows it),
-// or can't be cut (fixed things, the ground, cars, jelly).
+// or can't be cut (the ground, cars, jelly). A fixed thing is cut into fixed pieces.
 function spanOf(b, meta, least) {
-    if (b.isStatic || meta.terrain || meta.carLook || meta.carWheel || meta.isJellyNode || meta.isHero || b.circleRadius) return null;
+    if (meta.terrain || meta.carLook || meta.carWheel || meta.isJellyNode || meta.isHero || b.circleRadius) return null;
     // (a thing turned at 45 degrees has a box side of its length / sqrt 2: most things in a heap are too short)
     const bb = b.bounds;
     if (Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) < least * Math.SQRT1_2) return null;
@@ -587,7 +618,7 @@ function cutAcross(b, span, cutsAt, tilt, rough) {
     if (span.pts) {
         for (let i = 0; i + 1 < bounds.length; i++) {
             const run = strokeRun(span.pts, bounds[i], bounds[i + 1]);
-            const piece = run.length >= 2 ? createStrokeRigidBody(run, meta.thickness, meta.color, false) : null;
+            const piece = run.length >= 2 ? createStrokeRigidBody(run, meta.thickness, meta.color, b.isStatic) : null;
             if (!piece) return null;
             const own = piece.customMeta;
             const was = meta.frayed || [false, false];
@@ -637,6 +668,7 @@ function cutAcross(b, span, cutsAt, tilt, rough) {
             attachRough(piece, mine, lines, BREAK_STYLES[meta.material] || BREAK_STYLES.plain, rand, !!meta.rough);
             piece.customMeta.crackFlash = 0;
         }
+        if (b.isStatic) Body.setStatic(piece, true); // (what was fixed stays fixed)
         pieces.push(piece);
     }
     // The pins: where each cut crosses the outline, inset
@@ -664,7 +696,8 @@ function cutAcross(b, span, cutsAt, tilt, rough) {
 }
 
 // The pieces take b's place: b's joints move to the piece at their spot (or let go, if none is there), and
-// pinned: the pieces on either side of each cut are pinned together where they meet
+// pinned: the pieces on either side of each cut are pinned together where they meet (not fixed pieces: they stay
+// where they are)
 function swapIn(b, pieces, pins, pinned, consume) {
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = [];
@@ -691,7 +724,7 @@ function swapIn(b, pieces, pins, pinned, consume) {
         if (ok) moved.push(Constraint.create(opts));
     }
     const links = [];
-    if (pinned) {
+    if (pinned && !b.isStatic) {
         pins.forEach(([p, q], i) => {
             const a = pieces[i];
             const z = pieces[i + 1];
@@ -730,7 +763,8 @@ function insideOrNear(v, p) {
 // and lights there long before the far end is warm. The game keeps one heat per body, so a long thing with a
 // fire next to it (`at`: the hottest thing there) is cut there, and the piece at the fire heats, lights and burns
 // as a small thing would. The pieces are pinned together (they move as one) until a piece has burnt through and
-// its pins let go: the burning end breaks off. Each piece lights the next where they meet, which is cut in turn,
+// its pins let go: the burning end breaks off. A fixed thing's pieces are fixed: what burns of it goes, the rest
+// stays where it was (a fixed plank lit at one end burns along it; a fixed platform under a fire burns through there). Each piece lights the next where they meet, which is cut in turn,
 // so the fire runs along it. lit: it has caught fire already (it was lit all at once): only the piece at the
 // fire burns on. Returns the piece at the fire (in the world), or null where nothing was cut.
 // consume: materials.js's way of taking b out (consumeBodies)
@@ -768,7 +802,7 @@ export function frontCut(b, meta, mat, at, consume, lit = true) {
 // more than its charred strength. load: the mass lying on it; at: where the heaviest of that lies. Returns true
 // when it snapped (it is out of the world then).
 export function snapUnderLoad(b, meta, mat, load, at, consume) {
-    if (mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return false;
+    if (b.isStatic || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return false; // (a fixed thing holds)
     const char = 1 - meta.burnLeft / meta.burnTotal;
     if (char < SNAP_CHAR || !(load > 0)) return false;
     // (a beam at least SNAP_ASPECT times as long as it is thick)

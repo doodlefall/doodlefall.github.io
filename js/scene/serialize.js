@@ -97,6 +97,9 @@ function serializeBody(b) {
     RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
     delete meta.chimeLit;
     delete meta.depth; // (how deep it lies in a heap: materials.js works it out anew every tick)
+    delete meta.slot; // (and its place in the list of bodies,
+    delete meta.fireThick; // and how thick it is for the fire model: heat.js thicknessOf)
+    delete meta.fireThickOf;
     if (meta.isHero) {
         const weight = Math.round((b.density / REALISTIC_DENSITY) * 1000) / 1000;
         if (weight !== 1) meta.weight = weight;

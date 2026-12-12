@@ -179,9 +179,13 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   30% of its burn, rubber leaves a black lump, all leave ash (a grain kind; it rises in the plume, settles,
   fades in about 50 s and smothers half as well as sand); caps of 40 remains bodies and 90 ash grains. Charcoal
   is a material to draw with too. A pile lit by lava: flames over at about a minute, all out at 3.3–3.7 minutes.
-  Left: wood in a pile catches at about 10 s (wood next to rubber lights from its flame); a pile's first minute
-  costs about 21% more per step; the front doesn't cut fixed things; ash can't be painted; ash hangs in a flat
-  band at the top of a fire's rising heat instead of drifting off.
+  Then tuned: burning rubber seals what lies under it (molten rubber keeps the air off), so wood in a pile catches
+  at 16–20 s; charcoal burns out sooner, so a pile is out at 2.5–3 minutes; fire's ash rides the plume, drifts out
+  and flutters down; fixed planks and strokes burn as a front too, their pieces staying fixed (terrain never burns);
+  ash is on the liquid brush, and painted ash stays. Left: a burning pile's first minute costs about 20–40% more
+  per step than stage 1b, nearly all of it Box2D paying for the extra bodies (embers, ash, cut pieces), so getting
+  it down means fewer remains bodies or a faster port; a pile keeps flames for about 85 s, not 60; painted ash
+  smothers only weakly.
   Was: shrinking, weakening and breaking, a fire front along long things; embers and charcoal from wood,
   crumbs from coal, ash from all of them.
 - [ ] **Stage 3: each material's own:** rubber softening, melting and dripping tar; coal cracking and

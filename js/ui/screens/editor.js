@@ -143,6 +143,7 @@ function settingsHtml(game) {
                             <option value="sand">⏳ Sand</option>
                             <option value="acid">🧪 Acid</option>
                             <option value="lava">🌋 Lava</option>
+                            <option value="ash">🌫️ Ash</option>
                         </select>
                         <span class="text-[10px] leading-snug text-zinc-500">What the liquid tool pours.</span>
                     </label>

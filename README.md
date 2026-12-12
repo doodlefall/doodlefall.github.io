@@ -331,9 +331,12 @@ thick log in about ten, coal in half a minute. A fire burns hard in the open and
 so a pile burns from its surface in. A thick log on its own goes out, while a stack keeps going. As things
 burn they shrink, so a burning pile sinks. Charred wood under a load snaps along its grain, and a rope or
 joint on a part burnt half through lets go, so a burning bridge comes down. A long plank burns from where it
-was lit, and the burning end breaks off as the fire moves along. What burns leaves remains: wood leaves
+was lit, and the burning end breaks off as the fire moves along; a fixed plank does the same a piece at a time,
+the pieces staying fixed (terrain never burns). Burning rubber seals what it lies on, so wood under it gets
+little air until the rubber has burnt away. What burns leaves remains: wood leaves
 glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
-grey ash, which drifts up in the rising heat, settles and fades.
+grey ash, which drifts up in the rising heat, flutters down around the fire and fades. The liquid brush paints
+ash too: painted ash stays, and a thick layer slows a fire.
 
 | Material | Moves | Reacts |
 |---|---|---|

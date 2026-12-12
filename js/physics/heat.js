@@ -16,7 +16,10 @@ const WOOD_STORE = 0.4 * 1.7; // wood's density x specific heat: a 40x40 block o
 // near the heat, no more than this many blocks of wood (it doesn't pass heat on either: materials.js)
 const TERRAIN_STORE = 6;
 
-const thicknesses = new WeakMap(); // a body keeps its shape, so this is worked out once
+// A body keeps its shape, so this is worked out once: kept on its customMeta (fireThick) with the body's id
+// (fireThickOf), as a piece broken off it starts with a copy of its meta; a body with no meta, in a WeakMap. (The
+// fire model asks thousands of times a tick in a burning heap: a WeakMap look-up costs more than the sum.)
+const thicknesses = new WeakMap();
 
 // How thick a body is, about: a stroke's own thickness, otherwise its area over its longest span (a 200x12
 // pane: 12, a 40x40 block: 28)
@@ -24,7 +27,8 @@ export function thicknessOf(b) {
     const meta = b.customMeta;
     if (meta && meta.isStroke && meta.thickness) return meta.thickness;
     if (b.circleRadius) return b.circleRadius * 1.6;
-    let thick = thicknesses.get(b);
+    if (meta && meta.fireThickOf === b.id) return meta.fireThick;
+    let thick = meta ? undefined : thicknesses.get(b);
     if (thick === undefined) {
         // The longest span is a diagonal of the box around it, near enough (measured unturned)
         const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
@@ -43,7 +47,10 @@ export function thicknessOf(b) {
         }
         const span = Math.hypot(maxX - minX, maxY - minY);
         thick = span > 0 ? b.area / span : PANE;
-        thicknesses.set(b, thick);
+        if (meta) {
+            meta.fireThick = thick;
+            meta.fireThickOf = b.id;
+        } else thicknesses.set(b, thick);
     }
     return thick;
 }
@@ -82,13 +89,21 @@ export function upward() {
 // ---- Finding what is near: a grid of bodies by their bounds -------------------------------------------
 // The grid keeps each body's place in the list it was filed from, so the caller can keep what it works out per
 // body in arrays (nothing is written on the bodies themselves: new fields on a body slow the physics' own code).
+// The cells are an array over the box the bodies lie in (cell by cell, each cell's bodies in the order filed: a
+// look-up is an index, not a hash), or, for bodies strewn too far apart for that, a map.
 const CELL = 40; // px
 const WIDE = 256; // a body over more cells than this (a stretch of ground) is kept on a list of its own
+const DENSE_MOST = 1 << 16; // cells in the array at most (a world of 1600x900 px has 900)
 const cells = new Map();
 const wide = [];
 let filed = [];
 let seen = new Int32Array(1024);
 let stamp = 0;
+let dense = false;
+let gx0 = 0, gy0 = 0, gw = 0, gh = 0; // the array's first cell and its size, in cells
+let cellStart = new Int32Array(1024); // where each cell's bodies start in cellBodies (one more: the end)
+let cellBodies = new Int32Array(1024);
+let span = new Float64Array(4096); // each body's cells as filed: x0, x1, y0, y1 (x0 > x1: on the wide list)
 
 const keyOf = (cx, cy) => cx * 100003 + cy;
 
@@ -97,19 +112,74 @@ export function fileBodies(list) {
     cells.clear();
     wide.length = 0;
     filed = list;
-    if (seen.length < list.length) seen = new Int32Array(list.length * 2);
-    seen.fill(0, 0, list.length);
+    const n = list.length;
+    if (seen.length < n) seen = new Int32Array(n * 2);
+    seen.fill(0, 0, n);
     stamp = 0;
-    for (let i = 0; i < list.length; i++) {
+    if (span.length < n * 4) span = new Float64Array(n * 8);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let entries = 0;
+    for (let i = 0; i < n; i++) {
         const bb = list[i].bounds;
         const x0 = Math.floor(bb.min.x / CELL), x1 = Math.floor(bb.max.x / CELL);
         const y0 = Math.floor(bb.min.y / CELL), y1 = Math.floor(bb.max.y / CELL);
+        const o = i * 4;
         if ((x1 - x0 + 1) * (y1 - y0 + 1) > WIDE) {
             wide.push(i);
+            span[o] = 1;
+            span[o + 1] = 0;
             continue;
         }
-        for (let cx = x0; cx <= x1; cx++) {
-            for (let cy = y0; cy <= y1; cy++) {
+        span[o] = x0;
+        span[o + 1] = x1;
+        span[o + 2] = y0;
+        span[o + 3] = y1;
+        entries += (x1 - x0 + 1) * (y1 - y0 + 1);
+        if (x0 < minX) minX = x0;
+        if (x1 > maxX) maxX = x1;
+        if (y0 < minY) minY = y0;
+        if (y1 > maxY) maxY = y1;
+    }
+    const w = maxX - minX + 1;
+    const h = maxY - minY + 1;
+    dense = entries > 0 && w * h <= DENSE_MOST;
+    if (dense) {
+        gx0 = minX;
+        gy0 = minY;
+        gw = w;
+        gh = h;
+        const count = w * h;
+        if (cellStart.length < count + 1) cellStart = new Int32Array((count + 1) * 2);
+        cellStart.fill(0, 0, count + 1);
+        if (cellBodies.length < entries) cellBodies = new Int32Array(entries * 2);
+        // How many in each cell, then where each cell ends, then the bodies in their cells: filled from the last
+        // body back, each cell's end moving down to its start, so each cell lists its bodies in the order filed
+        // and cellStart[c] ends where cell c starts (cellStart[c + 1]: where it ends)
+        for (let i = 0; i < n; i++) {
+            const o = i * 4;
+            if (span[o] > span[o + 1]) continue;
+            for (let cy = span[o + 2]; cy <= span[o + 3]; cy++) {
+                const row = (cy - gy0) * gw - gx0;
+                for (let cx = span[o]; cx <= span[o + 1]; cx++) cellStart[row + cx]++;
+            }
+        }
+        for (let c = 1; c < count; c++) cellStart[c] += cellStart[c - 1];
+        cellStart[count] = entries;
+        for (let i = n - 1; i >= 0; i--) {
+            const o = i * 4;
+            if (span[o] > span[o + 1]) continue;
+            for (let cy = span[o + 2]; cy <= span[o + 3]; cy++) {
+                const row = (cy - gy0) * gw - gx0;
+                for (let cx = span[o]; cx <= span[o + 1]; cx++) cellBodies[--cellStart[row + cx]] = i;
+            }
+        }
+        return;
+    }
+    for (let i = 0; i < n; i++) {
+        const o = i * 4;
+        if (span[o] > span[o + 1]) continue;
+        for (let cx = span[o]; cx <= span[o + 1]; cx++) {
+            for (let cy = span[o + 2]; cy <= span[o + 3]; cy++) {
                 const k = keyOf(cx, cy);
                 const cell = cells.get(k);
                 if (cell) cell.push(i);
@@ -119,28 +189,54 @@ export function fileBodies(list) {
     }
 }
 
-// fn(body, i) once for each filed body (i: its place in the list filed) whose bounds may come within the box
-// x0..x1, y0..y1
-export function eachNear(x0, y0, x1, y1, fn) {
+// The filed bodies whose bounds may come within the box x0..x1, y0..y1, each once: their places in the list filed
+// are in nearList[0 .. the count returned]. (A list rather than a function called for each: the fire model goes
+// over the bodies near every fire and every hot thing, thousands a tick in a burning heap.)
+export let nearList = new Int32Array(256);
+let nearCount = 0;
+
+function noteNear(i) {
+    if (seen[i] === stamp) return;
+    seen[i] = stamp;
+    if (nearCount === nearList.length) {
+        const grown = new Int32Array(nearList.length * 2);
+        grown.set(nearList);
+        nearList = grown;
+    }
+    nearList[nearCount++] = i;
+}
+
+export function gatherNear(x0, y0, x1, y1) {
     stamp++;
-    const cx0 = Math.floor(x0 / CELL), cx1 = Math.floor(x1 / CELL);
-    const cy0 = Math.floor(y0 / CELL), cy1 = Math.floor(y1 / CELL);
-    for (let cx = cx0; cx <= cx1; cx++) {
+    nearCount = 0;
+    let cx0 = Math.floor(x0 / CELL), cx1 = Math.floor(x1 / CELL);
+    let cy0 = Math.floor(y0 / CELL), cy1 = Math.floor(y1 / CELL);
+    if (dense) {
+        if (cx0 < gx0) cx0 = gx0;
+        if (cy0 < gy0) cy0 = gy0;
+        if (cx1 > gx0 + gw - 1) cx1 = gx0 + gw - 1;
+        if (cy1 > gy0 + gh - 1) cy1 = gy0 + gh - 1;
         for (let cy = cy0; cy <= cy1; cy++) {
-            const cell = cells.get(keyOf(cx, cy));
-            if (!cell) continue;
-            for (let n = 0; n < cell.length; n++) {
-                const i = cell[n];
-                if (seen[i] === stamp) continue;
-                seen[i] = stamp;
-                fn(filed[i], i);
+            const row = (cy - gy0) * gw - gx0;
+            for (let cx = cx0; cx <= cx1; cx++) {
+                const c = row + cx;
+                for (let n = cellStart[c], end = cellStart[c + 1]; n < end; n++) noteNear(cellBodies[n]);
+            }
+        }
+    } else {
+        for (let cx = cx0; cx <= cx1; cx++) {
+            for (let cy = cy0; cy <= cy1; cy++) {
+                const cell = cells.get(keyOf(cx, cy));
+                if (!cell) continue;
+                for (let n = 0; n < cell.length; n++) noteNear(cell[n]);
             }
         }
     }
     for (let n = 0; n < wide.length; n++) {
         const bb = filed[wide[n]].bounds;
-        if (bb.max.x >= x0 && bb.min.x <= x1 && bb.max.y >= y0 && bb.min.y <= y1) fn(filed[wide[n]], wide[n]);
+        if (bb.max.x >= x0 && bb.min.x <= x1 && bb.max.y >= y0 && bb.min.y <= y1) noteNear(wide[n]);
     }
+    return nearCount;
 }
 
 // The gap between a box and a body's bounds (0 when they overlap)
@@ -223,24 +319,35 @@ export function forgetFires() {
 
 // How strongly the plume of a fire below (x, y) rises there, 0 to 1, from the cells gatherFires found last:
 // up is upward()'s. Light things in it (ash) rise with the hot air. reach: how far a plume rises per
-// square root of its fire's size (materials.js PLUME); full: px² burning in a cell that makes a full plume.
-const PLUME_CELLS = 6; // cells below a point that are looked at (240 px)
-export function plumeAt(x, y, up, reach, full) {
+// square root of its fire's size (materials.js PLUME); full: px² burning in a cell that makes a full plume. The hot
+// air slows as it rises, cools and spreads: the plume is weaker the higher it is, and none past PLUME_CELLS cells
+// up, however big the fire. out.side, when out is given: which way across the plume (-1 to 1, along x when gravity
+// is vertical, else along y) its middle lies, by how much stronger it rises on that side of (x, y).
+const PLUME_CELLS = 8; // cells below a point that are looked at (320 px)
+export function plumeAt(x, y, up, reach, full, out = null) {
+    if (out) out.side = 0;
     if (!up || cellList.length === 0) return 0;
     const cx = Math.floor(x / FIRE_CELL);
     const cy = Math.floor(y / FIRE_CELL);
     const down = -up.up;
+    const top = PLUME_CELLS * FIRE_CELL;
     let best = 0;
+    let before = 0; // the strongest at side -1, and at side 1
+    let after = 0;
     for (let k = 0; k <= PLUME_CELLS; k++) {
         for (let side = -1; side <= 1; side++) {
             const c = up.vertical ? fireCells.get(keyOf(cx + side, cy + k * down)) : fireCells.get(keyOf(cx + k * down, cy + side));
             if (!c || c.size <= 0) continue;
-            const rise = reach * Math.sqrt(c.fire);
+            const rise = Math.min(top, reach * Math.sqrt(c.fire));
             const along = k * FIRE_CELL;
-            if (along > rise) continue;
-            const s = (1 - along / rise) * Math.min(1, c.size / full) * (side === 0 ? 1 : 0.5);
-            if (s > best) best = s;
+            if (along >= rise) continue;
+            const s = (1 - along / rise) * Math.min(1, c.size / full);
+            if (side < 0 && s > before) before = s;
+            if (side > 0 && s > after) after = s;
+            const here = side === 0 ? s : s * 0.5; // (at the side of a column of fire, half)
+            if (here > best) best = here;
         }
     }
+    if (out) out.side = after - before;
     return best;
 }

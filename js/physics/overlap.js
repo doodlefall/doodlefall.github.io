@@ -55,11 +55,68 @@ function pointGap(pt, part) {
 function partGap(p, q) {
     if (p.circleRadius) return Math.max(0, pointGap(p.position, q) - p.circleRadius);
     if (q.circleRadius) return Math.max(0, pointGap(q.position, p) - q.circleRadius);
-    if (partsOverlap(p, q)) return 0;
-    let best = Infinity;
-    for (const v of p.vertices) best = Math.min(best, pointGap(v, q));
-    for (const v of q.vertices) best = Math.min(best, pointGap(v, p));
-    return best;
+    // (The fire model asks this for every hot thing and what lies near it, thousands of times a second in a burning
+    // heap. Parts whose corners' boxes don't overlap can't overlap: the overlap test is skipped for them. Then the
+    // nearest of each one's corners to the other's outline, where a corner further from the other's box than the
+    // nearest found so far can't be nearer, and is skipped. The squared gaps are compared and the root taken once:
+    // the same number as the nearest of the roots.)
+    boxOf(p.vertices, boxP);
+    boxOf(q.vertices, boxQ);
+    const apart = boxP[2] < boxQ[0] || boxQ[2] < boxP[0] || boxP[3] < boxQ[1] || boxQ[3] < boxP[1];
+    if (!apart && partsOverlap(p, q)) return 0;
+    const d2 = cornersGap2(p.vertices, q.vertices, boxQ, cornersGap2(q.vertices, p.vertices, boxP, Infinity));
+    return d2 === 0 ? 0 : Math.sqrt(d2);
+}
+
+const boxP = new Float64Array(4);
+const boxQ = new Float64Array(4);
+
+// The box around these corners: x0, y0, x1, y1
+function boxOf(vs, out) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < vs.length; i++) {
+        const v = vs[i];
+        if (v.x < x0) x0 = v.x;
+        if (v.x > x1) x1 = v.x;
+        if (v.y < y0) y0 = v.y;
+        if (v.y > y1) y1 = v.y;
+    }
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = x1;
+    out[3] = y1;
+}
+
+// The least of best2 and the squared gaps from these corners to the outline vs (box: its box) (0: one is inside it)
+function cornersGap2(corners, vs, box, best2) {
+    const x0 = box[0], y0 = box[1], x1 = box[2], y1 = box[3];
+    for (let k = 0; k < corners.length; k++) {
+        const pt = corners[k];
+        const bx = Math.max(0, x0 - pt.x, pt.x - x1);
+        const by = Math.max(0, y0 - pt.y, pt.y - y1);
+        // (with room to spare for rounding: a corner as near as the best is always measured)
+        if ((bx * bx + by * by) * (1 - 1e-9) > best2) continue;
+        let pos = false;
+        let neg = false;
+        let near = Infinity;
+        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+            const a = vs[j];
+            const b = vs[i];
+            const ex = b.x - a.x;
+            const ey = b.y - a.y;
+            const side = ex * (pt.y - a.y) - ey * (pt.x - a.x);
+            if (side > 0) pos = true;
+            else if (side < 0) neg = true;
+            const len = ex * ex + ey * ey || 1;
+            const t = Math.max(0, Math.min(1, ((pt.x - a.x) * ex + (pt.y - a.y) * ey) / len));
+            const dx = a.x + ex * t - pt.x;
+            const dy = a.y + ey * t - pt.y;
+            near = Math.min(near, dx * dx + dy * dy);
+        }
+        if (!(pos && neg)) return 0; // (inside, as pointGap has it)
+        if (near < best2) best2 = near;
+    }
+    return best2;
 }
 
 // The gap between two bodies, when it is at most reach; Infinity when they are further apart than that
@@ -69,10 +126,17 @@ export function gapWithin(a, b, reach) {
     if (ab.min.x > bb.max.x + reach || ab.max.x < bb.min.x - reach || ab.min.y > bb.max.y + reach || ab.max.y < bb.min.y - reach) {
         return Infinity;
     }
+    // (over the parts in place: no lists made)
+    const ap = a.parts;
+    const bp = b.parts;
+    const an = ap.length > 1 ? ap.length : 1;
+    const bn = bp.length > 1 ? bp.length : 1;
     let best = Infinity;
-    for (const p of convexParts(a)) {
-        for (const q of convexParts(b)) {
-            const pb = p.bounds;
+    for (let i = an > 1 ? 1 : 0; i < an; i++) {
+        const p = an > 1 ? ap[i] : a;
+        const pb = p.bounds;
+        for (let j = bn > 1 ? 1 : 0; j < bn; j++) {
+            const q = bn > 1 ? bp[j] : b;
             const qb = q.bounds;
             if (pb.min.x > qb.max.x + reach || pb.max.x < qb.min.x - reach || pb.min.y > qb.max.y + reach || pb.max.y < qb.min.y - reach) {
                 continue;
