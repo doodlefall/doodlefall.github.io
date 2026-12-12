@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine stress test: Matter vs Rapier vs Box2D v3</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<style>
+    body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #0f1115; color: #d7dbe3; }
+    header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid #252a33; }
+    header h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 600; }
+    button, select { background: #1b1f27; color: inherit; border: 1px solid #333a46; border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+    button:hover, select:hover { border-color: #56607a; }
+    label { color: #8b93a3; }
+    input[type=number] { width: 52px; background: #1b1f27; color: inherit; border: 1px solid #333a46; border-radius: 6px; padding: 4px 6px; font: inherit; }
+    #status { color: #8b93a3; margin-left: auto; }
+    #panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px 14px; }
+    .panel { background: #14171d; border: 1px solid #252a33; border-radius: 8px; overflow: hidden; }
+    .panel h2 { font-size: 13px; margin: 0; padding: 6px 10px; display: flex; justify-content: space-between; border-bottom: 1px solid #252a33; }
+    .panel h2 span { color: #8b93a3; font-weight: 400; font-variant-numeric: tabular-nums; }
+    .panel canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
+    #about { padding: 0 14px; color: #8b93a3; max-width: 1100px; }
+    table { border-collapse: collapse; margin: 10px 14px 30px; font-variant-numeric: tabular-nums; }
+    th, td { border: 1px solid #252a33; padding: 4px 10px; text-align: right; }
+    th { background: #1b1f27; font-weight: 600; }
+    td:first-child, td:nth-child(2), th:first-child, th:nth-child(2) { text-align: left; }
+    td.good { color: #7fd18b; } td.bad { color: #f07a6e; }
+</style>
+</head>
+<body>
+<header>
+    <h1>Engine stress test</h1>
+    <select id="scene"></select>
+    <button id="reset">Reset</button>
+    <button id="play">Pause</button>
+    <button id="step">+60 steps</button>
+    <button id="measure">Measure all scenes</button>
+    <label title="Box2D substeps per step (default 4)">Box2D substeps <input id="cfg-box2dSubsteps" type="number" min="1" max="32" value="4"></label>
+    <label title="Rapier solver passes per step (default 4)">Rapier passes <input id="cfg-rapierIterations" type="number" min="1" max="32" value="4"></label>
+    <label title="Contact stiffness in Box2D and Rapier (default 30 Hz). Box2D caps it at a quarter of its substep rate.">contact Hz <input id="cfg-contactHertz" type="number" min="5" max="480" step="5" value="30"></label>
+    <span id="status">loading engines…</span>
+</header>
+<p id="about"></p>
+<div id="panels"></div>
+<table id="results" hidden></table>
+<script type="module" src="./engines.js"></script>
+</body>
+</html>
