@@ -1,5 +1,5 @@
 // Helpers shared by the toys: consuming bodies and spark bursts.
-import { Composite, world } from '../core/engine.js';
+import { Composite, world, worldRemove } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { wakeBodiesAround } from '../physics/body-utils.js';
@@ -30,7 +30,7 @@ export function consumeBodies(list, wakeNeighbours) {
     });
     detachConstraints(set);
     state.thrusters = state.thrusters.filter(t => !set.has(t.body));
-    Composite.remove(world, unique);
+    worldRemove(unique);
     if (wakeNeighbours) unique.forEach(b => wakeBodiesAround(b, 24));
 }
 
@@ -45,7 +45,7 @@ export function detachConstraints(set) {
         if (c.bodyA && set.has(c.bodyA)) c.bodyA._lostConstraints.push(c);
         if (c.bodyB && set.has(c.bodyB)) c.bodyB._lostConstraints.push(c);
     });
-    if (orphans.length > 0) Composite.remove(world, orphans);
+    if (orphans.length > 0) worldRemove(orphans);
 }
 
 export function burstSparks(x, y, count, colors, speed = 4) {

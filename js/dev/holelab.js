@@ -15,11 +15,12 @@
 // 100 steps) of the benchmark scenes, every preset, the hole scenes below and every level that places a
 // hole or hands the player one, against the ones in simbaseline.json. A hole without any of the newer traits must behave exactly
 // as it did when the baseline was taken; so must everything that has no hole in it.
-// shot() and check() talk to the test server the lab was written for (POST /__out/<name>, GET /__lab/<name>).
+// shot() and check() keep their files through dev/serve.py, in dev/lab/ (POST /__out/<name>,
+// GET /__lab/<name>).
 import { loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES, kit, makeCrate } from '../challenges/levels.js';
 import { canvas } from '../core/canvas.js';
-import { Bodies, Body, Composite, Constraint, Engine, engine, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { view } from '../core/view.js';
 import { physicsStep, renderLoop } from '../loop.js';
@@ -30,6 +31,7 @@ import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { clearCanvas } from '../scene/editing.js';
 import { loadPresetContraption } from '../scene/presets.js';
 import { addWell, makeWell } from '../toys/holes/core.js';
+import { fireShot } from '../toys/holes/gun.js';
 import { placeAttractor } from '../toys/wells.js';
 import { applyGravityDirection, setGravityState } from '../scene/simulation.js';
 import { BENCH_SCENES } from './bench.js';
@@ -44,7 +46,7 @@ const PLAIN = '#38bdf8';
 // An empty sandbox with gravity off. The page's own loop stops stepping: only step() moves time.
 export function reset() {
     state.menuPaused = true;
-    Matter.Common._nextId = FIRST_ID;
+    setNextId(FIRST_ID);
     clearCanvas(true);
     Engine.update(engine, STEP_MS); // the last scene's contacts are forgotten
     state.stepCounter = 0;
@@ -59,7 +61,7 @@ export function hole(x, y, fields = {}) {
 
 function add(body, material) {
     if (material) applyMaterial(body, material);
-    Composite.add(world, body);
+    worldAdd(body);
     return body;
 }
 
@@ -83,19 +85,19 @@ export function drops(x, y, count, kind = 'water', perRow = 16, r = 4.2) {
     const list = [];
     const gap = r * 2 + 0.6;
     for (let i = 0; i < count; i++) list.push(makeFluidDrop(x + (i % perRow) * gap, y - Math.floor(i / perRow) * gap, kind, r));
-    Composite.add(world, list);
+    worldAdd(list);
     return list;
 }
 
 export function jelly(x, y, size = 16) {
     const made = createSoftBodyJelly(x, y, size, '#ec4899');
-    Composite.add(world, [...made.bodies, ...made.constraints]);
+    worldAdd([...made.bodies, ...made.constraints]);
     return made;
 }
 
 export function rod(a, b) {
     const c = Constraint.create({ bodyA: a, bodyB: b, stiffness: 0.9, length: Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) });
-    Composite.add(world, c);
+    worldAdd(c);
     return c;
 }
 
@@ -170,7 +172,7 @@ export const HOLE_SCENES = {
     crates() {
         oldHole(800, 640, 1.4);
         for (let row = 0; row < 3; row++) {
-            for (let col = 0; col < 5; col++) Composite.add(world, makeCrate(660 + col * 70, 420 - row * 62, 60, 60));
+            for (let col = 0; col < 5; col++) worldAdd(makeCrate(660 + col * 70, 420 - row * 62, 60, 60));
         }
     },
     // Drawn strokes, a jointed pair and a ring of metal around the core
@@ -182,7 +184,7 @@ export const HOLE_SCENES = {
         const a = box(700, 560, 50, 50, 'stone');
         const b = box(900, 560, 50, 50, 'metal');
         rod(a, b);
-        Composite.add(world, K.cage(800, 450, 170, 24));
+        worldAdd(K.cage(800, 450, 170, 24));
     },
     jelly() {
         oldHole(800, 700, 1.2);
@@ -221,6 +223,16 @@ export const HOLE_SCENES = {
             Body.setVelocity(b, { x: -Math.sin(a) * 4, y: Math.cos(a) * 4 });
         }
         box(480, 450, 70, 70, 'ice');
+    },
+    // Hole gun shots through crates, a stroke and a slab: what is left of each bitten thing goes on
+    // moving the way it was
+    gun() {
+        for (let col = 0; col < 3; col++) worldAdd(makeCrate(900 + col * 70, 560, 60, 60));
+        stroke([[860, 300], [1000, 330], [1120, 290]], 14, 'wood');
+        box(1000, 420, 220, 30, 'stone');
+        fireShot({ x: 620, y: 560 }, 1, 0, 0.8);
+        fireShot({ x: 620, y: 312 }, 1, 0, 1);
+        fireShot({ x: 620, y: 425 }, 1, 0, 1.6);
     }
 };
 const ZERO_G = ['zeroG'];
@@ -273,7 +285,7 @@ function levelsWithHoles() {
 
 function buildScene(name) {
     const [kind, scene] = name.split(':');
-    Matter.Common._nextId = FIRST_ID;
+    setNextId(FIRST_ID);
     clearCanvas(true);
     Engine.update(engine, STEP_MS);
     state.stepCounter = 0;

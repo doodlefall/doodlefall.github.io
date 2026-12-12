@@ -6,7 +6,7 @@
 // on; its fingerprint is a hash of every body's position, angle and speed, to the last bit, after each 100
 // steps. Two versions of the code that give the same fingerprints simulate the same.
 // Running a scene clears the sandbox.
-import { Composite, Engine, engine, world } from '../core/engine.js';
+import { Composite, Engine, engine, setNextId, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { physicsStep } from '../loop.js';
 import { clearCanvas } from '../scene/editing.js';
@@ -38,7 +38,7 @@ function build(name) {
     const [kind, scene] = name.split(':');
     // Ids start over before the clearing, which builds the arena's walls anew: the walls get the first
     // ids and the scene's bodies the ones after, so no two bodies ever share one, as in the game
-    Matter.Common._nextId = FIRST_ID;
+    setNextId(FIRST_ID);
     clearCanvas(true);
     Engine.update(engine, STEP_MS); // the last scene's contacts are forgotten
     state.stepCounter = 0;

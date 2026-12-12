@@ -1,6 +1,6 @@
 // Drawing joints, ropes, motors and thrusters.
 import { ctx } from '../core/canvas.js';
-import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js';
+import { Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { localToWorld } from '../physics/queries.js';
 
@@ -8,7 +8,6 @@ export function drawConstraintsAndThrusters() {
     const constraints = Composite.allConstraints(world);
     for (let i = 0; i < constraints.length; i++) {
         const c = constraints[i];
-        if (c === mouseConstraint.constraint) continue;
         const meta = c.customMeta || {};
         if (meta.jointType === 'jelly' || meta.axle || meta.hidden) continue; // a car's wheel draws its own hub
 

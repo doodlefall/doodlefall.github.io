@@ -11,12 +11,13 @@
 // The queues are scratch: Rewind, Retry and Reset Pose empty them, and what was on its way is gone.
 import { playToneNote } from '../../audio/audio.js';
 import { ctx } from '../../core/canvas.js';
-import { Bodies, Body, Composite, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../../core/engine.js';
+import { Bodies, Body, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world, worldAdd } from '../../core/engine.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { createStrokeRigidBody } from '../../physics/factories.js';
 import { centroidOf, pieceMeta, rng } from '../../physics/fracture.js';
+import { pointInConvex } from '../../physics/geometry.js';
 import { MATERIALS, applyMaterial, heatBody, lightFuseOf } from '../../physics/materials.js';
 import { TAU } from '../common.js';
 import { makeChunk, makeDrop } from './matter.js';
@@ -230,7 +231,7 @@ function walledUp(bodies, x, y, well) {
         if (x < bb.min.x || x > bb.max.x || y < bb.min.y || y > bb.max.y) continue;
         const parts = b.parts;
         for (let j = parts.length > 1 ? 1 : 0; j < parts.length; j++) {
-            if (Matter.Vertices.contains(parts[j].vertices, spot)) return true;
+            if (pointInConvex(parts[j].vertices, spot)) return true;
         }
     }
     return false;
@@ -303,7 +304,7 @@ function pour(well, q, bodies) {
         q.head = 0;
     }
     if (out === 0) return;
-    Composite.add(world, born);
+    worldAdd(born);
     born.length = 0;
     q.flashAt = performance.now() / 1000;
     if (q.flashAt * 1000 - lastSoundAt > POUR_SOUND_MS) {

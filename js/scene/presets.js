@@ -1,5 +1,5 @@
 // The preset scenes in the gallery menu.
-import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world } from '../core/engine.js';
+import { Bodies, Body, Constraint, REALISTIC_DENSITY, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -54,7 +54,7 @@ export function loadPresetContraption(presetName) {
 
     const materials = buildMaterialPreset(presetName);
     if (materials) {
-        Composite.add(world, materials.list);
+        worldAdd(materials.list);
         showToast(materials.toast);
     } else if (presetName === 'car') {
         // Ramp & Landing
@@ -101,7 +101,7 @@ export function loadPresetContraption(presetName) {
             createPrimitiveShape('star', cx + 260, cy + 70, 38, 38, '#10b981', false)
         ].filter(Boolean);
 
-        Composite.add(world, [ramp, chassis, wheelBack, wheelFront, pinBack, pinFront, ...blocks].filter(Boolean));
+        worldAdd([ramp, chassis, wheelBack, wheelFront, pinBack, pinFront, ...blocks].filter(Boolean));
         showToast('Loaded Motorized Car & Ramp — Press Turn On Gravity!');
     } else if (presetName === 'cradle') {
         // Top crossbar
@@ -145,7 +145,7 @@ export function loadPresetContraption(presetName) {
             });
             entities.push(ball, rod);
         }
-        Composite.add(world, entities);
+        worldAdd(entities);
         showToast("Loaded Musical Newton's Cradle — Press Turn On Gravity!");
     } else if (presetName === 'catapult') {
         const ground = createStrokeRigidBody([
@@ -182,7 +182,7 @@ export function loadPresetContraption(presetName) {
         const target1 = createPrimitiveShape('rectangle', cx + 110, cy + 125, 28, 56, '#10b981', false);
         const target2 = createPrimitiveShape('circle', cx + 110, cy + 80, 34, 34, '#fde047', false);
 
-        Composite.add(world, [ground, fulcrum, arm, pivot, projectile, counterweight, target1, target2].filter(Boolean));
+        worldAdd([ground, fulcrum, arm, pivot, projectile, counterweight, target1, target2].filter(Boolean));
         showToast('Loaded Trebuchet Catapult — Press Turn On Gravity to Launch!');
     } else {
         // Default Fun Starter Bowl
@@ -200,7 +200,7 @@ export function loadPresetContraption(presetName) {
         const tri = createPrimitiveShape('triangle', cx + 75, cy - 110, 40, 40, '#34d399', false);
         const ball = createPrimitiveShape('circle', cx - 35, cy - 150, 32, 32, '#38bdf8', false);
 
-        Composite.add(world, [bowl, ...jelly.bodies, ...jelly.constraints, star, tri, ball].filter(Boolean));
+        worldAdd([bowl, ...jelly.bodies, ...jelly.constraints, star, tri, ball].filter(Boolean));
         showToast('Loaded Starter Bowl — Draw more shapes or Turn On Gravity!');
     }
     autoSaveScene();

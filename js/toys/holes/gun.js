@@ -20,6 +20,7 @@ import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { wakeBody } from '../../physics/body-utils.js';
+import { addForce } from '../../physics/forces.js';
 import { setGravityState } from '../../scene/simulation.js';
 import { showToast } from '../../ui/toast.js';
 import { TAU } from '../common.js';
@@ -178,25 +179,18 @@ function passBy(well, bodies) {
         const d = Math.sqrt(d2);
         const f = (pull * b.mass * (1 - d / reach)) / d;
         wakeBody(b);
-        b.force.x += dx * f;
-        b.force.y += dy * f;
+        addForce(b, dx * f, dy * f);
     }
 }
 
 // A shot has bitten a big body. wells.js sends what is left of it after the hole, as it would around a
-// hole that stays. The pieces (the last bodies put into the world, inside the eaten body's outline) get
-// back the motion the body had.
+// hole that stays. The pieces get back the motion the body had.
 function ate(meal) {
     if (!meal.bite || !meal.well.shot) return;
     const from = meal.body;
-    const all = world.bodies;
     const w = from.angularVelocity;
-    for (let i = all.length - 1; i >= 0; i--) {
-        const p = all[i];
-        const meta = p.customMeta;
-        if (!meta || !meta.derived || !(meta.nextBiteAt > state.stepCounter)) break;
-        if (p.bounds.min.x < from.bounds.min.x - 1 || p.bounds.max.x > from.bounds.max.x + 1
-            || p.bounds.min.y < from.bounds.min.y - 1 || p.bounds.max.y > from.bounds.max.y + 1) break;
+    for (let i = meal.pieces.length - 1; i >= 0; i--) {
+        const p = meal.pieces[i];
         if (p.isStatic) continue;
         Body.setVelocity(p, {
             x: from.velocity.x - w * (p.position.y - from.position.y),

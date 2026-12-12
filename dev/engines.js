@@ -2,7 +2,7 @@
 // Open dev/engines.html over localhost. From the console: await lab.measure() (all scenes) or
 // await lab.measure(['pile']); lab.show('heavy', 300) steps a scene without frames and draws it.
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier2d-compat@0.21.0/dist/rapier.mjs';
-import Box2DFactory from 'https://cdn.jsdelivr.net/npm/box2d3-wasm@7.0.1/build/dist/es/entry-compat.mjs';
+import Box2DFactory from '../vendor/box2d3-wasm/entry-compat.mjs';
 
 const G = 10;              // m/s²
 const HZ = 60, DT = 1 / HZ;

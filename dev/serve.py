@@ -11,19 +11,65 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEVELS = os.path.join(ROOT, 'levels')
 LEVEL_PATH = re.compile(r'^/levels/([a-z0-9][a-z0-9-]{0,63})\.json$')
+# js/dev/holelab.js keeps its fingerprint baseline and screenshots here: POST /__out/<name>, GET /__lab/<name>
+LAB = os.path.join(ROOT, 'dev', 'lab')
+LAB_PATH = re.compile(r'^/__(?:out|lab)/([A-Za-z0-9][A-Za-z0-9._-]{0,99})$')
 MAX_BYTES = 8 * 1024 * 1024
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8137
 
 
 class DevHandler(http.server.SimpleHTTPRequestHandler):
+    # Windows can map these wrongly (.mjs as text/plain), and a browser won't run a module sent as text
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        '.js': 'text/javascript',
+        '.mjs': 'text/javascript',
+        '.wasm': 'application/wasm',
+        '.json': 'application/json',
+    }
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
-    def do_PUT(self):
+    def from_localhost(self):
         # Only this machine's own pages: a page elsewhere can't name this server as its host
         host = (self.headers.get('Host') or '').rsplit(':', 1)[0]
-        if host not in ('localhost', '127.0.0.1', '[::1]'):
+        return host in ('localhost', '127.0.0.1', '[::1]')
+
+    def do_GET(self):
+        match = LAB_PATH.match(self.path)
+        if not match or not self.path.startswith('/__lab/'):
+            return super().do_GET()
+        target = os.path.join(LAB, match.group(1))
+        if not os.path.isfile(target):
+            return self.send_error(404, 'Not in dev/lab')
+        with open(target, 'rb') as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json' if target.endswith('.json') else 'application/octet-stream')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        match = LAB_PATH.match(self.path)
+        if not self.from_localhost():
+            return self.send_error(403, 'Only from localhost')
+        if not match or not self.path.startswith('/__out/'):
+            return self.send_error(404, 'Only /__out/<name> takes posts')
+        length = int(self.headers.get('Content-Length') or 0)
+        if length <= 0 or length > MAX_BYTES * 4:
+            return self.send_error(413, 'Empty or too big')
+        body = self.rfile.read(length)
+        os.makedirs(LAB, exist_ok=True)
+        with open(os.path.join(LAB, match.group(1)), 'wb') as f:
+            f.write(body)
+        self.send_response(204)
+        self.end_headers()
+
+    def do_PUT(self):
+        if not self.from_localhost():
             return self.send_error(403, 'Only from localhost')
         match = LEVEL_PATH.match(self.path)
         if not match:

@@ -15,6 +15,7 @@ import { REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y } from '../../core/engine.
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { wakeBody } from '../../physics/body-utils.js';
+import { addForce, addTorque } from '../../physics/forces.js';
 import { heatBody } from '../../physics/materials.js';
 import { TAU } from '../common.js';
 import { horizonOf } from './size.js';
@@ -150,13 +151,12 @@ function beam(well, ux, uy, level, bodies) {
         if (b.isStatic || b.velocity.x * ux + b.velocity.y * uy > JET_FASTEST) continue;
         const f = Math.min(JET_PUSH, b.mass * WORLD_G * JET_PUSH_MOST) * k;
         wakeBody(b);
-        b.force.x += ux * f;
-        b.force.y += uy * f;
+        addForce(b, ux * f, uy * f);
         if (!b.circleRadius) {
             // Pushed where the beam meets it: hit off-centre, it turns
             const px = ox + ux * s - b.position.x;
             const py = oy + uy * s - b.position.y;
-            b.torque += (px * uy - py * ux) * f * JET_TWIST;
+            addTorque(b, (px * uy - py * ux) * f * JET_TWIST);
         }
     }
     if (wall) {

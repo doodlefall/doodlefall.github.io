@@ -5,7 +5,7 @@ import {
 } from '../challenges/challenge.js';
 import { canvas } from '../core/canvas.js';
 import { EDITOR_TOOLS, editorPointerDown, editorPointerUp } from '../editor/level.js';
-import { Bodies, Body, Composite, Constraint, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { screenToWorld } from '../core/view.js';
 import { recordPoseSnapshot, wakeBodiesAround, wakeBody } from '../physics/body-utils.js';
@@ -161,7 +161,7 @@ export function addDrawn(items) {
     const constraints = accepted.flatMap(a => a.constraints || []);
     const jellyGroups = accepted.map(a => a.jellyGroup).filter(Boolean);
     const thrusters = accepted.flatMap(a => a.thrusters || []);
-    Composite.add(world, [...bodies, ...constraints]);
+    worldAdd([...bodies, ...constraints]);
     state.thrusters.push(...thrusters);
     state.actionHistory.push({ bodies, constraints, jellyGroups, thrusters });
     return accepted;
@@ -335,7 +335,7 @@ function tieRopeEnd(bead, at, body) {
     const c = body.isStatic
         ? Constraint.create({ bodyA: bead, pointB: { x: at.x, y: at.y }, length, stiffness: 0.85, damping: 0.05, customMeta })
         : Constraint.create({ bodyA: bead, bodyB: body, pointB: { x: at.x - body.position.x, y: at.y - body.position.y }, length, stiffness: 0.85, damping: 0.05, customMeta });
-    Composite.add(world, c);
+    worldAdd(c);
     state.chainTies.push(c);
 }
 
@@ -366,7 +366,7 @@ function addChainNodes(pt) {
                 customMeta: { color: state.activeStrokeColor, jointType: 'chain' }
             }));
         }
-        Composite.add(world, added);
+        worldAdd(added);
         branch.push(node);
         const tie = !prev && state.chainStartTies[i];
         if (tie && tie.body) tieRopeEnd(node, tie.pt, tie.body);
@@ -666,4 +666,8 @@ export function initPointerInput() {
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     canvas.addEventListener('contextmenu', e => e.preventDefault());
+    // The canvas keeps touches and the wheel to itself: a tap makes no click after it, a long press no
+    // menu or selection, and ctrl+wheel over the world doesn't zoom the page
+    const keep = e => e.preventDefault();
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'wheel']) canvas.addEventListener(type, keep, { passive: false });
 }

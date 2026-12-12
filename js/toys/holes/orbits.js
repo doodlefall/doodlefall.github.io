@@ -18,6 +18,7 @@ import { ctx } from '../../core/canvas.js';
 import { Body, REALISTIC_DENSITY, engine } from '../../core/engine.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
+import { bodyTime, prevPosition } from '../../physics/body-utils.js';
 import { MATERIALS } from '../../physics/materials.js';
 import { TAU } from '../common.js';
 import { pullOnPoint } from '../wells.js';
@@ -267,7 +268,7 @@ export const orbitsFeature = {
             if (!near) continue;
             // What the air leaves of its speed in the step to come (Matter's Body.update): it gets that
             // much more now, and comes out of the step with what it had
-            const left = 1 - b.frictionAir * b.timeScale;
+            const left = 1 - b.frictionAir * bodyTime(b);
             if (left <= 0.5) continue; // (thicker than any air in the game)
             spot.x = b.velocity.x / left;
             spot.y = b.velocity.y / left;
@@ -287,13 +288,14 @@ export const orbitsFeature = {
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic || b.isSleeping) continue;
-            const sx = b.position.x - b.positionPrev.x;
-            const sy = b.position.y - b.positionPrev.y;
+            const prev = prevPosition(b);
+            const sx = b.position.x - prev.x;
+            const sy = b.position.y - prev.y;
             if (sx === 0 && sy === 0) continue;
             const bend = bendAt(b.position.x - sx / 2, b.position.y - sy / 2, b, 0);
             if (bend < BEND_LEAST && bend > -BEND_LEAST) continue;
-            const cos = Math.cos(bend * b.timeScale);
-            const sin = Math.sin(bend * b.timeScale);
+            const cos = Math.cos(bend * bodyTime(b));
+            const sin = Math.sin(bend * bodyTime(b));
             spot.x = b.position.x + (sx * cos - sy * sin - sx) / 2;
             spot.y = b.position.y + (sx * sin + sy * cos - sy) / 2;
             Body.setPosition(b, spot);

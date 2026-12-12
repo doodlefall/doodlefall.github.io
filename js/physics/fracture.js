@@ -8,10 +8,12 @@
 // Broken edges are drawn rough (render/materials.js): the outline is roughened inwards only, so what is
 // drawn stays inside the body that collides.
 import { playFxNote } from '../audio/audio.js';
-import { Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
+import { Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { consumeBodies } from '../toys/common.js';
+import { eachContact } from './contacts.js';
+import { pointInConvex } from './geometry.js';
 import { applyMaterial, materialOf } from './materials.js';
 
 // ---- Convex polygon helpers (polygons are lists of {x, y}) ----------------------------------------
@@ -137,7 +139,7 @@ function cells(poly, rand, count) {
     const seeds = [];
     for (let tries = 0; seeds.length < count && tries < count * 12; tries++) {
         const p = { x: minX + rand() * (maxX - minX), y: minY + rand() * (maxY - minY) };
-        if (Matter.Vertices.contains(poly, p)) seeds.push(p);
+        if (pointInConvex(poly, p)) seeds.push(p);
     }
     if (seeds.length < 2) return { polys: [poly], lines: [] };
     const lines = [];
@@ -464,16 +466,12 @@ function isCrushedBy(s, o) {
 
 export function crushCrumbs() {
     if (state.stepCounter % 2 !== 0) return;
-    const pairs = engine.pairs.list;
     let crushed = null;
-    for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        if (!pair.isActive || pair.isSensor || pair.collision.depth < CRUSH_DEPTH) continue;
-        const a = pair.bodyA.parent;
-        const b = pair.bodyB.parent;
+    eachContact((a, b, contact) => {
+        if (contact.sensor || contact.depth < CRUSH_DEPTH) return;
         if (isCrushedBy(a, b)) (crushed || (crushed = new Set())).add(a);
         if (isCrushedBy(b, a)) (crushed || (crushed = new Set())).add(b);
-    }
+    });
     if (!crushed) return;
     crushed.forEach(s => {
         const m = s.customMeta;
@@ -490,7 +488,7 @@ export function fractureBody(b, at, pull, { well = null, quiet = false } = {}) {
     if (polys.length < 2) return [];
     const pieces = piecesOf(b, polys, lines, rand);
     consumeBodies([b], true);
-    Composite.add(world, pieces);
+    worldAdd(pieces);
     const name = (b.customMeta && b.customMeta.material) || 'plain';
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
     breakDebris(name, at, (b.customMeta && b.customMeta.color) || '#a78bfa', well, Math.min(1.6, 0.5 + size / 80));

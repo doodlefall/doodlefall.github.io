@@ -6,6 +6,7 @@
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { outlinesOf } from './jelly.js';
+import { partsOverlap } from './queries.js';
 
 function convexParts(b) {
     return b.parts.length > 1 ? b.parts.slice(1) : [b];
@@ -20,8 +21,7 @@ export function bodiesTouch(a, b) {
     for (const p of convexParts(a)) {
         for (const q of convexParts(b)) {
             if (!boundsOverlap(p.bounds, q.bounds)) continue;
-            const hit = Matter.Collision.collides(p, q);
-            if (hit && hit.collided) return true;
+            if (partsOverlap(p, q)) return true;
         }
     }
     return false;
@@ -55,8 +55,7 @@ function pointGap(pt, part) {
 function partGap(p, q) {
     if (p.circleRadius) return Math.max(0, pointGap(p.position, q) - p.circleRadius);
     if (q.circleRadius) return Math.max(0, pointGap(q.position, p) - q.circleRadius);
-    const hit = Matter.Collision.collides(p, q);
-    if (hit && hit.collided) return 0;
+    if (partsOverlap(p, q)) return 0;
     let best = Infinity;
     for (const v of p.vertices) best = Math.min(best, pointGap(v, q));
     for (const v of q.vertices) best = Math.min(best, pointGap(v, p));

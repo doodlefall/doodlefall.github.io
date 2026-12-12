@@ -1,13 +1,13 @@
 // Time runs slower near a hole: things move slower and fuses burn slower close to its core.
 // (holes/core.js says what a hole is, which hooks a feature has and how to keep things on a hole.)
 //
-// A body in the zone of a hole with the trait gets Matter's own per-body timeScale: in each step it
-// lives through only that part of a step. Matter's Body.update (and its stand-in in
-// core/matter-patches.js) shortens the body's stride, the push of every force and its air drag by it, and
-// when the scale changes it rescales the stride to match (Body._timeCorrection). So body.velocity, which
-// is px per whole step, carries over unchanged: a ball that falls through the zone comes out as fast as
-// if the zone weren't there, only later. The disc's drag (toys/wells.js), fuses and fires
-// (physics/materials.js) count by the same scale.
+// A body in the zone of a hole with the trait gets a slower clock of its own (setBodyTime, which is
+// Matter's per-body timeScale): in each step it lives through only that part of a step. Matter's
+// Body.update (and its stand-in in core/matter-patches.js) shortens the body's stride, the push of every
+// force and its air drag by it, and when the scale changes it rescales the stride to match
+// (Body._timeCorrection). So body.velocity, which is px per whole step, carries over unchanged: a ball
+// that falls through the zone comes out as fast as if the zone weren't there, only later. The disc's drag
+// (toys/wells.js), fuses and fires (physics/materials.js) count by the same scale.
 //
 // Each body goes by where its own middle is; liquids are slowed drop by drop. The beads of a jelly all go
 // by the middle of the jelly: slowed one by one, the side nearer the hole would lag and the jelly would be
@@ -16,6 +16,7 @@
 import { ctx } from '../../core/canvas.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
+import { bodyTime, setBodyTime } from '../../physics/body-utils.js';
 import { TAU } from '../common.js';
 import { lookSizeOf } from './size.js';
 
@@ -80,13 +81,13 @@ function anySlows() {
 const slowed = [];
 
 function release() {
-    for (let i = 0; i < slowed.length; i++) slowed[i].timeScale = 1;
+    for (let i = 0; i < slowed.length; i++) setBodyTime(slowed[i], 1);
     slowed.length = 0;
 }
 
 function slow(body, scale) {
-    if (body.timeScale === 1) slowed.push(body);
-    body.timeScale = scale;
+    if (bodyTime(body) === 1) slowed.push(body);
+    setBodyTime(body, scale);
 }
 
 // ---- The look: a faint dial at the zone's edge, and ripples that crawl in ever slower ----------------
@@ -137,7 +138,7 @@ export const timeFeature = {
             const scale = timeScaleAt(x / nodes.length, y / nodes.length);
             for (let k = 0; k < nodes.length; k++) {
                 if (scale < 1) slow(nodes[k], scale);
-                else nodes[k].timeScale = 1;
+                else setBodyTime(nodes[k], 1);
             }
         }
     },

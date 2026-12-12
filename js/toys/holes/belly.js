@@ -8,12 +8,13 @@
 //                   the hole is empty. Read it with bellyOf().
 //     well.spit     steps left of pushing after spitOut(): the hole is a white hole until they run out
 import { playFxNote } from '../../audio/audio.js';
-import { Body, Composite, world } from '../../core/engine.js';
+import { Body, Composite, world, worldAdd } from '../../core/engine.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { FLUID_TYPES } from '../../physics/fluids.js';
 import { rng } from '../../physics/fracture.js';
 import { MATERIALS } from '../../physics/materials.js';
+import { bandHitsAny } from '../../physics/queries.js';
 import { showToast } from '../../ui/toast.js';
 import { TAU, burstSparks } from '../common.js';
 import { markWellStart } from './core.js';
@@ -223,7 +224,7 @@ function spotsAround(well, things) {
         const y = well.y + uy * ring;
         if (x < size || x > WORLD.w - size || y < size || y > WORLD.h - size) continue;
         const end = { x: x + ux * size * 0.8, y: y + uy * size * 0.8 };
-        if (Matter.Query.ray(walls, from, end, size).length > 0) continue;
+        if (bandHitsAny(walls, from, end, size)) continue;
         spots.push({ x, y, ux, uy, ring: ring / first });
     }
     return spots;
@@ -283,7 +284,7 @@ export function spitOut(well) {
         if (!thing.drop) Body.setAngularVelocity(body, (rand() - 0.5) * 0.2);
         bodies.push(body);
     });
-    if (bodies.length > 0) Composite.add(world, bodies);
+    if (bodies.length > 0) worldAdd(bodies);
     burstSparks(well.x, well.y, 26, ['#ffffff', '#a5f3fc', '#c4b5fd'], 6);
     playFxNote('C2', 0.6, 120);
     return bodies.length;

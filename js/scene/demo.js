@@ -1,6 +1,6 @@
 // The live scene behind the main menu and the level select: shapes rain into a funnel of ramps and
 // pegs and pile up in a bowl, while a black hole at the side eats whatever drifts close.
-import { Composite, world } from '../core/engine.js';
+import { Composite, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
@@ -43,11 +43,11 @@ function buildStage() {
 function spawnShape() {
     // Eaten ones are gone already; the oldest of the rest go when there are too many
     spawned = spawned.filter(b => !(b.customMeta && b.customMeta.consumed) && Composite.get(world, b.id, 'body'));
-    while (spawned.length >= MAX_FALLING) Composite.remove(world, spawned.shift());
+    while (spawned.length >= MAX_FALLING) worldRemove(spawned.shift());
     const size = 22 + Math.random() * 26;
     const body = createPrimitiveShape(pick(KINDS), WORLD.w * (0.15 + Math.random() * 0.7), -40, size, size, pick(COLORS), false);
     if (!body) return;
-    Composite.add(world, body);
+    worldAdd(body);
     spawned.push(body);
 }
 
@@ -60,7 +60,7 @@ export function startMenuDemo() {
     clearCanvas(true);
     state.floorEnabled = true;
     rebuildArenaBoundaries();
-    Composite.add(world, buildStage());
+    worldAdd(buildStage());
     addWell(makeWell({ x: WORLD.w * 0.86, y: WORLD.h * 0.66, strength: 1.4 }));
     setGravityState(true, true);
     spawned = [];

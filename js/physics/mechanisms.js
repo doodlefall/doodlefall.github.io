@@ -1,7 +1,8 @@
 // Motors, thrusters and breakable joints, stepped before each physics update.
-import { Body, Composite, Constraint, Sleeping, world } from '../core/engine.js';
+import { Body, Composite, Constraint, Sleeping, world, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from './body-utils.js';
+import { addForce } from './forces.js';
 import { localToWorld } from './queries.js';
 import { driveCarAxle, stepCars } from '../tools/car.js';
 
@@ -72,7 +73,7 @@ export function stepMotorsThrustersAndBreakables() {
     stepCars();
 
     if (broken.length > 0) {
-        Composite.remove(world, broken);
+        worldRemove(broken);
         broken.forEach(c => { wakeBody(c.bodyA); wakeBody(c.bodyB); });
     }
 
@@ -92,10 +93,7 @@ export function stepMotorsThrustersAndBreakables() {
         };
         const worldPos = localToWorld(t.body, t.localPos);
         const forceMag = 0.00075 * t.power * Math.max(0.6, t.body.mass);
-        Body.applyForce(t.body, worldPos, {
-            x: worldDir.x * forceMag,
-            y: worldDir.y * forceMag
-        });
+        addForce(t.body, worldDir.x * forceMag, worldDir.y * forceMag, worldPos);
 
         // Exhaust flame particle
         if (Math.random() < 0.65) {

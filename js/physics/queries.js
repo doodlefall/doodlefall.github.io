@@ -2,6 +2,34 @@
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
+import { pointInConvex } from './geometry.js';
+
+// ---- Hit tests: the game's own, so the rest of the game asks these and not the physics engine ----------
+
+function boundsHold(bounds, pt) {
+    return pt.x >= bounds.min.x && pt.x <= bounds.max.x && pt.y >= bounds.min.y && pt.y <= bounds.max.y;
+}
+
+// Is pt inside body: inside any one of its pieces? (Matter's Query.point, sum for sum.)
+export function pointInBody(body, pt) {
+    if (!boundsHold(body.bounds, pt)) return false;
+    const parts = body.parts;
+    for (let j = parts.length === 1 ? 0 : 1; j < parts.length; j++) {
+        if (boundsHold(parts[j].bounds, pt) && pointInConvex(parts[j].vertices, pt)) return true;
+    }
+    return false;
+}
+
+// Do two convex pieces of bodies (parts) overlap? The engine's own contact test.
+export function partsOverlap(p, q) {
+    const hit = Matter.Collision.collides(p, q);
+    return !!(hit && hit.collided);
+}
+
+// Does a band `width` wide, from `from` to `to`, cross any of bodies? The engine's own contact test.
+export function bandHitsAny(bodies, from, to, width) {
+    return Matter.Query.ray(bodies, from, to, width).length > 0;
+}
 
 // Kaleidoscope radial symmetry helper
 export function computeSymmetryPoints(pt, axes) {
@@ -45,11 +73,7 @@ export function getUserBodyAtPoint(pt, includeStatic = true) {
         const b = allBodies[i];
         if (b.customMeta && b.customMeta.isArenaBound) continue;
         if (!includeStatic && b.isStatic) continue;
-        if (Matter.Bounds.contains(b.bounds, pt)) {
-            if (Matter.Query.point([b], pt).length > 0) {
-                return b;
-            }
-        }
+        if (pointInBody(b, pt)) return b;
     }
     return null;
 }

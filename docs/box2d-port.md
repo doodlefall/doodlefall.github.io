@@ -1,6 +1,6 @@
 # Porting Gravity Sketch from Matter.js to Box2D v3
 
-Plan written and its decisions made 2026-12-12. Nothing in it is built yet.
+Plan written and its decisions made 2026-12-12. Stage 0 is done; nothing of Box2D runs in the game yet.
 
 ## Why
 
@@ -144,36 +144,53 @@ load, so old saves and share codes still load.
 
 Each stage leaves the game working and can be pushed on its own.
 
-### Stage 0: seams, still on Matter
+### Stage 0: seams, still on Matter (done 2026-12-12)
 
-Behaviour must not change: simcheck fingerprints and `holelab.check()` stay identical after every step.
+Behaviour must not change: simcheck fingerprints and `holelab.check()` stay identical after every step. They
+did, on the 46 holelab scenes (a hole gun scene was added for `ate()`) and the other 92 levels; step times
+match the commit before to within the timer's 0.1 ms.
 
-- [ ] **`js/physics/contacts.js`:** the pairs touching now, with normal, depth and contact point, read from
-  `engine.pairs.list` for now. Moves over: `fluids.js` (soak, corrode), `fracture.js` (crushing crumbs),
-  `materials.js` (heat, lava, smothering), `car.js` (in the air).
-- [ ] **`js/physics/forces.js`:** `addForce(body, fx, fy, at?)` and `addTorque`. Replaces the direct
-  `b.force`/`b.torque` writes in `wells.js`, `gun.js`, `jets.js`, `whirl.js` and `materials.js` (balloon
-  lift).
-- [ ] **`prevPosition(body)`:** for `challenge.js` (pickups), `wells.js` (swallowing) and `orbits.js`.
-- [ ] **`bodyTime(body)` get and set:** for `holes/time.js`, `materials.js` (fuses, burning) and `wells.js`.
-- [ ] **`impactOf(pair)`:** how hard two things met, for `collisions.js`. Matter fires `collisionStart` before
-  solving and Box2D reports after, so the handler must stop reading the bodies' velocities. That also fixes
-  the stroke impact speed, which today reads a part's velocity that Matter never updates.
-- [ ] **Queries as game functions:** `pointQuery`, `pointInBody` and `shapesOverlap`, in
-  `js/physics/queries.js`. They take over from `Query.point`, `Query.ray`, `Vertices.contains`,
-  `Collision.collides` and `Bounds.contains`, from `joints.js`, `select.js`, `fracture.js`, `wells.js`,
-  `feeds.js`, `belly.js` and `overlap.js`.
-- [ ] **`worldAdd`/`worldRemove`:** the game's own, used instead of `Composite.add`/`remove` and Matter's world
-  events. Rewind's version counter moves onto them.
-- [ ] **`gun.js` `ate()`:** take the pieces from the meal instead of relying on Matter's body order.
-- [ ] **Clean-ups:** the game's own id counter in place of `Common._nextId` (simcheck, holelab), and remove the
-  unused `MouseConstraint`.
+- [x] **`js/physics/contacts.js`:** `eachContact(fn)` gives the pairs touching now, as whole bodies, with
+  depth, a contact point and whether one is a sensor, read from `engine.pairs.list` for now. `fluids.js` (soak,
+  corrode), `fracture.js` (crushing crumbs), `materials.js` (heat, lava, smothering) and `car.js` (in the
+  air) use it.
+- [x] **`js/physics/forces.js`:** `addForce(body, fx, fy, at?)` and `addTorque`, used by `wells.js`, `gun.js`,
+  `jets.js`, `whirl.js`, `materials.js` (balloon lift), and in place of `Body.applyForce` by `mechanisms.js`
+  (thrusters) and `jelly.js` (pressure).
+- [x] **`prevPosition(body)`:** in `body-utils.js`, for `challenge.js` (pickups), `wells.js` (swallowing) and
+  `orbits.js`.
+- [x] **`bodyTime(body)` and `setBodyTime`:** in `body-utils.js`, for `holes/time.js`, `materials.js` (fuses,
+  burning), `wells.js` and `orbits.js`.
+- [x] **`onImpact(fn)`:** in `contacts.js`, with `point`, `speed`, `approach` (along the contact), `mass` and
+  each body's own speed. `collisions.js` no longer reads velocities or parts. Under Matter it keeps two quirks so
+  nothing changes: a part's velocity, which Matter never updates, so a stroke counts as standing still, and a
+  part's mass. Box2D, reporting per body, ends both. Sparks now take the colour of the body rather than of its
+  part, which only changes how sparks off strokes look.
+- [x] **Queries as game functions:** in `js/physics/queries.js`, `pointInBody` (the game's own sums, the same
+  as Matter's `Query.point`), `partsOverlap` and `bandHitsAny` (still Matter's `Collision.collides` and
+  `Query.ray`: stage 1 gives them Box2D versions). `js/physics/geometry.js` has `pointInConvex`,
+  `polygonCentre` and `sortClockwise`, copies of Matter's sums. No game file outside `js/core/` and these two
+  functions uses `Matter.` any more.
+- [x] **`worldAdd`/`worldRemove`/`worldClear`:** in `core/engine.js`, used everywhere instead of
+  `Composite.add`/`remove`/`clear`. Rewind reads `worldVersion()` instead of Matter's world events.
+- [x] **`gun.js` `ate()`:** the meal carries `pieces`, what is left of a bitten body, instead of `ate()` reading
+  the end of Matter's body list.
+- [x] **Clean-ups:** `setNextId(id)` in `core/engine.js` for simcheck and holelab, instead of
+  `Common._nextId`. The unused `MouseConstraint` is gone. Its `Mouse` used to cancel the canvas's touch and
+  wheel events; `input/pointer.js` now does that itself, so a tap still makes no click and ctrl+wheel doesn't
+  zoom the page.
 - [x] **Levels as data:** done before the port began. The 100 levels are files in `levels/` (scene format v4),
   loaded through the scene loader, and edited in the level editor (level select → Edit, on localhost, with
   `dev/serve.py` writing the file). So the port needs no level code of its own: once the scene loader builds
   Box2D bodies, the levels load. Re-tuning them is the owner's job in the editor, not part of the port.
-- [ ] **Vendoring:** box2d3-wasm 7.0.1 `compat` into `vendor/box2d3-wasm/` (147 KB JS + 680 KB wasm), served by
-  Netlify with the site rather than from a CDN. Check that Netlify sends `application/wasm`.
+- [x] **Vendoring:** box2d3-wasm 7.0.1 `compat` is in `vendor/box2d3-wasm/` (147 KB JS + 680 KB wasm, each
+  file checked against jsDelivr's SHA-256), with both MIT licences. `dev/engines.html` loads it from there.
+  `dev/serve.py` sends `.mjs` as JavaScript and `.wasm` as `application/wasm`. Still to check after the next
+  deploy: that Netlify sends `application/wasm` too. If it doesn't, the loader falls back to a slower start and
+  logs a warning.
+
+Left on Matter for stage 1 to replace: `Engine.update` in the test benches (forgetting the last scene's
+contacts), and the reads of `Composite.allBodies`/`allConstraints`, which the wrapper's `Composite` keeps.
 
 ### Stage 1: the Box2D core, behind `?engine=box2d`
 

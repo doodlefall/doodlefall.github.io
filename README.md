@@ -20,9 +20,14 @@ campaign's levels (see Editing the campaign's levels). There is no build step. M
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
 - `js/core/`: the Matter.js engine and constants, the canvas, the shared `state` object, and Matter speed-ups
   (`matter-patches.js`: faster replacements for parts of Matter 0.19.0 that give exactly the same results;
-  under any other Matter version they stay off).
+  under any other Matter version they stay off). Things go into the world and come out only through
+  `worldAdd` and `worldRemove` in `engine.js`.
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
-  thrusters, the arena walls.
+  thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
+  another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
+  things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
+  (`body-utils.js`). `geometry.js` holds sums on outlines.
+- `vendor/box2d3-wasm/`: Box2D v3 as WebAssembly, for the port; nothing in the game loads it yet.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).
@@ -95,9 +100,11 @@ console.table(sim.simTimes());      // milliseconds per step in each scene: medi
 ```
 
 `js/dev/holelab.js` is the black holes' test bench: an empty stage stepped by hand (`reset`, `hole`, `box`,
-`drops`, `go`, `step`, `frame`), screenshots saved through a local helper server (`shot`), and `check()`, which
-fingerprints the benchmark scenes, the presets, a set of black hole scenes and every level with a hole
-against a saved baseline, to show that holes without the new behaviours still move exactly as before.
+`drops`, `go`, `step`, `frame`), screenshots (`shot`), and `check()`, which fingerprints the benchmark scenes,
+the presets, a set of black hole scenes and every level with a hole against a saved baseline, to show that
+they still move exactly as before. `takeBaseline()` and `saveBaseline()` take the baseline. Under
+`dev/serve.py`, screenshots and the baseline are kept in `dev/lab/`, which git leaves out: each machine takes
+its own.
 
 Step times swing with whatever else the computer is doing, often by more than the change being measured, so
 don't compare a run from before a change with one from after. Serve a copy of the old code from a

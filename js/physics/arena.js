@@ -1,6 +1,6 @@
 // Canvas sizing and the invisible floor and walls around the world frame.
 import { canvas, ctx } from '../core/canvas.js';
-import { Bodies, Composite, world } from '../core/engine.js';
+import { Bodies, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD, fitViewToWindow, view } from '../core/view.js';
 
@@ -16,7 +16,7 @@ export function resizeCanvas() {
 
 export function rebuildArenaBoundaries() {
     if (arenaBounds.length > 0) {
-        Composite.remove(world, arenaBounds);
+        worldRemove(arenaBounds);
         arenaBounds = [];
     }
     if (!state.floorEnabled) return;
@@ -48,7 +48,7 @@ export function rebuildArenaBoundaries() {
     });
 
     arenaBounds = [floor, leftWall, rightWall];
-    Composite.add(world, arenaBounds);
+    worldAdd(arenaBounds);
 }
 
 export function initArena() {

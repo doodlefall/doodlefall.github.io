@@ -1,6 +1,6 @@
 // Removing things: undo, clear and the eraser.
 import { exitChallenge, isLockedInChallenge, reclaimChallengePiece, refundChallengePiece } from '../challenges/challenge.js';
-import { Composite, Constraint, mouseConstraint, world } from '../core/engine.js';
+import { Composite, Constraint, world, worldAdd, worldClear, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-utils.js';
@@ -18,7 +18,7 @@ import { redoEdits, redoHoleEdit, undoEdits, undoHoleEdit } from '../tools/selec
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
     let orphanConstraints = [];
     if (constraintsToRemove.length > 0) {
-        Composite.remove(world, constraintsToRemove);
+        worldRemove(constraintsToRemove);
     }
     if (bodiesToRemove.length > 0) {
         const bodySet = new Set(bodiesToRemove);
@@ -27,14 +27,14 @@ function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGrou
             (c.bodyA && bodySet.has(c.bodyA)) || (c.bodyB && bodySet.has(c.bodyB))
         );
         if (orphanConstraints.length > 0) {
-            Composite.remove(world, orphanConstraints);
+            worldRemove(orphanConstraints);
         }
         bodiesToRemove.forEach(b => {
             state.initialSnapshots.delete(b.id);
             state.trails.delete(b.id);
         });
         state.thrusters = state.thrusters.filter(t => !bodySet.has(t.body));
-        Composite.remove(world, bodiesToRemove);
+        worldRemove(bodiesToRemove);
     }
     if (jellyGroupToRemove) {
         state.jellyGroups = state.jellyGroups.filter(g => g !== jellyGroupToRemove);
@@ -98,14 +98,14 @@ export function redoLastAction() {
     // Things a black hole ate or acid melted before the undo stay gone
     const bodies = (entry.bodies || []).filter(b => !(b.customMeta && b.customMeta.consumed));
     if (bodies.length > 0) {
-        Composite.add(world, bodies);
+        worldAdd(bodies);
         bodies.forEach(recordPoseSnapshot);
     }
     // Joints come back only if both of their ends are there
     const present = new Set(Composite.allBodies(world));
     const joints = [...new Set([...(entry.constraints || []), ...rec.orphans])]
         .filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
-    if (joints.length > 0) Composite.add(world, joints);
+    if (joints.length > 0) worldAdd(joints);
     [entry.jellyGroup, ...(entry.jellyGroups || [])].forEach(g => {
         if (g && !state.jellyGroups.includes(g)) state.jellyGroups.push(g);
     });
@@ -124,8 +124,7 @@ export function redoLastAction() {
 }
 
 export function clearCanvas(silent = false) {
-    Composite.clear(world, false);
-    Composite.add(world, mouseConstraint);
+    worldClear();
     state.actionHistory = [];
     state.redoStack = [];
     state.initialSnapshots.clear();
@@ -179,11 +178,11 @@ function removeDeleted(deleted) {
 }
 
 function restoreDeleted(deleted) {
-    Composite.add(world, deleted.bodies);
+    worldAdd(deleted.bodies);
     deleted.bodies.forEach(recordPoseSnapshot);
     const present = new Set(Composite.allBodies(world));
     const joints = deleted.constraints.filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
-    if (joints.length > 0) Composite.add(world, joints);
+    if (joints.length > 0) worldAdd(joints);
     deleted.jellyGroups.forEach(g => { if (!state.jellyGroups.includes(g)) state.jellyGroups.push(g); });
     deleted.thrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     wakeAllBodies();
@@ -237,7 +236,6 @@ export function eraseAtPoint(pt) {
     const constraints = Composite.allConstraints(world);
     for (let i = constraints.length - 1; i >= 0; i--) {
         const c = constraints[i];
-        if (c === mouseConstraint.constraint) continue;
         const pA = Constraint.pointAWorld(c);
         const pB = Constraint.pointBWorld(c);
         const midX = (pA.x + pB.x) / 2;
@@ -248,7 +246,7 @@ export function eraseAtPoint(pt) {
             if (jg) {
                 removeEntities(jg.nodes, [], jg, null);
             } else {
-                Composite.remove(world, c);
+                worldRemove(c);
                 wakeBody(c.bodyA);
                 wakeBody(c.bodyB);
             }

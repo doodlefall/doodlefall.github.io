@@ -8,11 +8,13 @@
 // a crust that stays in place on a still pool. Sand smothers a fire. Glass and ice shatter when hit hard
 // enough, by the energy of the hit, and TNT explodes.
 import { playFxNote, playHiss } from '../audio/audio.js';
-import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
+import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { powerOf } from '../toys/holes/size.js';
-import { recordPoseSnapshot, wakeBody } from './body-utils.js';
+import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
+import { eachContact } from './contacts.js';
+import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { gapWithin } from './overlap.js';
 
@@ -438,7 +440,7 @@ function harden(lava, quenched = false) {
         Body.setVelocity(pebble, { x: lava.velocity.x * 0.3, y: lava.velocity.y * 0.3 });
     }
     consumeBodies([lava], false);
-    Composite.add(world, pebble);
+    worldAdd(pebble);
     return pebble;
 }
 
@@ -448,7 +450,7 @@ function loosenCrust(piece) {
     const pebble = makePebble(piece.position.x, piece.position.y, piece.circleRadius, piece.frictionAir);
     pebble.customMeta.heat = piece.customMeta.heat || 0;
     consumeBodies([piece], true);
-    Composite.add(world, pebble);
+    worldAdd(pebble);
 }
 
 // Crust that nothing holds up comes loose: the lava has run out from under it, what its pool lay in is
@@ -514,7 +516,7 @@ function meltIce(b) {
         drops.push(d);
     }
     consumeBodies([b], true);
-    Composite.add(world, drops);
+    worldAdd(drops);
     playFxNote('E5', 0.2, 90);
 }
 
@@ -576,13 +578,12 @@ function blowOn(self, other, speed, energy) {
     return 0.5 * other.mass * speed * speed;
 }
 
-// speed: how fast the two closed in on each other along the contact
-export function materialImpact(a, b, speed, collision) {
+// speed: how fast the two closed in on each other along the contact; at: where they touch (or null)
+export function materialImpact(a, b, speed, at) {
     const ma = materialOf(a);
     const mb = materialOf(b);
     if (!ma && !mb) return;
     const energy = blowEnergy(a, b, speed);
-    const at = collision && collision.supports && collision.supports[0] ? collision.supports[0] : null;
     const check = (self, mat, other) => {
         if (!mat) return;
         const meta = self.customMeta;
@@ -648,8 +649,7 @@ export function applyBalloonLift(bodies) {
             continue;
         }
         const lift = (b.area * REALISTIC_DENSITY * MATERIALS.balloon.lift) * g.scale;
-        b.force.x -= g.x * lift;
-        b.force.y -= g.y * lift;
+        addForce(b, -(g.x * lift), -(g.y * lift));
     }
 }
 
@@ -759,6 +759,34 @@ function findStaticLinks(all) {
     return links;
 }
 
+// Two things touching in a tick of stepMaterials: heat passes, lava and water work on what they lie on
+function touchPair(a, b, contact) {
+    if (contact.sensor) return;
+    const ma = a.customMeta;
+    const mb = b.customMeta;
+    if (!ma || !mb || ma.consumed || mb.consumed) return;
+    const matA = ma.material ? MATERIALS[ma.material] : null;
+    const matB = mb.material ? MATERIALS[mb.material] : null;
+    const fa = ma.fluidKind;
+    const fb = mb.fluidKind;
+    if (!matA && !matB) {
+        if (fa === 'lava' && fb === 'lava') {
+            // Drops of lava keep each other hot (coolLava)
+            ma.near = (ma.near || 0) + 1;
+            mb.near = (mb.near || 0) + 1;
+        } else if (fa === 'lava' && fb === 'water') quench(a, b);
+        else if (fa === 'water' && fb === 'lava') quench(b, a);
+        return;
+    }
+    if (fa === 'lava' && matB) touchLava(b, mb, matB, a);
+    else if (fb === 'lava' && matA) touchLava(a, ma, matA, b);
+    else if (fa === 'water' && matB) touchWater(b, mb, matB, a);
+    else if (fb === 'water' && matA) touchWater(a, ma, matA, b);
+    else if (fa === 'sand' && matB) mb.smother = (mb.smother || 0) + 1; // grains lying on it this tick
+    else if (fb === 'sand' && matA) ma.smother = (ma.smother || 0) + 1;
+    else if (matA && matB) conduct(a, ma, matA, b, mb, matB);
+}
+
 // Heat across a small gap: lava drops, fires and hot bodies warm material bodies close to them, without
 // touching (ice on a grate over a lava tray, a crate beside a fire). Good conductors take it up faster.
 function radiate(all) {
@@ -808,36 +836,7 @@ export function stepMaterials() {
         conduct(a, a.customMeta, MATERIALS[a.customMeta.material], b, b.customMeta, MATERIALS[b.customMeta.material]);
     }
     if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
-    const pairs = engine.pairs.list;
-    for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        if (!pair.isActive || pair.isSensor) continue;
-        const a = pair.bodyA.parent;
-        const b = pair.bodyB.parent;
-        const ma = a.customMeta;
-        const mb = b.customMeta;
-        if (!ma || !mb || ma.consumed || mb.consumed) continue;
-        const matA = ma.material ? MATERIALS[ma.material] : null;
-        const matB = mb.material ? MATERIALS[mb.material] : null;
-        const fa = ma.fluidKind;
-        const fb = mb.fluidKind;
-        if (!matA && !matB) {
-            if (fa === 'lava' && fb === 'lava') {
-                // Drops of lava keep each other hot (coolLava)
-                ma.near = (ma.near || 0) + 1;
-                mb.near = (mb.near || 0) + 1;
-            } else if (fa === 'lava' && fb === 'water') quench(a, b);
-            else if (fa === 'water' && fb === 'lava') quench(b, a);
-            continue;
-        }
-        if (fa === 'lava' && matB) touchLava(b, mb, matB, a);
-        else if (fb === 'lava' && matA) touchLava(a, ma, matA, b);
-        else if (fa === 'water' && matB) touchWater(b, mb, matB, a);
-        else if (fb === 'water' && matA) touchWater(a, ma, matA, b);
-        else if (fa === 'sand' && matB) mb.smother = (mb.smother || 0) + 1; // grains lying on it this tick
-        else if (fb === 'sand' && matA) ma.smother = (ma.smother || 0) + 1;
-        else if (matA && matB) conduct(a, ma, matA, b, mb, matB);
-    }
+    eachContact(touchPair);
 
     // Fires: burn down, warm what is above them, and go out when there is nothing left
     if (burning.size > 0) {
@@ -854,7 +853,7 @@ export function stepMaterials() {
                 return;
             }
             meta.heat = mat.burnHeat;
-            meta.burnLeft -= TICK * b.timeScale; // (slower where a hole slows time: toys/holes/time.js)
+            meta.burnLeft -= TICK * bodyTime(b); // (slower where a hole slows time: toys/holes/time.js)
             if (meta.burnLeft <= 0) {
                 done.push(b);
                 return;
@@ -922,7 +921,7 @@ export function stepMaterials() {
                 fuses.delete(b);
                 return;
             }
-            meta.fuse -= TICK * b.timeScale; // (a fuse lasts longer where a hole slows time: toys/holes/time.js)
+            meta.fuse -= TICK * bodyTime(b); // (a fuse lasts longer where a hole slows time: toys/holes/time.js)
             if (Math.random() < 0.6) {
                 state.particles.push({
                     x: b.position.x + (Math.random() - 0.5) * 6,
@@ -993,7 +992,7 @@ export function restoreMaterialSnapshot(snap) {
         if (fuse > 0) fuses.add(b);
         if (iceMelt > 0) melting.add(b);
     });
-    if (revive.length > 0) Composite.add(world, revive);
+    if (revive.length > 0) worldAdd(revive);
 }
 
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)

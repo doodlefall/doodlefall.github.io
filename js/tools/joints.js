@@ -1,8 +1,8 @@
 // Creating joints, motors and breakable links between two bodies, and fixing a hole to a body.
 import { isLockedInChallenge } from '../challenges/challenge.js';
-import { Composite, Constraint, world } from '../core/engine.js';
+import { Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
+import { getUserBodyAtPoint, linkCollisionGroups, pointInBody, worldToLocal } from '../physics/queries.js';
 import { fixHoleToBody, holeAt } from '../toys/holes/motion.js';
 import { getNextColor } from '../ui/colors.js';
 import { showToast } from '../ui/toast.js';
@@ -44,7 +44,7 @@ export function finalizeJointCreation(start, endPt) {
         const hits = [];
         for (let i = allBodies.length - 1; i >= 0; i--) {
             const b = allBodies[i];
-            if (Matter.Bounds.contains(b.bounds, endPt) && Matter.Query.point([b], endPt).length > 0) {
+            if (pointInBody(b, endPt)) {
                 hits.push(b);
                 if (hits.length === 2) break;
             }
@@ -69,7 +69,7 @@ export function finalizeJointCreation(start, endPt) {
                     breakStress
                 }
             });
-            Composite.add(world, c);
+            worldAdd(c);
             state.actionHistory.push({ bodies: [], constraints: [c] });
             showToast(state.motorEnabled ? 'Motorized Axle Pin Attached!' : 'Pivot Pin Attached!');
         } else if (hits.length === 1) {
@@ -93,7 +93,7 @@ export function finalizeJointCreation(start, endPt) {
                     breakStress
                 }
             });
-            Composite.add(world, c);
+            worldAdd(c);
             state.actionHistory.push({ bodies: [], constraints: [c] });
             showToast(state.motorEnabled ? 'Motorized World Anchor Created!' : 'Pinned to World Pivot!');
         } else {
@@ -150,7 +150,7 @@ export function finalizeJointCreation(start, endPt) {
     }
 
     const constraint = Constraint.create(cOpts);
-    Composite.add(world, constraint);
+    worldAdd(constraint);
     state.actionHistory.push({ bodies: [], constraints: [constraint] });
     showToast(jType === 'spring' ? 'Elastic Spring Attached!' : 'Rigid Rod Connected!');
 }

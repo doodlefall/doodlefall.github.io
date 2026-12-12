@@ -1,8 +1,9 @@
 // Water, sand, acid and lava particles, and how acid and lava melt things.
 import { playFxNote, playHiss } from '../audio/audio.js';
-import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
+import { Bodies, Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
+import { eachContact } from './contacts.js';
 import { materialOf } from './materials.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 
@@ -44,14 +45,15 @@ export function spawnFluidParticles(x, y) {
         spawned.push(makeFluidDrop(ox, oy, kind, r));
     }
     if (spawned.length > 0) {
-        Composite.add(world, spawned);
+        worldAdd(spawned);
         state.actionHistory.push({ bodies: spawned, constraints: [] });
     }
 }
 
 // ---- Acid & lava -----------------------------------------------------
 // share: 1 for a splash, less for a drop that is just lying there (soakStep)
-export function corrode(victim, drop, collision, share = 1) {
+// at: where they touch (or null)
+export function corrode(victim, drop, at, share = 1) {
     const meta = victim.customMeta || (victim.customMeta = {});
     if (meta.isFluid || meta.isJellyNode || meta.acidProof || meta.isArenaBound || meta.consumed) return;
     const type = FLUID_TYPES[drop.customMeta.fluidKind];
@@ -64,7 +66,7 @@ export function corrode(victim, drop, collision, share = 1) {
     // Bigger things take more hits: a 26px block ~10 drops, a long stroke ~35. Fragile things melt faster.
     meta.melt = (meta.melt || 0) + share * (meta.fragile || 1) * (mat ? mat.acid : 1) * type.corrosion / (5 + victim.area / 140);
     if (share >= 1 || Math.random() < share) {
-        const pt = collision && collision.supports && collision.supports[0] ? collision.supports[0] : victim.position;
+        const pt = at || victim.position;
         burstSparks(pt.x, pt.y, 2, drop.customMeta.fluidKind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
         playHiss();
     }
@@ -82,24 +84,21 @@ const SOAK = 0.12; // of a splash, each pass, for every drop lying against a thi
 // few seconds. (Lava too, on things with no material; a material it heats instead.)
 export function soakStep() {
     if (state.stepCounter % SOAK_EVERY !== 0 || !state.gravityEnabled) return;
-    const pairs = engine.pairs.list;
-    for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        if (!pair.isActive) continue;
-        const a = pair.bodyA.parent;
-        const b = pair.bodyB.parent;
-        const ka = a.customMeta && a.customMeta.fluidKind;
-        const kb = b.customMeta && b.customMeta.fluidKind;
-        if (ka && kb) {
-            // Acid and water lying side by side go on mixing where they meet
-            if (ka !== kb) mixFluids(a, b, THIN_AT_REST);
-            continue;
-        }
-        if (!ka && !kb) continue;
-        const drop = ka ? a : b;
-        if (!FLUID_TYPES[ka || kb].corrosion || drop.customMeta.consumed) continue;
-        corrode(ka ? b : a, drop, pair.collision, SOAK);
+    eachContact(soakPair);
+}
+
+function soakPair(a, b, contact) {
+    const ka = a.customMeta && a.customMeta.fluidKind;
+    const kb = b.customMeta && b.customMeta.fluidKind;
+    if (ka && kb) {
+        // Acid and water lying side by side go on mixing where they meet
+        if (ka !== kb) mixFluids(a, b, THIN_AT_REST);
+        return;
     }
+    if (!ka && !kb) return;
+    const drop = ka ? a : b;
+    if (!FLUID_TYPES[ka || kb].corrosion || drop.customMeta.consumed) return;
+    corrode(ka ? b : a, drop, contact.point, SOAK);
 }
 
 // ---- Acid in water ---------------------------------------------------
@@ -145,5 +144,5 @@ export function processDissolves() {
         if (!b.customMeta.consumed) sour.push(sourWater(b));
     });
     consumeBodies(list, true);
-    if (sour.length > 0) Composite.add(world, sour);
+    if (sour.length > 0) worldAdd(sour);
 }

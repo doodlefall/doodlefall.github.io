@@ -4,9 +4,9 @@ import { beginFeeding, feedingStep, overfedText, updateFeedMeter } from './feedi
 import { CHALLENGES, LEVEL_FILES } from './levels.js';
 import { recordResult } from './progress.js';
 import { formatTime, scoreRun } from './scoring.js';
-import { Composite, mouseConstraint, world } from '../core/engine.js';
+import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { recordPoseSnapshot } from '../physics/body-utils.js';
+import { prevPosition, recordPoseSnapshot } from '../physics/body-utils.js';
 import { resetMaterialState } from '../physics/materials.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
@@ -104,7 +104,7 @@ function startLevel(def, extra) {
         pickups: meta.pickups || [],
         hero,
         bodies,
-        constraints: Composite.allConstraints(world).filter(k => k !== mouseConstraint.constraint)
+        constraints: Composite.allConstraints(world)
     });
     return true;
 }
@@ -199,10 +199,10 @@ export function retryChallenge() {
         b.customMeta.consumed = false;
         b.customMeta.melt = 0;
     });
-    if (missing.length > 0) Composite.add(world, missing);
+    if (missing.length > 0) worldAdd(missing);
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
-    if (lostConstraints.length > 0) Composite.add(world, lostConstraints);
+    if (lostConstraints.length > 0) worldAdd(lostConstraints);
     c.levelThrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     resetMaterialState(Composite.allBodies(world));
     resetAllPoses(); // the holes too: as they were placed
@@ -329,7 +329,7 @@ function distanceToSegment(q, a, b) {
 function collectPickups(c, hero) {
     const reach = (hero.circleRadius || 15) + PICKUP_RADIUS;
     c.pickups.forEach(p => {
-        if (p.taken || distanceToSegment(p, hero.positionPrev, hero.position) > reach) return;
+        if (p.taken || distanceToSegment(p, prevPosition(hero), hero.position) > reach) return;
         p.taken = true;
         burstSparks(p.x, p.y, 26, ['#fde047', '#facc15', '#fef9c3', '#22d3ee'], 4);
         playToneNote(c.pickups.every(q => q.taken) ? 'C6' : 'G5', 0.55, '16n');

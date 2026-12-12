@@ -5,7 +5,7 @@
 //     console.table(bench.benchRun());   // or time them all; this doesn't need frames to be running
 // Building a scene clears the sandbox (without saving over the autosaved one).
 import { ctx } from '../core/canvas.js';
-import { Bodies, Composite, world } from '../core/engine.js';
+import { Bodies, Composite, world, worldAdd } from '../core/engine.js';
 import { useWorldTransform } from '../core/view.js';
 import { physicsStep } from '../loop.js';
 import { makeFluidDrop } from '../physics/fluids.js';
@@ -20,7 +20,7 @@ const FLOOR = 885;
 // Two walls that hold a pool between x0 and x1
 function basin(x0, x1, height) {
     const wall = x => Bodies.rectangle(x, 900 - height / 2, 16, height, { isStatic: true, customMeta: { color: '#6366f1' } });
-    Composite.add(world, [wall(x0 - 8), wall(x1 + 8)]);
+    worldAdd([wall(x0 - 8), wall(x1 + 8)]);
 }
 
 // count drops in rows from the floor up, between x0 and x1
@@ -32,7 +32,7 @@ function pool(count, kind, x0, x1, r = 4.2) {
             drops.push(makeFluidDrop(x + Math.random() - 0.5, y, kind, r));
         }
     }
-    Composite.add(world, drops);
+    worldAdd(drops);
 }
 
 // settle: physics steps to run before timing; 0 leaves gravity off, so the drops stay where they are
@@ -72,7 +72,7 @@ export const BENCH_SCENES = {
                 const gy = 80 + Math.floor(g / 8) * 170;
                 for (let i = 0; i < 8; i++) drops.push(makeFluidDrop(gx + Math.random() * 20, gy + Math.random() * 20, 'water', 4.2));
             }
-            Composite.add(world, drops);
+            worldAdd(drops);
         }
     },
     // One liquid spread thin over the whole world
@@ -81,7 +81,7 @@ export const BENCH_SCENES = {
         build() {
             const drops = [];
             for (let i = 0; i < 600; i++) drops.push(makeFluidDrop(20 + Math.random() * 1560, 20 + Math.random() * 860, 'water', 4.2));
-            Composite.add(world, drops);
+            worldAdd(drops);
         }
     }
 };

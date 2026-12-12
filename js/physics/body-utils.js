@@ -1,4 +1,5 @@
-// Waking sleeping bodies and remembering start poses.
+// Waking sleeping bodies, remembering start poses, and what the engine keeps of a body's last step and its
+// clock.
 import { Composite, Sleeping, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 
@@ -34,4 +35,19 @@ export function recordPoseSnapshot(body) {
         y: body.position.y,
         angle: body.angle
     });
+}
+
+// Where body was before the last step: its path in that step runs from here to body.position
+export function prevPosition(body) {
+    return body.positionPrev;
+}
+
+// How fast time runs for body: 1 as a rule, less near a hole that slows time (toys/holes/time.js). The
+// engine moves the body by that part of a step, and fuses and fires on it burn that much slower.
+export function bodyTime(body) {
+    return body.timeScale;
+}
+
+export function setBodyTime(body, scale) {
+    body.timeScale = scale;
 }

@@ -16,6 +16,7 @@ import { Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, world 
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { MAX_SPARKS } from '../../physics/collisions.js';
+import { addForce } from '../../physics/forces.js';
 import { consumeBodies } from '../common.js';
 import { horizonOf, lookSizeOf, powerOf, reachOf, spinOf } from './size.js';
 
@@ -161,8 +162,7 @@ function beforeStep(bodies) {
             let hold = Math.min(1, depth / (1 - WHIRL_FULL));
             hold = hold * hold * (3 - 2 * hold);
             const k = (b.mass * hold) / STEP_MS2;
-            b.force.x += (nx * ar - ny * at * turn - gx) * k;
-            b.force.y += (ny * ar + nx * at * turn - gy) * k;
+            addForce(b, (nx * ar - ny * at * turn - gx) * k, (ny * ar + nx * at * turn - gy) * k);
         }
         if (kind === 'lava') {
             // Close to the core lava doesn't cool (physics/materials.js hardens a drop once cool reaches 1)

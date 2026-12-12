@@ -1,6 +1,6 @@
 // Recording the last 10 seconds and scrubbing, replaying or resuming from them.
 import { resetAccumulator } from '../loop.js';
-import { Body, Composite, Events, Sleeping, world } from '../core/engine.js';
+import { Body, Composite, Sleeping, world, worldAdd, worldRemove, worldVersion } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
@@ -11,18 +11,17 @@ import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
 const REWIND_MAX = 300; // 10 seconds
 const REPLAY_RATE = 0.125; // snapshots per frame: 0.25x speed at 60 fps
-let worldVersion = 0;
 let snapshotBodies = null;
 let snapshotVersion = -1;
 let spareData = null;
 let lastRewindUiKey = '';
 
 export function recordRewindSnapshot() {
-    if (!snapshotBodies || snapshotVersion !== worldVersion) {
+    if (!snapshotBodies || snapshotVersion !== worldVersion()) {
         // Snapshots share one body list until something is added or removed. Fixed things are left out,
         // except the crust on a lava pool (materials.js), whose pieces come and go like loose things
         snapshotBodies = Composite.allBodies(world).filter(b => !b.isStatic || (b.customMeta && b.customMeta.crust));
-        snapshotVersion = worldVersion;
+        snapshotVersion = worldVersion();
     }
     const bodies = snapshotBodies;
     // The array of the snapshot that last dropped off the far end is filled again, when it is the right size
@@ -87,11 +86,11 @@ export function restoreRewindSnapshot(index) {
         const meta = b.customMeta;
         if (meta && meta.wasConsumed && (!b.isStatic || meta.crust) && !inSnap.has(b)) banish.push(b);
     });
-    if (revive.length > 0) Composite.add(world, revive);
+    if (revive.length > 0) worldAdd(revive);
     if (banish.length > 0) {
         banish.forEach(b => { b.customMeta.consumed = true; });
         detachConstraints(new Set(banish));
-        Composite.remove(world, banish);
+        worldRemove(banish);
     }
     // Walls and ground a hole has eaten since are whole again (holes/ground.js), before the joints below:
     // what hung from them is joined to them again
@@ -106,7 +105,7 @@ export function restoreRewindSnapshot(index) {
             joined.add(c);
             back.push(c);
         }));
-        if (back.length > 0) Composite.add(world, back);
+        if (back.length > 0) worldAdd(back);
     }
     if (snap.mat) restoreMaterialSnapshot(snap.mat);
     if (snap.wells) restoreWellSnapshot(snap.wells);
@@ -202,9 +201,4 @@ export function updateRewindUi(force) {
     const resume = document.getElementById('rewindResumeBtn');
     resume.classList.toggle('bg-emerald-500/30', state.timePaused);
     resume.classList.toggle('bg-white/5', !state.timePaused);
-}
-
-export function initRewind() {
-    Events.on(world, 'afterAdd', () => { worldVersion++; });
-    Events.on(world, 'afterRemove', () => { worldVersion++; });
 }

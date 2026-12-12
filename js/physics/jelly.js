@@ -2,6 +2,7 @@
 import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
+import { addForce } from './forces.js';
 
 // Soft-body spring-mass 4x4 Jell-O block & ribbon factories
 function getJellySpringParams() {
@@ -464,8 +465,8 @@ export function stepSoftBodies() {
                     const ny = -dx / len;
                     const fx = nx * pressureMag * len * 0.5;
                     const fy = ny * pressureMag * len * 0.5;
-                    Body.applyForce(nodeA, nodeA.position, { x: fx, y: fy });
-                    Body.applyForce(nodeB, nodeB.position, { x: fx, y: fy });
+                    addForce(nodeA, fx, fy, nodeA.position);
+                    addForce(nodeB, fx, fy, nodeB.position);
                 }
             }
         }

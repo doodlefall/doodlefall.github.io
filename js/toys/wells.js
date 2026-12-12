@@ -1,9 +1,11 @@
 // Black holes and white holes.
-import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { wakeBody } from '../physics/body-utils.js';
+import { bodyTime, prevPosition, wakeBody } from '../physics/body-utils.js';
+import { addForce } from '../physics/forces.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
 import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from '../physics/fracture.js';
+import { pointInConvex } from '../physics/geometry.js';
 import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -45,15 +47,17 @@ function swirlOf(well) {
     return well.mode === 'pull' && !well.orbits ? 0.15 * spinOf(well) : 0;
 }
 
-// Adds to `force` a hole's pull on a mass that is (dx, dy) short of the hole, dist away
-function addPull(force, dx, dy, dist, closest, mass, sign, swirl, power) {
+// A hole's pull on a mass that is (dx, dy) short of the hole, dist away. One record, reused: read it at once.
+const pull = { x: 0, y: 0 };
+function pullOf(dx, dy, dist, closest, mass, sign, swirl, power) {
     // 8x world gravity at 50px, 1x at 400px: strong enough to beat gravity across most of the screen
     const accel = (WORLD_G * power * 4) / (Math.max(dist, closest) / 100);
     const f = accel * mass;
     const nx = dx / dist;
     const ny = dy / dist;
-    force.x += (nx * sign - ny * swirl) * f;
-    force.y += (ny * sign + nx * swirl) * f;
+    pull.x = (nx * sign - ny * swirl) * f;
+    pull.y = (ny * sign + nx * swirl) * f;
+    return pull;
 }
 
 // Drag in the accretion disc: orbits decay, so things spiral in instead of circling forever. This is what
@@ -98,9 +102,10 @@ export function applyGravityWells(bodies) {
             }
             if (dist < 0.001) continue;
             wakeBody(b);
-            addPull(b.force, dx, dy, dist, closest, b.mass, sign, swirl, power);
+            const p = pullOf(dx, dy, dist, closest, b.mass, sign, swirl, power);
+            addForce(b, p.x, p.y);
             if (drags && dist < disc) {
-                const keep = discKeep(power, disc, dist, b.timeScale);
+                const keep = discKeep(power, disc, dist, bodyTime(b));
                 Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
             }
         }
@@ -115,7 +120,9 @@ export function pullOnPoint(well, dx, dy, mass, timeScale, force) {
     const sign = well.mode === 'push' ? -1 : 1;
     const power = powerOf(well);
     const disc = discOf(well);
-    addPull(force, dx, dy, dist, CLOSEST, mass, sign, swirlOf(well), power);
+    const p = pullOf(dx, dy, dist, CLOSEST, mass, sign, swirlOf(well), power);
+    force.x += p.x;
+    force.y += p.y;
     return sign > 0 && !well.orbits && dist < disc ? discKeep(power, disc, dist, timeScale) : 1;
 }
 
@@ -125,7 +132,7 @@ function distanceToBody(b, p) {
     let best = Infinity;
     for (const part of parts) {
         const v = part.vertices;
-        if (Matter.Vertices.contains(v, p)) return 0;
+        if (pointInConvex(v, p)) return 0;
         for (let i = 0; i < v.length; i++) {
             const a = v[i];
             const c = v[(i + 1) % v.length];
@@ -213,7 +220,7 @@ function closestPointOnBody(b, p) {
     let bestDist = Infinity;
     for (const part of (b.parts.length > 1 ? b.parts.slice(1) : [b])) {
         const v = part.vertices;
-        if (Matter.Vertices.contains(v, p)) return { x: p.x, y: p.y };
+        if (pointInConvex(v, p)) return { x: p.x, y: p.y };
         for (let i = 0; i < v.length; i++) {
             const a = v[i];
             const c = v[(i + 1) % v.length];
@@ -576,7 +583,7 @@ function biteBody(b, well, horizon, reach = horizon) {
     const joints = Composite.allConstraints(world).filter(c => gone.includes(c.bodyA) || gone.includes(c.bodyB));
     const moved = joints.map(c => reattach(c, gone, pieces)).filter(Boolean);
     consumeBodies(gone, false);
-    if (pieces.length > 0) Composite.add(world, [...pieces, ...moved]);
+    if (pieces.length > 0) worldAdd([...pieces, ...moved]);
     if (fixed) {
         // Nothing is reeled in after something fixed; Rewind and Retry hear of the swap (holes/ground.js)
         noteFixedSwap(gone, pieces, moved);
@@ -597,7 +604,7 @@ function biteBody(b, well, horizon, reach = horizon) {
     }
     breakDebris(name, where, dust, well, 0.45);
     burstSparks(well.x, well.y, 6, ['#c4b5fd', '#f472b6', '#818cf8'], 3);
-    noteMeal(well, fixed ? fixedMeal(b, bitten) : b, bitten, where, true);
+    noteMeal(well, fixed ? fixedMeal(b, bitten) : b, bitten, where, true, pieces);
     return true;
 }
 
@@ -827,8 +834,9 @@ export function swallowIntoWells(bodies) {
                 continue;
             }
             // Closest point of this step's path, so fast bodies can't skip over the core
-            const px = b.positionPrev.x;
-            const py = b.positionPrev.y;
+            const prev = prevPosition(b);
+            const px = prev.x;
+            const py = prev.y;
             const sx = b.position.x - px;
             const sy = b.position.y - py;
             const len2 = sx * sx + sy * sy;

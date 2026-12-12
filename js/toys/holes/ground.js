@@ -9,7 +9,7 @@
 // This module sets the pace of that, and remembers every fixed thing a hole has eaten, so that Rewind and
 // a level's Retry can put it back: Rewind's snapshots leave fixed bodies out, and Retry only knows the
 // level's moving pieces.
-import { Composite, world } from '../../core/engine.js';
+import { Composite, world, worldAdd, worldRemove } from '../../core/engine.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { surfaceFill } from '../../terrain/surfaces.js';
@@ -57,7 +57,7 @@ export function fixedSwapMark() {
 function putIn(bodies, joints) {
     if (bodies.length === 0) return;
     bodies.forEach(b => { b.customMeta.consumed = false; });
-    Composite.add(world, bodies);
+    worldAdd(bodies);
     // Their joints too, where the other end is there: the ones they had at the swap, and any they lost
     // when they were last taken out
     const present = new Set(Composite.allBodies(world));
@@ -70,14 +70,14 @@ function putIn(bodies, joints) {
     };
     joints.forEach(c => { if (bodies.includes(c.bodyA) || bodies.includes(c.bodyB)) add(c); });
     bodies.forEach(b => (b._lostConstraints || []).forEach(add));
-    if (back.length > 0) Composite.add(world, back);
+    if (back.length > 0) worldAdd(back);
 }
 
 function takeOut(bodies) {
     if (bodies.length === 0) return;
     bodies.forEach(b => { b.customMeta.consumed = true; });
     detachConstraints(new Set(bodies));
-    Composite.remove(world, bodies);
+    worldRemove(bodies);
 }
 
 // Takes a swap back: the leftovers go, what was eaten is whole again. Only what is still as the swap left

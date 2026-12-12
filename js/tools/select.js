@@ -8,6 +8,7 @@ import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
+import { pointInBody } from '../physics/queries.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
@@ -37,8 +38,7 @@ function bodyAt(pt) {
     const all = Composite.allBodies(world);
     for (let i = all.length - 1; i >= 0; i--) {
         const b = all[i];
-        if (!selectable(b) || !Matter.Bounds.contains(b.bounds, pt)) continue;
-        if (Matter.Query.point([b], pt).length > 0) return b;
+        if (selectable(b) && pointInBody(b, pt)) return b;
     }
     return null;
 }

@@ -7,7 +7,7 @@
 // feed (optional): what the black holes must eat, or must not, see challenges/feeding.js and cleanFeed
 // The ball is the body whose meta has isHero. Everything in the scene belongs to the level.
 import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
-import { Body, Composite, world } from '../core/engine.js';
+import { Body, Composite, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -95,7 +95,7 @@ export function startNewLevel() {
     clearCanvas(true);
     setGravityState(false, true);
     const hero = makeHero(260, 360);
-    Composite.add(world, hero);
+    worldAdd(hero);
     state.editorLevel = {
         meta: defaultMeta(),
         goal: { x: 1040, y: WORLD.h - 136, w: 150, h: 124 },
@@ -225,7 +225,7 @@ export function editorPointerDown(tool, pt, add) {
                 return;
             }
             recordPoseSnapshot(hero);
-            if (extra.length > 0) Composite.remove(world, extra);
+            if (extra.length > 0) worldRemove(extra);
         } else {
             add([{ bodies: [makeHero(pt.x, pt.y)], constraints: [] }]);
         }

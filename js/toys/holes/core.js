@@ -236,9 +236,10 @@ export function holesAfterStep() {
 // A hole ate: the whole body, or (bite) only `area` px² of it, at the point `at`. The body is out of the
 // world already but still holds what it was. The hole's own count goes up (eaten: px² so far, meals: how
 // many, fed: px² lately, fading), and the features hear of it:
-//     meal = { well, body, area, mass, bite, x, y, material, fluid, color }
+//     meal = { well, body, area, mass, bite, pieces, x, y, material, fluid, color }
+//     pieces: what is left of a bitten body, in the world now ([] when nothing is left)
 //     material: the body's material, 'plain', or the liquid's kind ('water', 'lava', 'acid', 'sand')
-export function noteMeal(well, body, area, at, bite = false) {
+export function noteMeal(well, body, area, at, bite = false, pieces = []) {
     well.eaten = (well.eaten || 0) + area;
     well.meals = (well.meals || 0) + 1;
     well.fed = (well.fed || 0) + area;
@@ -250,6 +251,7 @@ export function noteMeal(well, body, area, at, bite = false) {
         area,
         mass: body.area > 0 ? body.mass * Math.min(1, area / body.area) : 0,
         bite,
+        pieces,
         x: at.x,
         y: at.y,
         material: meta.isFluid ? meta.fluidKind || 'water' : meta.material || 'plain',

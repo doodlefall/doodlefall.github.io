@@ -1,5 +1,5 @@
 // Saving and loading scenes as JSON, and autosave.
-import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, mouseConstraint, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
@@ -39,7 +39,7 @@ export function serializeScene() {
         return was && JSON.stringify(record) === was.fresh ? structuredClone(was.saved) : record;
     });
 
-    const constraints = Composite.allConstraints(world).filter(c => c !== mouseConstraint.constraint);
+    const constraints = Composite.allConstraints(world);
     const serializedConstraints = constraints.map(c => ({
         idxA: c.bodyA ? bodyIndexMap.get(c.bodyA.id) : null,
         pointA: c.pointA,
@@ -339,7 +339,7 @@ export function deserializeScene(data) {
     const lowestGroup = Math.min(0, ...validBodies.map(b => b.collisionFilter.group));
     if (lowestGroup < 0) Body._nextNonCollidingGroupId = Math.min(Body._nextNonCollidingGroupId, lowestGroup - 1);
     if (validBodies.length > 0) {
-        Composite.add(world, validBodies);
+        worldAdd(validBodies);
     }
 
     if (Array.isArray(data.constraints)) {
@@ -360,7 +360,7 @@ export function deserializeScene(data) {
             }));
         });
         if (createdConstraints.length > 0) {
-            Composite.add(world, createdConstraints);
+            worldAdd(createdConstraints);
         }
     }
 

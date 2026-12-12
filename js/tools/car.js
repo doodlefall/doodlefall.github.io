@@ -2,10 +2,12 @@
 // A car is a compound body, wheels pinned to it, and optional extras (a booster, a trailer, a plow, balloons).
 // Every part carries customMeta.car (the car's id) and they share one collision group, so they never hit
 // each other.
-import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
+import { eachContact } from '../physics/contacts.js';
 import { createPrimitiveShape } from '../physics/factories.js';
+import { polygonCentre, sortClockwise } from '../physics/geometry.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { localToWorld } from '../physics/queries.js';
 
@@ -116,7 +118,7 @@ export function carDefaults(type) {
 
 // ---- Layout -------------------------------------------------------------------------------------
 function centroid(poly) {
-    return Matter.Vertices.centre(poly);
+    return polygonCentre(poly);
 }
 
 // The top of a set of polygons at x, or null where none of them is
@@ -259,7 +261,7 @@ function solid(polys, color) {
     };
     // Matter's contact test expects every part wound the same way round
     const parts = polys.map(p => {
-        const vs = Matter.Vertices.clockwiseSort(p.map(v => ({ x: v.x, y: v.y })));
+        const vs = sortClockwise(p.map(v => ({ x: v.x, y: v.y })));
         return Body.create({ ...opts, position: centroid(vs), vertices: vs });
     });
     const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
@@ -457,18 +459,13 @@ export function stepCars() {
     // Which cars touch something that isn't their own, and which wheels are on the ground
     const touching = new Set();
     const grounded = new Set();
-    const pairs = engine.pairs.list;
-    for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        if (!pair.isActive) continue;
-        const a = pair.bodyA.parent;
-        const b = pair.bodyB.parent;
+    eachContact((a, b) => {
         const ma = a.customMeta;
         const mb = b.customMeta;
         const ca = ma && ma.car;
         const cb = mb && mb.car;
-        if (ca === undefined && cb === undefined) continue;
-        if (ca === cb) continue;
+        if (ca === undefined && cb === undefined) return;
+        if (ca === cb) return;
         if (ca !== undefined && !(mb && mb.isFluid)) {
             touching.add(ca);
             if (ma.carWheel) grounded.add(a);
@@ -477,7 +474,7 @@ export function stepCars() {
             touching.add(cb);
             if (mb.carWheel) grounded.add(b);
         }
-    }
+    });
 
     const room = state.particles.length < 500;
     carsThisStep.forEach((drive, body) => {

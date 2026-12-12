@@ -1,2 +1,4 @@
 # The level editor writes level files with LF line ends (dev/serve.py); keep them that way on every machine
 levels/*.json text eol=lf
+# Vendored packages stay byte for byte as published
+vendor/** -text
