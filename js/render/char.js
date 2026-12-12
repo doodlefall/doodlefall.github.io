@@ -144,7 +144,7 @@ function emberColor(glow, alpha) {
 // short of air glows dimmer, and the glow flickers
 function crackGlow(b, meta, char) {
     const strength = meta.fireStrength === undefined ? 1 : Math.max(0, Math.min(1, meta.fireStrength));
-    const coal = meta.material === 'coal';
+    const coal = meta.material === 'coal' || meta.material === 'charcoal';
     const base = coal ? 0.8 + 0.3 * char : 0.3 + 0.8 * char;
     const temp = Math.max(0.3, Math.min(1.3, (meta.heat || 1) - 0.1));
     const flick = 0.78 + 0.22 * Math.sin(performance.now() / 170 + b.id * 1.7);

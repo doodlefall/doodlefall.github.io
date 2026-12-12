@@ -172,8 +172,18 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   heat stored by mass, burn time by thickness), plume, radiant heat by fire size, contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
   10–20 s, the wood catches after 20–40 s, the coal glows from about a minute and burns on for two or three;
   never more than a third of the pile burning at once.
-- [ ] **Stage 2: burning changes the body, and leaves remains:** shrinking, weakening and breaking, a fire front
-  along long things; embers and charcoal from wood, crumbs from coal, ash from all of them.
+- [x] **Stage 2: burning changes the body, and leaves remains** (done 2026-12-12, in `burning.js`): burning bodies
+  shrink (`Body.scale`, towards each material's `shrinksTo`); a joint on a part burnt half through lets go;
+  charred wood snaps at a slant under load; a loose thing at least 60 px long and 4 times as long as thick
+  burns as a front, its burning end cut off; wood leaves up to 4 charcoal embers, coal crumbles at 88, 60 and
+  30% of its burn, rubber leaves a black lump, all leave ash (a grain kind; it rises in the plume, settles,
+  fades in about 50 s and smothers half as well as sand); caps of 40 remains bodies and 90 ash grains. Charcoal
+  is a material to draw with too. A pile lit by lava: flames over at about a minute, all out at 3.3–3.7 minutes.
+  Left: wood in a pile catches at about 10 s (wood next to rubber lights from its flame); a pile's first minute
+  costs about 21% more per step; the front doesn't cut fixed things; ash can't be painted; ash hangs in a flat
+  band at the top of a fire's rising heat instead of drifting off.
+  Was: shrinking, weakening and breaking, a fire front along long things; embers and charcoal from wood,
+  crumbs from coal, ash from all of them.
 - [ ] **Stage 3: each material's own:** rubber softening, melting and dripping tar; coal cracking and
   crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
   melting into molten glass that sets into beads.

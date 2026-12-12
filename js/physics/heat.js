@@ -214,3 +214,33 @@ export function gatherFires(burning, around) {
     }
     return cellList;
 }
+
+// No fires any more: plumeAt finds none
+export function forgetFires() {
+    fireCells.clear();
+    cellList.length = 0;
+}
+
+// How strongly the plume of a fire below (x, y) rises there, 0 to 1, from the cells gatherFires found last:
+// up is upward()'s. Light things in it (ash) rise with the hot air. reach: how far a plume rises per
+// square root of its fire's size (materials.js PLUME); full: px² burning in a cell that makes a full plume.
+const PLUME_CELLS = 6; // cells below a point that are looked at (240 px)
+export function plumeAt(x, y, up, reach, full) {
+    if (!up || cellList.length === 0) return 0;
+    const cx = Math.floor(x / FIRE_CELL);
+    const cy = Math.floor(y / FIRE_CELL);
+    const down = -up.up;
+    let best = 0;
+    for (let k = 0; k <= PLUME_CELLS; k++) {
+        for (let side = -1; side <= 1; side++) {
+            const c = up.vertical ? fireCells.get(keyOf(cx + side, cy + k * down)) : fireCells.get(keyOf(cx + k * down, cy + side));
+            if (!c || c.size <= 0) continue;
+            const rise = reach * Math.sqrt(c.fire);
+            const along = k * FIRE_CELL;
+            if (along > rise) continue;
+            const s = (1 - along / rise) * Math.min(1, c.size / full) * (side === 0 ? 1 : 0.5);
+            if (s > best) best = s;
+        }
+    }
+    return best;
+}

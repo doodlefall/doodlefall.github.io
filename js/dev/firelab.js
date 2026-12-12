@@ -18,7 +18,10 @@
 // many ever burned, the most burning at once, when nothing burns any more; at the end what is left (bodies
 // by material, drops and grains by kind); ms a physics step and ms a frame (renderLoop called by hand: rAF
 // doesn't run in the Browser pane). Size scenes watch single bodies: when each lit, went out and went, its
-// highest heat and until when it was hot.
+// highest heat and until when it was hot. What fires leave (stage 2, physics/burning.js): charcoal pieces now
+// and at most, live ash grains and remains bodies at most (each second), the most bodies in the world at once
+// (each step), when the flames were over (the last step wood or rubber burned) and where the fire was (the
+// burning bodies' x span, each second: a fire front runs along a plank).
 //
 // check() compares fingerprints (every body's position, angle, speed, heat, fire, wetness, to the last bit,
 // every 10 s) against dev/lab/firebaseline.json, through dev/serve.py (POST /__out/<name>, GET /__lab/<name>).
@@ -104,9 +107,9 @@ const bottomMiddle = (list, cols) => list[Math.floor(cols / 2)];
 // Lighting: a flame held to it for a second (heatBody at 1.5 every step, as a torch would): a piece buried in a
 // heap lights only from a strong, steady heat (materials.js HOT_LIGHTS)
 const HOLD = 60; // steps
-const light = b => {
+const light = (b, steps = HOLD) => {
     heatBody(b, 1.5);
-    if (current) current.holds.push([b, current.steps + HOLD]);
+    if (current) current.holds.push([b, current.steps + steps]);
 };
 
 // The scenario's pile: coal at the bottom, wood in the middle, rubber on top, 300 pieces each of mixed small
@@ -126,6 +129,21 @@ function pile(rand) {
             shape(kinds[Math.floor(rand() * kinds.length)], x, y, size, size, material, false, rand() * Math.PI * 2);
         }
     }
+}
+
+// A loose heap: count pieces of mixed small shapes (16-22 px, turned at random) in staggered rows of 5 above
+// the floor, centred on x, that fall together with gaps between them
+function looseHeap(rand, x, count, material) {
+    const kinds = ['rectangle', 'circle', 'triangle', 'star'];
+    const list = [];
+    for (let n = 0; n < count; n++) {
+        const row = Math.floor(n / 5);
+        const px = x - 56 + (n % 5) * PILE_GAP + (row % 2) * (PILE_GAP / 2) + (rand() - 0.5) * 6;
+        const py = FLOOR - 16 - row * PILE_GAP + (rand() - 0.5) * 4;
+        const size = 16 + rand() * 6;
+        list.push(shape(kinds[Math.floor(rand() * kinds.length)], px, py, size, size, material, false, rand() * Math.PI * 2));
+    }
+    return list;
 }
 
 function pileTop() {
@@ -309,13 +327,18 @@ export const SCENES = {
         }
     },
     douse: {
-        about: 'a 5x4 heap of wood (22 px) burning; 200 water drops poured on it 10 s after lighting',
-        build() {
-            const fire = heap(800, FLOOR, 5, 4, 22, 'wood');
+        // (stage 2: a loose heap, burning well, rather than a tight 5x4 block of crates lit at one corner that had
+        // hardly caught when the water came: water has to be able to run in between the pieces, as it does in a
+        // real fire, and there has to be a fire for it to put out)
+        about: 'a loose heap of 30 wooden pieces (mixed shapes 16-22 px), lit along its foot; 200 water drops poured on '
+            + 'it 20 s after lighting',
+        build(rand) {
+            const list = looseHeap(rand, 800, 30, 'wood');
+            const foot = () => [...list].sort((a, b) => b.position.y - a.position.y).slice(0, 4);
             return {
                 events: [
-                    { at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 5)) },
-                    { at: 11, what: '200 water drops let go above the heap', run: () => drops(730, 700, 200, 'water', 16) }
+                    { at: 1, what: 'heatBody(the 4 lowest pieces, 1.5)', run: () => foot().forEach(b => light(b)) },
+                    { at: 21, what: '200 water drops let go above the heap', run: () => drops(730, 640, 200, 'water', 16) }
                 ]
             };
         }
@@ -387,7 +410,7 @@ export const SCENES = {
                 const x = 200 + i * 400;
                 watch[name] = stroke([[x - 80, FLOOR - t / 2], [x + 80, FLOOR - t / 2]], t, 'wood');
             });
-            return { events: [{ at: 1, what: 'heatBody(each of the four, 1.5)', run: () => Object.values(watch).forEach(light) }], watch };
+            return { events: [{ at: 1, what: 'heatBody(each of the four, 1.5)', run: () => Object.values(watch).forEach(b => light(b)) }], watch };
         }
     },
     'size-reach': {
@@ -402,7 +425,7 @@ export const SCENES = {
                 bigSide: box(1215, FLOOR - 15, 30, 30, 'wood'),
                 bigAbove: box(1100, FLOOR - 100 - 40 - 15, 30, 30, 'wood', true)
             };
-            return { events: [{ at: 1, what: 'heatBody(every block of both fires, 1.5)', run: () => [...small, ...big].forEach(light) }], watch };
+            return { events: [{ at: 1, what: 'heatBody(every block of both fires, 1.5)', run: () => [...small, ...big].forEach(b => light(b)) }], watch };
         }
     },
     'lone-log': {
@@ -410,7 +433,7 @@ export const SCENES = {
         build() {
             const log = box(400, FLOOR - 15, 160, 30, 'wood');
             const kindling = kindlingAt(320);
-            return { events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(light) }], watch: { log } };
+            return { events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(b => light(b)) }], watch: { log } };
         }
     },
     stack: {
@@ -419,9 +442,67 @@ export const SCENES = {
             const logs = [0, 1, 2, 3].map(i => box(400 + (i % 2) * 12, FLOOR - 15 - i * 30, 160, 30, 'wood'));
             const kindling = kindlingAt(320);
             return {
-                events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(light) }],
+                events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(b => light(b)) }],
                 watch: { bottom: logs[0], second: logs[1], top: logs[3] }
             };
+        }
+    },
+    'plank-front': {
+        about: 'a plank (240x12) laid from a stone block (24 px) to a heap of kindling (3x2 of 12 px sticks) under its left end',
+        build() {
+            box(890, FLOOR - 12, 24, 24, 'stone');
+            const plank = box(800, FLOOR - 30, 240, 12, 'wood');
+            const kindling = kindlingAt(710);
+            return { events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(b => light(b)) }], watch: { plank } };
+        }
+    },
+    'stroke-front': {
+        about: 'a drawn wooden stroke (10 px thick, 360 px long, bent) on the floor, 8 lava drops let fall on its left end',
+        build() {
+            const line = stroke([[560, FLOOR - 5], [680, FLOOR - 5], [760, FLOOR - 14], [840, FLOOR - 5], [920, FLOOR - 5]], 10, 'wood');
+            return {
+                events: [{ at: 1, what: '8 lava drops let go 30 px above its left end', run: () => drops(566, FLOOR - 40, 8, 'lava', 4, 4.76) }],
+                watch: { line }
+            };
+        }
+    },
+    shelf: {
+        about: 'a wooden shelf (200x12) hung by two ropes from fixed points, 2 stone blocks on it, a 4x3 wood fire 20 px '
+            + 'under its left end: it burns through there, the rope lets go and the shelf swings down',
+        build() {
+            const y = FLOOR - 86;
+            const plank = box(800, y, 200, 12, 'wood');
+            const ropes = [-1, 1].map(side => {
+                const at = { x: 800 + side * 94, y: y - 150 };
+                return Constraint.create({ pointA: at, bodyB: plank, pointB: { x: side * 94, y: 0 }, length: 150 - 6, stiffness: 0.9, damping: 0.05, customMeta: { jointType: 'chain' } });
+            });
+            worldAdd(ropes);
+            box(840, y - 21, 30, 30, 'stone');
+            box(870, y - 21, 30, 30, 'stone');
+            const fire = heap(712, FLOOR, 4, 3, 20, 'wood');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { plank } };
+        }
+    },
+    relight: {
+        about: 'a burnt-out fire: a cold heap of charcoal (8x2 of 14 px); one wooden stick (40x8), lit, dropped on it at 1 s',
+        build() {
+            heap(800, FLOOR, 8, 2, 14, 'charcoal');
+            return {
+                events: [{
+                    at: 1, what: 'a 40x8 wooden stick made 60 px above the heap and heatBody(it, 1.5)',
+                    run() {
+                        const stick = box(800, FLOOR - 28 - 60, 40, 8, 'wood', false, 0.3);
+                        light(stick);
+                    }
+                }]
+            };
+        }
+    },
+    'coal-lump': {
+        about: 'a coal lump (48 px) alone on the floor, a torch held to it for 40 s: does it crumble as it burns?',
+        build() {
+            const lump = box(800, FLOOR - 24, 48, 48, 'coal');
+            return { events: [{ at: 1, what: 'heatBody(the lump, 1.5) held 40 s', run: () => light(lump, 40 * 60) }], watch: { lump } };
         }
     },
     'size-store': {
@@ -600,6 +681,9 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
     const marks = [];
     let peak = { n: 0, at: null };
     let lastBurning = 0;
+    let lastFlames = 0; // the last step wood or rubber burned
+    let mostBodies = 0;
+    const most = { charcoal: 0, ash: 0, remains: 0 };
     let stepMs = 0;
     let stepMax = 0;
     let frameMs = 0;
@@ -612,9 +696,16 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         const inWorld = new Set(all);
         const mats = {};
         const fluids = {};
+        let remains = 0;
+        let x0 = Infinity, x1 = -Infinity;
         for (const b of all) {
             const meta = b.customMeta;
             if (!meta || meta.isArenaBound) continue;
+            if (meta.remains) remains++;
+            if (meta.burning) {
+                x0 = Math.min(x0, b.bounds.min.x);
+                x1 = Math.max(x1, b.bounds.max.x);
+            }
             if (meta.isFluid) {
                 fluids[meta.fluidKind] = (fluids[meta.fluidKind] || 0) + 1;
                 continue;
@@ -632,7 +723,12 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
             row[3]++;
             if (firstGone[kind] === undefined) firstGone[kind] = t;
         });
-        const row = { t, burning: burning.size, mats, drops: fluids };
+        const charcoal = mats.charcoal ? mats.charcoal[0] : 0;
+        most.charcoal = Math.max(most.charcoal, charcoal);
+        most.ash = Math.max(most.ash, fluids.ash || 0);
+        most.remains = Math.max(most.remains, remains);
+        const row = { t, burning: burning.size, mats, drops: fluids, remains };
+        if (x1 > x0) row.fire = [Math.round(x0), Math.round(x1)];
         if (watched.length > 0) row.watch = Object.fromEntries(watched.map(w => [w.label, w.b.customMeta.consumed ? 'gone' : r3(w.b.customMeta.heat || 0)]));
         return row;
     };
@@ -647,7 +743,11 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         const t = i / 60;
         if (burning.size > peak.n) peak = { n: burning.size, at: r2(t) };
         if (burning.size > 0) lastBurning = i;
+        const bodies = Composite.allBodies(world).length;
+        if (bodies > mostBodies) mostBodies = bodies;
         for (const b of burning) {
+            const m0 = b.customMeta.material;
+            if (m0 === 'wood' || m0 === 'rubber') lastFlames = i;
             if (ever.has(b)) continue;
             ever.add(b);
             const m = b.customMeta.material;
@@ -693,6 +793,9 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         peak,
         out: burning.size > 0 ? null : lastBurning > 0 ? r2((lastBurning + 1) / 60) : 'never lit',
         stillBurning: burning.size,
+        flamesOver: lastFlames > 0 && lastFlames < steps ? r2((lastFlames + 1) / 60) : lastFlames > 0 ? null : '-',
+        remains: { charcoalNow: end.mats.charcoal ? end.mats.charcoal[0] : 0, charcoalMost: most.charcoal, ashMost: most.ash, ashNow: end.drops.ash || 0,
+            remainsMost: most.remains, bodiesMost: mostBodies },
         firstGone,
         left: { bodies: left, drops: end.drops },
         msStep: r3(stepMs / steps),
@@ -740,6 +843,9 @@ function row(s) {
         everBurned: list(s.everBurned) || '-',
         peak: s.peak.n > 0 ? `${s.peak.n} at ${since(s.peak.at, s.lit)}` : '0',
         out: s.out === null ? `burning (${s.stillBurning})` : typeof s.out === 'number' ? since(s.out, s.lit) : s.out,
+        flamesOver: s.flamesOver === null ? 'flaming' : typeof s.flamesOver === 'number' ? since(s.flamesOver, s.lit) : s.flamesOver,
+        remains: s.remains ? `charcoal ${s.remains.charcoalNow} (most ${s.remains.charcoalMost}), ash most ${s.remains.ashMost}, `
+            + `remains most ${s.remains.remainsMost}, bodies most ${s.remains.bodiesMost}` : '-',
         left: `${list(s.left.bodies)}${Object.keys(s.left.drops).length > 0 ? ` | ${list(s.left.drops)}` : ''}`,
         msStep: s.msStep,
         msFrame: s.msFrame,
@@ -749,25 +855,26 @@ function row(s) {
 
 const results = {}; // the last run of each scene, by name
 
-async function runAll(names, seconds) {
+async function runAll(names, seconds, frameEvery = 1) {
     await findTuz();
     const all = names || (await scenes());
     return keeping(async () => {
-        for (const name of all) results[name] = await simulate(name, seconds, { frameEvery: 1 });
+        for (const name of all) results[name] = await simulate(name, seconds, { frameEvery });
         return all;
     });
 }
 
 // A row a scene (seconds from the lighting event). Runs the scenes named, all of them if none are.
-export async function report(names = null, seconds = SECONDS) {
-    const ran = await runAll(names, seconds);
+// frameEvery: 0 for no frames (a long run, for the physics alone)
+export async function report(names = null, seconds = SECONDS, { frameEvery = 1 } = {}) {
+    const ran = await runAll(names, seconds, frameEvery);
     return ran.map(name => row(results[name].summary));
 }
 
 // Runs every scene (or those named) and writes dev/lab/fire-<label>.json: each scene's summary and timeline
-export async function saveReport(label, names = null, seconds = SECONDS) {
-    const ran = await runAll(names, seconds);
-    const out = { taken: new Date().toISOString(), seconds, scenes: Object.fromEntries(ran.map(n => [n, results[n]])) };
+export async function saveReport(label, names = null, seconds = SECONDS, { frameEvery = 1 } = {}) {
+    const ran = await runAll(names, seconds, frameEvery);
+    const out = { taken: new Date().toISOString(), seconds, frameEvery, scenes: Object.fromEntries(ran.map(n => [n, results[n]])) };
     await fetch(`/__out/fire-${label}.json`, { method: 'POST', body: JSON.stringify(out) });
     return ran.map(name => row(results[name].summary));
 }

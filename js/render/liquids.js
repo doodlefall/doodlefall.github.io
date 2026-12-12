@@ -172,7 +172,9 @@ function drawLiquid(kind, list) {
     fieldCtx.clearRect(0, 0, w, h);
     fieldCtx.globalCompositeOperation = 'lighter';
     for (const b of list) {
-        const sprite = blobSprite((b.circleRadius * look.blob) / cell);
+        const fade = look.fades ? b.customMeta.fade ?? 1 : 1;
+        if (fade <= 0) continue;
+        const sprite = blobSprite((b.circleRadius * look.blob * fade) / cell);
         fieldCtx.drawImage(sprite, (b.position.x - x0) / cell - sprite.width / 2, (b.position.y - y0) / cell - sprite.height / 2);
     }
 
@@ -208,18 +210,19 @@ function drawLiquid(kind, list) {
 
 // What is drawn over a liquid's surface, droplet by droplet
 function drawExtras(list, look) {
-    if (look.grains) drawGrains(list);
+    if (look.grains) drawGrains(list, look);
     if (look.bubbles || look.embers) drawSparkles(list, look);
 }
 
-// Sand: each grain shows as a fleck, lighter or darker, that moves with it
-function drawGrains(list) {
-    const shades = ['rgba(120, 80, 20, 0.55)', 'rgba(254, 243, 199, 0.6)', 'rgba(161, 98, 7, 0.5)'];
+// Sand and ash: each grain shows as a fleck, lighter or darker, that moves with it
+function drawGrains(list, look) {
+    const shades = look.grains;
     shades.forEach((color, k) => {
         ctx.beginPath();
         for (const b of list) {
-            if (b.id % 3 !== k) continue;
-            const r = b.circleRadius * 0.42;
+            if (b.id % shades.length !== k) continue;
+            const r = b.circleRadius * 0.42 * (look.fades ? b.customMeta.fade ?? 1 : 1);
+            if (r <= 0.05) continue;
             ctx.moveTo(b.position.x + r, b.position.y);
             ctx.arc(b.position.x, b.position.y, r, 0, Math.PI * 2);
         }

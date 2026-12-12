@@ -9,6 +9,8 @@ export const MAX_SCREEN_DENSITY = 1; // field pixels per CSS pixel, at most: smo
 // Colours are [r, g, b, a]: rim (the edge), body (just inside) and core (deep inside).
 // blob: how far a droplet's blob reaches, in droplet radii (smaller: a lumpier edge).
 // diffuse, spec, shine: how strongly the slopes are shaded, how bright the shine is and how tight.
+// grains: the colours of the flecks drawn over it, one per grain; fades: each grain is drawn smaller by its
+// customMeta.fade (0 to 1), so it fades away (ash)
 export const LOOKS = {
     water: {
         rim: [186, 230, 253, 0.8], body: [56, 189, 248, 0.5], core: [12, 105, 210, 0.74],
@@ -24,13 +26,23 @@ export const LOOKS = {
     },
     sand: {
         rim: [180, 125, 40, 0.98], body: [234, 179, 8, 1], core: [214, 158, 46, 1],
-        blob: 2.0, diffuse: 0.55, spec: 0.08, shine: 8, grains: true
+        blob: 2.0, diffuse: 0.55, spec: 0.08, shine: 8,
+        grains: ['rgba(120, 80, 20, 0.55)', 'rgba(254, 243, 199, 0.6)', 'rgba(161, 98, 7, 0.5)']
+    },
+    // Soft, dull and grey, a little lighter at the edge, with dark and pale flecks (bits of char)
+    ash: {
+        rim: [214, 211, 209, 0.85], body: [168, 162, 158, 0.95], core: [120, 113, 108, 1],
+        blob: 2.2, diffuse: 0.5, spec: 0.03, shine: 6, fades: true,
+        grains: ['rgba(41, 37, 36, 0.5)', 'rgba(245, 245, 244, 0.55)', 'rgba(87, 83, 78, 0.45)']
     }
 };
 
-// On the graphics card the kinds are laid over each other in this order, each in its own colour channel of
-// the field (so four at most; a kind that isn't listed is drawn on the canvas)
-export const GL_LAYERS = ['sand', 'lava', 'acid', 'water'];
+// On the graphics card each kind has a colour channel of a field picture: the first four share one picture,
+// a fifth (ash) has a second picture of its own, made only when there is some. A kind that isn't listed is
+// drawn on the canvas.
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash'];
+// The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash under the rest
+export const GL_ORDER = [4, 0, 1, 2, 3];
 
 // A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
 export const BLOB = [0.75, 0.36, 0];

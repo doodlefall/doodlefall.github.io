@@ -80,7 +80,7 @@ const holeSource = {
     }
 };
 
-const LIQUIDS = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋' };
+const LIQUIDS = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋', ash: '🌫️' };
 
 // A meal's material as the player knows it: [emoji, name]
 function foodName(material) {

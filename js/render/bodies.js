@@ -116,8 +116,10 @@ export function drawPhysicsBodies() {
             ctx.fillStyle = color;
             for (let k = 0; k < list.length; k++) {
                 const fb = list[k];
+                const r = fb.circleRadius * (fb.customMeta.fade ?? 1); // (ash fades away: physics/burning.js)
+                if (r <= 0) continue;
                 ctx.beginPath();
-                ctx.arc(fb.position.x, fb.position.y, fb.circleRadius, 0, Math.PI * 2);
+                ctx.arc(fb.position.x, fb.position.y, r, 0, Math.PI * 2);
                 ctx.fill();
             }
         });

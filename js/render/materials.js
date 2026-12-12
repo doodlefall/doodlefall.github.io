@@ -71,7 +71,7 @@ export function traceRough(b) {
 
 // The bright line along fresh cracks, fading over half a second
 const FLASH_COLORS = {
-    glass: '#e0f2fe', ice: '#ffffff', stone: '#f5f5f4', coal: '#fb923c', wood: '#fde68a', tnt: '#fde68a',
+    glass: '#e0f2fe', ice: '#ffffff', stone: '#f5f5f4', coal: '#fb923c', charcoal: '#fdba74', wood: '#fde68a', tnt: '#fde68a',
     metal: '#fdba74', rubber: '#f9a8d4'
 };
 
@@ -208,6 +208,10 @@ function drawStroke(b, meta, mat, fade) {
             break;
         case 'coal':
             line(Math.max(1.5, t * 0.15), 'rgba(168,162,158,0.35)', [0.1, 6]);
+            break;
+        case 'charcoal':
+            // Silvery checks across it, as on a burnt stick
+            line(t * 0.8, 'rgba(212,212,216,0.22)', [1.2, 5, 0.8, 7]);
             break;
         case 'stone':
             line(Math.max(2, t * 0.2), 'rgba(41,37,36,0.45)', [0.1, 7]);
@@ -386,6 +390,24 @@ const PAINTERS = {
     coal(e, rand) {
         // (burning coal glows in its cracks: render/char.js)
         speckles(e, rand, Math.min(40, Math.round((e.w * e.h) / 60)), ['rgba(168,162,158,0.3)', 'rgba(87,83,78,0.5)'], 1.1);
+    },
+    charcoal(e, rand) {
+        // Charcoal: matte black with a silvery sheen in a grid of checks (the "alligator" skin of burnt wood)
+        ctx.strokeStyle = 'rgba(212,212,216,0.28)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        const step = 7;
+        for (let y = e.minY + step * rand(); y < e.maxY; y += step + 2 * rand()) {
+            ctx.moveTo(e.minX, y);
+            ctx.lineTo(e.maxX, y + (rand() - 0.5) * 2);
+        }
+        for (let x = e.minX + step * rand(); x < e.maxX; x += step + 3 * rand()) {
+            const y0 = e.minY + rand() * e.h;
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x + (rand() - 0.5) * 1.5, Math.min(e.maxY, y0 + 4 + rand() * 6));
+        }
+        ctx.stroke();
+        speckles(e, rand, Math.min(24, Math.round((e.w * e.h) / 80)), ['rgba(244,244,245,0.25)', 'rgba(9,9,11,0.5)'], 0.9);
     },
     ice(e, rand, meta) {
         speckles(e, rand, Math.min(30, Math.round((e.w * e.h) / 90)), ['rgba(255,255,255,0.45)'], 0.8);

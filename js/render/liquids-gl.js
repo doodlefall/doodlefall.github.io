@@ -1,18 +1,21 @@
 // Liquids on the graphics card (WebGL): the surface render/liquids.js used to work out pixel by pixel in
 // script, with no pixels read back. Three passes over a picture of the whole world frame:
-//   1. the field: every droplet's soft blob, added up, each kind of liquid in its own colour channel
+//   1. the field: every droplet's soft blob, added up, each kind of liquid in its own colour channel (four to
+//      a picture: a fifth kind, ash, goes in a second picture, drawn only when there is some)
 //   2. the glow under acid and lava: their surface, shrunk to an eighth (stretched back in pass 3)
 //   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other
 // render/liquids.js draws the picture onto the canvas, and draws the liquids itself where WebGL is missing.
 import { WORLD, view } from '../core/view.js';
 import {
-    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, GL_ORDER, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
 } from './liquid-looks.js';
 
 const MAX_SIDE = 4096; // pixels: a wider screen gets a coarser picture
 const FLOATS_PER_DROP = 30; // 6 corners of: x, y, corner x, corner y, layer
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]; // a square as two triangles
 const CHANNELS = 'rgba';
+const PER_PICTURE = 4; // layers to a field picture: one in each colour channel
+const LAYERS = GL_LAYERS.length;
 const GLOW_LAYERS = GL_LAYERS.map((kind, i) => (LOOKS[kind].glow ? i : -1)).filter(i => i >= 0);
 
 const num = x => (Number.isInteger(x) ? `${x}.` : `${x}`);
@@ -23,11 +26,12 @@ attribute vec2 a_pos;
 attribute vec2 a_corner;
 attribute float a_layer;
 uniform vec2 u_world;
+uniform float u_base; // the first layer in the picture being drawn
 varying vec2 v_corner;
 varying vec4 v_channel;
 void main() {
     v_corner = a_corner;
-    v_channel = vec4(lessThan(abs(vec4(a_layer) - vec4(0., 1., 2., 3.)), vec4(0.5)));
+    v_channel = vec4(lessThan(abs(vec4(a_layer - u_base) - vec4(0., 1., 2., 3.)), vec4(0.5)));
     gl_Position = vec4(a_pos.x / u_world.x * 2. - 1., 1. - a_pos.y / u_world.y * 2., 0., 1.);
 }`;
 
@@ -49,10 +53,13 @@ void main() {
     gl_Position = vec4(a_pos, 0., 1.);
 }`;
 
-// One layer's surface laid over what is there so far (c), from the field (f) and its differences (dx, dy)
+// One layer's surface laid over what is there so far (c), from the field (f, or f2 for the second picture) and
+// its differences (dx, dy)
 const layerLine = i => {
-    const ch = CHANNELS[i];
-    return `    c = over(c, surface(f.${ch}, vec2(dx.${ch}, dy.${ch}), u_rim[${i}], u_body[${i}], u_core[${i}], u_shading[${i}]));`;
+    const ch = CHANNELS[i % PER_PICTURE];
+    const n = i < PER_PICTURE ? '' : '2';
+    const line = `c = over(c, surface(f${n}.${ch}, vec2(dx${n}.${ch}, dy${n}.${ch}), u_rim[${i}], u_body[${i}], u_core[${i}], u_shading[${i}]));`;
+    return n ? `    if (u_second > 0.5) ${line}` : `    ${line}`;
 };
 
 const SURFACE_COMMON = `
@@ -62,12 +69,14 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D u_field;
+uniform sampler2D u_field2; // the layers past the first four
+uniform float u_second; // 1 when there is anything in u_field2
 uniform vec2 u_texel; // one field pixel
 uniform vec2 u_slope; // a field difference across two pixels, as a slope (across, down)
-uniform vec4 u_rim[4];
-uniform vec4 u_body[4];
-uniform vec4 u_core[4];
-uniform vec3 u_shading[4]; // diffuse, spec, shine
+uniform vec4 u_rim[${LAYERS}];
+uniform vec4 u_body[${LAYERS}];
+uniform vec4 u_core[${LAYERS}];
+uniform vec3 u_shading[${LAYERS}]; // diffuse, spec, shine
 varying vec2 v_uv;
 const float LEVEL = ${num(LEVEL)};
 const float RIM = ${num(RIM)};
@@ -92,11 +101,11 @@ vec4 over(vec4 dst, vec4 src) {
     return vec4(src.rgb * src.a, src.a) + dst * (1. - src.a);
 }
 
-void fieldAt(vec2 uv, out vec4 f, out vec4 dx, out vec4 dy) {
-    f = texture2D(u_field, uv);
-    dx = texture2D(u_field, uv + vec2(u_texel.x, 0.)) - texture2D(u_field, uv - vec2(u_texel.x, 0.));
+void fieldAt(sampler2D field, vec2 uv, out vec4 f, out vec4 dx, out vec4 dy) {
+    f = texture2D(field, uv);
+    dx = texture2D(field, uv + vec2(u_texel.x, 0.)) - texture2D(field, uv - vec2(u_texel.x, 0.));
     // The world's y runs down, the picture's up
-    dy = texture2D(u_field, uv - vec2(0., u_texel.y)) - texture2D(u_field, uv + vec2(0., u_texel.y));
+    dy = texture2D(field, uv - vec2(0., u_texel.y)) - texture2D(field, uv + vec2(0., u_texel.y));
 }`;
 
 // Each glow pixel covers GLOW_SHRINK x GLOW_SHRINK field pixels: the average of 4 x 4 samples across them
@@ -105,7 +114,7 @@ uniform vec2 u_glowScale; // how much more of the field the glow picture covers 
 
 vec4 glowing(vec2 uv) {
     vec4 f; vec4 dx; vec4 dy;
-    fieldAt(uv, f, dx, dy);
+    fieldAt(u_field, uv, f, dx, dy);
     vec4 c = vec4(0.);
 ${GLOW_LAYERS.map(layerLine).join('\n')}
     return c;
@@ -138,9 +147,11 @@ uniform float u_glowAlpha; // 0: nothing glows
 
 void main() {
     vec4 f; vec4 dx; vec4 dy;
-    fieldAt(v_uv, f, dx, dy);
+    fieldAt(u_field, v_uv, f, dx, dy);
+    vec4 f2 = vec4(0.); vec4 dx2 = vec4(0.); vec4 dy2 = vec4(0.);
+    if (u_second > 0.5) fieldAt(u_field2, v_uv, f2, dx2, dy2);
     vec4 c = vec4(0.);
-${GL_LAYERS.map((kind, i) => (i === GLOW_LAYERS[0] ? `${GLOW_UNDER}\n` : '') + layerLine(i)).join('\n')}
+${GL_ORDER.map(i => (i === GLOW_LAYERS[0] ? `${GLOW_UNDER}\n` : '') + layerLine(i)).join('\n')}
     gl_FragColor = c;
 }`;
 
@@ -208,6 +219,7 @@ function looksTo(p) {
         return [look.diffuse, look.spec, look.shine];
     })));
     gl.uniform1i(p.u_field, 0);
+    gl.uniform1i(p.u_field2, 2);
 }
 
 function setUp() {
@@ -226,14 +238,15 @@ function setUp() {
         });
         if (!gl) throw new Error('no WebGL');
     }
-    const shared = ['u_field', 'u_texel', 'u_slope', 'u_rim[0]', 'u_body[0]', 'u_core[0]', 'u_shading[0]', 'u_glowScale'];
+    const shared = ['u_field', 'u_field2', 'u_second', 'u_texel', 'u_slope', 'u_rim[0]', 'u_body[0]', 'u_core[0]', 'u_shading[0]', 'u_glowScale'];
     r = {
-        field: program(FIELD_VERTEX, FIELD_FRAGMENT, ['u_world']),
+        field: program(FIELD_VERTEX, FIELD_FRAGMENT, ['u_world', 'u_base']),
         glow: GLOW_LAYERS.length > 0 ? program(SCREEN_VERTEX, GLOW_FRAGMENT, shared) : null,
         surface: program(SCREEN_VERTEX, SURFACE_FRAGMENT, [...shared, 'u_glow', 'u_glowTexel', 'u_glowAlpha']),
         drops: gl.createBuffer(),
         screen: gl.createBuffer(),
         fieldPicture: target(),
+        fieldPicture2: target(),
         glowPicture: target(),
         maxSide: Math.min(MAX_SIDE, gl.getParameter(gl.MAX_TEXTURE_SIZE))
     };
@@ -290,13 +303,16 @@ export function renderLiquidsGl(byKind) {
 
     // The droplets as squares, and the box they all fit in
     let count = 0;
+    let firstPicture = 0; // drops in the first field picture (the rest go in the second)
     let glows = false;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     GL_LAYERS.forEach((kind, layer) => {
+        if (layer === PER_PICTURE) firstPicture = count;
         const list = byKind.get(kind);
         if (!list || list.length === 0) return;
         if (LOOKS[kind].glow) glows = true;
         const blob = LOOKS[kind].blob;
+        const fades = LOOKS[kind].fades;
         if ((count + list.length) * FLOATS_PER_DROP > verts.length) {
             const grown = new Float32Array(Math.max(verts.length * 2, (count + list.length) * FLOATS_PER_DROP));
             grown.set(verts.subarray(0, count * FLOATS_PER_DROP));
@@ -305,7 +321,7 @@ export function renderLiquidsGl(byKind) {
         for (const b of list) {
             const x = b.position.x;
             const y = b.position.y;
-            const rad = b.circleRadius * blob;
+            const rad = b.circleRadius * blob * (fades ? b.customMeta.fade ?? 1 : 1);
             if (x - rad < minX) minX = x - rad;
             if (y - rad < minY) minY = y - rad;
             if (x + rad > maxX) maxX = x + rad;
@@ -320,6 +336,7 @@ export function renderLiquidsGl(byKind) {
             }
         }
     });
+    if (LAYERS <= PER_PICTURE) firstPicture = count;
     // In pixels, with room for the glow to spread
     const room = glows ? GLOW_SHRINK * 2 : 1;
     const x0 = Math.max(0, Math.floor(minX / cellX) - room);
@@ -342,11 +359,10 @@ export function renderLiquidsGl(byKind) {
     sizeTarget(r.fieldPicture, w, h);
     sizeTarget(r.glowPicture, gw, gh);
 
-    // 1. The field
-    gl.bindFramebuffer(gl.FRAMEBUFFER, r.fieldPicture.frame);
-    gl.viewport(0, 0, w, h);
+    // 1. The field: the first four layers in one picture, the rest (if any) in the second
+    const second = count > firstPicture;
+    if (second) sizeTarget(r.fieldPicture2, w, h);
     gl.disable(gl.SCISSOR_TEST);
-    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(r.field.program);
@@ -359,14 +375,30 @@ export function renderLiquidsGl(byKind) {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0);
     gl.vertexAttribPointer(r.field.a_corner, 2, gl.FLOAT, false, 20, 8);
     gl.vertexAttribPointer(r.field.a_layer, 1, gl.FLOAT, false, 20, 16);
-    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+    gl.viewport(0, 0, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, r.fieldPicture.frame);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(r.field.u_base, 0);
+    if (firstPicture > 0) gl.drawArrays(gl.TRIANGLES, 0, firstPicture * 6);
+    if (second) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, r.fieldPicture2.frame);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(r.field.u_base, PER_PICTURE);
+        gl.drawArrays(gl.TRIANGLES, firstPicture * 6, (count - firstPicture) * 6);
+    }
     gl.disableVertexAttribArray(r.field.a_corner);
     gl.disableVertexAttribArray(r.field.a_layer);
     gl.disable(gl.BLEND);
 
+    if (second) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, r.fieldPicture2.texture);
+        gl.activeTexture(gl.TEXTURE0);
+    }
     gl.bindTexture(gl.TEXTURE_2D, r.fieldPicture.texture);
     const shared = p => {
         gl.useProgram(p.program);
+        gl.uniform1f(p.u_second, second ? 1 : 0);
         gl.uniform2f(p.u_texel, 1 / w, 1 / h);
         gl.uniform2f(p.u_slope, HEIGHT / (2 * cellX), HEIGHT / (2 * cellY));
         gl.uniform2f(p.u_glowScale, (gw * GLOW_SHRINK) / w, (gh * GLOW_SHRINK) / h);

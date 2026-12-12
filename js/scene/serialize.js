@@ -304,7 +304,7 @@ export function deserializeScene(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder', 'remains'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood

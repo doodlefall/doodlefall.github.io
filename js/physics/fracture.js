@@ -131,7 +131,7 @@ function radial(poly, at, rand, size) {
     return { polys: wedges, lines };
 }
 
-function cells(poly, rand, count) {
+export function cells(poly, rand, count) {
     const minX = Math.min(...poly.map(p => p.x));
     const maxX = Math.max(...poly.map(p => p.x));
     const minY = Math.min(...poly.map(p => p.y));
@@ -233,6 +233,7 @@ export const BREAK_STYLES = {
     ice: { pattern: 'cells', cell: 22, seg: 7, amp: 3, teeth: 0.15, smooth: false },
     stone: { pattern: 'cells', cell: 19, seg: 5, amp: 3.5, teeth: 0, smooth: true },
     coal: { pattern: 'cells', cell: 14, seg: 4, amp: 3, teeth: 0.1, smooth: true },
+    charcoal: { pattern: 'cells', cell: 12, seg: 3, amp: 1.6, teeth: 0.2, smooth: false }, // crumbly, in cubes
     wood: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
     tnt: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
     metal: { pattern: 'tear', tears: 1, seg: 2.5, amp: 1.6, teeth: 0.1, smooth: false },
@@ -258,7 +259,7 @@ export function rng(seed) {
 }
 
 // The long axis of a body in the world: wood grain runs along it
-function longAxis(b) {
+export function longAxis(b) {
     const meta = b.customMeta || {};
     if (meta.width && meta.height && !meta.rough) {
         const a = meta.width >= meta.height ? b.angle : b.angle + Math.PI / 2;
@@ -279,8 +280,9 @@ function longAxis(b) {
 }
 
 // The pieces a body breaks into, in the world: { polys, lines }
-// at: where the break starts (glass cracks run out from it); pull: the direction it is being pulled
-export function breakPattern(b, at, pull, rand) {
+// at: where the break starts (glass cracks run out from it); pull: the direction it is being pulled;
+// count: for the cells pattern, about how many pieces in all (else by its size)
+export function breakPattern(b, at, pull, rand, count = 0) {
     const style = styleOf(b);
     const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
     const out = { polys: [], lines: [] };
@@ -292,8 +294,10 @@ export function breakPattern(b, at, pull, rand) {
         else if (style.pattern === 'grain') res = grain(poly, longAxis(b), rand);
         else if (style.pattern === 'tear') res = tear(poly, pull, rand, style.tears);
         else {
-            const n = Math.max(2, Math.min(12, Math.round(polyArea(poly) / (style.cell * style.cell))));
-            res = cells(poly, rand, n);
+            const n = count > 0
+                ? Math.max(1, Math.round((count * part.area) / b.area))
+                : Math.max(2, Math.min(12, Math.round(polyArea(poly) / (style.cell * style.cell))));
+            res = n > 1 ? cells(poly, rand, n) : { polys: [poly], lines: [] };
         }
         out.polys.push(...res.polys);
         out.lines.push(...res.lines);
@@ -412,6 +416,7 @@ const DEBRIS = {
     ice: [['#ffffff', 10, 'bit'], ['rgba(224,242,254,0.6)', 7, 'puff']],
     stone: [['rgba(168,162,158,0.5)', 9, 'puff'], ['#78716c', 10, 'bit'], ['#d6d3d1', 5, 'bit']],
     coal: [['rgba(28,25,23,0.6)', 9, 'puff'], ['#1c1917', 8, 'bit'], ['#fb923c', 6, 'ember']],
+    charcoal: [['rgba(120,113,108,0.45)', 8, 'puff'], ['#27272a', 6, 'bit'], ['#f97316', 7, 'ember']],
     wood: [['#d97706', 10, 'spark'], ['#78350f', 8, 'bit'], ['rgba(214,211,209,0.35)', 3, 'puff']],
     tnt: [['#d97706', 8, 'spark'], ['#dc2626', 6, 'bit']],
     metal: [['#fde047', 12, 'spark'], ['#fb923c', 10, 'spark'], ['#e2e8f0', 4, 'bit']],
@@ -420,7 +425,7 @@ const DEBRIS = {
     plain: [['#ffffff', 6, 'spark'], [null, 10, 'bit']]
 };
 const BREAK_NOTES = {
-    glass: ['E6', 'B5'], ice: ['F5', 'C6'], stone: ['G2', 'D3'], coal: ['C3', 'G3'], wood: ['D3', 'A3'],
+    glass: ['E6', 'B5'], ice: ['F5', 'C6'], stone: ['G2', 'D3'], coal: ['C3', 'G3'], charcoal: ['E3', 'B3'], wood: ['D3', 'A3'],
     tnt: ['D3', 'A3'], metal: ['A4', 'E5'], rubber: ['G3', 'C4'], balloon: ['A5', 'E6'], plain: ['C4', 'G4']
 };
 
@@ -484,10 +489,11 @@ export function crushCrumbs() {
 }
 
 // Break body b into pieces its material's way. at: where the break starts; pull: the way it is pulled
-// (a unit vector); well: a black hole its debris spirals into. Returns the pieces (in the world now).
-export function fractureBody(b, at, pull, { well = null, quiet = false } = {}) {
+// (a unit vector); well: a black hole its debris spirals into; count: about how many pieces, for the cells
+// pattern (coal crumbling as it burns). Returns the pieces (in the world now).
+export function fractureBody(b, at, pull, { well = null, quiet = false, count = 0 } = {}) {
     const rand = rng(b.id * 7.31 + state.stepCounter);
-    const { polys, lines } = breakPattern(b, at, pull, rand);
+    const { polys, lines } = breakPattern(b, at, pull, rand, count);
     if (polys.length < 2) return [];
     const pieces = piecesOf(b, polys, lines, rand);
     consumeBodies([b], true);

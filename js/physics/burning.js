@@ -1,0 +1,802 @@
+// What burning does to a body (docs/fire-and-materials.md, stage 2). materials.js runs the fire model and calls in
+// here for what a fire does to the thing that burns:
+// - It shrinks: a burning body loses size and mass by how far it has burnt (burnLeft over burnTotal, down to its
+//   material's shrinksTo), a few times a second, so a pile settles and sinks as it burns.
+// - It weakens and breaks: a joint or rope on a part burnt half through lets go, and charred wood with a load on
+//   it snaps across where it is loaded, at a slant along its grain.
+// - A fire front: a long plank or drawn stroke lit at one point is cut there, and only that piece burns. It is
+//   pinned to the rest until it burns through; the rest lights from it in turn, is cut again, and so on, so the
+//   fire runs along it and the burning end breaks off as it goes.
+// - Remains: at the end of its flames wood breaks into a few glowing charcoal embers, coal crumbles in steps as
+//   it burns, rubber leaves a black lump, and everything leaves ash in proportion to what burned: grains that
+//   drift up in the plume, settle in drifts and fade. Budgets keep a big fire fast: so many remains bodies and ash
+//   grains at most; past them, a small ember gives its fuel to one nearby, or is left as ash only.
+// Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
+import { playFxNote } from '../audio/audio.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { burstSparks } from '../toys/common.js';
+import { wakeBody } from './body-utils.js';
+import { createStrokeRigidBody } from './factories.js';
+import { makeFluidDrop } from './fluids.js';
+import { addKick } from './forces.js';
+import { BREAK_STYLES, attachRough, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, polyArea, rng } from './fracture.js';
+import { DT, thicknessOf } from './heat.js';
+import { MATERIALS, applyMaterial, kindle } from './materials.js';
+import { physicsRandom } from './random.js';
+
+// ---- Budgets ---------------------------------------------------------------------------------------------
+const REMAINS_CAP = 40; // bodies fires have left (embers, crumbs, lumps) in the world at most: past it, embers give
+// their fuel to one nearby (it glows longer) or are left as ash. Each is a body more for the physics to move.
+const ASH_CAP = 90; // grains of ash alive at most: a fire leaves no more until some have faded...
+const ASH_CROWDED = 0.75; // ...and past this share of that they fade twice as fast
+
+// Counted by materials.js each tick (noteRemains, ageAsh): what is in the world now, and what was last tick
+let remainsList = [];
+let remainsLast = [];
+let ashNow = 0;
+let ashLast = 0;
+const fresh = []; // bodies made this tick, put in the world at its end (flushRemains)
+const faded = []; // grains of ash that faded away this tick
+
+export function beginRemainsTick() {
+    const swap = remainsLast;
+    remainsLast = remainsList;
+    remainsList = swap;
+    remainsList.length = 0;
+    ashLast = ashNow;
+    ashNow = 0;
+}
+
+export function noteRemains(b) {
+    remainsList.push(b);
+}
+
+// How many more remains bodies there is room for
+function roomForRemains() {
+    return REMAINS_CAP - remainsLast.length - fresh.length;
+}
+
+// The bodies made this tick go into the world; faded ash leaves it
+export function flushRemains(consume) {
+    if (fresh.length > 0) {
+        worldAdd(fresh.slice());
+        fresh.length = 0;
+    }
+    if (faded.length > 0) {
+        consume(faded.slice());
+        faded.length = 0;
+    }
+}
+
+// ---- Shrinking -------------------------------------------------------------------------------------------
+const SHRINK_EVERY = 6; // ticks between looks at a burning body's size (0.2 s), staggered by its id
+const SHRINK_STEP = 0.1; // it is made smaller once it is due to lose this share of its width: each change builds
+// its Box2D body again, so a body changes two to six times over its burn, never every tick
+const SHRINKS_PER_TICK = 6; // bodies made smaller in one tick at most: a heap that catches at once shrinks over a
+// few ticks rather than building hundreds of Box2D bodies again in one
+let shrinkTick = -1;
+let shrinksNow = 0;
+
+// Fixed things (walls, the ground) keep their size: other things rest on them. So do a car's parts and jelly.
+function shrinkable(b, meta) {
+    return !b.isStatic && !meta.terrain && !meta.carWheel && !meta.carLook && !meta.isJellyNode && !meta.isHero;
+}
+
+// Its width now as a share of its width when it lit: its area goes from all of it down to its material's
+// shrinksTo as it burns
+function sizeFor(meta, mat) {
+    const left = meta.burnTotal > 0 ? Math.max(0, meta.burnLeft) / meta.burnTotal : 1;
+    return Math.sqrt(mat.shrinksTo + (1 - mat.shrinksTo) * Math.min(1, left));
+}
+
+// tick: the materials tick's count, so bodies take their turns
+export function shrinkBurning(b, meta, mat, tick) {
+    if (!mat.shrinksTo || (tick + b.id) % SHRINK_EVERY !== 0 || !shrinkable(b, meta)) return;
+    const now = meta.shrunk || 1;
+    const want = sizeFor(meta, mat);
+    if (want > now * (1 - SHRINK_STEP)) return;
+    if (tick !== shrinkTick) {
+        shrinkTick = tick;
+        shrinksNow = 0;
+    }
+    if (++shrinksNow > SHRINKS_PER_TICK) return; // (its next turn comes in SHRINK_EVERY ticks)
+    const area = b.area;
+    scaleBody(b, want / now);
+    meta.shrunk = want;
+    oweAsh(b, meta, mat, area - b.area, false);
+}
+
+// Makes b k times as wide about its middle: its outline, mass and spin inertia (Body.scale passes them to
+// Box2D), the shape the game draws and saves (a stroke's points and thickness, a shape's size, a broken piece's
+// rough outline), and the spots its joints hold it at. The thickness the fire model goes by (heat.js thicknessOf)
+// stays as it was: a log that has burnt thinner is still a log, its char around a hot core (it goes out alone)
+export function scaleBody(b, k) {
+    Body.scale(b, k, k);
+    const meta = b.customMeta;
+    const times = p => ({ x: p.x * k, y: p.y * k });
+    if (meta.localPoints) meta.localPoints = meta.localPoints.map(times);
+    if (meta.thickness) meta.thickness *= k;
+    if (meta.width) meta.width *= k;
+    if (meta.height) meta.height *= k;
+    if (meta.radius) meta.radius *= k;
+    if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(times));
+    // Its joints, and those it has lost for now (let go by fire, or taken with something consumed): Rewind and
+    // Retry put them back on it as it is then
+    const joints = new Set(Composite.allConstraints(world));
+    letGo.forEach(c => joints.add(c));
+    (b._lostConstraints || []).forEach(c => joints.add(c));
+    joints.forEach(c => {
+        if (c.bodyA === b) c.pointA = times(c.pointA);
+        if (c.bodyB === b) c.pointB = times(c.pointB);
+    });
+    wakeBody(b);
+}
+
+// ---- Ash -------------------------------------------------------------------------------------------------
+const ASH_GRAIN = 1000; // px² burnt (by the material's ash) for each grain of ash it leaves: a 32 px block of wood, one
+const ASH_R = 2.6; // px: a grain of ash (sand's are 3.6)
+const ASH_LIFE = 50; // seconds a grain lasts on average (0.6 to 1.4 of this): ash blows away little by little
+const ASH_FADE = 12; // seconds over which it fades at the end of its life (drawn smaller: liquid-looks.js)
+const ASH_THROWN = 1.2; // px a step a fresh grain is thrown up off the fire, at most
+const ASH_LIFT = 2.2; // in a full plume a grain is pushed up with this many times its weight on top of it: it rises
+const ASH_FLUTTER = 0.6; // and is pushed sideways at random by up to this share of its weight: it drifts
+const ASH_AT_ONCE = 6; // grains a body leaves at most in one go as it burns out (the rest is let go)
+const BURIED = 2; // a body this deep in a pile (materials.js depth) keeps its ash until it is nearer the top
+
+// What it has burnt leaves ash: owed until there is a grain's worth. last: it is burning out now, so the grains
+// are left where it is
+function oweAsh(b, meta, mat, area, last) {
+    if (!(area > 0) || !mat.ash) return;
+    meta.ashDue = (meta.ashDue || 0) + (area * mat.ash) / ASH_GRAIN;
+    if (!last && (meta.depth || 0) >= BURIED) return;
+    let n = 0;
+    while (meta.ashDue >= 1 && n < (last ? ASH_AT_ONCE : 2)) {
+        meta.ashDue -= 1;
+        n++;
+        spawnAsh(b, last);
+    }
+    if (last) {
+        // (what is short of a grain leaves one by chance, so small things leave ash in proportion too)
+        if (n < ASH_AT_ONCE && physicsRandom() < meta.ashDue) spawnAsh(b, true);
+        meta.ashDue = 0;
+    }
+}
+
+// A grain of ash: on top of b (against gravity), thrown up off it; inside it where b is going
+function spawnAsh(b, inside) {
+    if (ashLast >= ASH_CAP) return;
+    ashLast++;
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    const ux = gl > 0 ? -g.x / gl : 0;
+    const uy = gl > 0 ? -g.y / gl : -1;
+    const bb = b.bounds;
+    const w = bb.max.x - bb.min.x;
+    const h = bb.max.y - bb.min.y;
+    let x = bb.min.x + w * (0.2 + 0.6 * physicsRandom());
+    let y = bb.min.y + h * (0.2 + 0.6 * physicsRandom());
+    if (!inside) {
+        // At the top of it, along the way up from its middle
+        const reach = Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2 + ASH_R;
+        x = b.position.x + ux * reach + (physicsRandom() - 0.5) * w * Math.abs(uy) * 0.8;
+        y = b.position.y + uy * reach + (physicsRandom() - 0.5) * h * Math.abs(ux) * 0.8;
+    }
+    const grain = makeFluidDrop(x, y, 'ash', ASH_R);
+    const m = grain.customMeta;
+    m.derived = true;
+    m.wasConsumed = true;
+    m.ashLife = ASH_LIFE * (0.6 + 0.8 * physicsRandom());
+    m.fade = 1;
+    const thrown = ASH_THROWN * (0.4 + 0.6 * physicsRandom());
+    const side = (physicsRandom() - 0.5) * 0.8;
+    Body.setVelocity(grain, { x: b.velocity.x + ux * thrown - uy * side, y: b.velocity.y + uy * thrown + ux * side });
+    fresh.push(grain);
+}
+
+const PLUME_EVERY = 3; // ticks between looks at the plume a grain is in (it is kicked each tick by the last look)
+
+// Each grain of ash, each tick: it ages and fades, and in a fire's plume the hot air carries it up.
+// plume: (x, y) -> how strongly a plume rises there (materials.js, from heat.js plumeAt); tick: the materials tick
+export function ageAsh(b, meta, plume, tick) {
+    ashNow++;
+    if (meta.ashLife === undefined) meta.ashLife = ASH_LIFE; // (a grain from a save)
+    meta.ashLife -= DT * b.timeScale * (ashLast > ASH_CAP * ASH_CROWDED ? 2 : 1);
+    meta.fade = Math.max(0, Math.min(1, meta.ashLife / ASH_FADE));
+    if (meta.ashLife <= 0) {
+        faded.push(b);
+        return;
+    }
+    if ((tick + b.id) % PLUME_EVERY === 0) meta.lift = plume(b.position.x, b.position.y);
+    const up = meta.lift || 0;
+    if (up <= 0) return;
+    // Two steps' worth (the materials step runs every second step): its weight and more, up the plume
+    const g = engine.gravity;
+    const weight = b.mass * g.scale * 2;
+    const lift = 1 + ASH_LIFT * up;
+    const flutter = (physicsRandom() - 0.5) * ASH_FLUTTER;
+    addKick(b, -g.x * weight * lift - g.y * weight * flutter, -g.y * weight * lift + g.x * weight * flutter);
+}
+
+// ---- Embers, crumbs and lumps ----------------------------------------------------------------------------
+const EMBER_SHARE = 0.6; // of what is left of wood when its flames are done, this much (by area) is charcoal; the
+// rest is ash
+const EMBER_SIZE = 300; // px²: it breaks into embers about this big...
+const MOST_EMBERS = 4; // ...a few at most
+const EMBER_MIN = 40; // px²: an ember smaller than this isn't made: its fuel goes to an ember nearby, or it is ash
+const MERGE_REACH = 30; // px: how near that ember has to be
+const MERGE_MOST = 3; // an ember holds at most this many times its own fuel
+const CRUMBLE_AT = [0.88, 0.6, 0.3]; // coal cracks and crumbles as it burns down past these shares of its burn...
+const CRUMBLE_AREA = 500; // px²: ...while it is at least this big...
+const CRUMBS = 3; // ...into about this many pieces
+const LUMP_MIN = 150; // px²: rubber leaves a black lump if what is left of it is at least this big (a tyre does;
+// the small bits of a heap leave only ash, or a burnt heap would be strewn with lumps)
+const LUMP_ROOM = 0.5; // lumps only while this share of the remains budget is free: a burnt heap of rubber must
+// leave room for the wood's embers
+const LUMP_DENSITY = 1.1; // charred rubber, about as heavy as water
+const LUMP_COLOR = '#18181b';
+
+// A body's outline in the world: a list of convex polygons
+function polysOf(b) {
+    return (b.parts.length > 1 ? b.parts.slice(1) : [b]).map(p => p.vertices.map(v => ({ x: v.x, y: v.y })));
+}
+
+function scalePoly(poly, k, about) {
+    return poly.map(p => ({ x: about.x + (p.x - about.x) * k, y: about.y + (p.y - about.y) * k }));
+}
+
+// The middle of a few polygons, by area
+function middleOf(polys) {
+    let x = 0, y = 0, a = 0;
+    for (const p of polys) {
+        const pa = polyArea(p);
+        const c = centroidOf(p);
+        x += c.x * pa;
+        y += c.y * pa;
+        a += pa;
+    }
+    return a > 0 ? { x: x / a, y: y / a } : centroidOf(polys[0]);
+}
+
+// A loose body of these polygons (world points), moving as `from` moved at that spot, with from's grip and
+// collision group; its meta is from's but for its shape (pieceMeta), marked as made by the game (derived: a
+// level's Retry clears it; wasConsumed: Rewind takes it away again)
+function bodyFromPolys(polys, from) {
+    const opts = {
+        friction: from.friction,
+        frictionStatic: from.frictionStatic,
+        restitution: from.restitution,
+        frictionAir: from.frictionAir,
+        slop: from.slop,
+        collisionFilter: { ...from.collisionFilter }
+    };
+    const parts = polys.map(p => Body.create({ ...opts, position: centroidOf(p), vertices: p.map(v => ({ x: v.x, y: v.y })) }));
+    const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
+    body.customMeta = { ...pieceMeta(from), derived: true, wasConsumed: true };
+    carryMotion(from, body);
+    return body;
+}
+
+function carryMotion(from, to) {
+    if (from.isStatic) return;
+    const w = from.angularVelocity;
+    Body.setVelocity(to, {
+        x: from.velocity.x - w * (to.position.y - from.position.y),
+        y: from.velocity.y + w * (to.position.x - from.position.x)
+    });
+    Body.setAngularVelocity(to, w);
+}
+
+// The live ember nearest (x, y) within reach, or null
+function emberNear(x, y) {
+    let best = null;
+    let bestD = MERGE_REACH * MERGE_REACH;
+    const look = list => {
+        for (const e of list) {
+            const m = e.customMeta;
+            if (m.consumed || m.remains !== 'charcoal' || !m.burning) continue;
+            const d = (e.position.x - x) ** 2 + (e.position.y - y) ** 2;
+            if (d < bestD) {
+                bestD = d;
+                best = e;
+            }
+        }
+    };
+    look(remainsLast);
+    look(fresh);
+    return best;
+}
+
+// An ember too small to make, or one there is no room for: its fuel goes to an ember nearby (which burns that
+// much longer), if there is one. Returns the area it took.
+function giveFuel(b, area) {
+    const e = emberNear(b.position.x, b.position.y);
+    if (!e) return 0;
+    const m = e.customMeta;
+    m.burnLeft = Math.min(m.burnTotal * MERGE_MOST, m.burnLeft + (m.burnTotal * area) / e.area);
+    return area;
+}
+
+// The polygons wood breaks into as embers: a single part in n cells; a body of several parts (a drawn stroke)
+// its parts in n runs along it. Each entry is the polygons of one ember.
+function emberPolys(b, n, rand) {
+    const polys = polysOf(b);
+    if (polys.length === 1) return n > 1 ? cells(polys[0], rand, n).polys.map(p => [p]) : [polys];
+    const out = [];
+    const per = Math.ceil(polys.length / n);
+    for (let i = 0; i < polys.length; i += per) out.push(polys.slice(i, i + per));
+    return out;
+}
+
+// Wood whose flames are done breaks into a few glowing embers of charcoal, smaller than it was (the rest is
+// ash). Returns the area of charcoal it left (or gave to an ember nearby).
+function makeEmbers(b, meta) {
+    const area = b.area * EMBER_SHARE;
+    const room = roomForRemains();
+    if (area < EMBER_MIN || room <= 0 || b.isStatic) return giveFuel(b, area);
+    const n = Math.max(1, Math.min(MOST_EMBERS, room, Math.round(area / EMBER_SIZE)));
+    const rand = rng(b.id * 5.17 + state.stepCounter);
+    const k = Math.sqrt(EMBER_SHARE);
+    let made = 0;
+    for (const group of emberPolys(b, n, rand)) {
+        const about = middleOf(group);
+        const polys = group.map(p => scalePoly(p, k, about)).filter(p => polyArea(p) > 2);
+        if (polys.length === 0) continue;
+        const ember = bodyFromPolys(polys, b);
+        ember.customMeta = { color: MATERIALS.charcoal.color, derived: true, wasConsumed: true, remains: 'charcoal' };
+        applyMaterial(ember, 'charcoal');
+        attachRough(ember, polys, [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
+        ember.customMeta.crackFlash = 0;
+        kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });
+        fresh.push(ember);
+        made += ember.area;
+    }
+    return made;
+}
+
+// Rubber that has burnt away leaves a black lump of what is left of it (stage 3 turns it into dripping tar)
+function makeLump(b) {
+    if (b.isStatic || b.area < LUMP_MIN || roomForRemains() <= REMAINS_CAP * LUMP_ROOM) return 0;
+    const lump = b.circleRadius
+        ? Bodies.circle(b.position.x, b.position.y, b.circleRadius, { collisionFilter: { ...b.collisionFilter } })
+        : bodyFromPolys(polysOf(b), b);
+    if (b.circleRadius) carryMotion(b, lump);
+    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: 'tar' };
+    lump.friction = 0.9;
+    lump.frictionStatic = 1;
+    lump.restitution = 0.05;
+    lump.frictionAir = b.frictionAir;
+    Body.setDensity(lump, REALISTIC_DENSITY * LUMP_DENSITY);
+    fresh.push(lump);
+    return lump.area;
+}
+
+// A burning body whose fire has burnt all of it: what it leaves (embers, a lump, ash). The caller takes it away.
+export function burnOut(b, mat) {
+    const meta = b.customMeta;
+    let kept = 0;
+    if (mat.leaves === 'charcoal') kept = makeEmbers(b, meta);
+    else if (mat.leaves === 'lump') kept = makeLump(b);
+    oweAsh(b, meta, mat, b.area - kept, true);
+}
+
+// Coal crumbles in steps as it burns: into smaller glowing pieces, which burn on as it would have. Returns true
+// when b broke (it is out of the world then).
+export function crumble(b, meta, mat) {
+    if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA) return false;
+    const step = meta.crumbled || 0;
+    if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;
+    meta.crumbled = step + 1;
+    if (roomForRemains() < CRUMBS) return false;
+    const state0 = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: meta.fireStrength, core: meta.core };
+    const pieces = fractureBody(b, b.position, { x: 0, y: 1 }, { quiet: true, count: CRUMBS });
+    if (pieces.length === 0) return false;
+    pieces.forEach(p => {
+        p.customMeta.remains = 'coal';
+        p.customMeta.crumbled = step + 1;
+        p.customMeta.shrunk = meta.shrunk;
+        kindle(p, state0);
+    });
+    playFxNote('C3', 0.2, 60);
+    return true;
+}
+
+// ---- Joints that let go ----------------------------------------------------------------------------------
+const LETS_GO = 0.5; // a joint or rope on a part burnt this far through (1 - burnLeft / burnTotal) lets go: the
+// wood it was tied to has burnt away
+const letGo = []; // the joints fire let go, in order, so Rewind can put them back...
+let letGoNow = 0; // ...and how many of them are let go at the moment the world is at: Rewind moves this back and
+// forth over the list; a joint let go after a rewind drops the ones it had moved back over (that future is gone)
+
+function burntThrough(b) {
+    const m = b && b.customMeta;
+    return !!m && m.burning && m.burnTotal > 0 && 1 - m.burnLeft / m.burnTotal >= LETS_GO;
+}
+
+// Every joint on a part burnt through lets go
+export function releaseBurntJoints() {
+    const joints = Composite.allConstraints(world);
+    let out = null;
+    for (let i = 0; i < joints.length; i++) {
+        const c = joints[i];
+        if (burntThrough(c.bodyA) || burntThrough(c.bodyB)) (out || (out = [])).push(c);
+    }
+    if (!out) return;
+    worldRemove(out);
+    letGo.length = letGoNow;
+    out.forEach(c => {
+        letGo.push(c);
+        const at = c.bodyA ? Constraint.pointAWorld(c) : Constraint.pointBWorld(c);
+        burstSparks(at.x, at.y, 6, ['#f97316', '#fde047', '#57534e'], 2);
+        wakeBody(c.bodyA);
+        wakeBody(c.bodyB);
+    });
+    letGoNow = letGo.length;
+}
+
+// For Rewind: how many joints fire had let go at a moment, and going back (or forward again) to that moment: the
+// ones let go since are put back, the ones let go by then that were put back are taken away again
+export function letGoMark() {
+    return letGoNow;
+}
+
+export function restoreLetGo(mark) {
+    const to = Math.min(mark, letGo.length);
+    if (to === letGoNow) return;
+    const present = new Set(Composite.allBodies(world));
+    const joined = new Set(Composite.allConstraints(world));
+    const add = [];
+    const remove = [];
+    for (let i = Math.min(to, letGoNow); i < Math.max(to, letGoNow); i++) {
+        const c = letGo[i];
+        if (i >= to) {
+            if (!joined.has(c) && (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB))) add.push(c);
+        } else if (joined.has(c)) remove.push(c);
+    }
+    letGoNow = to;
+    if (add.length > 0) worldAdd(add);
+    if (remove.length > 0) worldRemove(remove);
+}
+
+export function forgetLetGo() {
+    letGo.length = 0;
+    letGoNow = 0;
+}
+
+// ---- Cutting along a long thing: the fire front, and snapping under load ------------------------------------
+const FRONT_MIN = 60; // px: a thing at least this long...
+const FRONT_ASPECT = 4; // ...and this many times as long as it is thick burns from where it was lit, a piece at a time...
+const FRONT_THICK = 24; // px: ...when it is no thicker than this: a plank, a stick or a drawn line. A log holds the heat
+// in its bulk, and lights and burns as one (a lone log goes out, a stack burns: heat.js selfThick)
+const FRONT_PIECE = 2.5; // the piece that burns is this many times as long as the thing is thick...
+const FRONT_PIECE_MIN = 24; // ...and never shorter than this (px)
+const FRONT_REST_HEAT = 0.8; // the rest of it, away from the fire, keeps at most this share of its lighting point
+const PIN_IN = 0.7; // the pins that hold a burning piece to the rest sit this share of the way out to its sides
+const SNAP_STRENGTH = 14; // the load (mass) a beam holds across its middle is 4 x this x thickness² / length, and
+// less as it chars, by (1 - char)²: a fresh 200x12 plank holds 40 (five stone blocks of 40 px), charred halfway 10
+const SNAP_CHAR = 0.3; // only wood charred this far through snaps under a load...
+const SNAP_ASPECT = 2.5; // ...and only a thing long enough to bend
+const SNAP_SLANT = 0.35; // radians: it snaps at a slant, along its grain
+
+// Could b be long enough for a fire front (frontCut)? Only a look at its box: the fire model keeps where heat came
+// from only for things that may need it
+export function mayCut(b) {
+    const bb = b.bounds;
+    return Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) >= FRONT_MIN * Math.SQRT1_2;
+}
+
+// Where a long thing lies: its axis, how far along it it reaches (lo, hi), its thickness, and for a stroke the
+// world points of its line. null for what isn't long enough (least: its length at least, as its box shows it),
+// or can't be cut (fixed things, the ground, cars, jelly).
+function spanOf(b, meta, least) {
+    if (b.isStatic || meta.terrain || meta.carLook || meta.carWheel || meta.isJellyNode || meta.isHero || b.circleRadius) return null;
+    // (a thing turned at 45 degrees has a box side of its length / sqrt 2: most things in a heap are too short)
+    const bb = b.bounds;
+    if (Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) < least * Math.SQRT1_2) return null;
+    if (meta.isStroke && meta.localPoints && meta.localPoints.length >= 2) {
+        const cos = Math.cos(b.angle);
+        const sin = Math.sin(b.angle);
+        const pts = meta.localPoints.map(p => ({ x: b.position.x + p.x * cos - p.y * sin, y: b.position.y + p.x * sin + p.y * cos }));
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        return { pts, lo: 0, hi: len, thick: meta.thickness };
+    }
+    const axis = longAxis(b);
+    let lo = Infinity, hi = -Infinity;
+    for (const poly of polysOf(b)) {
+        for (const p of poly) {
+            const s = p.x * axis.x + p.y * axis.y;
+            if (s < lo) lo = s;
+            if (s > hi) hi = s;
+        }
+    }
+    return { axis, lo, hi, thick: thicknessOf(b) };
+}
+
+// How far along a span a point lies (for a stroke: along its line, to the nearest point of it)
+function along(span, at) {
+    if (!span.pts) return Math.max(span.lo, Math.min(span.hi, at.x * span.axis.x + at.y * span.axis.y));
+    let best = 0;
+    let bestD = Infinity;
+    let run = 0;
+    const pts = span.pts;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const c = pts[i];
+        const ex = c.x - a.x;
+        const ey = c.y - a.y;
+        const len = Math.hypot(ex, ey);
+        if (len <= 0) continue;
+        const t = Math.max(0, Math.min(1, ((at.x - a.x) * ex + (at.y - a.y) * ey) / (len * len)));
+        const d = Math.hypot(at.x - (a.x + ex * t), at.y - (a.y + ey * t));
+        if (d < bestD) {
+            bestD = d;
+            best = run + t * len;
+        }
+        run += len;
+    }
+    return best;
+}
+
+// A stroke's line from s0 to s1 (px along it): its points, and where and which way it runs at each end
+function strokeRun(pts, s0, s1) {
+    const out = [];
+    let run = 0;
+    const pointAt = (a, c, len, s) => ({ x: a.x + ((c.x - a.x) * (s - run)) / len, y: a.y + ((c.y - a.y) * (s - run)) / len });
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const c = pts[i];
+        const len = Math.hypot(c.x - a.x, c.y - a.y);
+        if (len <= 0) continue;
+        if (run + len >= s0 && run <= s1) {
+            if (out.length === 0) out.push(pointAt(a, c, len, Math.max(s0, run)));
+            out.push(run + len <= s1 ? { x: c.x, y: c.y } : pointAt(a, c, len, s1));
+        }
+        run += len;
+    }
+    return out;
+}
+
+// Where a stroke's line is at s (px along it), and which way it runs there
+function strokeAt(pts, s) {
+    let run = 0;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const c = pts[i];
+        const len = Math.hypot(c.x - a.x, c.y - a.y);
+        if (len <= 0) continue;
+        if (run + len >= s || i === pts.length - 1) {
+            const t = Math.max(0, Math.min(1, (s - run) / len));
+            return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t, dx: (c.x - a.x) / len, dy: (c.y - a.y) / len };
+        }
+        run += len;
+    }
+    return { x: pts[0].x, y: pts[0].y, dx: 1, dy: 0 };
+}
+
+// Cuts b across at the given distances along it (ascending). tilt: radians the cuts lean off square (a snap
+// along the grain); rough: the cut edges are broken (a snap), else clean (the fire front's cuts: the pieces are
+// pinned together and look like one). Returns { pieces, pins }: the pieces in order along it, not yet in the
+// world, and for each cut the two points (world) where the pieces on either side meet, inset towards the
+// middle. null when a piece would come out empty.
+function cutAcross(b, span, cutsAt, tilt, rough) {
+    const meta = b.customMeta;
+    const bounds = [span.lo, ...cutsAt, span.hi];
+    const pieces = [];
+    const pins = [];
+    if (span.pts) {
+        for (let i = 0; i + 1 < bounds.length; i++) {
+            const run = strokeRun(span.pts, bounds[i], bounds[i + 1]);
+            const piece = run.length >= 2 ? createStrokeRigidBody(run, meta.thickness, meta.color, false) : null;
+            if (!piece) return null;
+            const own = piece.customMeta;
+            const was = meta.frayed || [false, false];
+            piece.customMeta = {
+                ...pieceMeta(b), ...own, derived: true, wasConsumed: true,
+                frayed: rough ? [i === 0 ? was[0] : true, i + 2 === bounds.length ? was[1] : true] : was
+            };
+            carryMotion(b, piece);
+            pieces.push(piece);
+        }
+        for (const s of cutsAt) {
+            const p = strokeAt(span.pts, s);
+            const half = (meta.thickness / 2) * PIN_IN;
+            pins.push([{ x: p.x - p.dy * half, y: p.y + p.dx * half }, { x: p.x + p.dy * half, y: p.y - p.dx * half }]);
+        }
+        return { pieces, pins };
+    }
+    const ax = span.axis.x;
+    const ay = span.axis.y;
+    const lines = cutsAt.map(c => {
+        // A cut through the middle line at c, leaning by tilt: the points p with p·n = c'
+        const mid = { x: ax * c, y: ay * c };
+        const n = { x: Math.cos(tilt) * ax - Math.sin(tilt) * ay, y: Math.sin(tilt) * ax + Math.cos(tilt) * ay };
+        const centre = b.position.x * -ay + b.position.y * ax; // (the middle line's offset across the axis)
+        const at = { x: mid.x - ay * centre, y: mid.y + ax * centre };
+        return { nx: n.x, ny: n.y, c: at.x * n.x + at.y * n.y };
+    });
+    const polys = polysOf(b);
+    const rand = rng(b.id * 2.71 + state.stepCounter);
+    for (let i = 0; i <= lines.length; i++) {
+        const mine = [];
+        for (const poly of polys) {
+            let p = poly;
+            if (i > 0) p = clipHalf(p, -lines[i - 1].nx, -lines[i - 1].ny, -lines[i - 1].c);
+            if (i < lines.length && p.length >= 3) p = clipHalf(p, lines[i].nx, lines[i].ny, lines[i].c);
+            if (p.length >= 3 && polyArea(p) > 2) mine.push(p);
+        }
+        if (mine.length === 0) return null;
+        const piece = bodyFromPolys(mine, b);
+        if (meta.material) {
+            applyMaterial(piece, meta.material);
+            piece.customMeta.color = meta.color;
+        } else {
+            Body.setDensity(piece, b.density);
+        }
+        if (rough) {
+            attachRough(piece, mine, lines, BREAK_STYLES[meta.material] || BREAK_STYLES.plain, rand, !!meta.rough);
+            piece.customMeta.crackFlash = 0;
+        }
+        pieces.push(piece);
+    }
+    // The pins: where each cut crosses the outline, inset
+    for (const l of lines) {
+        let lo = null, hi = null, loS = Infinity, hiS = -Infinity;
+        for (const poly of polys) {
+            for (let i = 0; i < poly.length; i++) {
+                const a = poly[i];
+                const c = poly[(i + 1) % poly.length];
+                const da = a.x * l.nx + a.y * l.ny - l.c;
+                const dc = c.x * l.nx + c.y * l.ny - l.c;
+                if ((da <= 0) === (dc <= 0)) continue;
+                const t = da / (da - dc);
+                const q = { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t };
+                const s = -q.x * l.ny + q.y * l.nx;
+                if (s < loS) { loS = s; lo = q; }
+                if (s > hiS) { hiS = s; hi = q; }
+            }
+        }
+        if (!lo || !hi) return null;
+        const k = (1 - PIN_IN) / 2;
+        pins.push([{ x: lo.x + (hi.x - lo.x) * k, y: lo.y + (hi.y - lo.y) * k }, { x: hi.x + (lo.x - hi.x) * k, y: hi.y + (lo.y - hi.y) * k }]);
+    }
+    return { pieces, pins };
+}
+
+// The pieces take b's place: b's joints move to the piece at their spot (or let go, if none is there), and
+// pinned: the pieces on either side of each cut are pinned together where they meet
+function swapIn(b, pieces, pins, pinned, consume) {
+    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
+    const moved = [];
+    for (const c of joints) {
+        const opts = { length: c.length, stiffness: c.stiffness, damping: c.damping, customMeta: c.customMeta };
+        let ok = true;
+        for (const end of ['A', 'B']) {
+            const body = c['body' + end];
+            const point = end === 'A' ? c.pointA : c.pointB;
+            if (body !== b) {
+                opts['body' + end] = body;
+                opts['point' + end] = { ...point };
+                continue;
+            }
+            const at = end === 'A' ? Constraint.pointAWorld(c) : Constraint.pointBWorld(c);
+            const host = pieces.find(p => (p.parts.length > 1 ? p.parts.slice(1) : [p]).some(part => insideOrNear(part.vertices, at)));
+            if (!host) {
+                ok = false;
+                break;
+            }
+            opts['body' + end] = host;
+            opts['point' + end] = { x: at.x - host.position.x, y: at.y - host.position.y };
+        }
+        if (ok) moved.push(Constraint.create(opts));
+    }
+    const links = [];
+    if (pinned) {
+        pins.forEach(([p, q], i) => {
+            const a = pieces[i];
+            const z = pieces[i + 1];
+            for (const at of [p, q]) {
+                links.push(Constraint.create({
+                    bodyA: a, pointA: { x: at.x - a.position.x, y: at.y - a.position.y },
+                    bodyB: z, pointB: { x: at.x - z.position.x, y: at.y - z.position.y },
+                    length: 0, stiffness: 1, damping: 0,
+                    customMeta: { jointType: 'chain', hidden: true, burnPin: true }
+                }));
+            }
+        });
+    }
+    consume([b]);
+    worldAdd([...pieces, ...moved, ...links]);
+}
+
+// Within a few px of a convex outline
+function insideOrNear(v, p) {
+    let inside = true;
+    let near = Infinity;
+    for (let i = 0; i < v.length; i++) {
+        const a = v[i];
+        const c = v[(i + 1) % v.length];
+        const ex = c.x - a.x;
+        const ey = c.y - a.y;
+        if ((p.x - a.x) * ey - (p.y - a.y) * ex > 0) inside = false;
+        const len2 = ex * ex + ey * ey;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / len2)) : 0;
+        near = Math.min(near, Math.hypot(p.x - (a.x + ex * t), p.y - (a.y + ey * t)));
+    }
+    return inside || near < 6;
+}
+
+// Heat that goes into a long thing stays near where it went in: a plank held in a fire at one end chars there
+// and lights there long before the far end is warm. The game keeps one heat per body, so a long thing with a
+// fire next to it (`at`: the hottest thing there) is cut there, and the piece at the fire heats, lights and burns
+// as a small thing would. The pieces are pinned together (they move as one) until a piece has burnt through and
+// its pins let go: the burning end breaks off. Each piece lights the next where they meet, which is cut in turn,
+// so the fire runs along it. lit: it has caught fire already (it was lit all at once): only the piece at the
+// fire burns on. Returns the piece at the fire (in the world), or null where nothing was cut.
+// consume: materials.js's way of taking b out (consumeBodies)
+export function frontCut(b, meta, mat, at, consume, lit = true) {
+    if (!at || !mat.burnTime) return null;
+    const span = spanOf(b, meta, FRONT_MIN);
+    if (!span) return null;
+    const length = span.hi - span.lo;
+    if (length < FRONT_MIN || length < FRONT_ASPECT * span.thick || span.thick > FRONT_THICK) return null;
+    const s = along(span, at);
+    const piece = Math.max(FRONT_PIECE_MIN, FRONT_PIECE * span.thick);
+    let cutsAt;
+    if (s - span.lo <= piece) cutsAt = [span.lo + piece];
+    else if (span.hi - s <= piece) cutsAt = [span.hi - piece];
+    else cutsAt = [s - piece / 2, s + piece / 2].filter(c => c - span.lo >= piece / 2 && span.hi - c >= piece / 2);
+    if (cutsAt.length === 0) return null;
+    const cut = cutAcross(b, span, cutsAt, 0, false);
+    if (!cut) return null;
+    const hot = cut.pieces[cutsAt.length === 2 ? 1 : s < cutsAt[0] ? 0 : 1];
+    const whole = meta.cutFrom || b.id; // (pieces of one thing don't keep each other's fires going: materials.js)
+    cut.pieces.forEach(p => {
+        const m = p.customMeta;
+        Object.assign(m, { burning: false, burnLeft: 0, burnTotal: 0, fireStrength: 0, fireSize: 0, core: 0, shrunk: 1, ashDue: 0, cutFrom: whole });
+        if (p !== hot) {
+            m.heat = Math.min(meta.heat || 0, mat.ignite * FRONT_REST_HEAT);
+            m.cook = 0;
+        }
+    });
+    swapIn(b, cut.pieces, cut.pins, true, consume);
+    if (lit) kindle(hot, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });
+    return hot;
+}
+
+// Charred wood with a load on it snaps across where it is loaded, at a slant along its grain, when the load is
+// more than its charred strength. load: the mass lying on it; at: where the heaviest of that lies. Returns true
+// when it snapped (it is out of the world then).
+export function snapUnderLoad(b, meta, mat, load, at, consume) {
+    if (mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return false;
+    const char = 1 - meta.burnLeft / meta.burnTotal;
+    if (char < SNAP_CHAR || !(load > 0)) return false;
+    // (a beam at least SNAP_ASPECT times as long as it is thick)
+    const thick = thicknessOf(b);
+    const span = spanOf(b, meta, thick * SNAP_ASPECT);
+    if (!span) return false;
+    const length = span.hi - span.lo;
+    if (length < SNAP_ASPECT * span.thick) return false;
+    const holds = (4 * SNAP_STRENGTH * span.thick * span.thick * (1 - char) * (1 - char)) / length;
+    if (load + b.mass / 2 <= holds) return false;
+    const s = Math.max(span.lo + span.thick, Math.min(span.hi - span.thick, along(span, at || b.position)));
+    const tilt = (physicsRandom() < 0.5 ? -1 : 1) * SNAP_SLANT;
+    const cut = cutAcross(b, span, [s], span.pts ? 0 : tilt, true);
+    if (!cut) return false;
+    const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: meta.fireStrength, core: meta.core };
+    swapIn(b, cut.pieces, cut.pins, false, consume);
+    cut.pieces.forEach(p => {
+        p.customMeta.shrunk = meta.shrunk;
+        kindle(p, burn);
+    });
+    const p = span.pts ? strokeAt(span.pts, s) : pointAlong(b, span, s);
+    burstSparks(p.x, p.y, 12, ['#f97316', '#fde047', '#78350f'], 3);
+    playFxNote('A2', 0.35, 90);
+    return true;
+}
+
+// The point s along a body's middle line
+function pointAlong(b, span, s) {
+    const off = s - (b.position.x * span.axis.x + b.position.y * span.axis.y);
+    return { x: b.position.x + span.axis.x * off, y: b.position.y + span.axis.y * off };
+}

@@ -28,7 +28,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   (`motors.js`). `geometry.js` holds sums on outlines.
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
-  bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`.
+  bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`. `burning.js` is
+  what fire does to a body: shrinking, snapping and letting go of joints, burning along a long thing, and the
+  remains (charcoal, coal crumbs, rubber lumps, ash, with caps of 40 remains bodies and 90 ash grains).
 - `js/physics/model/`: the game's own bodies, joints and world list: `body.js`, `bodies.js`, `vertices.js`,
   `vector.js`, `bounds.js`, `axes.js` and `common.js` for bodies and their outlines, `constraint.js` for joints,
   `world.js` for the list of what is in the world (`Composite`) and the engine object, `ids.js` for the ids they
@@ -319,18 +321,29 @@ can build with it.
 Ink, shapes, spray and platforms can be made of a material: pick it in the brush panel (Plain is the old
 behaviour, with bounce and friction from the sliders). Each material has its own weight, grip and bounce, its
 own look, and its own reactions. Heat drives most of them: every material body warms up and cools down, heat
-flows between things that touch, lava, fire and hot things also warm what is a few pixels away (more the
-closer it is), and fire warms what sits just above it. What one thing gives up the other takes, each by its
-size: a small red-hot ball barely warms a big cold slab, and cools fast against it.
+flows between things by how much of them touches, and fire and hot things warm what is near them, more the
+closer it is and the bigger the fire, and most of all what lies above a fire, in its rising heat. What one
+thing gives up the other takes, each by its size: a small red-hot ball barely warms a big cold slab, and cools
+fast against it, while a big hot stone stays hot for a long time.
+
+Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
+thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,
+so a pile burns from its surface in. A thick log on its own goes out, while a stack keeps going. As things
+burn they shrink, so a burning pile sinks. Charred wood under a load snaps along its grain, and a rope or
+joint on a part burnt half through lets go, so a burning bridge comes down. A long plank burns from where it
+was lit, and the burning end breaks off as the fire moves along. What burns leaves remains: wood leaves
+glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
+grey ash, which drifts up in the rising heat, settles and fades.
 
 | Material | Moves | Reacts |
 |---|---|---|
-| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet; acid eats it |
-| 🔩 Metal | heavy, sinks | carries heat fast and glows red to yellow; never burns; water cools it with steam; acid eats it slowly |
-| ⚫ Coal | heavy | hard to light, then burns long and very hot; water puts it out, but it relights easily |
-| 🧊 Ice | slippery, floats | melts near heat into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
+| 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet, and leaves charcoal and ash; acid eats it |
+| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows red to yellow; never burns; water cools it with steam; acid eats it slowly |
+| ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; water puts it out, but it relights easily |
+| ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit |
+| 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it freezes into stone; a hard hit cracks it into chunks |
 | 🔷 Glass | see-through | shatters when hit hard enough, and in blasts; acid can't touch it; hot glass cracks in water |
-| 🟣 Rubber | very bouncy, grippy | burns fast with black smoke; a fixed rubber platform is a trampoline |
+| 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline |
 | 🪨 Stone | heavy | barely reacts: acid and lava only warm it |
 | 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |
 | 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat and blasts |

@@ -19,7 +19,9 @@ import { burningBodies } from '../physics/materials.js';
 // redder flames), smoke (its colour: 0 black, 1 grey; wet wood smokes white) and how much, and sparks
 const KINDS = {
     wood: { flame: 1, ember: 0.75, soot: 0.1, smoke: 1, smokeRate: 1, sparks: 1 },
-    coal: { flame: 0.38, ember: 1.35, soot: 0, smoke: 1, smokeRate: 0.12, sparks: 1.8 },
+    coal: { flame: 0.38, ember: 1.35, soot: 0, smoke: 1, smokeRate: 0.12, sparks: 1.8, glows: true },
+    // Charcoal glows hot with hardly a flame and hardly any smoke: its gases are gone
+    charcoal: { flame: 0.18, ember: 1.6, soot: 0, smoke: 1, smokeRate: 0.04, sparks: 1.2, glows: true },
     rubber: { flame: 1.15, ember: 0.45, soot: 1, smoke: 0, smokeRate: 2, sparks: 0.35 }
 };
 const WHITE_SMOKE = 2;
@@ -977,9 +979,9 @@ function burnBox(box, dir, v, now, fires, bodies) {
         vSlot = newSlot();
         bTemp[vSlot] = 0.3 + 0.75 * strength * (0.55 + 0.45 * temp);
         bFlame[vSlot] = kind.flame;
-        // Coal glows from the start; wood and rubber glow as embers more the further they have burnt
+        // Coal and charcoal glow from the start; wood and rubber glow as embers more the further they have burnt
         const burnt = meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
-        bEmber[vSlot] = kind.ember * (0.8 + 0.3 * temp) * (kind === KINDS.coal ? 1 : 0.3 + 0.7 * burnt);
+        bEmber[vSlot] = kind.ember * (0.8 + 0.3 * temp) * (kind.glows ? 1 : 0.3 + 0.7 * burnt);
         bSoot[vSlot] = kind.soot;
         bSmoke[vSlot] = meta.wet > 0.05 && kind !== KINDS.rubber ? WHITE_SMOKE : kind.smoke;
         layBody(b);
