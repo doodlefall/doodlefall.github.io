@@ -35,6 +35,15 @@ function densityOf(body) {
     return Number.isFinite(original) && original > 0 ? original : 0.001;
 }
 
+// Matter's circles are polygons of 10 to 25 sides, smaller than the true circles Box2D makes of them (by 7%
+// for a drop, 3% for a car's wheel). Such a part gets that much less density, so it weighs what the game
+// takes it to weigh: the game works out its pulls and pushes as its mass times the speed-up it wants.
+function densityOfPart(body, part) {
+    const density = densityOf(body);
+    const r = part && part.circleRadius;
+    return r > 0 && part.area > 0 ? (density * part.area) / (Math.PI * r * r) : density;
+}
+
 // Grains and drops that hold a slope (sand, lava): Matter's static friction kept its piles standing, and
 // its many-sided circles rolled less than Box2D's true ones. Box2D has one friction, so they resist rolling
 // instead, by their static friction. Measured on a poured pile of sand (dev/compare.js): with none it
@@ -51,20 +60,46 @@ function gripOf(body) {
     return body.frictionStatic > 1 ? BigInt(Math.round(body.frictionStatic * 1000)) : 0n;
 }
 
+// The shared body and shape definitions are written field by field, and each field written crosses into
+// the module: only what differs from the last body is written (the pieces of one bitten or broken body,
+// which come in a row, differ in little but where they are). What was last written into each:
+const bdNow = { type: null, damping: NaN, fixedRotation: null };
+const sdNow = { density: NaN, friction: NaN, restitution: NaN, rolling: NaN, grip: -1n, group: NaN, category: NaN, mask: NaN, sensor: null };
+let sdMaterial = null; // b2.shapeDef's material and filter: references into it (see world.js), never deleted
+let sdFilter = null;
+
+function setDensity(sd, density) {
+    if (density !== sdNow.density) sd.density = sdNow.density = density;
+}
+
 // The shape definition, set up for body's shapes
 function prepareShapeDef(body) {
     const sd = b2.shapeDef;
-    sd.density = densityOf(body);
-    const m = sd.material; // a reference into sd (see world.js), not a copy
-    m.friction = body.friction;
-    m.restitution = body.restitution;
-    m.rollingResistance = rollingOf(body);
-    m.userMaterialId = gripOf(body);
-    setFilter(sd.filter, body);
-    sd.isSensor = !!body.isSensor;
-    sd.enableSensorEvents = true;
-    sd.enableContactEvents = true;
-    sd.updateBodyMass = false; // once, after the last shape
+    const now = sdNow;
+    if (!sdMaterial) {
+        sdMaterial = sd.material;
+        sdFilter = sd.filter;
+        sd.enableSensorEvents = true;
+        sd.enableContactEvents = true;
+        sd.updateBodyMass = false; // once, after the last shape
+    }
+    setDensity(sd, densityOf(body));
+    const m = sdMaterial;
+    if (body.friction !== now.friction) m.friction = now.friction = body.friction;
+    if (body.restitution !== now.restitution) m.restitution = now.restitution = body.restitution;
+    const rolling = rollingOf(body);
+    if (rolling !== now.rolling) m.rollingResistance = now.rolling = rolling;
+    const grip = gripOf(body);
+    if (grip !== now.grip) m.userMaterialId = now.grip = grip;
+    const filter = body.collisionFilter;
+    const group = body.customMeta && body.customMeta.isJellyNode ? 0 : filter.group | 0;
+    const category = filter.category >>> 0;
+    const mask = filter.mask >>> 0;
+    if (group !== now.group) sdFilter.groupIndex = now.group = group;
+    if (category !== now.category) sdFilter.categoryBits = now.category = category;
+    if (mask !== now.mask) sdFilter.maskBits = now.mask = mask;
+    const sensor = !!body.isSensor;
+    if (sensor !== now.sensor) sd.isSensor = now.sensor = sensor;
     return sd;
 }
 
@@ -111,7 +146,9 @@ function addShapes(body, rec) {
             const centre = new B.b2Vec2(localX(part.position.x, part.position.y), localY(part.position.x, part.position.y));
             c.center = centre;
             c.radius = part.circleRadius;
+            setDensity(sd, densityOfPart(body, part));
             remember(rec, B.b2CreateCircleShape(rec.id, sd, c), body, part);
+            setDensity(sd, densityOf(body));
             centre.delete();
             c.delete();
             continue;
@@ -126,7 +163,6 @@ function addShapes(body, rec) {
             addPolygon(rec, sd, [pts[0], ...pts.slice(k, k + MAX_CORNERS - 1)], body, part);
         }
     }
-    sd.isSensor = false;
 }
 
 // Gives body a Box2D body, where it stands and moving as it moves now
@@ -138,7 +174,14 @@ export function realizeBody(body) {
     }
     const isStatic = !!body.isStatic;
     const bd = b2.bodyDef;
-    bd.type = isStatic ? B.b2BodyType.b2_staticBody : B.b2BodyType.b2_dynamicBody;
+    const was = bdNow;
+    if (was.type === null) {
+        bd.gravityScale = 1;
+        bd.enableSleep = false;
+        bd.isAwake = true;
+    }
+    const type = isStatic ? B.b2BodyType.b2_staticBody : B.b2BodyType.b2_dynamicBody;
+    if (type !== was.type) bd.type = was.type = type;
     tmpVec.x = body.position.x;
     tmpVec.y = body.position.y;
     bd.position = tmpVec;
@@ -151,12 +194,13 @@ export function realizeBody(body) {
     bd.linearVelocity = tmpVec;
     bd.angularVelocity = isStatic ? 0 : body.angularVelocity * PER_SECOND;
     const damping = isStatic ? 0 : dampingOf(body.frictionAir);
-    bd.linearDamping = damping;
-    bd.angularDamping = damping;
-    bd.gravityScale = 1;
-    bd.enableSleep = false;
-    bd.isAwake = true;
-    bd.fixedRotation = !isStatic && body.inertia === Infinity;
+    if (damping !== was.damping) {
+        bd.linearDamping = damping;
+        bd.angularDamping = damping;
+        was.damping = damping;
+    }
+    const fixedRotation = !isStatic && body.inertia === Infinity;
+    if (fixedRotation !== was.fixedRotation) bd.fixedRotation = was.fixedRotation = fixedRotation;
     const id = B.b2CreateBody(b2.world, bd);
     const filter = body.collisionFilter;
     const rec = {
@@ -208,6 +252,14 @@ export function rebuildBody(body) {
     b2.jointsWaiting = true;
 }
 
+// The air friction body meets in the coming step: none when the game has spared it the air for the step
+// (body._airless, set by spareFromAir in physics/body-utils.js and cleared after the step by step.js).
+// A body in slowed time (toys/holes/time.js) lives through only timeScale of the step, and meets that
+// share of its air, as under Matter: Box2D's damping goes by the step's whole length.
+function airOf(body) {
+    return body._airless ? 0 : body.frictionAir * body.timeScale;
+}
+
 // Passes on what the game changed in body's fields since the last step. Returns true when body has to be
 // built again (it became or stopped being a sensor), which the caller does after its loop over the bodies.
 export function passOnChanges(body) {
@@ -225,9 +277,10 @@ export function passOnChanges(body) {
         rec.restitution = body.restitution;
         for (const s of rec.shapes) B.b2Shape_SetRestitution(s, body.restitution);
     }
-    if (body.frictionAir !== rec.frictionAir) {
-        rec.frictionAir = body.frictionAir;
-        const damping = rec.isStatic ? 0 : dampingOf(body.frictionAir);
+    const air = airOf(body);
+    if (air !== rec.frictionAir) {
+        rec.frictionAir = air;
+        const damping = rec.isStatic ? 0 : dampingOf(air);
         B.b2Body_SetLinearDamping(rec.id, damping);
         B.b2Body_SetAngularDamping(rec.id, damping);
     }
@@ -274,10 +327,10 @@ export function passOnType(body) {
     B.b2Body_SetType(rec.id, rec.isStatic ? B.b2BodyType.b2_staticBody : B.b2BodyType.b2_dynamicBody);
     if (rec.isStatic) return;
     passOnMass(body);
-    const damping = dampingOf(body.frictionAir);
+    const damping = dampingOf(airOf(body));
     B.b2Body_SetLinearDamping(rec.id, damping);
     B.b2Body_SetAngularDamping(rec.id, damping);
-    rec.frictionAir = body.frictionAir;
+    rec.frictionAir = airOf(body);
     passOnVelocity(body);
     passOnSpin(body);
 }
@@ -286,8 +339,7 @@ export function passOnType(body) {
 export function passOnMass(body) {
     const rec = body._b2;
     if (!rec || rec.isStatic) return;
-    const density = densityOf(body);
-    for (const s of rec.shapes) B.b2Shape_SetDensity(s, density, false);
+    for (const s of rec.shapes) B.b2Shape_SetDensity(s, densityOfPart(body, b2.shapePart[s.index1]), false);
     B.b2Body_UpdateMassFromShapes(rec.id);
 }
 

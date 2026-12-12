@@ -7,16 +7,19 @@
 //     await cmp.table();               // after a run under each engine: both side by side
 // run() saves its results through dev/serve.py, in dev/lab/compare-<engine>.json. The scenes leave the
 // sandbox empty and the saved scene, progress and settings as they were.
-import { Body, Composite, Constraint, usingBox2D, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, usingBox2D, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { moveGrabbed } from '../physics/body-utils.js';
 import { createSoftBodyJellyStroke } from '../physics/jelly.js';
 import { blast } from '../toys/bomb.js';
 import { buildCar, carDefaults } from '../tools/car.js';
 import { clearCanvas } from '../scene/editing.js';
-import { setGravityState } from '../scene/simulation.js';
+import { applyGravityDirection, setGravityState } from '../scene/simulation.js';
 import { kit } from '../challenges/levels.js';
-import { ball, box, drops, go, jelly, reset, step } from './holelab.js';
+import { lightFuseOf } from '../physics/materials.js';
+import { buildGround } from '../terrain/build.js';
+import { orbitSpeed, path, predictPath } from '../toys/holes/orbits.js';
+import { HOLE_SCENES, ball, box, drops, go, hole, jelly, reset, step } from './holelab.js';
 
 const ENGINE = usingBox2D ? 'box2d' : 'matter';
 const K = kit((x, y) => ({ x, y }));
@@ -71,6 +74,15 @@ function convexHull(points) {
 
 const HEIGHTS = [5, 10, 20, 30, 45, 60, 80, 100, 130, 160, 200, 260, 330, 420, 520, 640];
 const SPEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 17, 20, 24, 28, 34, 40];
+
+// Gravity off, with the holes' own pull only
+function zeroG() {
+    go('zero');
+    applyGravityDirection('zero', false, true);
+}
+
+const looseBodies = () => Composite.allBodies(world).filter(b => !b.isStatic && !(b.customMeta && b.customMeta.isArenaBound));
+const eatenSoFar = () => state.attractors.reduce((sum, w) => sum + (w.eaten || 0), 0);
 
 export const SCENES = {
     // How fast a 40 px wooden box must hit a pane of glass lying on the floor to break it (px/step)
@@ -302,6 +314,227 @@ export const SCENES = {
             maxSpeed: round(Math.max(...nodes.map(n => n.speed)), 2), msPerStep: round(msPerStep, 2)
         };
     },
+    // ---- Black holes ----
+    // holelab's hole scenes (holes as they were before the traits), 10 s each: how many loose things are
+    // left, how much the holes ate, and how long a step takes
+    holes() {
+        const out = {};
+        for (const name of Object.keys(HOLE_SCENES)) {
+            reset();
+            HOLE_SCENES[name]();
+            if (name === 'zeroG') zeroG();
+            else go();
+            const t = performance.now();
+            step(600);
+            const ms = (performance.now() - t) / 600;
+            out[name] = `${looseBodies().length} left, ${round(eatenSoFar())} px² eaten, ${round(ms, 2)} ms a step`;
+        }
+        return out;
+    },
+    // What a bite's swap costs the engine: the pieces a bite or a break leaves are new bodies put into the
+    // world, and what they take the place of is taken out (toys/wells.js). 300 pieces of 4 corners, the
+    // most common kind, made, put in and taken out one at a time; µs a piece, the best of 20 rounds (made:
+    // Matter's Body.create, which both engines use)
+    swaps() {
+        reset();
+        const n = 300;
+        const best = { made: Infinity, putIn: Infinity, takenOut: Infinity };
+        for (let r = 0; r < 20; r++) {
+            const pieces = [];
+            let t = performance.now();
+            for (let i = 0; i < n; i++) {
+                const x = 200 + (i % 30) * 40;
+                const y = 100 + Math.floor(i / 30) * 40;
+                pieces.push(Body.create({ position: { x, y }, vertices: [{ x: x - 10, y: y - 8 }, { x: x + 12, y: y - 10 }, { x: x + 10, y: y + 9 }, { x: x - 9, y: y + 10 }] }));
+            }
+            best.made = Math.min(best.made, performance.now() - t);
+            t = performance.now();
+            for (const p of pieces) worldAdd(p);
+            best.putIn = Math.min(best.putIn, performance.now() - t);
+            t = performance.now();
+            for (const p of pieces) worldRemove(p);
+            best.takenOut = Math.min(best.takenOut, performance.now() - t);
+        }
+        return { made: round((best.made * 1000) / n, 1), putIn: round((best.putIn * 1000) / n, 1), takenOut: round((best.takenOut * 1000) / n, 1) };
+    },
+    // Without gravity, a ball set going round a hole of clean orbits at the speed for a circle 220 px out,
+    // for 10 s: how near and far it gets, and how many times round. Spin 0 pulls and nothing else.
+    orbit() {
+        const out = {};
+        for (const spin of [1, 0]) {
+            reset();
+            const well = hole(800, 450, { orbits: true, spin });
+            const b = ball(1020, 450, 10);
+            zeroG();
+            Body.setVelocity(b, { x: 0, y: -orbitSpeed(well, 220, 1) });
+            let near = Infinity, far = 0, turned = 0;
+            let angle = Math.atan2(b.position.y - 450, b.position.x - 800);
+            for (let i = 0; i < 600 && alive(b); i++) {
+                step(1);
+                const d = Math.hypot(b.position.x - 800, b.position.y - 450);
+                near = Math.min(near, d);
+                far = Math.max(far, d);
+                const a = Math.atan2(b.position.y - 450, b.position.x - 800);
+                turned += Math.atan2(Math.sin(a - angle), Math.cos(a - angle));
+                angle = a;
+            }
+            out[`spin ${spin}`] = `${alive(b) ? 'circling' : 'eaten'}, ${round(near)}–${round(far)} px out, ${round(Math.abs(turned) / (2 * Math.PI), 2)} times round`;
+        }
+        return out;
+    },
+    // The path the grab tool shows for a throw past a hole, against where the ball then goes: the most it
+    // is off in the first second and until the ball nears the floor
+    preview() {
+        const out = {};
+        for (const [name, fields] of [['plain', {}], ['clean orbits', { orbits: true }], ['slows time', { slowsTime: true }]]) {
+            reset();
+            const top = floorTop();
+            hole(900, 420, fields);
+            const b = ball(450, 300, 12);
+            go();
+            const count = predictPath(b, 7, -3);
+            const shown = Array.from(path.slice(0, count * 2));
+            Body.setVelocity(b, { x: 7, y: -3 });
+            let first = 0, all = 0, steps = 0;
+            for (let i = 1; i < count && alive(b) && b.position.y < top - 30; i++) {
+                step(1);
+                const off = Math.hypot(b.position.x - shown[i * 2], b.position.y - shown[i * 2 + 1]);
+                if (i <= 60) first = Math.max(first, off);
+                all = Math.max(all, off);
+                steps = i;
+            }
+            out[name] = `off by ${round(first)} px in 1 s, ${round(all)} px in ${steps} steps`;
+        }
+        return out;
+    },
+    // A white hole that slows time: a ball dropped past it, and TNT with a lit fuse beside it, against the same
+    // away from any hole (steps until the ball lands, until the TNT goes off)
+    time() {
+        const out = {};
+        for (const near of [true, false]) {
+            reset();
+            const top = floorTop();
+            // (a white hole: it pushes the ball off rather than holding it)
+            if (near) hole(800, 560, { mode: 'push', slowsTime: true, strength: 0.3 });
+            const b = ball(860, 300, 10);
+            const tnt = box(720, 560, 30, 30, 'tnt', true);
+            go();
+            lightFuseOf(tnt, 72);
+            let lands = null, boom = null;
+            for (let i = 1; i <= 600 && (lands === null || boom === null); i++) {
+                step(1);
+                if (lands === null && alive(b) && b.bounds.max.y >= top - 1) lands = i;
+                if (boom === null && !alive(tnt)) boom = i;
+            }
+            out[near ? 'by the hole' : 'no hole'] = `lands after ${lands} steps, TNT goes off after ${boom}`;
+        }
+        return out;
+    },
+    // A hole with jets, fed a pour of water: how high it throws a box sitting over it
+    jets() {
+        reset();
+        hole(800, 640, { jets: true, jetAngle: -90 });
+        const lid = box(800, 420, 40, 40, 'wood');
+        drops(740, 560, 240, 'water', 16);
+        go();
+        let highest = lid.position.y, fed = 0;
+        for (let i = 0; i < 400; i++) {
+            step(1);
+            if (alive(lid)) highest = Math.min(highest, lid.position.y);
+            fed = Math.max(fed, state.attractors[0] ? state.attractors[0].fed || 0 : 0);
+        }
+        return { boxRises: round(420 - highest), mostFed: round(fed) };
+    },
+    // A whirlpool hole with water all round it: how much is drunk in 5 s
+    whirl() {
+        reset();
+        hole(800, 600, { whirls: true });
+        const water = drops(600, 520, 300, 'water', 30);
+        go();
+        step(300);
+        return { drunk: water.filter(d => !alive(d)).length, of: water.length };
+    },
+    // A hole that eats ground, sitting on a strip of earth and on a fixed slab: what it has eaten in 5 s
+    ground() {
+        reset();
+        const pts = [];
+        for (let x = 300; x <= 1300; x += 20) pts.push({ x, y: 700 + Math.sin(x / 90) * 10 });
+        const strip = buildGround(pts, 'earth');
+        worldAdd(strip);
+        box(1200, 500, 200, 40, 'stone', true);
+        hole(800, 700, { eatsGround: true });
+        hole(1200, 480, { eatsGround: true, strength: 0.6 });
+        go();
+        const t = performance.now();
+        step(300);
+        const ms = (performance.now() - t) / 300;
+        const fixed = Composite.allBodies(world).filter(b => b.isStatic && !(b.customMeta && b.customMeta.isArenaBound));
+        return { eaten: round(eatenSoFar()), fixedPieces: fixed.length, msPerStep: round(ms, 2) };
+    },
+    // A black hole that feeds a white hole, with crates falling in: how many things come out by the white
+    // hole in 8 s
+    feeds() {
+        reset();
+        hole(500, 500, { feeds: true });
+        hole(1150, 300, { mode: 'push' });
+        for (let i = 0; i < 6; i++) box(480 + (i % 3) * 30, 200 - Math.floor(i / 3) * 60, 40, 40, 'wood');
+        go();
+        step(480);
+        return { cameOut: looseBodies().filter(b => b.position.x > 850).length, eaten: round(eatenSoFar()) };
+    },
+    // Two drifting holes without gravity: steps until they have pulled each other together and merged
+    drift() {
+        reset();
+        hole(600, 450, { drifts: true });
+        hole(1000, 450, { drifts: true, strength: 0.8 });
+        zeroG();
+        let merged = null;
+        for (let i = 1; i <= 900 && merged === null; i++) {
+            step(1);
+            if (state.attractors.length < 2) merged = i;
+        }
+        return { mergedAfter: merged };
+    },
+    // A hole that doesn't swallow, without gravity: a ball sent past it. How far from the core it keeps over
+    // the 5th second: the disc's drag settles it in (a pull that adds energy near the core keeps it circling)
+    trap() {
+        reset();
+        const well = hole(800, 450, { swallow: false });
+        const b = ball(1100, 450, 10);
+        zeroG();
+        Body.setVelocity(b, { x: 0, y: 3 });
+        step(240);
+        let sum = 0;
+        let most = 0;
+        for (let i = 0; i < 60; i++) {
+            step(1);
+            const d = Math.hypot(b.position.x - well.x, b.position.y - well.y);
+            sum += d;
+            most = Math.max(most, d);
+        }
+        return { meanOut: round(sum / 60), mostOut: round(most) };
+    },
+    // Tides: a 50 px block of each material sent at a hole of strength 1.5 without gravity. How far from the
+    // core it is when it first breaks (or "eaten whole"), and what is loose and eaten after 400 steps
+    tides() {
+        const out = {};
+        for (const m of ['glass', 'ice', 'stone', 'wood', 'metal']) {
+            reset();
+            const well = hole(800, 450, { strength: 1.5 });
+            const b = box(1180, 450, 50, 50, m);
+            zeroG();
+            Body.setVelocity(b, { x: -2.5, y: 0 });
+            let at = null;
+            for (let i = 1; i <= 400; i++) {
+                const d = Math.hypot(b.position.x - well.x, b.position.y - well.y);
+                step(1);
+                if (at === null && !alive(b)) at = (well.eaten || 0) > 0 ? 'eaten whole' : `breaks ${round(d)} px out`;
+            }
+            out[m] = `${at}, ${looseBodies().length} left, ${round(eatenSoFar())} px² eaten`;
+        }
+        return out;
+    },
+
     // Cars on the flat: how far each drives in 2 s with the key held, then how far it rolls once braking
     car() {
         const out = {};

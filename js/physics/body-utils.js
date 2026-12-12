@@ -1,5 +1,5 @@
-// Waking sleeping bodies, remembering start poses, moving a body held by the pointer, and what the engine
-// keeps of a body's last step and its clock.
+// Waking sleeping bodies, remembering start poses, moving a body held by the pointer, sparing one the air,
+// and what the engine keeps of a body's last step and its clock.
 import { Body, Composite, Sleeping, usingBox2D, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 
@@ -50,6 +50,23 @@ export function bodyTime(body) {
 
 export function setBodyTime(body, scale) {
     body.timeScale = scale;
+}
+
+// No air drag on body in the coming step (holes/orbits.js: nothing wears an orbit down). Under Matter it is
+// given beforehand what the air is about to take of its speed and spin, and comes out of the step with
+// what it had; nothing on the body changes. Under Box2D, which takes the air's share a little at a time
+// within the step, that would make it go further than its speed: there the step leaves its air out
+// (box2d/body.js). False when the air is too thick to make up for (none in the game is).
+export function spareFromAir(body) {
+    if (usingBox2D) {
+        body._airless = true;
+        return true;
+    }
+    const left = 1 - body.frictionAir * body.timeScale;
+    if (left <= 0.5) return false;
+    Body.setVelocity(body, { x: body.velocity.x / left, y: body.velocity.y / left });
+    if (body.angularVelocity !== 0) Body.setAngularVelocity(body, body.angularVelocity / left);
+    return true;
 }
 
 // ---- A body held by the pointer --------------------------------------------------------------------

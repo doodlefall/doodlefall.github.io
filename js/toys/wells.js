@@ -2,7 +2,7 @@
 import { Body, Composite, Constraint, REALISTIC_DENSITY, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { bodyTime, prevPosition, wakeBody } from '../physics/body-utils.js';
-import { addForce } from '../physics/forces.js';
+import { addDrag, addKick } from '../physics/forces.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
 import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from '../physics/fracture.js';
 import { pointInConvex } from '../physics/geometry.js';
@@ -103,11 +103,8 @@ export function applyGravityWells(bodies) {
             if (dist < 0.001) continue;
             wakeBody(b);
             const p = pullOf(dx, dy, dist, closest, b.mass, sign, swirl, power);
-            addForce(b, p.x, p.y);
-            if (drags && dist < disc) {
-                const keep = discKeep(power, disc, dist, bodyTime(b));
-                Body.setVelocity(b, { x: b.velocity.x * keep, y: b.velocity.y * keep });
-            }
+            addKick(b, p.x, p.y); // (as Matter moves a body under a force: physics/forces.js)
+            if (drags && dist < disc) addDrag(b, discKeep(power, disc, dist, bodyTime(b)));
         }
     }
 }

@@ -20,7 +20,7 @@ import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { wakeBody } from '../../physics/body-utils.js';
-import { addForce } from '../../physics/forces.js';
+import { addKick } from '../../physics/forces.js';
 import { setGravityState } from '../../scene/simulation.js';
 import { showToast } from '../../ui/toast.js';
 import { TAU } from '../common.js';
@@ -179,7 +179,7 @@ function passBy(well, bodies) {
         const d = Math.sqrt(d2);
         const f = (pull * b.mass * (1 - d / reach)) / d;
         wakeBody(b);
-        addForce(b, dx * f, dy * f);
+        addKick(b, dx * f, dy * f); // (as a hole's pull: physics/forces.js)
     }
 }
 

@@ -345,19 +345,67 @@ unchanged: every simcheck, holelab and level fingerprint still matches the basel
 
 Still open: a shape drawn entirely inside another stays there (stage 1).
 
-### Stage 3: black holes and terrain
+### Stage 3: black holes and terrain (done 2026-12-12)
 
-- [ ] **Pull, tides, gun, jets, whirl:** through `addForce`. Narrow each hole's targets with
-  `b2World_OverlapAABB` instead of scanning every body. Jets can cast a ray (`b2World_CastRay`) and push at
-  the hit point, instead of working out torque by hand.
-- [ ] **Time holes:** the time-scale wrap. Check fuses and burning in a slowed zone.
-- [ ] **Orbits:** bend paths with a sideways force instead of `setPosition`. Rewrite `predictPath` for Box2D's
-  integrator.
-- [ ] **Biting:** when what's left is one piece, swap the body's shapes and keep its id, speed and joints;
-  only a split makes new bodies.
-- [ ] **Ground eating and `dig.js`:** at first the same rectangle strokes rebuilt, then measured. The
-  native-wins list has the chain version.
-- [ ] **The rest:** `feeds.js` rebuilding eaten bodies, `ground.js` swaps, `belly.js` thick rays.
+Numbers are Matter | Box2D from `dev/compare.js`, as in stage 2 (`holes`, `orbit`, `preview`, `time`, `jets`,
+`whirl`, `ground`, `feeds`, `drift`, `trap`, `tides`, `swaps`). Scenes that break things move a little from run
+to run under either engine. Matter's path is unchanged: holelab and the 92 level fingerprints still match.
+
+- [x] **Pull, tides, gun, jets, whirl:** a Box2D force moves a body by only 5/8 of the speed it gives it within
+  the step (its four substeps), where Matter moves it by all of it. Near a hole's core, where the pull is
+  strong and turns fast, that pumped energy into whatever passed: a ball by a hole that doesn't swallow kept
+  circling 20–40 px out, where under Matter it settles 11 px out. So the pull, the gun's tug and the whirl's
+  push go through `addKick` (`physics/forces.js`): under Box2D, speed given at the start of the step, gathered
+  on the body until `step.js` sets it, in one call with the disc's drag (`addDrag`). Under Matter both are
+  what they were (`addForce`, `setVelocity`). Gravity, jets and balloons stay forces, and so does the part of
+  the whirl's push that carries a drop's weight, so the two still cancel. Matter's circles are polygons a
+  little smaller than Box2D's true circles, so a circle part gets that much less density (`densityOfPart` in
+  `box2d/body.js`) and weighs what the game takes it to weigh; the pull came in 7% short on a drop without it.
+  A ball by a hole that doesn't swallow settles 11.5 | 11.4 px out. A whirl drinks 238 | 224 of 300 drops
+  in 5 s (over 10 s the two curves run together), a jet lifts a box 680–709 | 714 px, tidal breaks happen
+  within 8 px of Matter's for every material, the gun leaves 7 | 7 things. `b2World_OverlapAABB` was measured
+  and not used: a hole's reach covers most of the world, and the query's JS callbacks cost about 20× the plain
+  loop over the bodies (375 µs for 940 shapes against 18 µs for 1,023 bodies). Jets keep their strip code
+  rather than a ray: a ray finds the first thing, and the beam pushes everything in its width up to a wall.
+- [x] **Time holes:** the time-scale wrap works as it was. Box2D's air damping now goes by the body's time
+  scale (`airOf` in `box2d/body.js`), as Matter scales `frictionAir`: before, a ball on a half-speed clock
+  lost speed as if time ran at full pace (3.93 | 3.13 px/step after 30 steps, now 3.93). A ball by a slowing
+  hole lands after 178 | 179 steps, a TNT box's fuse there goes off after 137 | 137, a stack of wood burns
+  up through the zone at steps 1 13 25 51 63 81 | 1 11 25 49 61 83, and things leave a zone at the speed they
+  should.
+- [x] **Orbits:** under Box2D the spin turns a body's speed, half before the step and half after it, never its
+  position. The half before also turns the pull's kick still to come, as Matter turns the speed after the
+  pull: without that, orbits crept in or out by a few px a round. Bodies in a clean hole's reach are spared
+  the air for the step (`spareFromAir` in `body-utils.js`: under Box2D the body's damping is 0 for that
+  step). An orbit holds 217.7–222.4 px out, 2.9 times round in 10 s, under both, with no creep over 3,000
+  steps. `predictPath` has a Box2D branch that steps as the step does (the half turns, the holes' drags and
+  kicks, four substeps with gravity at s² and the air at `frictionAir × s`): the throw preview is off by
+  0 | 0 px, by under 0.02 px in every harder case tried and 0.0003 px in a throw made by hand.
+- [x] **Biting:** keeps the swap model (new bodies for the pieces, the old one consumed), which Rewind relies
+  on. Measured, putting a piece into Box2D costs about 3.5 µs (7–15 µs with cold caches) and taking one out
+  under 0.3 µs; `Body.create` costs both engines 1.3 µs. Swapping shapes in place would save about 1.5 µs,
+  only for the one piece that stays, so it isn't worth doing: in a pile of crates eaten by a hole there are
+  about 1,250 broken pieces to 15 bites in 10 s, and putting in and taking out is 8% of the step. The body and
+  shape definitions are written field by field, and only the fields that differ from the last body
+  (4.0 → 3.5 µs a piece). The crates scene steps in 0.20 | 0.41 ms (0.13 | 0.20 in a quieter run), most of
+  it the engine step itself; a scene of strokes 0.10 | 0.22. A weak hole leaves 25 | 31 things, as Box2D's
+  wood box breaks into more pieces.
+- [x] **Ground eating and `dig.js`:** the same rectangle strokes rebuilt. Identical: 14,427 | 14,427 px²
+  eaten, 7 | 7 fixed pieces. `dig.js` has no tool of its own; ground eating is its only caller. The chain
+  version stays on the native-wins list.
+- [x] **The rest:** `feeds.js` rebuilds eaten bodies (65 | 64–69 come out by the white hole), `belly.js`'s
+  thick rays run on the game's own outlines and work as they are (a spit throws out 70 | 69 pieces, none
+  inside a wall), and `ground.js` swaps go through the same put-in and take-out. Rewind across bites,
+  breaking, jelly springs and ground swaps brings back the same bodies and joints, each with a Box2D body,
+  and Box2D's counts of bodies, shapes and joints equal the world's.
+- [x] **Checked from the UI:** the hole tool and rails, dragging a hole through a pile and flinging it,
+  drifting and merging, grows, evaporates and reacts, a hole fixed to a body, and saving and loading all of
+  them, under both engines. One bug on both engines is fixed: a hole that merged away and that Rewind
+  brought back stayed on Replay (`holes/core.js` now takes it again).
+
+For stage 4: jets and thrusters turn things 4× faster under Box2D, as Box2D's inertia is the true one
+(decision 1), so `JET_TWIST` may want a look. A hole fixed on a body that rests on a slope pushes it uphill
+more, as the balls it draws in bump it (no static friction, decision 3).
 
 ### Stage 4: tuning and checking
 

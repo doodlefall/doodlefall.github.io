@@ -35,6 +35,20 @@ export function stepWorld(engine, deltaMs, allJoints) {
             B.b2Body_ApplyForceToCenterXY(rec.id, force.x * FORCE_TO_BOX2D * s * s, force.y * FORCE_TO_BOX2D * s * s, true);
         }
         if (body.torque !== 0) B.b2Body_ApplyTorque(rec.id, body.torque * FORCE_TO_BOX2D * s * s, true);
+        // What the game's drags leave of the body's speed, and speed the step starts with on top of that,
+        // all of it given at once (physics/forces.js: addDrag, addKick)
+        const keep = body._keep;
+        const kx = body._kickX;
+        const kicked = (keep !== undefined && keep !== 1) || (kx !== undefined && (kx !== 0 || body._kickY !== 0));
+        if (kicked) {
+            const vel = body.velocity;
+            const k = keep === undefined ? 1 : keep;
+            vel.x = vel.x * k + (kx || 0);
+            vel.y = vel.y * k + (body._kickY || 0);
+            body._keep = 1;
+            body._kickX = 0;
+            body._kickY = 0;
+        }
         // A body in slowed time (toys/holes/time.js) moves at s of its speed and falls at s² of gravity
         // for the step; its speed is given back after it
         if (s !== 1 || rec.scaled) {
@@ -42,6 +56,8 @@ export function stepWorld(engine, deltaMs, allJoints) {
             B.b2Body_SetLinearVelocityXY(rec.id, body.velocity.x * PER_SECOND * s, body.velocity.y * PER_SECOND * s);
             B.b2Body_SetAngularVelocity(rec.id, body.angularVelocity * PER_SECOND * s);
             B.b2Body_SetGravityScale(rec.id, s * s);
+        } else if (kicked) {
+            B.b2Body_SetLinearVelocityXY(rec.id, body.velocity.x * PER_SECOND, body.velocity.y * PER_SECOND);
         }
     }
     if (rebuilds.length > 0) {
@@ -66,6 +82,7 @@ export function stepWorld(engine, deltaMs, allJoints) {
         body.force.x = 0;
         body.force.y = 0;
         body.torque = 0;
+        body._airless = false; // (spared the air for that step only: physics/body-utils.js)
     }
     turnJointEnds();
     readContactEvents();

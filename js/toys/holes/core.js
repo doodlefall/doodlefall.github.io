@@ -119,6 +119,9 @@ export function traitFields(traits) {
 
 const starts = new WeakMap(); // hole -> how it was placed (for Reset Pose and a level's Retry)
 let lost = []; // holes the simulation removed since the scene was made: they come back with Retry
+// hole -> why the simulation last took it ('merged'...). Kept when Rewind brings the hole back: replayed
+// past that moment, it goes again (restoreWellSnapshot)
+const takenBy = new WeakMap();
 
 // Fields that say where a hole stands in the app, not how it is: copying a hole back leaves them alone
 const NOT_STATE = ['levelLocked', 'held'];
@@ -156,6 +159,7 @@ export function removeWell(well, why = 'erased') {
     state.attractors.splice(i, 1);
     if (BY_SIMULATION.includes(why)) {
         well.lost = why;
+        takenBy.set(well, why);
         if (!well.spawned) lost.push(well);
     }
     if (state.grabbedToy === well) state.grabbedToy = null;
@@ -285,7 +289,9 @@ export function wellSnapshot() {
 }
 
 // Back to a snapshot: holes are as they were then; ones the simulation has removed since are back, ones
-// it has made since are gone. A hole the player erased since stays erased, one placed since stays.
+// it has made since are gone. A hole the player erased since stays erased, one placed since stays. One
+// that Rewind brought back after the simulation took it, and that isn't in the snapshot, is taken again:
+// the snapshot is from after that (Replay, or scrubbing forward again past a merger).
 export function restoreWellSnapshot(snap) {
     if (snap.length === 0 && state.attractors.length === 0) return;
     const now = new Set(state.attractors);
@@ -298,7 +304,16 @@ export function restoreWellSnapshot(snap) {
         delete well.lost;
         list.push(well);
     });
-    state.attractors.forEach(well => { if (!then.has(well) && !well.spawned) list.push(well); });
+    state.attractors.forEach(well => {
+        if (then.has(well) || well.spawned) return;
+        const why = takenBy.get(well);
+        if (!why) {
+            list.push(well);
+            return;
+        }
+        well.lost = why;
+        if (!lost.includes(well)) lost.push(well);
+    });
     lost = lost.filter(well => !list.includes(well));
     state.attractors = list;
     run('restored');
