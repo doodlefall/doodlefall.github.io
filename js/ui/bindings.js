@@ -111,7 +111,7 @@ export function initUiBindings() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `gravity-sketch-${Date.now()}.json`;
+        a.download = `doodlefall-${Date.now()}.json`;
         a.click();
         URL.revokeObjectURL(url);
         showToast('Creation Downloaded as JSON!');

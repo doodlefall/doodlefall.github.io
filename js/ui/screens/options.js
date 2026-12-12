@@ -146,7 +146,7 @@ function exportAllData() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gravity-sketch-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `doodlefall-data-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Saved data downloaded');
@@ -164,7 +164,7 @@ function importAllData(file) {
         const data = parsed && parsed.app === 'gravity-sketch' && parsed.data && typeof parsed.data === 'object' ? parsed.data : null;
         const keys = data ? Object.keys(data).filter(k => k.startsWith(DATA_PREFIX) && typeof data[k] === 'string') : [];
         if (keys.length === 0) {
-            showToast('That file is not a Gravity Sketch data export');
+            showToast('That file is not a Doodlefall data export');
             return;
         }
         if (!confirm('Replace the settings, progress and saved sandbox in this browser with the ones in this file?')) return;

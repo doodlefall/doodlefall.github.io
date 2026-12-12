@@ -97,14 +97,14 @@ export function importLevelText(text) {
     try {
         raw = JSON.parse(text);
     } catch (e) {
-        showToast("That file isn't a Gravity Sketch level");
+        showToast("That file isn't a Doodlefall level");
         return null;
     }
     const def = sanitizeLevelDef(raw);
     if (!def) {
         showToast(raw && Array.isArray(raw.bodies)
             ? "That's a sandbox scene, not a level. Load it in the sandbox instead."
-            : "That file isn't a Gravity Sketch level");
+            : "That file isn't a Doodlefall level");
         return null;
     }
     if (!saveLevel(newLevelId(), def)) {

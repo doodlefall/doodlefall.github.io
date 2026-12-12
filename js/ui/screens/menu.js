@@ -20,7 +20,7 @@ export const menuScreen = {
                 <div class="[@media(max-height:520px)]:hidden w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-pink-500 shadow-xl shadow-fuchsia-500/30 flex items-center justify-center">
                     ${icon('sparkles', 'w-8 h-8 text-white')}
                 </div>
-                <h1 class="text-4xl sm:text-5xl [@media(max-height:520px)]:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-white to-pink-200 bg-clip-text text-transparent">Gravity Sketch</h1>
+                <h1 class="text-4xl sm:text-5xl [@media(max-height:520px)]:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-white to-pink-200 bg-clip-text text-transparent">Doodlefall</h1>
                 <p class="text-sm text-zinc-400">Draw it. Drop it. Watch it go.</p>
             </div>
             <nav class="flex flex-col gap-2.5 [@media(max-height:520px)]:gap-1.5 w-full">
