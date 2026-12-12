@@ -10,8 +10,8 @@
 //     await lab.takeBaseline(); await lab.saveBaseline();   ... after a change:   await lab.check();   // []
 // Every scene is built in an emptied world with body ids, Math.random and the physics' own random numbers
 // (physics/random.js) started over, so it repeats to the bit, frames drawn or not. Its lighting event says
-// what is heated, when and how. Times are seconds from the start of the scene; the report gives them from
-// the lighting event ('+s').
+// what is heated, when and how; heatBody(.., 1.5) there is held for a second, as a torch would (light). Times
+// are seconds from the start of the scene; the report gives them from the lighting event ('+s').
 //
 // The measures, sampled every second: for each material how many are in the world, burning, hot (not burning,
 // heat > 0.3) and gone (seen before, not in the world now); per step: when each material first caught, how
@@ -101,7 +101,13 @@ function heap(x, y, cols, rows, size, material) {
 }
 
 const bottomMiddle = (list, cols) => list[Math.floor(cols / 2)];
-const light = b => heatBody(b, 1.5);
+// Lighting: a flame held to it for a second (heatBody at 1.5 every step, as a torch would): a piece buried in a
+// heap lights only from a strong, steady heat (materials.js HOT_LIGHTS)
+const HOLD = 60; // steps
+const light = b => {
+    heatBody(b, 1.5);
+    if (current) current.holds.push([b, current.steps + HOLD]);
+};
 
 // The scenario's pile: coal at the bottom, wood in the middle, rubber on top, 300 pieces each of mixed small
 // shapes (the shape factory's smallest: squares and circles 14-18 px, triangles and stars a little bigger)
@@ -162,6 +168,11 @@ function car(x, y) {
     } finally {
         state.material = material;
     }
+}
+
+// Kindling: a 3x2 heap of 12 px sticks on the floor, its right side at x
+function kindlingAt(x) {
+    return heap(x - 18, FLOOR, 3, 2, 12, 'wood');
 }
 
 // A small wooden fire (a 3x3 heap of 22 px blocks) for the gravity and hole scenes
@@ -394,6 +405,25 @@ export const SCENES = {
             return { events: [{ at: 1, what: 'heatBody(every block of both fires, 1.5)', run: () => [...small, ...big].forEach(light) }], watch };
         }
     },
+    'lone-log': {
+        about: 'a log (160x30) alone on the floor, lit by kindling (a 3x2 heap of 12 px sticks) against its end',
+        build() {
+            const log = box(400, FLOOR - 15, 160, 30, 'wood');
+            const kindling = kindlingAt(320);
+            return { events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(light) }], watch: { log } };
+        }
+    },
+    stack: {
+        about: 'four such logs stacked, lit by the same kindling against the bottom one',
+        build() {
+            const logs = [0, 1, 2, 3].map(i => box(400 + (i % 2) * 12, FLOOR - 15 - i * 30, 160, 30, 'wood'));
+            const kindling = kindlingAt(320);
+            return {
+                events: [{ at: 1, what: 'heatBody(each piece of kindling, 1.5)', run: () => kindling.forEach(light) }],
+                watch: { bottom: logs[0], second: logs[1], top: logs[3] }
+            };
+        }
+    },
     'size-store': {
         about: 'a small (20 px) and a big (80 px) stone block heated to the same heat, a 30 px wooden crate touching each',
         build() {
@@ -447,7 +477,7 @@ function buildNow(name) {
     state.gravityDir = dir;
     setGravityState(true, true);
     if (dir !== 'down') applyGravityDirection(dir, false, true);
-    current = { events: [...(made.events || [])].sort((a, b) => a.at - b.at), watch: made.watch || {}, steps: 0 };
+    current = { events: [...(made.events || [])].sort((a, b) => a.at - b.at), watch: made.watch || {}, steps: 0, holds: [] };
     return current;
 }
 
@@ -468,6 +498,10 @@ function stepOnce() {
     const c = current;
     if (c) {
         while (c.events.length > 0 && c.events[0].at * 60 <= c.steps) c.events.shift().run();
+        if (c.holds.length > 0) {
+            c.holds = c.holds.filter(([, until]) => until > c.steps);
+            c.holds.forEach(([b]) => heatBody(b, 1.5));
+        }
         c.steps++;
     }
     physicsStep();

@@ -33,6 +33,9 @@ import { physicsRandom } from './random.js';
 //     body, by its thickness)
 //   burnTime: seconds of open fire per px of thickness: fire eats inward from the surface, so a thin plank
 //     burns out fast, a thick log slowly        burnHeat: how hot its open fire is
+//   selfThick: px: a piece of it up to this thick keeps burning on its own; a thicker one needs a fire around
+//     it (or touching it) to keep going, or it dies down: a lone log goes out, a stack keeps going
+//   catches: how much faster than other things its surface warms from a fire touching or near it
 //   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
 //   brittle: impact energy that shatters a piece 12 px thick (thicker pieces take more)
 //   explodeImpact: impact energy that sets off a 36 px block of TNT (a bigger block takes more)
@@ -45,18 +48,19 @@ import { physicsRandom } from './random.js';
 export const MATERIALS = {
     wood: {
         tidal: 9,
-        hint: "Light, floats. Thin sticks light fast, thick logs slowly and burn long; wet, it won't burn.",
+        hint: "Light, floats. Thin sticks light fast, thick logs slowly and burn long, but a lone log goes out; wet, it won't burn.",
         label: 'Wood', emoji: '🪵', color: '#b45309', density: 0.4, friction: 0.6, restitution: 0.2,
         conduct: 0.04, specificHeat: 1.7, absorbs: 0.85,
         ignite: 0.3, // lights at about 300 °C
         cook: 2.4, // a 14 px stick lights in about a second in a strong fire, a log in about ten
         burnTime: 1.2, // a 12 px plank burns about 15 s in the open, a 30 px log about 40
         burnHeat: 1, // a wood fire burns at about 1,000 °C
+        selfThick: 22, // sticks and planks burn on their own; a log needs others beside it
         acid: 1, soaks: true
     },
     metal: {
         tidal: 3.5,
-        hint: 'Heavy, sinks. Carries heat and glows; never burns.',
+        hint: 'Heavy, sinks. Heats fast over a fire, carries heat and glows; never burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, specificHeat: 0.5,
         absorbs: 0.6, // bare metal reflects some of it
@@ -71,13 +75,16 @@ export const MATERIALS = {
         cook: 18, // for a long time: a 16 px lump lights in about half a minute in a strong fire
         burnTime: 6, // and glows on for minutes: five times as long as wood
         burnHeat: 1.4, // hotter than wood
+        selfThick: 22, // a big lump on its own goes out: coal burns in a bed
         acid: 1, warmAfterWater: 0.45
     },
     ice: {
         tidal: 15,
         hint: 'Slippery and floats. Melts near heat into water; a hard hit cracks it.',
         label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.45, friction: 0.02, frictionStatic: 0.02,
-        restitution: 0.05, conduct: 0.3, specificHeat: 2.1, absorbs: 0.9, melts: 0.3, acid: 1, brittle: 15
+        restitution: 0.05, conduct: 0.3, specificHeat: 2.1, absorbs: 0.9,
+        melts: 0.05, // (licence: it keeps in a warm room, and melts on anything hot, as on a pan over a fire)
+        acid: 1, brittle: 15
     },
     glass: {
         tidal: 20,
@@ -87,13 +94,15 @@ export const MATERIALS = {
     },
     rubber: {
         tidal: 4.5,
-        hint: 'Very bouncy and grippy. Once hot it catches quickly and burns fast with black smoke.',
+        hint: 'Very bouncy and grippy. Once hot it catches at once and burns hot and fast with black smoke.',
         label: 'Rubber', emoji: '🟣', color: '#db2777', density: 0.9, friction: 1, frictionStatic: 1.2,
         restitution: 0.92, conduct: 0.03, specificHeat: 2.0, absorbs: 1,
         ignite: 0.35, // about 350 °C with a flame near
-        cook: 0.8, // then it catches quickly
-        burnTime: 0.8, // and burns fast
-        burnHeat: 1,
+        cook: 0.15, // then its surface softens and gives off gas: it catches at once
+        catches: 14, // from the rubber burning beside it: a rubber fire runs through a heap
+        burnTime: 0.3, // and burns out fast
+        burnHeat: 1.3, // and hot: a rubber fire burns at about 1,300 °C
+        // (no selfThick: a tyre burns on alone, melting as it goes)
         acid: 1, smoke: '#18181b'
     },
     stone: {
@@ -157,6 +166,29 @@ const BIG_FIRE = 6000; // px² burning: ...this big, a stack of logs
 // Lighting takes time:
 const COOK_FADES = 0.1; // share of its cooking a thing below its lighting point forgets a second
 const BLOCK_THICK = 28; // px: how thick a 40x40 block is (heat.js thicknessOf), the thickness cook is given for
+// ...and air: the gas a hot thing gives off lights only where it meets air, so a piece buried in a pile heats up but
+// cooks slowly, and catches once what lies on it has burnt away. The fire then eats into a pile from its surface
+// instead of all through it at once. How deep a thing lies (depth) is counted through what lies on it: 0 with
+// nothing on it against gravity, else one more than the shallowest thing lying on it.
+const NOTHING_ON = 99; // (depthAt: nothing lies on it)
+const DEPTH_COOKS = 0.5; // each layer deeper than the first under the top halves how fast it cooks (the first still
+// gets air from the sides)...
+const LEAST_COOK = 0.05; // ...down to this share: deep in a pile a thing waits for the fire to come to it
+// But touching a fire, its gas meets the flame: it cooks at least as fast as that fire burns (its strength), so a fire
+// lit deep in a pile creeps on, smouldering, and a fire eats down into a pile a layer at a time. Lava is a full flame.
+const MAX_DEPTH = 8;
+const SIDE_AIR = 0.6; // a thing more open than this gets air from its sides however much lies on it (the bottom log of a
+// stack, its ends open): fully so when nothing but what lies on it covers it
+const HOT_LIGHTS = 1.4; // heated past this (1,400 °C, hotter than any fire), a thing lights however little air it
+// has: the gas it gives off is hot enough to light wherever it meets air
+// Keeping going: a burning thing holds a heat inside (core), from how hot it was when it lit, which goes towards
+// what its fire gives back (feed) over CORE_TIME x (thickness / 28)² seconds (heat soaks into a thick thing
+// slowly). A thing thicker than its material's selfThick gets back from its own fire only by how big the fire
+// around it is (FEED_AREA x (thickness - selfThick)² px² burning for all of it), or what touches it, if that is
+// hotter: another fire, lava. When its core falls below its lighting point the fire dies down. So a lone log lit
+// from kindling goes out, two logs side by side keep each other going, and a beam heated through burns on long.
+const FEED_AREA = 600;
+const CORE_TIME = 20;
 // Across a gap, and up in the plume:
 const RADIANT_EVERY = 3; // ticks between radiant passes
 const RADIANT_TAKE = 0.15; // heat a second a 40x40 block takes up right next to a source, per unit of heat difference
@@ -174,6 +206,14 @@ const LAVA_TAKE = 0.0015; // per tick and drop, the share of the way to lava's h
 const LAVA_FUEL = 4; // ...wood and rubber four times as fast: an insulator's surface heats fast, and lighting goes by the surface
 const LAVA_METAL = 8; // ...metal eight times: it carries the heat in
 const LAVA_STONE = 1; // ...stone and glass as coal: dense rock
+// A good conductor takes up the heat of flames, plumes and hot things near it faster: its surface doesn't stay hot
+// and push the heat back, the heat runs inside. By its conduct over this (but never slower than an insulator): a pan
+// over a fire gets hot in seconds.
+const CONDUCTOR = 0.1;
+// Water and ice:
+const BOILS = 0.1; // water on a thing hotter than this (100 °C) boils away
+const ICE_LATENT = 0.3; // heat (over its melting point) that melts ice through: latent heat 334 J/g at 2.1 J/g·K is
+// about 0.16, slowed for the game
 
 export function materialOf(body) {
     const m = body && body.customMeta && body.customMeta.material;
@@ -268,6 +308,9 @@ function ignite(b, mat) {
         meta.burnLeft = meta.burnTotal;
     }
     meta.cook = 0;
+    // The heat inside it is what it had when it lit: heated through, it burns on; lit at its surface, it needs
+    // its fire to keep it hot (burnFire)
+    meta.core = Math.max(meta.heat || 0, mat.ignite);
     // It starts as strongly as the air around it allows (the fires step eases it from there)
     if (!(meta.fireStrength > 0)) meta.fireStrength = 0.5;
     meta.fireSize = b.area * meta.fireStrength;
@@ -290,6 +333,19 @@ function extinguish(b, mat, smothered = false) {
     meta.wet = mat.soaks && !smothered ? 1 : 0;
     if (smothered) puff(b.position.x, b.bounds.min.y, 6, 'rgba(87, 83, 78, 0.6)');
     else steam(b.position.x, b.bounds.min.y, 8);
+}
+
+// A fire that doesn't get enough heat back dies down by itself: the thing stays warm and charred, and lights
+// again more easily (what it had cooked it keeps in part), from a fire beside it say
+function dieDown(b, mat) {
+    burning.delete(b);
+    const meta = b.customMeta;
+    meta.burning = false;
+    meta.fireStrength = 0;
+    meta.fireSize = 0;
+    meta.cook = 0.5 * cookShare(b, mat);
+    meta.heat = meta.core || mat.ignite;
+    puff(b.position.x, b.bounds.min.y, 4, 'rgba(87, 83, 78, 0.5)');
 }
 
 function lightFuse(b, steps) {
@@ -699,6 +755,7 @@ export function applyBalloonLift(bodies) {
 // the body holds, so a big thing takes longer. Lava lights coal by holding it hot, slowly.
 function touchLava(b, meta, mat, lava) {
     const size = Math.min(1, 1600 / Math.max(400, b.area));
+    feed(b, LAVA_HEAT); // lava keeps a fire on it going, and lights what it touches as a flame would
     if (mat.pops) {
         state.pendingPop.add(b);
     } else if (meta.wet > WET_BLOCKS) {
@@ -743,10 +800,10 @@ function touchWater(b, meta, mat, water) {
     const heat = meta.heat || 0;
     if (mat.brittle && heat >= 0.7) {
         state.pendingShatter.set(b, water.position); // hot glass cracks when water hits it
-    } else if (heat > 0.3) {
+    } else if (heat > BOILS) {
         // A big hot thing takes more water to cool than a small one. The crust of a lava pool has the
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.
-        meta.heat = heat - (meta.crust ? CRUST_COOLS : 0.15 / Math.max(1, heatStoreOf(b, mat)));
+        meta.heat = Math.max(0, heat - (meta.crust ? CRUST_COOLS : 0.15 / Math.max(1, heatStoreOf(b, mat))));
         steam(water.position.x, water.position.y, 2);
         if (meta.crust || physicsRandom() < 0.3) consumeBodies([water], false);
     }
@@ -776,6 +833,9 @@ const slotOf = new Map();
 let coverAt = new Float64Array(1024); // px of its surface that something touches
 let roofAt = new Float64Array(1024); // ...of that, what lies on it against gravity
 let takesAt = new Float64Array(1024); // heat it takes through contact this tick, then the share of it it gets
+let feedAt = new Float64Array(1024); // a burning thing: the heat of the hottest fire or lava touching it (by its size);
+// one not burning: the strength of the strongest fire touching it (lava: more than 1)
+let depthAt = new Float64Array(1024); // how deep it lies: one more than the shallowest thing lying on it
 
 function beginScratch(all) {
     const n = all.length;
@@ -783,12 +843,22 @@ function beginScratch(all) {
         coverAt = new Float64Array(n * 2);
         roofAt = new Float64Array(n * 2);
         takesAt = new Float64Array(n * 2);
+        feedAt = new Float64Array(n * 2);
+        depthAt = new Float64Array(n * 2);
     } else {
         coverAt.fill(0, 0, n);
         roofAt.fill(0, 0, n);
+        feedAt.fill(0, 0, n);
     }
+    depthAt.fill(NOTHING_ON, 0, n);
     slotOf.clear();
     for (let i = 0; i < n; i++) slotOf.set(all[i], i);
+}
+
+// A burning thing touches something this hot, which keeps its fire going (burnFire)
+function feed(b, heat) {
+    const slot = slotOf.get(b);
+    if (slot !== undefined && heat > feedAt[slot]) feedAt[slot] = heat;
 }
 
 const flowFrom = [];
@@ -828,7 +898,8 @@ function applyFlows(all) {
     for (let i = 0; i < takers.length; i++) {
         const slot = takers[i];
         const b = all[slot];
-        const most = CONTACT_CAP * DT * heatStoreOf(b, MATERIALS[b.customMeta.material]);
+        const mat = MATERIALS[b.customMeta.material];
+        const most = CONTACT_CAP * (mat.catches || 1) * DT * heatStoreOf(b, mat);
         takesAt[slot] = takesAt[slot] > most ? most / takesAt[slot] : 1; // now the share of each flow it takes
     }
     for (let i = 0; i < flowHeat.length; i++) {
@@ -870,13 +941,17 @@ function findStaticLinks(all) {
 let upNow = null;
 
 // What touches a body hides that much of its surface from the air (coverAt, px), and what lies on it, against
-// gravity, keeps hot air from rising off it (roofAt)
+// gravity, keeps hot air from rising off it (roofAt); and it lies one deeper than what lies on it (depthAt)
 function cover(b, slot, other, length) {
     coverAt[slot] += length;
     if (!upNow) return;
-    const along = upNow.vertical ? other.position.y - b.position.y : other.position.x - b.position.x;
-    const across = upNow.vertical ? other.position.x - b.position.x : other.position.y - b.position.y;
-    if (along * upNow.up > Math.abs(across)) roofAt[slot] += length;
+    const along = (upNow.vertical ? other.position.y - b.position.y : other.position.x - b.position.x) * upNow.up;
+    const across = Math.abs(upNow.vertical ? other.position.x - b.position.x : other.position.y - b.position.y);
+    if (along > across) roofAt[slot] += length;
+    if (along > 0.5 * across) {
+        const depth = (other.customMeta.depth || 0) + 1; // (as it was last tick)
+        if (depth < depthAt[slot]) depthAt[slot] = depth;
+    }
 }
 
 // How much of a body is open to the air, 0 to 1
@@ -921,7 +996,22 @@ function touchPair(a, b, contact) {
         if (sa === undefined || sb === undefined) return;
         if (matA) cover(a, sa, b, length);
         if (matB) cover(b, sb, a, length);
-        if (matA && matB) conduct(a, ma, matA, b, mb, matB, length, sa, sb);
+        if (matA && matB) {
+            // Two fires touching keep each other going, by how big the other is: two logs side by side do, the
+            // kindling that lit a log doesn't
+            if (ma.burning && mb.burning) {
+                const toA = (mb.heat || 0) * Math.min(1, b.area / a.area);
+                const toB = (ma.heat || 0) * Math.min(1, a.area / b.area);
+                if (toA > feedAt[sa]) feedAt[sa] = toA;
+                if (toB > feedAt[sb]) feedAt[sb] = toB;
+            } else if (ma.burning || mb.burning) {
+                // A flame for it to light from, as strong as that fire burns
+                const slot = ma.burning ? sb : sa;
+                const flame = (ma.burning ? ma : mb).fireStrength || 0;
+                if (flame > feedAt[slot]) feedAt[slot] = flame;
+            }
+            conduct(a, ma, matA, b, mb, matB, length, sa, sb);
+        }
     }
 }
 
@@ -1030,9 +1120,11 @@ function radiate(all) {
         const slot = slotOf.get(t);
         // (what is buried in a pile sees little of the fire, and the hot air goes round it)
         const open = slot === undefined ? 1 : openShare(t, slot);
-        const take = Math.min(0.5, (RADIANT_TAKE * mat.absorbs * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
+        const quick = Math.max(1, mat.conduct / CONDUCTOR); // (a conductor takes the heat in)
+        const take = Math.min(0.5, (RADIANT_TAKE * mat.absorbs * quick * open * open * (sideOf(t) / 40) * DT * RADIANT_EVERY) / heatStoreOf(t, mat));
         const own = meta.heat || 0;
-        meta.heat = Math.min(Math.max(own, radTopAt[i]), 1.5, own + Math.min(take * radAt[i], RADIANT_CAP * DT * RADIANT_EVERY) + take * hotAt[i]);
+        const most = RADIANT_CAP * quick * (mat.catches || 1) * DT * RADIANT_EVERY;
+        meta.heat = Math.min(Math.max(own, radTopAt[i]), 1.5, own + Math.min(take * radAt[i], most) + take * hotAt[i]);
     }
     targets.length = 0; // (nothing kept from tick to tick)
     hotSources.length = 0;
@@ -1042,11 +1134,10 @@ function radiate(all) {
 // (fireStrength, 0 to 1) is how much of it is open to the air, less where something lies on it (hot air can't
 // rise off it) and in zero gravity, and less for a small fire on its own: fires side by side add up
 // (fireAround, the size of the fire it is part of). Its fire's size (fireSize, px²) is its area by that.
+// Returns false when its fire died down for want of heat (dieDown).
 function burnFire(b, meta, mat) {
     const slot = slotOf.get(b);
-    const open = slot === undefined ? 1 : openShare(b, slot);
-    const roofed = slot === undefined ? 0 : Math.min(1, roofAt[slot] / sideOf(b));
-    let air = SMOULDER + (1 - SMOULDER) * open * (1 - (1 - ROOFED) * roofed);
+    let air = airOf(b, slot);
     if (!upNow) air *= ZERO_G_AIR;
     const around = Math.max(fireAround.get(b) || 0, meta.fireSize || 0);
     const target = air * (LONE_FIRE + (1 - LONE_FIRE) * Math.min(1, Math.sqrt(around / BIG_FIRE)));
@@ -1055,7 +1146,25 @@ function burnFire(b, meta, mat) {
     meta.fireSize = b.area * strength;
     meta.heat = mat.burnHeat * (SMOULDER_HEAT + (1 - SMOULDER_HEAT) * strength);
     // (slower where a hole slows time: toys/holes/time.js)
-    meta.burnLeft -= DT * bodyTime(b) * (SLOW_BURN + (1 - SLOW_BURN) * strength);
+    const time = DT * bodyTime(b);
+    meta.burnLeft -= time * (SLOW_BURN + (1 - SLOW_BURN) * strength);
+    // What its fire gives back to it: all of its heat for a thing thin enough to burn on its own, else by how big
+    // the fire around it is; or what touches it, if hotter. The heat inside goes towards that.
+    const thick = thicknessOf(b);
+    let back = meta.heat;
+    if (mat.selfThick && thick > mat.selfThick) back *= Math.min(1, around / (FEED_AREA * (thick - mat.selfThick) ** 2));
+    if (slot !== undefined && feedAt[slot] > back) back = feedAt[slot];
+    const core = meta.core > 0 ? meta.core : meta.heat;
+    meta.core = core + (back - core) * Math.min(1, time / (CORE_TIME * (thick / BLOCK_THICK) ** 2));
+    return meta.core >= mat.ignite;
+}
+
+// How much air a thing gets, 0 to 1: how much of it is open, less where something lies on it (hot air can't rise
+// off it, so no fresh air comes in), never quite none
+function airOf(b, slot) {
+    if (slot === undefined) return 1;
+    const roofed = Math.min(1, roofAt[slot] / sideOf(b));
+    return SMOULDER + (1 - SMOULDER) * openShare(b, slot) * (1 - (1 - ROOFED) * roofed);
 }
 
 export function stepMaterials() {
@@ -1091,9 +1200,13 @@ export function stepMaterials() {
                 burning.delete(b);
                 return;
             }
-            burnFire(b, meta, mat);
+            const going = burnFire(b, meta, mat);
             if (meta.burnLeft <= 0) {
                 done.push(b);
+                return;
+            }
+            if (!going) {
+                dieDown(b, mat);
                 return;
             }
             if (meta.wet > 0) meta.wet = Math.max(0, meta.wet - FIRE_DRIES);
@@ -1119,6 +1232,7 @@ export function stepMaterials() {
             continue;
         }
         if (!meta.material) continue;
+        meta.depth = depthAt[i] === NOTHING_ON ? 0 : Math.min(MAX_DEPTH, depthAt[i]);
         if (meta.smother) meta.smother = 0;
         if (meta.wet > 0 && !burning.has(b)) dry(b, meta);
         const heat = meta.heat || 0;
@@ -1130,24 +1244,29 @@ export function stepMaterials() {
         else if (mat.fuse && heat >= mat.ignite) {
             if (!soaked) lightFuse(b, mat.fuse);
         } else if (mat.ignite && !mat.fuse && !burning.has(b)) {
-            // Lighting takes time: above its lighting point a thing cooks, and lights once it has its share
+            // Lighting takes time: above its lighting point a thing cooks, and lights once it has its share. It
+            // cooks by the air it gets: buried in a pile, slowly.
             if (heat > mat.ignite && !soaked) {
-                meta.cook = (meta.cook || 0) + (heat - mat.ignite) * DT * bodyTime(b);
+                const air = heat >= HOT_LIGHTS || meta.depth <= 1 ? 1
+                    : Math.min(1, Math.max(feedAt[i], LEAST_COOK, DEPTH_COOKS ** (meta.depth - 1), (openShare(b, i) - SIDE_AIR) / (1 - SIDE_AIR)));
+                meta.cook = (meta.cook || 0) + (heat - mat.ignite) * DT * bodyTime(b) * air;
                 if (meta.cook >= cookShare(b, mat)) ignite(b, mat);
             } else if (meta.cook > 0) meta.cook = Math.max(0, meta.cook - COOK_FADES * DT * cookShare(b, mat));
         }
         if (mat.melts) {
             if (heat > mat.melts) {
-                meta.iceMelt = (meta.iceMelt || 0) + (heat - mat.melts) * 0.25;
-                meta.heat = heat * 0.6; // melting soaks up the heat
+                // Melting ice stays at its melting point: the heat it takes goes into melting it
+                meta.iceMelt = (meta.iceMelt || 0) + (heat - mat.melts) / ICE_LATENT;
+                meta.heat = mat.melts;
                 melting.add(b);
             }
             if (meta.iceMelt >= 1) meltIce(b);
         }
-        // Out to the air, by the open surface it has for the heat it holds (the buried still lose some)
+        // Out to the air, by the open surface it has for the heat it holds (the buried still lose some: deep in a
+        // pile, only that, as the pile around keeps the heat in)
         if (!burning.has(b) && meta.heat > 0) {
             const surface = surfaceOf(b);
-            const open = Math.max(BURIED_COOLS, 1 - coverAt[i] / surface);
+            const open = meta.depth >= 2 ? BURIED_COOLS : Math.max(BURIED_COOLS, 1 - coverAt[i] / surface);
             meta.heat *= 1 - Math.min(0.5, (AIR_COOLS * surface * open * DT) / heatStoreOf(b, mat));
         }
     }
@@ -1184,7 +1303,7 @@ export function stepMaterials() {
 }
 
 // ---- Rewind and Retry -------------------------------------------------------------------------------
-// Heat, cooking, fires (how far burnt and how strongly), fuses, melting and wetness at this moment, for every body with a material (static ones too,
+// Heat, cooking, fires (how far burnt, how strongly and the heat inside), fuses, melting and wetness at this moment, for every body with a material (static ones too,
 // so a burnt bridge can come back), and how far each cooling drop of lava has cooled
 export function materialSnapshot() {
     const out = [];
@@ -1197,7 +1316,7 @@ export function materialSnapshot() {
         if (meta.cool > 0 && meta.fluidKind === 'lava') lava.push([b, meta.cool]);
         if (!meta.material) continue;
         out.push([b, meta.heat || 0, burning.has(b) ? 1 : 0, meta.burnLeft || 0, meta.fuse || 0, meta.iceMelt || 0, meta.wet || 0,
-            meta.cook || 0, meta.burnTotal || 0, meta.fireStrength || 0, meta.fireSize || 0]);
+            meta.cook || 0, meta.burnTotal || 0, meta.fireStrength || 0, meta.fireSize || 0, meta.core || 0]);
     }
     return { bodies: out, lava };
 }
@@ -1215,7 +1334,7 @@ export function restoreMaterialSnapshot(snap) {
     }
     snap.lava.forEach(([b, cool]) => { b.customMeta.cool = cool; });
     const revive = [];
-    snap.bodies.forEach(([b, heat, isBurning, burnLeft, fuse, iceMelt, wet, cook, burnTotal, fireStrength, fireSize]) => {
+    snap.bodies.forEach(([b, heat, isBurning, burnLeft, fuse, iceMelt, wet, cook, burnTotal, fireStrength, fireSize, core]) => {
         const meta = b.customMeta;
         if (!inWorld.has(b)) {
             // A static body burnt or melted since then comes back (rewind brings back moving ones itself)
@@ -1230,6 +1349,7 @@ export function restoreMaterialSnapshot(snap) {
         meta.cook = cook;
         meta.fireStrength = fireStrength;
         meta.fireSize = fireSize;
+        meta.core = core || 0;
         meta.burning = !!isBurning;
         meta.fuse = fuse;
         meta.iceMelt = iceMelt;
@@ -1258,6 +1378,7 @@ export function resetMaterialState(bodies) {
         meta.cook = 0;
         meta.fireStrength = 0;
         meta.fireSize = 0;
+        meta.core = 0;
         meta.fuse = 0;
         meta.iceMelt = 0;
         meta.wet = 0;
@@ -1267,5 +1388,5 @@ export function resetMaterialState(bodies) {
 }
 
 // Keys that only matter while the game runs: not saved
-export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'fuse',
+export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
     'iceMelt', 'wet', 'smother', 'cool', 'near'];

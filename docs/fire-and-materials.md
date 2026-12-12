@@ -162,9 +162,13 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   same gap, a small and a big hot stone. Measures: when each material first catches, how many burn over time, the most at once, how
   long it lasts, what is left, ms a step and ms a frame. The materials' random numbers seeded first, so fire
   scenes repeat to the bit.
-- [x] **Stage 1: the fire model** (done 2026-12-12, in `materials.js` and `heat.js`; known gaps: at its peak a
-  third of a pile and a little more burns at once (34–44%), rubber takes longer than 20 s to burn through, and
-  a metal pan over a fire no longer gets hot enough to melt ice): temperature, lighting takes time, air, size (heat given by how much burns,
+- [x] **Stage 1: the fire model** (done 2026-12-12, in `materials.js` and `heat.js`. Then: a piece buried in a pile
+  cooks by the air it gets, so a pile burns from its surface in, at most about 30% at once; a log thicker than 22 px
+  keeps burning only with fire around it, so a lone log goes out and a stack keeps going; rubber catches 14 times
+  as fast from fire beside it and burns at 1,300 °C, through a heap in about 20 s; metal takes up flame heat five
+  times as fast, so ice on a pan over a fire melts and the water boils off. Left for stage 2's tuning: wood in a
+  pile catches at about 10 s, not 20–40; a pile burns through in 4–5 minutes, not 2–3; coal catches across the bed
+  instead of as a front; water poured on a heap doesn't reach a fire smouldering at its bottom): temperature, lighting takes time, air, size (heat given by how much burns,
   heat stored by mass, burn time by thickness), plume, radiant heat by fire size, contact by how much touches. Aim for the pile: lit on top by lava, the rubber burns down through itself in
   10–20 s, the wood catches after 20–40 s, the coal glows from about a minute and burns on for two or three;
   never more than a third of the pile burning at once.

@@ -96,6 +96,7 @@ function serializeBody(b) {
     const changing = RUNTIME_MATERIAL_KEYS.some(k => meta[k] !== undefined);
     RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
     delete meta.chimeLit;
+    delete meta.depth; // (how deep it lies in a heap: materials.js works it out anew every tick)
     if (meta.isHero) {
         const weight = Math.round((b.density / REALISTIC_DENSITY) * 1000) / 1000;
         if (weight !== 1) meta.weight = weight;
