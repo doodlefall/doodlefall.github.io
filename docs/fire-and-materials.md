@@ -231,6 +231,14 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   ash grains as bodies cost 11% of a step in a burning pile's second minute, the remains cap 40 → 10 would save
   2% and sleeping saves nothing; the bodies' own drawing is now most of a frame): a grid for finding what is near
   a fire, measured on the lab's biggest scenes.
+- [x] **The gaps the stages left** (done 2026-12-12): a burning body that shrinks burns, heats and cools as thin as
+  it now is (charred pieces under 24 px don't snap); pieces cut from a burning thing keep its density, grip, bounce,
+  air drag and collision group; gunpowder burns along at about 30 px a second at any brush size (a grain burns by
+  its radius, and only gunpowder's gas lights gunpowder), fire climbs a heap at once and a heap a trail runs into
+  goes up (a heap 1.1 s after it is lit); cooled tar sets after 6 s even while moving, and a drop cool for 20 s that
+  no lump took goes; every drop kind has a name and emoji; the shape tool draws paper down to 4 px; the last flame
+  of a fire dies down after a cleared canvas or another level instead of burning on. Left: spent tar lying hot in a
+  burning pile still stays until the cap of 120; strokes can't be thinner than 6 px.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
   Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune

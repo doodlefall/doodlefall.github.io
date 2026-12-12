@@ -11,7 +11,7 @@ import { WORLD, screenToWorld } from '../core/view.js';
 import { moveGrabbed, recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
-import { MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
+import { MATERIALS, MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
 import { bodiesTouch, centreTaken, coversPoint, insideJelly, jellyEnclosesScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
@@ -113,12 +113,19 @@ function strokeItem(path) {
     return body && { bodies: [body], constraints: [] };
 }
 
-// The shape tool's shape, w x h around c
+// The shape tool's shape, w x h around c: no side under 14 px, but a rectangle of a material drawn in sheets
+// (paper) may be as thin as a sheet of it, if it is 14 px long
+const SHAPE_LEAST = 14;
 function shapeItem(c, w, h, angle) {
-    const body = createPrimitiveShape(
-        state.singleShapeType, c.x, c.y, Math.max(14, w), Math.max(14, h),
-        state.activeStrokeColor, state.singleShapeStatic
-    );
+    const mat = state.material && MATERIALS[state.material];
+    const sheet = state.singleShapeType === 'rectangle' && mat && mat.sheet ? mat.sheet : SHAPE_LEAST;
+    let sw = Math.max(sheet, w);
+    let sh = Math.max(sheet, h);
+    if (Math.max(sw, sh) < SHAPE_LEAST) {
+        if (sw >= sh) sw = SHAPE_LEAST;
+        else sh = SHAPE_LEAST;
+    }
+    const body = createPrimitiveShape(state.singleShapeType, c.x, c.y, sw, sh, state.activeStrokeColor, state.singleShapeStatic);
     if (!body) return null;
     if (angle) {
         Body.rotate(body, angle);

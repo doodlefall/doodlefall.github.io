@@ -16,9 +16,10 @@ const WOOD_STORE = 0.4 * 1.7; // wood's density x specific heat: a 40x40 block o
 // near the heat, no more than this many blocks of wood (it doesn't pass heat on either: materials.js)
 const TERRAIN_STORE = 6;
 
-// A body keeps its shape, so this is worked out once: kept on its customMeta (fireThick) with the body's id
-// (fireThickOf), as a piece broken off it starts with a copy of its meta; a body with no meta, in a WeakMap. (The
-// fire model asks thousands of times a tick in a burning heap: a WeakMap look-up costs more than the sum.)
+// A body keeps its shape (or is scaled as a whole: scaleThickness), so this is worked out once: kept on its
+// customMeta (fireThick) with the body's id (fireThickOf), as a piece broken off it starts with a copy of its meta;
+// a body with no meta, in a WeakMap. (The fire model asks thousands of times a tick in a burning heap: a WeakMap
+// look-up costs more than the sum.)
 const thicknesses = new WeakMap();
 
 // How thick a body is, about: a stroke's own thickness, otherwise its area over its longest span (a 200x12
@@ -53,6 +54,16 @@ export function thicknessOf(b) {
         } else thicknesses.set(b, thick);
     }
     return thick;
+}
+
+// b has been made k times as wide about its middle (burning.js scaleBody: a burning body shrinking, acid eating
+// it, glass melting): its thickness goes with it. (A stroke's own thickness and a circle's radius are scaled with
+// the body.)
+export function scaleThickness(b, k) {
+    const meta = b.customMeta;
+    if (meta) {
+        if (meta.fireThickOf === b.id) meta.fireThick *= k;
+    } else if (thicknesses.has(b)) thicknesses.set(b, thicknesses.get(b) * k);
 }
 
 // Its outline's length, about: a strip as long as its area over its thickness (a 16 px square: 68, its true

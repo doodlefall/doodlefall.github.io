@@ -54,6 +54,7 @@ import { clearSparks, spit, stepSparks } from './sparks.js';
 //   thin: how much faster than its size says it warms from a fire's glow and rising heat (a sheet of paper)
 //   tinder: how readily a spark that lands on it chars the spot it lies on into flame (sparkLands); none: a spark
 //     only warms it a little
+//   sheet: px: the shape tool draws a rectangle of it as thin as this (other things no thinner than 14 px)
 //   acid: how fast acid eats it (0: not at all)        melts: heat above which ice melts
 //   brittle: impact energy that shatters a piece 12 px thick (thicker pieces take more)
 //   explodeImpact: impact energy that sets off a 36 px block of TNT (a bigger block takes more)
@@ -104,6 +105,7 @@ export const MATERIALS = {
         catches: 6, // its thin edge warms at once where a flame touches it
         thin: 12, // a sheet: the heat that reaches its faces warms it through, so a candle's flame lights it
         tinder: 3, // and a spark lights it
+        sheet: 4, // (real paper drawn this big is about 4 or 5 px thick)
         burnTime: 0.3, // a 5 px sheet burns in about 2 s, a thick 14 px stroke in 4 to 6
         burnHeat: 0.9,
         shrinksTo: 0.08, // it curls, blackens and burns almost all away...

@@ -56,11 +56,9 @@ const FEED_KINDS = [
 ];
 const CRATE = 1600; // px² of a 40 x 40 crate: the unit the amount is set in
 const FEED_CRATES_MAX = 60;
-const LIQUID_EMOJI = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋', ash: '🌫️' };
-
 function foodLabel(name) {
     if (MATERIALS[name]) return `${MATERIALS[name].emoji} ${MATERIALS[name].label}`;
-    if (FLUID_TYPES[name]) return `${LIQUID_EMOJI[name] || ''} ${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    if (FLUID_TYPES[name]) return `${FLUID_TYPES[name].emoji} ${FLUID_TYPES[name].label}`;
     return 'Plain things';
 }
 

@@ -101,6 +101,18 @@ function drops(x, y, count, kind, perRow = 16, r = 4.2) {
     return list;
 }
 
+// A heap of drops (or grains): rows of them from (x, y) going up, each row centred on the one below and lying in its
+// gaps (a stack of rows all as wide would be no deeper than a trail the brush pours slowly)
+function mound(x, y, rows, kind, r = 4.2) {
+    const list = [];
+    const gap = r * 2 + 0.6;
+    rows.forEach((n, k) => {
+        for (let i = 0; i < n; i++) list.push(makeFluidDrop(x + ((rows[0] - n) / 2 + i) * gap, y - k * gap * 0.87, kind, r));
+    });
+    worldAdd(list);
+    return list;
+}
+
 // Blocks in a grid, cols x rows, standing on y (the bottom row's underside), centred on x
 function heap(x, y, cols, rows, size, material) {
     const list = [];
@@ -817,11 +829,11 @@ export const SCENES = {
         }
     },
     'powder-trail': {
-        about: 'a trail of gunpowder (2 grains deep, 500 px long) on the floor, ending in a small heap (40 grains) against a '
-            + 'wooden crate (40 px); its left end heated at 1 s',
+        about: 'a trail of gunpowder (2 grains deep, 500 px long) on the floor, ending in a small heap (40 grains piled 7 '
+            + 'deep) against a wooden crate (40 px); its left end heated at 1 s',
         build() {
             const trail = drops(400, FLOOR - 4, 126, 'powder', 63, POWDER_R);
-            drops(898, FLOOR - 4, 40, 'powder', 8, POWDER_R);
+            mound(898, FLOOR - 4, [9, 8, 7, 6, 5, 4, 1], 'powder', POWDER_R);
             const crate = box(985, FLOOR - 20, 40, 40, 'wood');
             return { events: [{ at: 1, what: 'heatBody(the leftmost grain, 1.5)', run: () => light(most(trail, b => -b.position.x)) }], watch: { crate } };
         }

@@ -80,12 +80,10 @@ const holeSource = {
     }
 };
 
-const LIQUIDS = { water: '💧', sand: '⏳', acid: '🧪', lava: '🌋', ash: '🌫️' };
-
 // A meal's material as the player knows it: [emoji, name]
 function foodName(material) {
     if (MATERIALS[material]) return [MATERIALS[material].emoji, MATERIALS[material].label];
-    if (FLUID_TYPES[material]) return [LIQUIDS[material] || '💧', material[0].toUpperCase() + material.slice(1)];
+    if (FLUID_TYPES[material]) return [FLUID_TYPES[material].emoji, FLUID_TYPES[material].label];
     return ['✨', material === 'plain' ? 'Plain' : String(material)];
 }
 

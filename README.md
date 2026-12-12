@@ -362,9 +362,11 @@ ash too: painted ash stays, and a thick layer slows a fire.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns
-along a trail like a fuse; a heap goes up in a flash, and packed into a closed space it bangs. Wet, it won't light.
+along a trail like a fuse, at about 30 px a second whatever the brush size; fire climbs a heap at once, so a heap
+a trail runs into goes up in a flash, and packed into a closed space it bangs. Wet, it won't light.
 Hot rubber softens (it loses its bounce and grips harder); burning, it drips burning tar, which sticks to what it lands
-on, spreads the fire downward, and sets into black lumps as it cools.
+on, spreads the fire downward, and sets into black lumps as it cools. The shape tool draws a paper rectangle as
+thin as 4 px, a sheet.
 
 A big fire throws sparks up its plume. They drift, cool and fall, and one that lands on paper, gunpowder or oil
 lights it; dry kindling and charcoal take a hot one or several; thick logs, coal and rubber barely notice; wet

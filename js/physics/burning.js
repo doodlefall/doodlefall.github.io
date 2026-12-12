@@ -16,12 +16,12 @@ import { playFxNote } from '../audio/audio.js';
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks } from '../toys/common.js';
-import { wakeBody } from './body-utils.js';
+import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { createStrokeRigidBody } from './factories.js';
 import { makeFluidDrop } from './fluids.js';
 import { addKick } from './forces.js';
 import { BREAK_STYLES, attachRough, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, polyArea, rng } from './fracture.js';
-import { DT, thicknessOf } from './heat.js';
+import { DT, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
 
@@ -109,10 +109,11 @@ export function shrinkBurning(b, meta, mat, tick) {
 
 // Makes b k times as wide about its middle: its outline, mass and spin inertia (Body.scale passes them to
 // Box2D), the shape the game draws and saves (a stroke's points and thickness, a shape's size, a broken piece's
-// rough outline), and the spots its joints hold it at. The thickness the fire model goes by (heat.js thicknessOf)
-// stays as it was: a log that has burnt thinner is still a log, its char around a hot core (it goes out alone)
+// rough outline), the spots its joints hold it at, and the thickness the fire model goes by (heat.js
+// thicknessOf): a body burnt thinner burns, heats and cools as thin as it now is
 export function scaleBody(b, k) {
     Body.scale(b, k, k);
+    scaleThickness(b, k);
     const meta = b.customMeta;
     const times = p => ({ x: p.x * k, y: p.y * k });
     if (meta.localPoints) meta.localPoints = meta.localPoints.map(times);
@@ -513,7 +514,8 @@ const PIN_IN = 0.7; // the pins that hold a burning piece to the rest sit this s
 const SNAP_STRENGTH = 14; // the load (mass) a beam holds across its middle is 4 x this x thickness² / length, and
 // less as it chars, by (1 - char)²: a fresh 200x12 plank holds 40 (five stone blocks of 40 px), charred halfway 10
 const SNAP_CHAR = 0.3; // only wood charred this far through snaps under a load...
-const SNAP_ASPECT = 2.5; // ...and only a thing long enough to bend
+const SNAP_ASPECT = 2.5; // ...and only a thing long enough to bend...
+const SNAP_LEAST = 24; // px: ...and no shorter than this (a charred crumb, burnt thin, crumbles away as it burns)
 const SNAP_SLANT = 0.35; // radians: it snaps at a slant, along its grain
 
 // Could b be long enough for a fire front (frontCut)? Only a look at its box: the fire model keeps where heat came
@@ -633,6 +635,7 @@ export function cutAcross(b, span, cutsAt, tilt, rough) {
                 ...pieceMeta(b), ...own, derived: true, wasConsumed: true,
                 frayed: rough ? [i === 0 ? was[0] : true, i + 2 === bounds.length ? was[1] : true] : was
             };
+            madeLike(piece, b);
             carryMotion(b, piece);
             pieces.push(piece);
         }
@@ -665,17 +668,11 @@ export function cutAcross(b, span, cutsAt, tilt, rough) {
         }
         if (mine.length === 0) return null;
         const piece = bodyFromPolys(mine, b);
-        if (meta.material) {
-            applyMaterial(piece, meta.material);
-            piece.customMeta.color = meta.color;
-        } else {
-            Body.setDensity(piece, b.density);
-        }
+        madeLike(piece, b);
         if (rough) {
             attachRough(piece, mine, lines, BREAK_STYLES[meta.material] || BREAK_STYLES.plain, rand, !!meta.rough);
             piece.customMeta.crackFlash = 0;
         }
-        if (b.isStatic) Body.setStatic(piece, true); // (what was fixed stays fixed)
         pieces.push(piece);
     }
     // The pins: where each cut crosses the outline, inset
@@ -700,6 +697,27 @@ export function cutAcross(b, span, cutsAt, tilt, rough) {
         pins.push([{ x: lo.x + (hi.x - lo.x) * k, y: lo.y + (hi.y - lo.y) * k }, { x: hi.x + (lo.x - hi.x) * k, y: hi.y + (lo.y - hi.y) * k }]);
     }
     return { pieces, pins };
+}
+
+// A piece cut from b is made of what b is made of, as b has it now: its density, grip, bounce, air drag, sleep and
+// collision group (its material's, or what the Select tool or rubber's softening made them), and fixed if b is.
+// Its meta (material, colour, heat, wetness: what paper's thin and wetStrength go with) comes with pieceMeta.
+function madeLike(piece, b) {
+    if (!piece.isStatic) {
+        // (a fixed body's own density is put by while it is fixed: Body.setStatic; its material's is the one)
+        const mat = MATERIALS[b.customMeta.material];
+        const own = b._original ? b._original.density : piece.density;
+        Body.setDensity(piece, !b.isStatic ? b.density : mat ? REALISTIC_DENSITY * mat.density : own);
+        recordPoseSnapshot(piece);
+        if (b.isStatic) Body.setStatic(piece, true); // (what was fixed stays fixed)
+    }
+    // (after Body.setStatic, which makes a fixed thing grip fully and not bounce: b's own, as applyMaterial gives them)
+    piece.friction = b.friction;
+    piece.frictionStatic = b.frictionStatic;
+    piece.restitution = b.restitution;
+    piece.frictionAir = b.frictionAir;
+    piece.sleepThreshold = b.sleepThreshold;
+    piece.collisionFilter = { ...b.collisionFilter };
 }
 
 // The pieces take b's place: b's joints move to the piece at their spot (or let go, if none is there), and
@@ -814,10 +832,10 @@ export function snapUnderLoad(b, meta, mat, load, at, consume) {
     if (char < SNAP_CHAR || !(load > 0)) return false;
     // (a beam at least SNAP_ASPECT times as long as it is thick)
     const thick = thicknessOf(b);
-    const span = spanOf(b, meta, thick * SNAP_ASPECT);
+    const span = spanOf(b, meta, Math.max(SNAP_LEAST, thick * SNAP_ASPECT));
     if (!span) return false;
     const length = span.hi - span.lo;
-    if (length < SNAP_ASPECT * span.thick) return false;
+    if (length < SNAP_LEAST || length < SNAP_ASPECT * span.thick) return false;
     const holds = (4 * SNAP_STRENGTH * span.thick * span.thick * (1 - char) * (1 - char)) / length;
     if (load + b.mass / 2 <= holds) return false;
     const s = Math.max(span.lo + span.thick, Math.min(span.hi - span.thick, along(span, at || b.position)));
