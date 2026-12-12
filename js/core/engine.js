@@ -1,5 +1,11 @@
-// Matter.js engine, world and the physical constants everything else is tuned against.
-export const { Engine, Bodies, Body, Composite, Constraint, Events, Vector, Sleeping } = Matter;
+// The physics engine, the world and the physical constants everything else is tuned against. Matter.js runs
+// it unless the address asks for Box2D (?engine=box2d, js/physics/box2d/); either way the game gets Matter's
+// names and Matter's body objects.
+import { box2dAdded, box2dCleared, box2dRemoved, compat, startBox2D } from '../physics/box2d/compat.js';
+import { usingBox2D } from '../physics/box2d/load.js';
+
+export { usingBox2D };
+export const { Engine, Bodies, Body, Composite, Constraint, Events, Vector, Sleeping } = usingBox2D ? compat : Matter;
 
 // Calibrated realistic gravity & solver precision
 export const REALISTIC_GRAVITY_Y = 0.95;
@@ -12,7 +18,7 @@ export const SOLVER_PRECISE = { position: 10, velocity: 8 };
 export const SOLVER_CROWDED = { position: 6, velocity: 4 };
 export const CROWDED_BODY_COUNT = 900;
 
-export const engine = Engine.create({
+export const engine = Matter.Engine.create({
     positionIterations: SOLVER_PRECISE.position,
     velocityIterations: SOLVER_PRECISE.velocity,
     constraintIterations: 4,
@@ -23,6 +29,7 @@ export const engine = Engine.create({
 export const world = engine.world;
 engine.gravity.scale = REALISTIC_GRAVITY_SCALE;
 engine.gravity.y = 0;
+if (usingBox2D) startBox2D(engine);
 
 // ---- Putting things in the world and taking them out ---------------------------------------------------
 // The game does it only through these, so the engine underneath can change, and so it can tell when the
@@ -31,17 +38,20 @@ let worldChanges = 0;
 
 export function worldAdd(things) {
     Composite.add(world, things);
+    if (usingBox2D) box2dAdded(things);
     worldChanges++;
 }
 
 export function worldRemove(things) {
     Composite.remove(world, things);
+    if (usingBox2D) box2dRemoved(things);
     worldChanges++;
 }
 
 // Takes everything out
 export function worldClear() {
     Composite.clear(world, false);
+    if (usingBox2D) box2dCleared();
     worldChanges++;
 }
 

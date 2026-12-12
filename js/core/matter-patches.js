@@ -2,6 +2,7 @@
 // or without them every body ends up in the same place, to the last bit (js/dev/simcheck.js checks that).
 // Most of a step's time goes into Matter once there are hundreds of droplets, and so did all of the memory a
 // step used up, which the browser then had to stop and clear out every few seconds.
+import { usingBox2D } from '../physics/box2d/load.js';
 
 // ---- Finding a pair from its two bodies ----------------------------------------------------------
 // Matter keeps the touching pairs in a table under a text key ('A12B34') and builds that key again for every
@@ -998,6 +999,7 @@ function matterIsAsExpected() {
 export function initMatterPatches() {
     if (!matterIsAsExpected()) return; // a different Matter: it runs as it comes
     installCorners();
+    if (usingBox2D) return; // Box2D moves the bodies: Matter's solver and collisions never run
     installPairBook();
     installCollisionSweep();
     installPairsUpdate();

@@ -83,10 +83,25 @@ The work falls into four groups:
 - **Gravity:** the game's 0.95 × 0.00045 px/ms² is 427.5 px/s².
 - **Force:** the game uses Matter's units (mass·px/ms², applied over one step). One helper converts them.
   Mass and density follow Matter's per-px² density.
-- **Air friction:** Matter's `frictionAir` *f* per step becomes linear damping ≈ −60·ln(1−*f*) per second.
-  Gravity-off's 0.14 becomes about 9.
+- **Air friction:** Matter's `frictionAir` *f* per step becomes linear damping (4·60)·((1−*f*)^(−1/4) − 1) per
+  second, which takes off exactly *f* of the speed over one step of 4 substeps. Gravity-off's 0.14 becomes
+  about 9.
 
 ## The body wrapper
+
+**As built in stage 1:** simpler than planned below. The game's bodies and joints stay Matter objects, made by
+Matter's `Bodies` and `Constraint` and listed in Matter's world, so `Composite.allBodies` and everything that
+reads a body's fields keep working. Matter's solver never runs. `worldAdd` builds a Box2D body or joint for each
+(`body._b2`, `constraint._b2`), `worldRemove` destroys it, and a body that comes back (Rewind, Retry, redo) is
+built again from its Matter object, its joints with it. After each step `step.js` writes every moving body's
+position, angle, velocity, `positionPrev`/`anglePrev`, its parts' vertices, axes and bounds straight back
+into the Matter object, all of them rather than lazily: it costs less than a wasm call per body read later.
+`compat.js` wraps the `Body` setters the game calls (`setPosition`, `setVelocity`, `setStatic`, `setDensity`,
+`scale`…) so they reach Box2D too, and fields the game sets directly (`friction`, `restitution`, `frictionAir`,
+`collisionFilter`, `isSensor`, `isStatic`) are compared with what Box2D has before each step. Native objects
+can come later, once Matter is gone.
+
+The plan as first written:
 
 `js/physics/box2d/body.js`: one JS object per Box2D body, holding its `b2BodyId`.
 
@@ -191,25 +206,77 @@ match the commit before to within the timer's 0.1 ms.
 
 Left on Matter for stage 1 to replace: `Engine.update` in the test benches (forgetting the last scene's
 contacts), and the reads of `Composite.allBodies`/`allConstraints`, which the wrapper's `Composite` keeps.
+Stage 1 did: compat's `Engine.update` steps Box2D, and `worldClear` forgets Box2D's contacts too.
 
-### Stage 1: the Box2D core, behind `?engine=box2d`
+### Stage 1: the Box2D core, behind `?engine=box2d` (done 2026-12-12)
 
-- [ ] **`js/physics/box2d/load.js`:** loads the module and sets length units. `main.js` awaits it before the
-  other `init…()` calls, only when Box2D is chosen.
-- [ ] **`world.js`:**
-  - the world: gravity, 4 substeps, sleep off as now, contact settings
-  - the step: forces in, the time-scale wrap, `b2World_Step`, bulk state out
-  - turning Box2D's events into `collisionStart` (from begin-touch and hit events) and the contacts list
-- [ ] **`body.js`, `shapes.js` and `joints.js`:** as above.
-- [ ] **`compat.js`:** the Matter-named namespace. `engine.js` exports Matter's or this one, depending on the
-  switch.
-- [ ] **Push-apart speed:** set `contactSpeed` so that things drawn overlapping still come apart the way the
-  README promises.
-- [ ] **Joint calibration:** match oscillation for the spring settings in use. That covers springs at 0.035,
-  jelly at 0.05–0.30, car suspension at 0.6, 0.016 and 0.007, the bridge and the trailer brace. Turn the
-  results into a table from stiffness to `hertz`/`dampingRatio`, using a scene in `dev/engines.html`.
-- [ ] **Done when:** drawing, shapes, gravity on/off, the presets, the bench scenes, save/load and undo run
-  without console errors, and bench.js times are at least as good as Matter's.
+- [x] **`js/physics/box2d/load.js`:** loads the module and sets length units (40 px a metre). It awaits the
+  module at its top level, so every module that imports `engine.js` waits for Box2D, and `main.js` needs no
+  change. Without the switch it loads nothing.
+- [x] **`world.js`:** the world: gravity, 4 substeps, sleep off, the friction callback, contact settings, and
+  one static ground body for joints tied to a point in the world. **`step.js`:** gravity and fields changed by
+  the game in, forces in (× 1e6, Matter's px/ms² to px/s²), the time-scale wrap, `b2World_Step`, then each
+  moving body's state read in one call (`b2Body_GetStateInto`) and written back. **`contacts.js`:** begin and
+  end touch events and sensor events keep the list of what touches, for `eachContact`; `depth` and `point`
+  are read from Box2D only when asked. Impacts for `onImpact` come from begin-touch events, with the speeds
+  from before the step, as Matter's `collisionStart` had them.
+- [x] **`body.js` and `joints.js`:** as described under "The body wrapper" (as built). Shapes live in
+  `body.js`: a circle is a true circle; a polygon of up to 8 corners is one hull, a bigger one a fan of hulls;
+  slivers the hull rejects are dropped. Rotational inertia is Box2D's own (decision 1). Joints: a stiff one of
+  length 0 is a revolute joint, any other a distance joint, with a spring when its stiffness is under 0.5.
+  The car's axle is still a distance spring here; wheel joints are stage 2.
+- [x] **`compat.js`:** the Matter-named namespace. `engine.js` exports Matter's or this one, depending on the
+  switch, and `worldAdd`/`worldRemove`/`worldClear` pass the change on to Box2D. `matter-patches.js` leaves
+  Matter's solver alone under Box2D.
+- [x] **Push-apart speed:** contacts at 60 Hz (the most Box2D takes at 4 substeps), damping ratio 5, push-out
+  speed up to 400 px/s, instead of Box2D's 30 Hz, 10 and 120 px/s. Steps until things drawn overlapping are
+  apart (a contact deeper than 1.5 px is left):
+
+  | Drawn | Matter | Box2D's own settings | Ours |
+  |---|---|---|---|
+  | Two 80 px squares, half over each other | 1 | 27 | 15 |
+  | Five 50 px circles drawn into one another | 5 | 43 | 14 |
+  | A 40 px square entirely inside a 120 px one | 1 | never | never |
+
+  Higher push-out speeds changed nothing: the contact's stiffness sets the pace. A pool of 1,000 drops settles
+  as still with these as with Box2D's own. **Not solved:** a shape drawn entirely inside another stays there,
+  as Box2D only pushes apart along the edge nearest to the overlap. Matter pushed it out within a step. Worth a
+  look in stage 2: separate such pairs when they are drawn, or accept it.
+- [x] **Joint calibration:** a table in `joints.js` from Matter's stiffness and damping to `hertz` and
+  `dampingRatio`, covering stiffness 0.005–0.3 and damping 0–0.1 (between rows by the logarithm of the
+  stiffness). Measured with a ball on a joint 80 px long, stretched 20 px and let go, no gravity: Matter's path
+  over 90 steps, then the Box2D spring whose path comes closest. The game's springs (car suspension 0.007 and
+  0.016, joints 0.02 and 0.035, jelly 0.05–0.30, damping 0.02–0.08) now follow Matter's paths within 0.05 px on
+  average. Matter's joints lose speed even at damping 0, so none of them is undamped here either. From 0.3 up
+  Matter pulls back within a step; Box2D gets 52.8 Hz, near its limit.
+- [x] **Done when:** drawing, shapes, gravity on/off, the 13 presets, the bench scenes, save/load, undo and
+  redo, Rewind and the grab tool run without console errors, and every scene of the simcheck and holelab
+  baselines and all 100 levels load and step. bench.js medians of one physics step:
+
+  | Scene | Matter | Box2D |
+  |---|---|---|
+  | pool | 0.68 ms | 0.40 ms |
+  | deepPool | 2.51 ms | 1.20 ms |
+  | threeKinds | 1.78 ms | 1.00 ms |
+
+  Matter's path is unchanged: every simcheck, holelab and level fingerprint matches the baselines.
+
+Found on the way:
+
+- **The binding's struct fields are references.** Reading a field that holds a struct (`def.base`,
+  `shapeDef.material`, `shapeDef.filter`, `manifold.normal`, `point.anchorA`) gives a view into the parent
+  object: deleting it frees memory inside the parent and corrupts the heap ("memory access out of bounds" a
+  few calls later). Only objects from `new`, from `b2Default…Def()` and other function results are deleted.
+  `world.js` says so at the top.
+- **Distance joints can't be 0 long:** Box2D refuses them (and logs "invalid input"), so a soft joint of
+  length 0 gets 0.01 px.
+- **The friction callback works:** a box of ice on a 1:10 slope slides 41 px in 2 s with the lower of the two
+  frictions, 0.2 px with Box2D's √(a·b).
+- **`crushCrumbs` in `fracture.js`** checked each contact's depth first, which under Box2D is a call into
+  the engine per contact and made a pool of drops slower than Matter. It now checks the bodies first; the
+  same result under Matter.
+- **Rotation is written back from Box2D's sine and cosine** as a change since the last step, so the angle
+  keeps counting past ±π as Matter's did.
 
 ### Stage 2: the sandbox features
 

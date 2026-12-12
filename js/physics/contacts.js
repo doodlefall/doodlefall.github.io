@@ -1,7 +1,8 @@
 // The things touching just now, and how hard things hit as they meet. This is the one place that reads
-// them from the physics engine (Matter's pairs for now), so the rest of the game doesn't depend on how an
-// engine keeps them.
-import { Events, engine } from '../core/engine.js';
+// them from the physics engine (Matter's pairs, or Box2D's events: box2d/contacts.js), so the rest of the
+// game doesn't depend on how an engine keeps them.
+import { Events, engine, usingBox2D } from '../core/engine.js';
+import { eachBox2DContact, onBox2DImpact } from './box2d/contacts.js';
 
 // One record, reused for every pair: read it during the call, don't keep it
 const contact = { depth: 0, point: null, sensor: false };
@@ -11,6 +12,10 @@ const contact = { depth: 0, point: null, sensor: false };
 // contact.sensor: one of them only senses, and lets the other through. The order is the engine's, the
 // same on every run.
 export function eachContact(fn) {
+    if (usingBox2D) {
+        eachBox2DContact(fn);
+        return;
+    }
     const pairs = engine.pairs.list;
     for (let i = 0; i < pairs.length; i++) {
         const pair = pairs[i];
@@ -37,6 +42,10 @@ const impact = { point: null, speed: 0, approach: 0, mass: 0, speedA: 0, speedB:
 // Under Matter, speed and mass are those of the part of a body that hit. Matter never updates a part's
 // velocity, so a stroke counts as standing still in speed: kept as it is, so the game plays as it did.
 export function onImpact(fn) {
+    if (usingBox2D) {
+        onBox2DImpact(fn);
+        return;
+    }
     Events.on(engine, 'collisionStart', event => {
         const pairs = event.pairs;
         for (let i = 0; i < pairs.length; i++) {

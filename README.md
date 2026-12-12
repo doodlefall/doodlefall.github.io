@@ -27,7 +27,12 @@ campaign's levels (see Editing the campaign's levels). There is no build step. M
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   (`body-utils.js`). `geometry.js` holds sums on outlines.
-- `vendor/box2d3-wasm/`: Box2D v3 as WebAssembly, for the port; nothing in the game loads it yet.
+- `js/physics/box2d/`: the move to Box2D v3 (`docs/box2d-port.md`), in progress. With `?engine=box2d` in the
+  address, Box2D moves everything and Matter only builds the bodies and keeps the list of what is in the world;
+  without it nothing here loads. `compat.js` is what `engine.js` hands out in Matter's place, `body.js` and
+  `joints.js` build a Box2D body or joint for each of the game's, `step.js` steps the world and writes where
+  everything went back into the game's bodies, `contacts.js` turns Box2D's events into the game's contacts and
+  impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving) and terrain (`js/tools/terrain.js`).

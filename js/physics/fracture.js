@@ -468,9 +468,12 @@ export function crushCrumbs() {
     if (state.stepCounter % 2 !== 0) return;
     let crushed = null;
     eachContact((a, b, contact) => {
-        if (contact.sensor || contact.depth < CRUSH_DEPTH) return;
-        if (isCrushedBy(a, b)) (crushed || (crushed = new Set())).add(a);
-        if (isCrushedBy(b, a)) (crushed || (crushed = new Set())).add(b);
+        // The depth last: under Box2D reading it is a call into the engine for each contact
+        const crushA = isCrushedBy(a, b);
+        const crushB = isCrushedBy(b, a);
+        if ((!crushA && !crushB) || contact.sensor || contact.depth < CRUSH_DEPTH) return;
+        if (crushA) (crushed || (crushed = new Set())).add(a);
+        if (crushB) (crushed || (crushed = new Set())).add(b);
     });
     if (!crushed) return;
     crushed.forEach(s => {
