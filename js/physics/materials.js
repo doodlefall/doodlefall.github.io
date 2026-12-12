@@ -66,7 +66,8 @@ import { clearSparks, quenchShock, solidTick, spit, stepSolids, wetBlow } from '
 //   shock: heat above which water hitting it cracks it (thermal shock)    spits: it pops and throws sparks as it burns
 // What burning does to it (burning.js):
 //   shrinksTo: the share of its area left when its fire has burnt all of it: it shrinks as it burns
-//   leaves: what is left of it then: 'charcoal' (a few glowing embers) or 'lump' (a black lump); else only ash
+//   leaves: what is left of it then: 'charcoal' (a few glowing embers), 'tar' (burning tar: fuels.js) or 'lump' (a
+//   black lump); else only ash
 //   ash: ash it leaves by the area that burns (1: a grain per 400 px²)     crumbles: it breaks up as it burns
 //   tidal: how far out a black hole tears it apart: closer than tidal x sqrt(size x strength) px (toys/wells.js)
 // Impact energy is 1/2 x mass x speed², with the speed along the contact (materialImpact): the golden ball
@@ -170,7 +171,7 @@ export const MATERIALS = {
     },
     rubber: {
         tidal: 4.5,
-        hint: 'Very bouncy and grippy. Once hot it catches at once and burns hot and fast with black smoke.',
+        hint: 'Very bouncy and grippy. Hot, it goes soft and loses its bounce; then it catches at once, burns hot with black smoke and melts into burning tar that drips onto what is below.',
         label: 'Rubber', emoji: '🟣', color: '#db2777', density: 0.9, friction: 1, frictionStatic: 1.2,
         restitution: 0.92, conduct: 0.03, absorbs: 1,
         specificHeat: 1, // (really about 2, as wood: but only its skin has to warm to give off gas, so it warms as
@@ -184,8 +185,8 @@ export const MATERIALS = {
         // the rubber on it has burnt away
         burnHeat: 1.3, // and hot: a rubber fire burns at about 1,300 °C
         // (no selfThick: a tyre burns on alone, melting as it goes)
-        shrinksTo: 0.2, // it melts and burns away to a fifth of itself...
-        leaves: 'lump', // ...a black lump of char (stage 3: dripping tar)
+        shrinksTo: 0.2, // it melts and burns away to a fifth of itself, dripping burning tar as it goes (fuels.js)...
+        leaves: 'tar', // ...and what is left melts into tar too, which sets into a black lump as it cools
         ash: 0.5,
         acid: 1, smoke: '#18181b'
     },
@@ -832,11 +833,61 @@ export function processMaterialEvents() {
 // What a blast does to materials within its reach: falloff is 1 at the centre, 0 at the edge
 export function blastHits(b, falloff, heat, pt) {
     const mat = materialOf(b);
-    if (!mat) return;
+    if (!mat) {
+        if (fuel && b.customMeta && b.customMeta.fuel) fuel.blast(b, falloff, heat); // a blast lights gunpowder
+        return;
+    }
     if (mat.fuse) lightFuse(b, CHAIN_FUSE);
     if (falloff > 0.15 && breakable(b.customMeta, mat)) state.pendingShatter.set(b, pt);
     if (mat.pops) state.pendingPop.add(b);
     if (heat > 0 && (mat.ignite || mat.melts)) addHeat(b, heat * falloff);
+}
+
+// ---- Drops of fuel (physics/fuels.js) ------------------------------------------------------------------
+// fuels.js sets these, so the two modules don't import each other: touch(a, b, contact) for two things touching
+// where one is a drop of fuel; step(all, tick, up) once a tick; fires(), the burning drops (a Set); blast(drop,
+// falloff, heat); snapshot(), restore(snap, all) and reset(bodies) for Rewind and Retry
+let fuel = null;
+
+export function setFuelHooks(hooks) {
+    fuel = hooks;
+}
+
+// The burning drops of fuel (render/fire.js draws them)
+const NO_DROPS = new Set();
+export function burningDrops() {
+    return fuel ? fuel.fires() : NO_DROPS;
+}
+
+// A burning drop of fuel touching b, in a tick's touchPair: a small flame on it, as a fire touching it would be.
+// It keeps b's own fire going (by how big the drop is next to b), and, b not burning, warms it through the flame
+// (capped with what else warms it: applyFlows) and is where b would light from. heat: how hot the drop burns;
+// strength: how strongly (0 to 1). wets: a burning liquid, lying on b: it burns on its surface, so it heats b as well
+// from above as from below.
+export function flameOn(b, drop, heat, strength, wets = false) {
+    const slot = slotOf(b);
+    const meta = b.customMeta;
+    const mat = meta.material ? MATERIALS[meta.material] : null;
+    if (slot === undefined || !mat) return;
+    if (burning.has(b)) {
+        const back = heat * Math.min(1, drop.area / b.area);
+        if (back > feedAt[slot]) feedAt[slot] = back;
+        return;
+    }
+    const down = !wets && under(b, drop) ? FLAME_DOWN : 1;
+    if (strength * down > feedAt[slot]) feedAt[slot] = strength * down;
+    source(slot, heat, drop.position.x, drop.position.y);
+    const own = meta.heat || 0;
+    if (heat <= own) return;
+    const q = (heat - own) * Math.min(FLAME_HEAT * strength * touchLength(b, drop) * DT, heatStoreOf(b, mat)) * down;
+    if (!(takesAt[slot] > 0)) {
+        takesAt[slot] = 0;
+        takers.push(slot);
+    }
+    takesAt[slot] += q;
+    flowFrom.push(drop);
+    flowTo.push(slot);
+    flowHeat.push(q);
 }
 
 // ---- The materials step ----------------------------------------------------------------------------
@@ -1074,7 +1125,7 @@ function applyFlows(all) {
         const q = flowHeat[i] * takesAt[flowTo[i]];
         const mc = cold.customMeta;
         mc.heat = (mc.heat || 0) + q / heatStoreOf(cold, MATERIALS[mc.material]);
-        if (!burning.has(hot)) {
+        if (!burning.has(hot) && hot.customMeta.material) {
             const mh = hot.customMeta;
             mh.heat = Math.max(0, (mh.heat || 0) - q / heatStoreOf(hot, MATERIALS[mh.material]));
         }
@@ -1171,6 +1222,10 @@ function touchPair(a, b, contact) {
     const matB = mb.material ? MATERIALS[mb.material] : null;
     const fa = ma.fluidKind;
     const fb = mb.fluidKind;
+    if (fuel && (ma.fuel || mb.fuel)) {
+        fuel.touch(a, b, contact); // a drop of oil, tar or gunpowder (fuels.js)
+        return;
+    }
     if (!matA && !matB) {
         if (fa === 'lava' && fb === 'lava') {
             // Drops of lava keep each other hot (coolLava)
@@ -1256,7 +1311,9 @@ function radiate(all) {
         if ((meta.heat || 0) >= HOT_GLOWS && !meta.terrain) hotSources.push(b);
         targets.push(b);
     }
-    const fires = burning.size > 0 ? gatherFires(burning, fireAround) : null;
+    const drops = fuel ? fuel.fires() : null; // (burning drops of fuel are part of the fires: fuels.js)
+    const fires = burning.size > 0 || (drops && drops.size > 0)
+        ? gatherFires(drops && drops.size > 0 ? [...burning, ...drops] : burning, fireAround) : null;
     if (!fires) {
         fireAround.clear();
         forgetFires();
@@ -1432,6 +1489,7 @@ export function stepMaterials() {
     eachContact(touchPair);
     applyFlows(all);
     if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
+    if (fuel) fuel.step(all, tickNow, upNow); // drops of fuel, and rubber softening and dripping tar (fuels.js)
 
     // Fires: burn by the air they get, and go out when there is nothing left
     if (burning.size > 0) {
@@ -1478,6 +1536,7 @@ export function stepMaterials() {
         if (tickNow % JOINTS_EVERY === 0) releaseBurntJoints();
         smokeFrom(burning, upNow); // (physics/gas.js)
     }
+    if (fuel && fuel.fires().size > 0) smokeFrom(fuel.fires(), upNow); // (burning drops of fuel smoke too)
 
     // Thresholds: whatever has cooked long enough catches fire; whatever got hot enough lights its fuse, melts
     // or pops. Wet things dry first, things cool to the air, and lava on its own cools.
@@ -1639,7 +1698,7 @@ export function materialSnapshot() {
     }
     // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
     // glass have melted)
-    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all) };
+    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null };
 }
 
 export function restoreMaterialSnapshot(snap) {
@@ -1701,6 +1760,7 @@ export function restoreMaterialSnapshot(snap) {
     });
     if (revive.length > 0) worldAdd(revive);
     if (snap.glass) restoreGlassSnapshot(snap.glass, all);
+    if (fuel) fuel.restore(snap.fuel, Composite.allBodies(world));
 }
 
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)
@@ -1738,6 +1798,7 @@ export function resetMaterialState(bodies) {
     });
     resetGlass(bodies);
     forgetLetGo();
+    if (fuel) fuel.reset(bodies);
 }
 
 // Keys that only matter while the game runs: not saved
@@ -1745,3 +1806,5 @@ export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal'
     'iceMelt', 'wet', 'smother', 'cool', 'near', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
+// (fuels.js: drops of fuel, and rubber softening and dripping tar)
+RUNTIME_MATERIAL_KEYS.push('hot', 'flame', 'doused', 'spent', 'flare', 'set', 'softFrom', 'tarDue', 'tarFrom');

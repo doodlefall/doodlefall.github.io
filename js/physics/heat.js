@@ -311,6 +311,11 @@ export function gatherFires(burning, around) {
     return cellList;
 }
 
+// The cells gatherFires found last (none once there are no fires): fires warm drops of fuel by them (fuels.js)
+export function lastFireCells() {
+    return cellList;
+}
+
 // No fires any more: plumeAt finds none
 export function forgetFires() {
     fireCells.clear();

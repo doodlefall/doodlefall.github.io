@@ -108,13 +108,14 @@ function serializeBody(b) {
     const hull = hullOf(b, meta);
     if (hull) meta.hull = hull;
     if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
+    const [restitution, friction] = (b.customMeta && b.customMeta.softFrom) || [b.restitution, b.friction]; // (hot rubber: as it was)
     return {
         x: Math.round(b.position.x * 10) / 10,
         y: Math.round(b.position.y * 10) / 10,
         angle: Math.round(b.angle * 1000) / 1000,
         isStatic: b.isStatic,
-        restitution: b.restitution,
-        friction: b.friction,
+        restitution,
+        friction,
         group: b.collisionFilter.group,
         circleRadius: b.circleRadius || null,
         ...(changing ? {} : exactProps(b, meta)),

@@ -385,7 +385,7 @@ function makeEmbers(b, meta) {
     return made;
 }
 
-// Rubber that has burnt away leaves a black lump of what is left of it (stage 3 turns it into dripping tar)
+// Rubber that has burnt away leaves a black lump of what is left of it, where there is no room for more tar
 function makeLump(b) {
     if (b.isStatic || b.area < LUMP_MIN || roomForRemains() <= REMAINS_CAP * LUMP_ROOM) return 0;
     const lump = b.circleRadius
@@ -402,11 +402,18 @@ function makeLump(b) {
     return lump.area;
 }
 
-// A burning body whose fire has burnt all of it: what it leaves (embers, a lump, ash). The caller takes it away.
+// Rubber melts into tar (physics/fuels.js sets it: (body) => the area that melted, 0 for none)
+let melter = null;
+export function setMelter(fn) {
+    melter = fn;
+}
+
+// A burning body whose fire has burnt all of it: what it leaves (embers, tar or a lump, ash). The caller takes it away.
 export function burnOut(b, mat) {
     const meta = b.customMeta;
     let kept = 0;
     if (mat.leaves === 'charcoal') kept = makeEmbers(b, meta);
+    else if (mat.leaves === 'tar') kept = (melter && melter(b)) || makeLump(b); // (no room for more tar: a lump)
     else if (mat.leaves === 'lump') kept = makeLump(b);
     oweAsh(b, meta, mat, b.area - kept, true);
 }

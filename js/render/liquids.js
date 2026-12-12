@@ -214,13 +214,16 @@ function drawExtras(list, look) {
     if (look.bubbles || look.embers) drawSparkles(list, look);
 }
 
-// Sand and ash: each grain shows as a fleck, lighter or darker, that moves with it
+// Sand and ash: each grain shows as a fleck, lighter or darker, that moves with it (a wet grain of gunpowder in
+// the look's wetGrain colour)
 function drawGrains(list, look) {
-    const shades = look.grains;
+    const shades = look.wetGrain ? [...look.grains, look.wetGrain] : look.grains;
+    const wet = look.wetGrain ? b => b.customMeta.wet > 0.15 : () => false;
+    const n = look.grains.length;
     shades.forEach((color, k) => {
         ctx.beginPath();
         for (const b of list) {
-            if (b.id % shades.length !== k) continue;
+            if (wet(b) ? k !== n : b.id % n !== k) continue;
             const r = b.circleRadius * 0.42 * (look.fades ? b.customMeta.fade ?? 1 : 1);
             if (r <= 0.05) continue;
             ctx.moveTo(b.position.x + r, b.position.y);

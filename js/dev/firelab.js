@@ -34,7 +34,8 @@ import { physicsStep } from '../loop.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { makeFluidDrop } from '../physics/fluids.js';
 import { gasStats, gasTotals } from '../physics/gas.js';
-import { MATERIALS, applyMaterial, burningBodies, heatBody } from '../physics/materials.js';
+import { burningDropCounts } from '../physics/fuels.js';
+import { MATERIALS, applyMaterial, burningBodies, burningDrops, heatBody } from '../physics/materials.js';
 import { seedPhysicsRandom } from '../physics/random.js';
 import { menuDemoRunning, startMenuDemo, stopMenuDemo } from '../scene/demo.js';
 import { clearCanvas } from '../scene/editing.js';
@@ -772,6 +773,114 @@ export const SCENES = {
                 watch: { across, flat }
             };
         }
+    },
+
+    // ---- fuels (physics/fuels.js): oil, gunpowder, rubber dripping tar ----
+    'oil-slick': {
+        about: 'a pond (360 water drops between a stone wall and a low stone bank 400 px apart) with 90 drops of oil poured '
+            + 'on it, some running onto the bank; at 2 s its leftmost drop of oil heated; a wooden crate (30 px) on the bank',
+        build() {
+            box(590, FLOOR - 60, 20, 120, 'stone', true);
+            box(1040, FLOOR - 39, 80, 78, 'stone', true);
+            drops(605, FLOOR - 5, 360, 'water', 44);
+            const oil = drops(605, FLOOR - 100, 90, 'oil', 44);
+            const crate = box(1030, FLOOR - 93, 30, 30, 'wood');
+            return { events: [{ at: 2, what: 'heatBody(the leftmost drop of oil, 1.5)', run: () => light(most(oil, b => -b.position.x)) }], watch: { crate } };
+        }
+    },
+    'oil-water': {
+        about: 'a pan of oil: 120 drops of oil between two stone walls 200 px apart, its top left drop heated at 1 s; 60 '
+            + 'drops of water poured on it at 6 s',
+        build() {
+            const oil = oilPan();
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(the top left drop of oil, 1.5)', run: () => light(most(oil, b => -b.position.x - b.position.y)) },
+                    { at: 6, what: '60 water drops let go 150 px above the oil', run: () => drops(760, FLOOR - 200, 60, 'water', 10) }
+                ]
+            };
+        }
+    },
+    'oil-sand': {
+        about: 'the same pan of oil, lit the same way; 150 grains of sand poured on it at 6 s',
+        build() {
+            const oil = oilPan();
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(the top left drop of oil, 1.5)', run: () => light(most(oil, b => -b.position.x - b.position.y)) },
+                    { at: 6, what: '150 sand grains let go 150 px above the oil', run: () => drops(735, FLOOR - 200, 150, 'sand', 18, 3.6) }
+                ]
+            };
+        }
+    },
+    'powder-trail': {
+        about: 'a trail of gunpowder (2 grains deep, 500 px long) on the floor, ending in a small heap (40 grains) against a '
+            + 'wooden crate (40 px); its left end heated at 1 s',
+        build() {
+            const trail = drops(400, FLOOR - 4, 126, 'powder', 63, POWDER_R);
+            drops(898, FLOOR - 4, 40, 'powder', 8, POWDER_R);
+            const crate = box(985, FLOOR - 20, 40, 40, 'wood');
+            return { events: [{ at: 1, what: 'heatBody(the leftmost grain, 1.5)', run: () => light(most(trail, b => -b.position.x)) }], watch: { crate } };
+        }
+    },
+    'powder-heap': {
+        about: 'a heap of 240 grains of gunpowder on the floor, a wooden crate (30 px) 30 px from each side; its foot heated at 2 s',
+        build() {
+            const heap0 = drops(706, FLOOR - 4, 240, 'powder', 24, POWDER_R);
+            const watch = { left: box(661, FLOOR - 15, 30, 30, 'wood'), right: box(939, FLOOR - 15, 30, 30, 'wood') };
+            return { events: [{ at: 2, what: 'heatBody(the lowest leftmost grain, 1.5)', run: () => light(most(heap0, b => b.position.y - b.position.x)) }], watch };
+        }
+    },
+    'powder-box': {
+        about: 'a closed wooden box (walls 10x100, a lid 130x10) packed with 150 grains of gunpowder, a stone block (30 px) '
+            + 'on the lid; a grain in the middle heated at 2 s',
+        build() {
+            box(740, FLOOR - 50, 10, 100, 'wood');
+            box(860, FLOOR - 50, 10, 100, 'wood');
+            const lid = box(800, FLOOR - 105, 130, 10, 'wood');
+            const stone = box(800, FLOOR - 125, 30, 30, 'stone');
+            const powder = drops(751, FLOOR - 4, 150, 'powder', 13, POWDER_R);
+            return {
+                events: [{ at: 2, what: 'heatBody(the grain nearest the middle of the powder, 1.5)', run: () => light(nearest(powder, 800, FLOOR - 45)) }],
+                watch: { lid, stone }
+            };
+        }
+    },
+    'powder-wet': {
+        about: 'a heap of 120 grains of gunpowder, 80 water drops poured on it at 0.5 s; at 4 s a grain on top of it heated for a second',
+        build() {
+            const powder = drops(740, FLOOR - 4, 120, 'powder', 16, POWDER_R);
+            return {
+                events: [
+                    { at: 0.5, what: '80 water drops let go 60 px above the heap', run: () => drops(740, FLOOR - 120, 80, 'water', 16) },
+                    { at: 4, what: 'heatBody(the highest grain, 1.5)', run: () => light(most(powder, b => -b.position.y)) }
+                ]
+            };
+        }
+    },
+    'tyre-tar': {
+        about: 'a rubber tyre (68 px) on a grill of two fixed metal bars 15 px over a 4x2 wood fire: it softens, burns and drips tar',
+        build() {
+            const fire = heap(800, FLOOR, 4, 2, 20, 'wood');
+            box(780, FLOOR - 55, 8, 8, 'metal', true);
+            box(820, FLOOR - 55, 8, 8, 'metal', true);
+            const tyre = shape('circle', 800, FLOOR - 89, 68, 68, 'rubber');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { tyre } };
+        }
+    },
+    'tar-wood': {
+        about: 'a wooden plank (140x12) on two stone blocks; 36 drops of tar, heated, let fall on it from 100 px above in three '
+            + 'pours of a row of 12 at 1, 2 and 3 s',
+        build() {
+            box(740, FLOOR - 15, 30, 30, 'stone');
+            box(860, FLOOR - 15, 30, 30, 'stone');
+            const plank = box(800, FLOOR - 36, 140, 12, 'wood');
+            const pour = at => ({
+                at, what: 'a row of 12 drops of tar let go 100 px above the plank, each lit',
+                run: () => drops(760, FLOOR - 150, 12, 'tar', 12, 3.4).forEach(d => light(d))
+            });
+            return { events: [pour(1), pour(2), pour(3)], watch: { plank } };
+        }
     }
 };
 
@@ -788,6 +897,26 @@ function lavaPool() {
     box(640, FLOOR - 54, 12, 108, null, true);
     box(960, FLOOR - 54, 12, 108, null, true);
     drops(652, FLOOR - 5, 160, 'lava', 34);
+}
+
+// ---- For the fuel scenes ---------------------------------------------------------------------------------
+const POWDER_R = 14 * 0.26; // a grain of gunpowder as the brush pours it at its size 14
+
+// The body of list with the most of key(b)
+function most(list, key) {
+    return list.reduce((best, b) => (key(b) > key(best) ? b : best), list[0]);
+}
+
+// The body of list nearest (x, y)
+function nearest(list, x, y) {
+    return most(list, b => -Math.hypot(b.position.x - x, b.position.y - y));
+}
+
+// A pan of oil: 120 drops between two stone walls 200 px apart
+function oilPan() {
+    box(690, FLOOR - 40, 20, 80, 'stone', true);
+    box(910, FLOOR - 40, 20, 80, 'stone', true);
+    return drops(706, FLOOR - 5, 120, 'oil', 20);
 }
 
 // The scene names; 'tuz' only where dev/lab/fire-tuz.json is (dev/lab is kept per machine)
@@ -943,6 +1072,7 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
     const watched = Object.entries(made.watch).map(([label, b]) => ({ label, b, max: 0, hotUntil: null, lit: null, out: null, gone: null }));
     const steps = Math.round(seconds * 60);
     const burning = burningBodies();
+    const litDrops = burningDrops(); // (drops of fuel: physics/fuels.js)
     const ever = new Set();
     const firstCatch = {};
     const everBurned = {};
@@ -1006,6 +1136,7 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         const row = { t, burning: burning.size, mats, drops: fluids, remains };
         const gas = gasTotals();
         if (Object.keys(gas).length > 0) row.gas = Object.fromEntries(Object.entries(gas).map(([k, v]) => [k, r2(v)]));
+        if (litDrops.size > 0) row.lit = burningDropCounts();
         if (x1 > x0) row.fire = [Math.round(x0), Math.round(x1)];
         if (watched.length > 0) row.watch = Object.fromEntries(watched.map(w => [w.label, w.b.customMeta.consumed ? 'gone' : r3(w.b.customMeta.heat || 0)]));
         return row;
@@ -1019,8 +1150,9 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         stepMs += ms;
         if (ms > stepMax) stepMax = ms;
         const t = i / 60;
-        if (burning.size > peak.n) peak = { n: burning.size, at: r2(t) };
-        if (burning.size > 0) lastBurning = i;
+        const now = burning.size + litDrops.size;
+        if (now > peak.n) peak = { n: now, at: r2(t) };
+        if (now > 0) lastBurning = i;
         const bodies = Composite.allBodies(world).length;
         if (bodies > mostBodies) mostBodies = bodies;
         for (const b of burning) {
@@ -1031,6 +1163,14 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
             const m = b.customMeta.material;
             everBurned[m] = (everBurned[m] || 0) + 1;
             if (firstCatch[m] === undefined) firstCatch[m] = r2(t);
+        }
+        for (const b of litDrops) {
+            const k = b.customMeta.fluidKind;
+            if (k === 'oil' || k === 'tar') lastFlames = i;
+            if (ever.has(b)) continue;
+            ever.add(b);
+            everBurned[k] = (everBurned[k] || 0) + 1;
+            if (firstCatch[k] === undefined) firstCatch[k] = r2(t);
         }
         for (const w of watched) {
             const meta = w.b.customMeta;
@@ -1081,8 +1221,8 @@ async function simulate(name, seconds, { frameEvery = 0, shotsAt = [] } = {}) {
         firstCatch,
         everBurned,
         peak,
-        out: burning.size > 0 ? null : lastBurning > 0 ? r2((lastBurning + 1) / 60) : 'never lit',
-        stillBurning: burning.size,
+        out: burning.size + litDrops.size > 0 ? null : lastBurning > 0 ? r2((lastBurning + 1) / 60) : 'never lit',
+        stillBurning: burning.size + litDrops.size,
         flamesOver: lastFlames > 0 && lastFlames < steps ? r2((lastFlames + 1) / 60) : lastFlames > 0 ? null : '-',
         remains: { charcoalNow: end.mats.charcoal ? end.mats.charcoal[0] : 0, charcoalMost: most.charcoal, ashMost: most.ash, ashNow: end.drops.ash || 0,
             remainsMost: most.remains, bodiesMost: mostBodies },

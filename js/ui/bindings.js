@@ -6,6 +6,7 @@ import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
+import { FLUID_HINTS } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
 import { applyGraphicsQuality } from '../render/resolution.js';
 import { clearCanvas, redoLastAction, undoLastAction } from '../scene/editing.js';
@@ -230,8 +231,10 @@ export function initUiBindings() {
                     ? 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
                     : 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
             });
+            showFluidHint();
         });
     });
+    showFluidHint();
 
     initMaterialPicker();
     initCarPanel();
@@ -506,4 +509,10 @@ function initMaterialPicker() {
     chip(null, '✨', 'Plain');
     MATERIAL_NAMES.forEach(n => chip(n, MATERIALS[n].emoji, MATERIALS[n].label));
     syncMaterialPicker();
+}
+
+// What the kind the liquid brush pours does
+function showFluidHint() {
+    const hint = document.getElementById('fluidHint');
+    if (hint) hint.textContent = FLUID_HINTS[state.fluidType] || '';
 }

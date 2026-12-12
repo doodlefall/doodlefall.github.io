@@ -14,7 +14,7 @@ import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
-import { burningBodies } from '../physics/materials.js';
+import { burningBodies, burningDrops } from '../physics/materials.js';
 
 // How each material burns in the picture: flame (how tall), ember (how much it glows inside), soot (darker,
 // redder flames) and sparks
@@ -25,8 +25,13 @@ const KINDS = {
     charcoal: { flame: 0.18, ember: 1.6, soot: 0, sparks: 1.2, glows: true },
     rubber: { flame: 1.15, ember: 0.45, soot: 1, sparks: 0.35 },
     // Paper flares up in tall, bright flames and is soon gone
-    paper: { flame: 1.7, ember: 0.3, soot: 0, sparks: 0.7 }
+    paper: { flame: 1.7, ember: 0.3, soot: 0, sparks: 0.7 },
+    // Fuels (physics/fuels.js), drawn as small flames: oil and tar sooty, gunpowder fierce, with many sparks
+    oil: { flame: 1.1, ember: 0.3, soot: 0.55, sparks: 0.3 },
+    tar: { flame: 0.8, ember: 0.5, soot: 1, sparks: 0.2 },
+    powder: { flame: 0.75, ember: 0.2, soot: 0, sparks: 3 }
 };
+const kindOf = meta => KINDS[meta.material] || KINDS[meta.fluidKind] || KINDS.wood;
 
 // World units a cell: as fine as 2 for a small fire, coarser for a big one, so a blaze never needs more than
 // about MAX_CELLS cells (a big fire is big on the screen: its cells don't show). The finest size only while
@@ -757,6 +762,7 @@ function gather() {
         const meta = b.customMeta;
         if (meta && !meta.consumed) lit.push(b);
     }
+    for (const b of burningDrops()) if (!b.customMeta.consumed) lit.push(b); // (drops of fuel: small flames)
     return lit.length;
 }
 
@@ -782,7 +788,7 @@ function boxesFor(dir, low) {
         if (bb.max.y > g.maxY) g.maxY = bb.max.y;
         g.area += sizeOfFire(b, meta);
         g.full += b.area || 0;
-        const kind = KINDS[meta.material] || KINDS.wood;
+        const kind = kindOf(meta);
         if (kind.flame > g.flame) g.flame = kind.flame;
         g.bodies.push(b);
     }
@@ -878,7 +884,7 @@ function burnBox(box, dir, v, now, fires, bodies) {
     mode = 1;
     for (const b of box.bodies) {
         const meta = b.customMeta;
-        const kind = KINDS[meta.material] || KINDS.wood;
+        const kind = kindOf(meta);
         const strength = strengthOf(meta);
         const temp = Math.max(0.2, Math.min(1.2, ((meta.heat || 1) - 0.3) / 1.0));
         vFuel = Math.max(0.001, strength);

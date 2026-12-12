@@ -34,6 +34,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
   near fire (hydrogen). `js/physics/acid.js`: what acid does to what it eats: fumes, hydrogen from metal,
   shrinking, slag. `js/render/gas.js` draws the gas and the pops' flashes.
+- `js/physics/fuels.js`: drops of fuel: oil, gunpowder and tar warm, cook, light, burn down and go out drop by drop,
+  and join the fires; rubber softening, dripping burning tar and melting into it.
 - `js/physics/solids.js`: metal, stone, coal and paper's own ways: hot metal and wet paper weaken (a beam gives
   way under its load, joints on hot metal stretch), hot stone cracks in water, burning coal pops sparks.
   `js/render/sparks.js` draws the sparks.
@@ -349,6 +351,12 @@ little air until the rubber has burnt away. What burns leaves remains: wood leav
 glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
 grey ash, which drifts up in the rising heat, flutters down around the fire and fades. The liquid brush paints
 ash too: painted ash stays, and a thick layer slows a fire.
+
+Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
+water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns
+along a trail like a fuse; a heap goes up in a flash, and packed into a closed space it bangs. Wet, it won't light.
+Hot rubber softens (it loses its bounce and grips harder); burning, it drips burning tar, which sticks to what it lands
+on, spreads the fire downward, and sets into black lumps as it cools.
 
 Smoke and steam are gas: they rise, gather under ceilings and in upturned cups, and drift out from under an edge
 (in zero gravity they only spread). Steam turns back into water drops on cold things, so a cold ceiling over boiling

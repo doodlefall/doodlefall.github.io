@@ -52,6 +52,22 @@ export const LOOKS = {
         rim: [150, 163, 128, 0.95], body: [112, 126, 94, 1], core: [82, 94, 70, 1],
         blob: 2.0, diffuse: 0.55, spec: 0.06, shine: 8,
         grains: ['rgba(40, 48, 32, 0.55)', 'rgba(214, 224, 190, 0.5)', 'rgba(96, 112, 64, 0.5)']
+    },
+    // Fuels (physics/fuels.js). Oil: golden, see-through and glossy
+    oil: {
+        rim: [253, 224, 71, 0.7], body: [234, 179, 8, 0.5], core: [161, 98, 7, 0.72],
+        blob: 2.6, diffuse: 0.4, spec: 1, shine: 34
+    },
+    // Tar: black, thick and wet-looking
+    tar: {
+        rim: [63, 63, 70, 0.97], body: [28, 25, 23, 1], core: [10, 10, 12, 1],
+        blob: 2.3, diffuse: 0.5, spec: 0.85, shine: 30
+    },
+    // Gunpowder: dark grey grains, matte, with flecks; wet grains darker (wetGrain)
+    powder: {
+        rim: [82, 82, 91, 0.97], body: [52, 52, 58, 1], core: [32, 32, 36, 1],
+        blob: 2.0, diffuse: 0.55, spec: 0.06, shine: 8,
+        grains: ['rgba(161, 161, 170, 0.5)', 'rgba(9, 9, 11, 0.6)', 'rgba(113, 113, 122, 0.45)'], wetGrain: 'rgba(30, 58, 138, 0.75)'
     }
 };
 

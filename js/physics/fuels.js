@@ -1,0 +1,997 @@
+// Fuels that come in drops and grains (docs/fire-and-materials.md, stages 3 and 4): oil, tar and gunpowder, and
+// rubber, which softens as it heats and melts into burning tar as it burns.
+//
+// A drop of fuel is a fluid drop (fluids.js FLUID_TYPES, fuel: true) that can be hot, cook, light, burn down and go
+// out, as a body of a material does (materials.js), but by a smaller model of its own, cheap enough for hundreds of
+// drops: its heat (1 is about 1,000 °C) comes from what it touches (contacts, through materials.js touchPair), from
+// fuel burning near it (a grid of the drops, here) and from fires across a gap and up their plumes (the fire cells
+// heat.js gathered); above its lighting point it cooks, and lights once it has cooked its share. Burning, it is part
+// of the fire model: materials.js gathers it into its fires, so its radiant heat and plume warm what is near, and a
+// burning drop touching a body is a small flame on it (materials.js flameOn). render/fire.js draws it as a small
+// flame source.
+// - Oil floats on water and is slippery. It burns on top of water, the top of a slick hardest (what lies under other
+//   oil gets little air). Water that lands on burning oil boils under it and throws it up and about: it spits and
+//   spreads, the kitchen fire done safely. Sand smothers it. Each drop burns about half a minute, then it is used up.
+// - Tar is what burning rubber melts into: black, thick and sticky (it holds lightly to what it touches and slows
+//   it). It burns with sooty flames, spreads a rubber fire downward as it drips, and sets into a black lump as it
+//   cools.
+// - Gunpowder pours like sand. It needs no air: a lit grain lights the grains near it by its hot gas, more of them
+//   the more burn around it, so a trail burns along as a fuse, a heap goes up in a flash, and a heap packed into a
+//   closed space goes off with a bang (toys/bomb.js), by how much went up at once and how closed in it was. Wet, it
+//   won't light.
+// - Rubber softens from about 200 °C (it loses its bounce and grips more), and burning, it drips burning tar: a tyre
+//   over a fire drips onto it, and what is left of it at the end melts into tar too.
+// Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
+import { playFxNote, playHiss } from '../audio/audio.js';
+import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { blast } from '../toys/bomb.js';
+import { burstSparks, consumeBodies } from '../toys/common.js';
+import { bodyTime, wakeBody } from './body-utils.js';
+import { setMelter } from './burning.js';
+import { centroidOf } from './fracture.js';
+import { makeFluidDrop } from './fluids.js';
+import { addDrag, addForce } from './forces.js';
+import { DT, boxGap, lastFireCells, upward } from './heat.js';
+import { MATERIALS, flameOn, heatBody, setFuelHooks } from './materials.js';
+import { bandHitsAny } from './queries.js';
+import { physicsRandom } from './random.js';
+
+// How each fuel burns. Heats are temperatures (1 is about 1,000 °C):
+//   ignite: its lighting point            cook: heat x seconds above it a drop gathers before it lights
+//   burnTime: seconds a drop (of the brush's size at 14) burns in the open; a bigger drop longer, by its area
+//   burnHeat: how hot it burns            spread: share of the way to a burning drop's heat a drop beside it goes a
+//   second                                takes: how much of a fire's radiant heat it takes up (dark things most)
+//   airless: it burns as hard buried as in the open (it brings its own air)
+//   flames: how big it burns for its area (fireSize: its radiant heat, and how much flame is drawn)
+//   smothers: grains of sand (or ash, half as good) on a burning drop that put it out (two beside or under it count
+//   as one; 0: they don't). Oil soaks into sand: one grain touching it puts it out (touch).
+const FUELS = {
+    oil: {
+        ignite: 0.3, // cooking oil's fire point is about 300 °C...
+        cook: 0.08, // ...and a drop beside a flame lights in a fraction of a second
+        burnTime: 30, // a slick burns for about half a minute, then is used up
+        burnHeat: 1,
+        spread: 12, // a fire runs across a slick at about 40 px a second
+        takes: 0.8,
+        flames: 2, // a burning slick's flames stand far taller than it is deep: it burns as big as twice its area
+        smothers: 1
+    },
+    tar: {
+        ignite: 0.35, // as the rubber it came from
+        cook: 0.2,
+        burnTime: 7, // a drip burns a few seconds where it lands
+        burnHeat: 1.1,
+        spread: 5,
+        takes: 1,
+        flames: 1,
+        smothers: 2
+    },
+    powder: {
+        ignite: 0.3, // black powder lights at about 300 °C
+        cook: 0.05, // at once in a flame
+        burnTime: 1, // a grain is gone in a second (one of the brush's grains at size 14 in 3/4 s)
+        burnHeat: 1.5, // and burns very hot
+        spread: 0, // (its own grains light by their gas: POWDER_GAS)
+        takes: 0.8,
+        airless: true,
+        smothers: 0
+    }
+};
+const DROP_AREA = Math.PI * 4.2 * 4.2; // px²: a drop of the brush's size at 14, the size burnTime is given for
+
+const SMOULDER = 0.3; // a burning drop with fuel lying on it (against gravity) burns this strongly: the top of a pool burns
+const ZERO_G_AIR = 0.35; // with no gravity no fresh air comes in (as materials.js)
+const AIR_EASES = 0.15; // share of the way to its new strength a burning drop goes each tick
+const SLOW_BURN = 0.5; // a smouldering drop burns this fast next to an open one (0.5 + 0.5 x strength)
+const SMOULDER_HEAT = 0.6; // and is this share as hot
+const COOK_FADES = 0.5; // share of its cooking a drop below its lighting point forgets a second
+const COOLS = { oil: 0.6, tar: 0.25, powder: 0.6 }; // share of its heat an unlit drop loses to the air a second: tar
+// stays runny a while
+const TOUCH_TAKES = 0.35; // share of the way to the heat of what it touches a drop goes each tick (it is small)
+const LAVA_HEAT = 1.1; // (materials.js)
+const RADIANT = 1.5; // a second: how fast a drop goes to the heat a fire across a gap or below it brings it to...
+const RADIANT_SHARE = 1; // ...which is this share of the fire's heat right next to it, less further off
+const PLUME_SHARE = 0.9; // and in the plume above it
+const FIRE_REACH = 1.2; // (materials.js: a fire's radiant heat reaches 1.2 x the square root of its burning area,
+const PLUME = 3; // its plume 3 x that,
+const HOT_REACH = 20; // and no less than 20 px)
+const CELL_FULL = 800; // px² burning in a 40 px cell gives all its heat (materials.js)
+const UNDER_FIRE = 0.3; // what lies under a fire gets this share of its heat: flames rise (materials.js FLAME_DOWN)
+const RADIANT_EVERY = 3; // ticks: as materials.js, right after its radiant pass has gathered the fires
+const NEAR = 4; // px: drops closer than this (edge to edge) pass a flame on
+const WET = 0.15; // a drop wetter than this (0 dry, 1 soaked: powder in water, oil in sand) won't light, and goes out
+const SEALS = 0.04; // oil under oil soaked with sand is soaked as well, less this: sand on a pool shuts its air off
+const DRIES = 0.0008; // wetness lost per tick in the air (soaked powder is dry again in about 40 s)
+const DRIES_HEAT = 0.01; // and per tick for each unit of heat
+
+// Gunpowder's gas. A grain cooks by POWDER_GAS a second for each burning grain beside it (1 touching, 0 at GAS_GAP
+// px apart, GAS_MOST at most), so a lit trail burns along a grain at a time, at about 30 px a second (as the brush
+// pours it at size 14, or two grains deep), and stops at a gap of half a grain. And it counts the grains burning
+// around it, within CROWD_R x its radius: past CROWD_FROM (the brush's trail has 15 or so) it cooks by RUSH x the
+// square of the excess a second, so once a heap is well alight the fire rushes through the rest of it at once.
+const GAS_GAP = 6; // px
+const POWDER_GAS = 0.18;
+const GAS_MOST = 1.5; // (a grain packed in among others counts no more than this: the trail the brush pours is too)
+const CROWD_R = 12;
+const CROWD_FROM = 20;
+const RUSH = 1;
+const SPARKS_PER_TICK = 0.35; // sparks a burning grain throws, on average, a tick
+
+// A burst of powder: grains that light near each other close together in time. It ends once no grain has joined
+// it for BURST_QUIET ticks (or BURST_LONGEST after it began); then, if enough went up at once, it flashes, and if
+// it was closed in, it bangs.
+const BURST_REACH = 60; // px from the burst's middle a grain lights to join it
+const BURST_QUIET = 5; // ticks
+const BURST_LONGEST = 30; // ticks (a second)
+const FLASH_GRAINS = 20; // grains that make a flash: a whoosh, a burst of light, a pulse of heat around
+const FLASH_HEAT = 0.02; // heat a grain's flash gives what is beside it (by its own heat store: heatBody)...
+const FLASH_REACH = 30; // ...within this many px of the burst, plus 3 px for each grain
+const BANG_GRAINS = 12; // grains that, closed in, make a bang
+const RUSH_GRAINS = 10; // a flash or a bang needs this many grains of the burst to have lit within...
+const RUSH_TICKS = 6; // ...this many ticks (a trail lights a grain or so in that time: it fizzes)
+const RAYS = 16; // looks out from a burst's middle to see how closed in it is
+const RAY_ROOM = 26; // px past the burst's own size a look has to reach to get out
+const CLOSED = 0.75; // the share of looks that must be blocked for a bang (a heap on the floor: about 0.45)
+const BANG_POWER = 1.1; // power of the bang of a box packed full (BANG_FULL grains or more), shut all round
+const BANG_FULL = 150;
+
+// Oil and water: a drop of water landing on burning (or hot) oil sinks under it, boils at once and throws it up
+const SPIT_HOT = 0.2; // oil hotter than this spits...
+const SPIT_FALL = 1.5; // ...when water falls on it at least this fast (px a step): the pond it floats on doesn't
+const SPIT_UP = 3; // px a step it is thrown up, and up to as much again...
+const SPIT_SIDE = 5; // ...and up to half this to either side
+const SPIT_NEAR = 14; // px: burning oil this near the drop that spat is thrown too, half as hard
+const FLARE = 30; // ticks a spat drop burns at full strength, flaring up
+
+// Tar: sticky and thick
+const STICK = 1.4; // a drop of tar is pulled to what it touches with this many times its weight (every second step:
+// about 0.7 of it on average): it holds on lightly, and drips slowly off the underside of things
+const TAR_HOLD = 0.6; // the share of its speed a drop of tar touching something keeps each tick: it creeps
+const TAR_DRAG = 0.4; // and what it touches loses this share of its speed for each of its own mass of tar touching
+// it, a tick (never more than a tenth for one drop): a thing in a puddle of tar slows and stops
+const TAR_R = 3.4; // px: a drop of tar
+const TAR_AREA = Math.PI * TAR_R * TAR_R;
+const TAR_CAP = 120; // drops of tar in the world at most: a burning heap of rubber drips no more past it
+const TAR_SHARE = 0.35; // of the rubber a fire burns away, this share drips off as tar (the rest goes up as smoke)
+const TAR_SMALL = 400; // px²: a piece of rubber smaller than this drips less, by its size (a heap's small bits drip a little)
+const TAR_REST = 0.5; // of what is left of rubber when its fire is done, this share melts into tar
+const TAR_REST_MOST = 14; // drops, at most
+const TAR_BURNS = 0.6; // a fresh drip burns between this and twice this share of tar's burnTime
+const SET_HEAT = 0.06; // tar cooler than this (about 60 °C) is set...
+const SET_STILL = 0.5; // ...when it lies still (px a step)...
+const SET_EVERY = 15; // ...and every so many ticks, set drops that touch are made into a black lump
+const SET_LEAST = 3; // drops at least (fewer stay as they are)
+const LUMP_MOST = 24; // drops in one lump at most
+const LUMP_CAP = 16; // lumps of tar in the world at most
+const LUMP_COLOR = '#18181b';
+const LUMP_DENSITY = 1.1;
+
+// Rubber softens from SOFT_FROM to SOFT_TO: its bounce goes down to SOFT_BOUNCE, its grip up by SOFT_GRIP
+const SOFT_FROM = 0.15;
+const SOFT_TO = 0.35;
+const SOFT_BOUNCE = 0.15;
+const SOFT_GRIP = 0.5;
+const SOFT_STEP = 0.05; // it is changed when it has softened (or hardened) this much more
+
+// ---- State -----------------------------------------------------------------------------------------------
+const lit = new Set(); // the burning drops, as of the last tick (materials.js gathers them into its fires)
+const rubber = []; // the bodies of rubber in the world this tick
+const drops = []; // the drops of fuel in the world this tick, and by their place in it:
+let gasAt = new Float64Array(512); // the gunpowder burning beside it (weighted count)
+let crowdAt = new Float64Array(512); // and around it (count)
+let gainAt = new Float64Array(512); // the heat burning drops beside it bring it to this tick
+let radAt = new Float64Array(512); // the heat fires across a gap or below it bring it to (kept between radiant passes)
+let coverAt = new Uint8Array(512); // fuel lies on it
+const fresh = []; // drops made this tick, put in the world at its end
+const spits = []; // [water, oil] that met this tick
+let bursts = []; // powder bursts going on
+let up = null; // which way is up, as of the last tick (heat.js upward)
+let tarNow = 0; // drops of tar in the world (counted each tick, plus those made since)
+let lumpsNow = 0;
+let powderLit = 0; // grains of powder burning
+let sanded = 0; // drops of oil soaked with sand
+
+const kindOf = meta => FUELS[meta.fluidKind];
+
+// ---- The grid of drops -------------------------------------------------------------------------------------
+const CELL = 16; // px
+const grid = new Map();
+const keyOf = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
+
+function fileDrops() {
+    grid.clear();
+    for (let i = 0; i < drops.length; i++) {
+        const p = drops[i].position;
+        const k = keyOf(Math.floor(p.x / CELL), Math.floor(p.y / CELL));
+        const cell = grid.get(k);
+        if (cell) cell.push(i);
+        else grid.set(k, [i]);
+    }
+}
+
+// fn(j) for each drop whose middle lies in the box x0..x1, y0..y1 (give or take a cell)
+function eachDropNear(x0, y0, x1, y1, fn) {
+    const cx0 = Math.floor(x0 / CELL), cx1 = Math.floor(x1 / CELL);
+    const cy0 = Math.floor(y0 / CELL), cy1 = Math.floor(y1 / CELL);
+    for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cy = cy0; cy <= cy1; cy++) {
+            const cell = grid.get(keyOf(cx, cy));
+            if (!cell) continue;
+            for (let n = 0; n < cell.length; n++) fn(cell[n]);
+        }
+    }
+}
+
+function growScratch(n) {
+    if (gasAt.length >= n) return;
+    const keep = radAt;
+    gasAt = new Float64Array(n * 2);
+    crowdAt = new Float64Array(n * 2);
+    gainAt = new Float64Array(n * 2);
+    radAt = new Float64Array(n * 2);
+    radAt.set(keep.subarray(0, Math.min(keep.length, n)));
+    coverAt = new Uint8Array(n * 2);
+}
+
+// ---- Touching (materials.js touchPair, for each two things touching where one is a drop of fuel) -----------
+function touch(a, b, contact) {
+    const ma = a.customMeta;
+    const mb = b.customMeta;
+    if (ma.fuel && mb.fuel) return; // (drops of fuel pass fire on through the grid)
+    const d = ma.fuel ? a : b;
+    const o = d === a ? b : a;
+    const dm = d.customMeta;
+    const om = o.customMeta;
+    const kind = om.fluidKind;
+    if (kind) {
+        if (kind === 'lava') warm(dm, LAVA_HEAT, 1);
+        else if (kind === 'water') touchWater(d, dm, o);
+        else if (kind === 'sand' || kind === 'ash') {
+            // Oil soaks into sand, which puts it out and keeps it from lighting until it has dried off (wet). On
+            // burning tar a grain lying on it smothers it; one beside or under it, half as well (ash half as well again).
+            if (kind === 'sand' && dm.fluidKind === 'oil') {
+                dm.wet = 1;
+                if (dm.burning) dm.smother = 1;
+            } else if (dm.burning) dm.smother = (dm.smother || 0) + (above(o, d) ? 1 : 0.5) * (kind === 'sand' ? 1 : 0.5);
+        }
+        return;
+    }
+    if (dm.fluidKind === 'tar') stick(d, o, contact);
+    if (!om.material) return;
+    if (dm.burning) flameOn(o, d, dm.heat || 0, dm.fireStrength || 0, dm.fluidKind !== 'powder');
+    if (om.burning) warm(dm, om.heat || 0, om.fireStrength || 0);
+    else if ((om.heat || 0) > (dm.heat || 0)) warm(dm, om.heat, 0);
+}
+
+// The hottest thing touching it this tick, and the strongest flame
+function warm(meta, heat, flame) {
+    if (heat > (meta.hot || 0)) meta.hot = heat;
+    if (flame > (meta.flame || 0)) meta.flame = flame;
+}
+
+// Does a lie above b, against gravity (its middle more than 1 px higher)?
+function above(a, b) {
+    const u = up || upward();
+    if (!u) return false;
+    const d = u.vertical ? a.position.y - b.position.y : a.position.x - b.position.x;
+    return d * u.up > 1;
+}
+
+// How fast b moves the way gravity pulls (px a step)
+function falling(b) {
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    return gl > 0 ? (b.velocity.x * g.x + b.velocity.y * g.y) / gl : 0;
+}
+
+function touchWater(d, dm, water) {
+    const kind = dm.fluidKind;
+    if (kind === 'powder') {
+        dm.wet = 1; // it soaks the water up
+        return;
+    }
+    if (kind === 'oil') {
+        // Water under oil is a pond it floats on; water landing on hot oil boils and throws it
+        if ((dm.burning || (dm.heat || 0) > SPIT_HOT) && above(water, d) && falling(water) > SPIT_FALL) spits.push(water, d);
+        return;
+    }
+    if (dm.burning) dm.doused = true; // tar: water puts it out, for a while
+    else if ((dm.heat || 0) > 0.1) dm.heat *= 0.8;
+}
+
+// A drop of tar holds lightly to what it touches and slows it: each is pulled towards the other, and both are
+// slowed. (The materials step runs every second step, so a pull acts in every second step.)
+function stick(d, o, contact) {
+    if (o.isSensor) return;
+    const p = contact.point;
+    let nx = (p ? p.x : o.position.x) - d.position.x;
+    let ny = (p ? p.y : o.position.y) - d.position.y;
+    const len = Math.hypot(nx, ny);
+    if (len < 1e-6) return;
+    nx /= len;
+    ny /= len;
+    const g = engine.gravity;
+    const pull = d.mass * Math.hypot(g.x, g.y) * g.scale * STICK;
+    addForce(d, nx * pull, ny * pull);
+    addDrag(d, TAR_HOLD);
+    if (o.isStatic) return;
+    addForce(o, -nx * pull, -ny * pull);
+    addDrag(o, 1 - Math.min(0.1, (TAR_DRAG * d.mass) / o.mass));
+}
+
+// ---- A blast nearby (toys/bomb.js through materials.js blastHits) ------------------------------------------
+function blastOn(d, falloff, heat) {
+    if (heat > 0) heatBody(d, heat * falloff * 2);
+}
+
+// ---- The step (materials.js, once a tick, after its radiant pass) -------------------------------------------
+function step(all, tick, upNow) {
+    up = upNow;
+    drops.length = 0;
+    tarNow = 0;
+    lumpsNow = 0;
+    sanded = 0;
+    for (let i = 0; i < all.length; i++) {
+        const b = all[i];
+        const meta = b.customMeta;
+        if (!meta || meta.consumed) continue;
+        if (meta.fuel) {
+            drops.push(b);
+            if (meta.fluidKind === 'tar') tarNow++;
+            else if (meta.fluidKind === 'oil' && meta.wet > WET) sanded++;
+        } else if (meta.material === 'rubber') rubber.push(b);
+        else if (meta.remains === 'tar') lumpsNow++;
+    }
+    // (once all the tar is counted: TAR_CAP)
+    for (const b of rubber) {
+        soften(b, b.customMeta);
+        if (b.customMeta.burning) drip(b, b.customMeta);
+    }
+    rubber.length = 0;
+    if (drops.length === 0) {
+        lit.clear();
+        spits.length = 0;
+        bursts = [];
+        flushFresh();
+        return;
+    }
+    growScratch(drops.length);
+    const n = drops.length;
+    gasAt.fill(0, 0, n);
+    crowdAt.fill(0, 0, n);
+    gainAt.fill(0, 0, n);
+    coverAt.fill(0, 0, n);
+    fileDrops();
+    spreadFromBurning(n);
+    if (tick % RADIANT_EVERY === 0) radiantOnDrops(n);
+    doSpits();
+    powderLit = 0;
+    for (let i = 0; i < n; i++) stepDrop(drops[i], i, tick);
+    endBursts(tick);
+    if (tick % SET_EVERY === 0) setTar(n);
+    lit.clear();
+    for (let i = 0; i < n; i++) if (drops[i].customMeta.burning && !drops[i].customMeta.consumed) lit.add(drops[i]);
+    if (powderLit > 0) playHiss();
+    flushFresh();
+}
+
+function flushFresh() {
+    if (fresh.length === 0) return;
+    worldAdd(fresh.slice());
+    fresh.length = 0;
+}
+
+// Burning drops warm the drops beside them, gunpowder's gas reaches further, and fuel lying on a burning drop
+// smothers it a little (coverAt). Oil soaked with sand soaks the oil under it (SEALS).
+function spreadFromBurning(n) {
+    const u = up;
+    for (let i = 0; i < n; i++) {
+        const b = drops[i];
+        const meta = b.customMeta;
+        const x = b.position.x;
+        const y = b.position.y;
+        const r = b.circleRadius;
+        // Fuel lying on it, against gravity
+        const seal = sanded > 0 && meta.fluidKind === 'oil';
+        if ((meta.burning || seal) && u) {
+            const ux = u.vertical ? 0 : u.up;
+            const uy = u.vertical ? u.up : 0;
+            eachDropNear(x - 2 * r, y - 2 * r, x + 2 * r, y + 2 * r, j => {
+                if (j === i) return;
+                const o = drops[j];
+                const along = (o.position.x - x) * ux + (o.position.y - y) * uy;
+                const across = Math.abs((o.position.x - x) * uy - (o.position.y - y) * ux);
+                if (!(along > 0.5 * r && along < 2.4 * r && across < r)) return;
+                coverAt[i] = 1;
+                const om = o.customMeta;
+                if (seal && om.fluidKind === 'oil' && om.wet - SEALS > WET && om.wet - SEALS > (meta.wet || 0)) meta.wet = om.wet - SEALS;
+            });
+        }
+        if (!meta.burning) continue;
+        const powder = meta.fluidKind === 'powder';
+        const crowd = CROWD_R * r;
+        const reach = powder ? Math.max(2 * r + GAS_GAP, crowd) : r + 8 + NEAR;
+        const heat = meta.heat || 0;
+        eachDropNear(x - reach, y - reach, x + reach, y + reach, j => {
+            if (j === i) return;
+            const o = drops[j];
+            const om = o.customMeta;
+            if (om.burning) return;
+            const d = Math.hypot(o.position.x - x, o.position.y - y);
+            if (powder && om.fluidKind === 'powder') {
+                const gap = d - r - o.circleRadius;
+                if (gap < GAS_GAP) gasAt[j] += 1 - Math.max(0, gap) / GAS_GAP;
+                if (d < crowd) crowdAt[j]++;
+                return;
+            }
+            if (d > r + o.circleRadius + NEAR) return;
+            if (heat > gainAt[j]) gainAt[j] = heat;
+        });
+    }
+}
+
+// Fires across a gap and up their plumes (the fire cells materials.js gathered, burning drops among them)
+function radiantOnDrops(n) {
+    radAt.fill(0, 0, n);
+    const cells = lastFireCells();
+    const u = up;
+    for (const c of cells) {
+        if (!(c.size > 0)) continue;
+        const reach = Math.max(HOT_REACH, FIRE_REACH * Math.sqrt(c.fire));
+        const rise = u ? PLUME * Math.sqrt(c.fire) : 0;
+        const share = Math.min(1, c.size / CELL_FULL);
+        let x0 = c.x0 - reach, y0 = c.y0 - reach, x1 = c.x1 + reach, y1 = c.y1 + reach;
+        if (u && u.vertical) {
+            if (u.up < 0) y0 = Math.min(y0, c.y0 - rise);
+            else y1 = Math.max(y1, c.y1 + rise);
+        } else if (u) {
+            if (u.up < 0) x0 = Math.min(x0, c.x0 - rise);
+            else x1 = Math.max(x1, c.x1 + rise);
+        }
+        eachDropNear(x0, y0, x1, y1, j => {
+            const b = drops[j];
+            if (b.customMeta.burning) return;
+            const bb = b.bounds;
+            const gap = boxGap(c.x0, c.y0, c.x1, c.y1, bb);
+            let k = gap < reach ? 1 - (gap / reach) * (gap / reach) : 0;
+            let plume = 0;
+            if (rise > 0) {
+                const across = u.vertical ? bb.max.x >= c.x0 && bb.min.x <= c.x1 : bb.max.y >= c.y0 && bb.min.y <= c.y1;
+                const along = u.vertical
+                    ? (u.up < 0 ? c.y0 - bb.max.y : bb.min.y - c.y1)
+                    : (u.up < 0 ? c.x0 - bb.max.x : bb.min.x - c.x1);
+                if (across && along > -HOT_REACH && along < rise) plume = 1 - Math.max(0, along) / rise;
+                const beneath = u.vertical ? (u.up < 0 ? bb.min.y - c.y1 : c.y0 - bb.max.y) : (u.up < 0 ? bb.min.x - c.x1 : c.x0 - bb.max.x);
+                if (beneath > 0) k *= UNDER_FIRE;
+            }
+            const to = c.heat * share * Math.max(k * RADIANT_SHARE, plume * PLUME_SHARE) * kindOf(b.customMeta).takes;
+            if (to > radAt[j]) radAt[j] = to;
+        });
+    }
+}
+
+// One drop, one tick: it warms or cools, cooks and lights, or burns down and goes out
+function stepDrop(b, i, tick) {
+    const meta = b.customMeta;
+    const fuel = kindOf(meta);
+    if (!fuel) return;
+    if (meta.burning) {
+        burnDrop(b, meta, fuel, i);
+    } else {
+        let heat = meta.heat || 0;
+        // Towards what touches it, what burns beside it and the fires near it; then out to the air
+        if (meta.hot > heat) heat += (meta.hot - heat) * TOUCH_TAKES;
+        if (gainAt[i] > heat) heat += (gainAt[i] - heat) * Math.min(1, fuel.spread * DT);
+        if (radAt[i] > heat) heat += (radAt[i] - heat) * Math.min(1, RADIANT * DT);
+        heat -= heat * (COOLS[meta.fluidKind] || 0.5) * DT;
+        if (meta.wet > 0) {
+            const boiled = Math.min(meta.wet, heat * DRIES_HEAT);
+            heat = Math.max(0, heat - boiled * 4);
+            meta.wet = Math.max(0, meta.wet - boiled - DRIES);
+        }
+        meta.heat = heat < 0.001 ? 0 : heat;
+        const soaked = meta.wet > WET;
+        const time = DT * bodyTime(b);
+        let cook = meta.cook || 0;
+        if (!soaked && !meta.spent) {
+            if (heat > fuel.ignite) {
+                // A drop buried in a pool gets little air and cooks slowly, unless a flame touches it
+                const air = fuel.airless || !coverAt[i] ? 1 : Math.max(SMOULDER, meta.flame || 0);
+                cook += (heat - fuel.ignite) * time * air;
+            } else if (cook > 0) cook = Math.max(0, cook - COOK_FADES * fuel.cook * time);
+            if (gasAt[i] > 0) cook += POWDER_GAS * Math.min(GAS_MOST, gasAt[i]) * time;
+            if (crowdAt[i] > CROWD_FROM) cook += RUSH * (crowdAt[i] - CROWD_FROM) ** 2 * time;
+        }
+        meta.cook = cook;
+        if (cook >= fuel.cook) lightDrop(b, meta, fuel, tick);
+        if (meta.fluidKind === 'tar' && !meta.burning && !meta.set && heat < SET_HEAT && b.speed < SET_STILL) meta.set = true;
+        else if (meta.set && (heat >= SET_HEAT || b.speed >= SET_STILL * 2)) meta.set = false;
+    }
+    meta.hot = 0;
+    meta.flame = 0;
+    meta.smother = 0;
+    meta.doused = false;
+}
+
+// Lights a drop of fuel: it burns as long as its kind does, by its size
+function lightDrop(b, meta, fuel, tick) {
+    meta.burning = true;
+    meta.set = false;
+    meta.cook = 0;
+    if (!(meta.burnLeft > 0)) {
+        meta.burnTotal = fuel.burnTime * (b.area / DROP_AREA);
+        meta.burnLeft = meta.burnTotal;
+    }
+    meta.fireStrength = Math.max(meta.fireStrength || 0, 0.6);
+    meta.fireSize = b.area * meta.fireStrength * (fuel.flames || 1);
+    meta.heat = Math.max(meta.heat || 0, fuel.burnHeat * SMOULDER_HEAT);
+    wakeBody(b);
+    if (meta.fluidKind === 'powder') joinBurst(b, tick);
+    else playFxNote('D3', 0.2, 120);
+}
+
+function burnDrop(b, meta, fuel, i) {
+    if ((fuel.smothers && meta.smother >= fuel.smothers) || meta.wet > WET) {
+        putOut(b, meta, 'rgba(87, 83, 78, 0.6)');
+        return;
+    }
+    if (meta.doused) {
+        putOut(b, meta, 'rgba(241, 245, 249, 0.75)');
+        playHiss();
+        return;
+    }
+    let air = fuel.airless ? 1 : coverAt[i] ? SMOULDER : 1;
+    if (!up && !fuel.airless) air *= ZERO_G_AIR;
+    if (meta.flare > 0) {
+        meta.flare--;
+        air = 1;
+    }
+    const strength = (meta.fireStrength || air) + (air - (meta.fireStrength || air)) * (fuel.airless ? 1 : AIR_EASES);
+    meta.fireStrength = strength;
+    meta.fireSize = b.area * strength * (fuel.flames || 1);
+    meta.heat = fuel.burnHeat * (SMOULDER_HEAT + (1 - SMOULDER_HEAT) * strength) * (meta.flare > 0 ? 1.15 : 1);
+    meta.burnLeft -= DT * bodyTime(b) * (SLOW_BURN + (1 - SLOW_BURN) * strength);
+    if (meta.fluidKind === 'powder') {
+        powderLit++;
+        if (physicsRandom() < SPARKS_PER_TICK) sparkOff(b);
+    }
+    if (meta.burnLeft > 0) return;
+    // Used up. Tar leaves what it was (spent: it lights no more), which cools and sets.
+    meta.burning = false;
+    meta.fireStrength = 0;
+    meta.fireSize = 0;
+    if (meta.fluidKind === 'tar') {
+        meta.spent = true;
+        meta.burnLeft = 0;
+        return;
+    }
+    if (meta.fluidKind === 'oil') puffAt(b.position.x, b.position.y, 2, 'rgba(41, 37, 36, 0.55)');
+    consumeBodies([b], true);
+}
+
+// A fire put out (sand or water): it stays warm, and lights again from a fire beside it
+function putOut(b, meta, color) {
+    meta.burning = false;
+    meta.fireStrength = 0;
+    meta.fireSize = 0;
+    meta.cook = 0;
+    meta.flare = 0;
+    meta.heat = Math.min(meta.heat || 0, 0.25);
+    puffAt(b.position.x, b.position.y, 3, color);
+}
+
+// Smoke or steam (what is drawn only: Math.random)
+function puffAt(x, y, count, color) {
+    for (let i = 0; i < count && state.particles.length < 600; i++) {
+        state.particles.push({
+            x: x + (Math.random() - 0.5) * 8, y,
+            vx: (Math.random() - 0.5) * 0.8, vy: -0.6 - Math.random() * 0.9,
+            life: 1, color, size: 3, grow: true, decay: 0.025
+        });
+    }
+}
+
+// The hiss of sparks off burning powder (drawn only)
+function sparkOff(b) {
+    if (state.particles.length >= 450) return;
+    const u = up;
+    const ux = u ? (u.vertical ? 0 : u.up) : 0;
+    const uy = u ? (u.vertical ? u.up : 0) : -1;
+    const a = (Math.random() - 0.5) * 2.4;
+    const speed = 1.5 + Math.random() * 3;
+    state.particles.push({
+        x: b.position.x, y: b.position.y,
+        vx: (ux * Math.cos(a) - uy * Math.sin(a)) * speed, vy: (uy * Math.cos(a) + ux * Math.sin(a)) * speed,
+        life: 0.35 + Math.random() * 0.35, color: Math.random() < 0.5 ? '#fde68a' : '#ffffff'
+    });
+}
+
+// ---- Oil and water -------------------------------------------------------------------------------------------
+// Each drop of water that landed on hot oil boils away under it, and throws it (and the burning oil around it) up
+// and about. Burning oil flares up as it flies.
+function doSpits() {
+    for (let k = 0; k < spits.length; k += 2) {
+        const water = spits[k];
+        const oil = spits[k + 1];
+        if (water.customMeta.consumed || oil.customMeta.consumed) continue;
+        consumeBodies([water], false);
+        puffAt(water.position.x, water.position.y, 3, 'rgba(241, 245, 249, 0.75)');
+        playHiss();
+        throwOil(oil, 1);
+        const x = oil.position.x;
+        const y = oil.position.y;
+        eachDropNear(x - SPIT_NEAR, y - SPIT_NEAR, x + SPIT_NEAR, y + SPIT_NEAR, j => {
+            const o = drops[j];
+            if (o === oil || o.customMeta.fluidKind !== 'oil' || !o.customMeta.burning) return;
+            if (Math.hypot(o.position.x - x, o.position.y - y) < SPIT_NEAR) throwOil(o, 0.5);
+        });
+    }
+    spits.length = 0;
+}
+
+function throwOil(oil, k) {
+    const u = up || { vertical: true, up: -1 };
+    const ux = u.vertical ? 0 : u.up;
+    const uy = u.vertical ? u.up : 0;
+    const lift = SPIT_UP * (1 + physicsRandom()) * k;
+    const side = (physicsRandom() - 0.5) * SPIT_SIDE * k;
+    Body.setVelocity(oil, { x: oil.velocity.x + ux * lift - uy * side, y: oil.velocity.y + uy * lift + ux * side });
+    wakeBody(oil);
+    const meta = oil.customMeta;
+    if (meta.burning) meta.flare = FLARE;
+    burstSparks(oil.position.x, oil.position.y, 3, ['#fdba74', '#fde047'], 2);
+}
+
+// ---- Gunpowder: bursts, flashes and bangs ------------------------------------------------------------------
+function joinBurst(b, tick) {
+    const x = b.position.x;
+    const y = b.position.y;
+    let best = null;
+    let bestD = BURST_REACH * BURST_REACH;
+    for (const burst of bursts) {
+        const d = (burst.sx / burst.n - x) ** 2 + (burst.sy / burst.n - y) ** 2;
+        if (d < bestD) {
+            bestD = d;
+            best = burst;
+        }
+    }
+    if (!best) {
+        best = { sx: 0, sy: 0, n: 0, start: tick, last: tick, grains: [], recent: [], fast: 0 };
+        bursts.push(best);
+    }
+    best.sx += x;
+    best.sy += y;
+    best.n++;
+    best.last = tick;
+    best.grains.push(b);
+    best.recent.push(tick);
+    while (tick - best.recent[0] > RUSH_TICKS) best.recent.shift();
+    best.fast = Math.max(best.fast, best.recent.length);
+}
+
+function endBursts(tick) {
+    if (bursts.length === 0) return;
+    const going = [];
+    for (const burst of bursts) {
+        if (tick - burst.last < BURST_QUIET && tick - burst.start < BURST_LONGEST) going.push(burst);
+        else if (burst.fast >= RUSH_GRAINS) goOff(burst);
+    }
+    bursts = going;
+}
+
+// A burst that went up fast (RUSH_GRAINS) ends: closed in, it bangs; in the open, a big one flashes
+function goOff(burst) {
+    const x = burst.sx / burst.n;
+    const y = burst.sy / burst.n;
+    let size = 0;
+    for (const g of burst.grains) size = Math.max(size, Math.hypot(g.position.x - x, g.position.y - y));
+    const closed = closedIn(x, y, size + RAY_ROOM);
+    if (burst.n >= BANG_GRAINS && closed >= CLOSED) {
+        const full = Math.min(1, burst.n / BANG_FULL);
+        const shut = (closed - CLOSED) / (1 - CLOSED);
+        const power = BANG_POWER * (0.3 + 0.7 * full) * (0.5 + 0.5 * shut);
+        const left = burst.grains.filter(g => !g.customMeta.consumed);
+        if (left.length > 0) consumeBodies(left, false);
+        blast({ x, y }, 50 + 6 * Math.sqrt(burst.n) + size, power, { heat: 0.8 });
+        return;
+    }
+    if (burst.n < FLASH_GRAINS) return;
+    // A flash: a whoosh, light, and a pulse of heat on what is beside it
+    burstSparks(x, y, Math.min(40, 10 + burst.n / 4), ['#fef9c3', '#fde047', '#fb923c', '#ffffff'], 4);
+    playFxNote('A1', 0.5, 60);
+    const reach = FLASH_REACH + size + 3 * Math.sqrt(burst.n);
+    const near = [];
+    eachBodyNear(x, y, reach, near);
+    for (const b of near) {
+        const d = Math.max(0, Math.hypot(b.position.x - x, b.position.y - y) - Math.sqrt(b.area) / 2);
+        if (d < reach) heatBody(b, FLASH_HEAT * burst.n * (1 - d / reach) / Math.max(1, Math.sqrt(b.area) / 20));
+    }
+}
+
+// The bodies of a material whose bounds come within reach of (x, y)
+function eachBodyNear(x, y, reach, out) {
+    for (const b of engineBodies()) {
+        const meta = b.customMeta;
+        if (!meta || !meta.material || meta.consumed || b.isSensor) continue;
+        if (boxGap(x - reach, y - reach, x + reach, y + reach, b.bounds) > 0) continue;
+        out.push(b);
+    }
+}
+
+let allNow = [];
+const engineBodies = () => allNow;
+
+// How closed in the point (x, y) is: the share of RAYS looks out to `reach` that something solid blocks
+function closedIn(x, y, reach) {
+    const solid = [];
+    for (const b of allNow) {
+        const meta = b.customMeta;
+        if (!meta || meta.isFluid || meta.consumed || b.isSensor) continue;
+        if (boxGap(x - reach, y - reach, x + reach, y + reach, b.bounds) > 0) continue;
+        solid.push(b);
+    }
+    if (solid.length === 0) return 0;
+    let blocked = 0;
+    for (let k = 0; k < RAYS; k++) {
+        const a = (k / RAYS) * Math.PI * 2;
+        if (bandHitsAny(solid, { x, y }, { x: x + Math.cos(a) * reach, y: y + Math.sin(a) * reach }, 2)) blocked++;
+    }
+    return blocked / RAYS;
+}
+
+// ---- Tar ------------------------------------------------------------------------------------------------------
+// A burning piece of rubber drips burning tar from its underside as it burns away
+function drip(b, meta) {
+    if (!(meta.burnTotal > 0)) return;
+    const burnt = 1 - Math.max(0, meta.burnLeft) / meta.burnTotal;
+    const from = meta.tarFrom || 0;
+    if (burnt <= from) return;
+    meta.tarFrom = burnt;
+    const shrunk = meta.shrunk || 1;
+    const area = b.area / (shrunk * shrunk); // as big as it was when it lit
+    const small = Math.min(1, area / TAR_SMALL);
+    meta.tarDue = (meta.tarDue || 0) + (area * (1 - MATERIALS.rubber.shrinksTo) * (burnt - from) * TAR_SHARE * small) / TAR_AREA;
+    while (meta.tarDue >= 1) {
+        meta.tarDue -= 1;
+        if (tarNow >= TAR_CAP) continue;
+        tarDrop(b, false, meta);
+    }
+}
+
+// A drop of burning tar from rubber b: at its underside (against gravity), or anywhere in it (inside)
+function tarDrop(b, inside, from) {
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    const dx = gl > 0 ? g.x / gl : 0;
+    const dy = gl > 0 ? g.y / gl : 1;
+    const bb = b.bounds;
+    const w = bb.max.x - bb.min.x;
+    const h = bb.max.y - bb.min.y;
+    let x, y;
+    if (inside) {
+        const rad = Math.sqrt(b.area / Math.PI) * 0.6;
+        const a = physicsRandom() * Math.PI * 2;
+        const d = Math.sqrt(physicsRandom()) * rad;
+        x = b.position.x + Math.cos(a) * d;
+        y = b.position.y + Math.sin(a) * d;
+    } else {
+        const reach = Math.max(0, (Math.abs(dx) * w) / 2 + (Math.abs(dy) * h) / 2 - TAR_R);
+        x = b.position.x + dx * reach + (physicsRandom() - 0.5) * w * Math.abs(dy) * 0.6;
+        y = b.position.y + dy * reach + (physicsRandom() - 0.5) * h * Math.abs(dx) * 0.6;
+    }
+    const d = makeFluidDrop(x, y, 'tar', TAR_R);
+    const m = d.customMeta;
+    m.derived = true;
+    m.wasConsumed = true;
+    m.burning = true;
+    m.burnTotal = FUELS.tar.burnTime * (TAR_AREA / DROP_AREA) * TAR_BURNS * (1 + physicsRandom());
+    m.burnLeft = m.burnTotal;
+    m.fireStrength = from.fireStrength > 0 ? from.fireStrength : 0.6;
+    m.fireSize = d.area * m.fireStrength * FUELS.tar.flames;
+    m.heat = FUELS.tar.burnHeat * SMOULDER_HEAT;
+    Body.setVelocity(d, { x: b.velocity.x + dx * 0.4, y: b.velocity.y + dy * 0.4 });
+    fresh.push(d);
+    tarNow++;
+    return d;
+}
+
+// Rubber whose fire is done (burning.js burnOut): what is left of it melts into burning tar. Returns the area of
+// it that did (0: none, and burning.js leaves a lump instead).
+function meltRubber(b) {
+    const meta = b.customMeta;
+    const want = (b.area * TAR_REST) / TAR_AREA;
+    let n = Math.min(TAR_REST_MOST, TAR_CAP - tarNow, Math.floor(want + physicsRandom()));
+    if (n <= 0) return 0;
+    for (let i = 0; i < n; i++) tarDrop(b, true, meta);
+    flushFresh();
+    return n * TAR_AREA;
+}
+
+// Set tar lying still in touching drops is made into black lumps: a few at least, so many at most each
+function setTar(n) {
+    if (lumpsNow >= LUMP_CAP) return;
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n && lumpsNow < LUMP_CAP; i++) {
+        const meta = drops[i].customMeta;
+        if (seen[i] || !meta.set || meta.consumed) continue;
+        const group = [i];
+        seen[i] = 1;
+        for (let q = 0; q < group.length && group.length < LUMP_MOST; q++) {
+            const a = drops[group[q]];
+            const r = a.circleRadius + TAR_R + 1.5;
+            eachDropNear(a.position.x - r, a.position.y - r, a.position.x + r, a.position.y + r, j => {
+                if (seen[j] || group.length >= LUMP_MOST) return;
+                const o = drops[j];
+                if (!o.customMeta.set || o.customMeta.consumed) return;
+                if (Math.hypot(o.position.x - a.position.x, o.position.y - a.position.y) > a.circleRadius + o.circleRadius + 1.5) return;
+                seen[j] = 1;
+                group.push(j);
+            });
+        }
+        if (group.length < SET_LEAST) continue;
+        makeLump(group.map(j => drops[j]));
+        lumpsNow++;
+    }
+}
+
+// A lump of set tar where the drops were: a body of one eight-sided part a drop
+function makeLump(list) {
+    const parts = list.map(d => {
+        const r = d.circleRadius * 1.05;
+        const poly = [];
+        for (let k = 0; k < 8; k++) {
+            const a = ((k + 0.5) / 8) * Math.PI * 2;
+            poly.push({ x: d.position.x + Math.cos(a) * r, y: d.position.y + Math.sin(a) * r });
+        }
+        return Body.create({ position: centroidOf(poly), vertices: poly, friction: 0.9, frictionStatic: 1, restitution: 0.05 });
+    });
+    const lump = parts.length === 1 ? parts[0] : Body.create({ parts, friction: 0.9, frictionStatic: 1, restitution: 0.05 });
+    lump.frictionAir = 0.01;
+    Body.setDensity(lump, REALISTIC_DENSITY * LUMP_DENSITY);
+    let vx = 0, vy = 0;
+    for (const d of list) {
+        vx += d.velocity.x / list.length;
+        vy += d.velocity.y / list.length;
+    }
+    Body.setVelocity(lump, { x: vx, y: vy });
+    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: 'tar' };
+    consumeBodies(list, false);
+    fresh.push(lump);
+}
+
+// ---- Rubber softens ---------------------------------------------------------------------------------------
+// From SOFT_FROM to SOFT_TO it loses its bounce and grips more; cooling, it gets them back (what the body had:
+// a material's, or what the Select tool gave it)
+function soften(b, meta) {
+    const heat = meta.heat || 0;
+    const soft = Math.max(0, Math.min(1, (heat - SOFT_FROM) / (SOFT_TO - SOFT_FROM)));
+    const was = meta.soft || 0;
+    if (Math.abs(soft - was) < SOFT_STEP && !(soft === 0 && was > 0) && !(soft === 1 && was < 1)) return;
+    if (!meta.softFrom) meta.softFrom = [b.restitution, b.friction, b.frictionStatic];
+    const [bounce, grip, gripStatic] = meta.softFrom;
+    b.restitution = bounce + (Math.min(bounce, SOFT_BOUNCE) - bounce) * soft;
+    b.friction = grip * (1 + SOFT_GRIP * soft);
+    b.frictionStatic = gripStatic * (1 + SOFT_GRIP * soft);
+    meta.soft = soft;
+    if (soft === 0) {
+        meta.softFrom = null;
+        meta.soft = 0;
+    }
+}
+
+// ---- Rewind and Retry ---------------------------------------------------------------------------------------
+// Each drop's heat, cooking, fire and wetness, and how much each burning rubber body owes in tar
+const SNAP_FIELDS = 10;
+
+function snapshot() {
+    const list = [];
+    for (const d of drops) {
+        const m = d.customMeta;
+        if (m.consumed) continue;
+        if (!(m.heat > 0) && !m.burning && !(m.wet > 0) && !(m.cook > 0) && !m.spent && !m.set) continue;
+        list.push(d);
+    }
+    const data = new Float64Array(list.length * SNAP_FIELDS);
+    for (let i = 0, o = 0; i < list.length; i++, o += SNAP_FIELDS) {
+        const m = list[i].customMeta;
+        data[o] = m.heat || 0;
+        data[o + 1] = m.burning ? 1 : 0;
+        data[o + 2] = m.burnLeft || 0;
+        data[o + 3] = m.burnTotal || 0;
+        data[o + 4] = m.cook || 0;
+        data[o + 5] = m.wet || 0;
+        data[o + 6] = m.fireStrength || 0;
+        data[o + 7] = m.spent ? 1 : 0;
+        data[o + 8] = m.flare || 0;
+        data[o + 9] = m.set ? 1 : 0;
+    }
+    return { list, data };
+}
+
+function clearDrop(m) {
+    m.heat = 0;
+    m.burning = false;
+    m.burnLeft = 0;
+    m.burnTotal = 0;
+    m.cook = 0;
+    m.wet = 0;
+    m.fireStrength = 0;
+    m.fireSize = 0;
+    m.spent = false;
+    m.flare = 0;
+    m.set = false;
+}
+
+function restore(snap, all) {
+    lit.clear();
+    bursts = [];
+    spits.length = 0;
+    for (const b of all) {
+        const m = b.customMeta;
+        if (m && m.fuel) clearDrop(m);
+    }
+    if (!snap) return;
+    const { list, data } = snap;
+    for (let i = 0, o = 0; i < list.length; i++, o += SNAP_FIELDS) {
+        const b = list[i];
+        const m = b.customMeta;
+        m.heat = data[o];
+        m.burning = data[o + 1] > 0;
+        m.burnLeft = data[o + 2];
+        m.burnTotal = data[o + 3];
+        m.cook = data[o + 4];
+        m.wet = data[o + 5];
+        m.fireStrength = data[o + 6];
+        m.fireSize = b.area * m.fireStrength * (FUELS[m.fluidKind].flames || 1);
+        m.spent = data[o + 7] > 0;
+        m.flare = data[o + 8];
+        m.set = data[o + 9] > 0;
+        if (m.burning && !m.consumed) lit.add(b);
+    }
+}
+
+// Retry and a cleared canvas: nothing burns, and rubber is as it was
+function reset(bodies) {
+    lit.clear();
+    bursts = [];
+    spits.length = 0;
+    fresh.length = 0;
+    for (const b of bodies) {
+        const m = b.customMeta;
+        if (!m) continue;
+        if (m.fuel) clearDrop(m);
+        if (m.softFrom) {
+            [b.restitution, b.friction, b.frictionStatic] = m.softFrom;
+            m.softFrom = null;
+        }
+        m.soft = 0;
+        m.tarDue = 0;
+        m.tarFrom = 0;
+    }
+}
+
+// The burning drops (render/fire.js draws them, materials.js gathers them into its fires)
+function fires() {
+    return lit;
+}
+
+export function initFuels() {
+    setFuelHooks({
+        touch, fires, snapshot, restore, reset,
+        step(all, tick, upNow) {
+            allNow = all;
+            step(all, tick, upNow);
+            allNow = [];
+        },
+        blast: blastOn
+    });
+    setMelter(meltRubber);
+}
+
+// For the fire lab (dev/firelab.js): how many drops of each fuel burn now
+export function burningDropCounts() {
+    const out = {};
+    for (const d of lit) out[d.customMeta.fluidKind] = (out[d.customMeta.fluidKind] || 0) + 1;
+    return out;
+}

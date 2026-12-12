@@ -74,6 +74,10 @@ const SMOKES = {
     coal: { kind: SMOKE, rate: 0.12 },
     charcoal: { kind: SMOKE, rate: 0.04 },
     rubber: { kind: SOOT, rate: 2 },
+    // Drops of fuel (physics/fuels.js): oil and tar burn sooty, gunpowder in a puff of white-grey smoke
+    oil: { kind: SOOT, rate: 1.2 },
+    tar: { kind: SOOT, rate: 2 },
+    powder: { kind: SMOKE, rate: 1.5 },
     other: { kind: SMOKE, rate: 0.5 }
 };
 const WET_SMOKES = 0.05; // wetter than this, wood smokes white
@@ -130,7 +134,7 @@ export function smokeFrom(burning, up) {
     for (const b of burning) {
         const meta = b.customMeta;
         if (!meta || meta.consumed || !(meta.fireSize > 0)) continue;
-        const look = SMOKES[meta.material] || SMOKES.other;
+        const look = SMOKES[meta.material] || SMOKES[meta.fluidKind] || SMOKES.other;
         const amount = (owed.get(b) || 0) + SMOKE_PER_AREA * look.rate * meta.fireSize * DT;
         if (amount < PUFF) {
             owed.set(b, amount);

@@ -1,4 +1,5 @@
-// Water, sand, acid and lava particles, and how acid and lava melt things. (Molten glass: glassworks.js.)
+// Water, sand, acid, lava, ash, oil, tar and gunpowder particles, and how acid and lava melt things. (Molten
+// glass: glassworks.js; the fuels' fire: fuels.js.)
 import { playFxNote, playHiss } from '../audio/audio.js';
 import { Bodies, Body, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -25,7 +26,24 @@ export const FLUID_TYPES = {
     // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
     moltenGlass: { color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true },
     // What acid leaves of what it eats (physics/acid.js): grey-green grains that settle like sand and stay
-    slag: { color: '#7d8b6a', count: 4, radius: 0.23, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.4, frictionAir: 0.008 }
+    slag: { color: '#7d8b6a', count: 4, radius: 0.23, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.4, frictionAir: 0.008 },
+    // Fuels (physics/fuels.js): they heat, cook, light, burn down and go out, drop by drop. Oil is lighter than water
+    // and slippery; tar, what burning rubber melts into, is thick and sticky (and kept awake: it holds on to what it
+    // touches); gunpowder pours like sand.
+    oil: { color: '#ca8a04', count: 3, radius: 0.3, restitution: 0.05, friction: 0.001, frictionStatic: 0, density: 0.55, frictionAir: 0.01, fuel: true },
+    tar: { color: '#18181b', count: 2, radius: 0.26, restitution: 0, friction: 0.9, frictionStatic: 1, density: 1.1, frictionAir: 0.02, fuel: true, alwaysAwake: true },
+    powder: { color: '#3f3f46', count: 4, radius: 0.26, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.2, frictionAir: 0.008, fuel: true }
+};
+
+// What each kind the brush pours does (the hint under the brush's buttons)
+export const FLUID_HINTS = {
+    water: 'Puts fires out and soaks wood. Floats wood and ice.',
+    sand: 'Heavy grains that pile up. Smothers fire.',
+    acid: 'Runny, and dissolves whatever it touches (not glass or stone). Water thins it.',
+    lava: 'Thick and heavy. Melts what it touches, sets wood alight, and turns to stone in water.',
+    ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
+    oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
+    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap goes up in a flash; packed in a closed box it bangs. Wet, it won\'t light.'
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.
@@ -37,7 +55,7 @@ export function makeFluidDrop(x, y, kind, r, frictionAir = null) {
         frictionStatic: type.frictionStatic,
         density: REALISTIC_DENSITY * type.density,
         frictionAir: frictionAir !== null ? frictionAir : state.gravityEnabled ? type.frictionAir : 0.12,
-        customMeta: { color: type.color, isFluid: true, fluidKind: kind, radius: r }
+        customMeta: type.fuel ? { color: type.color, isFluid: true, fluidKind: kind, radius: r, fuel: true } : { color: type.color, isFluid: true, fluidKind: kind, radius: r }
     });
     if (type.alwaysAwake) p.sleepThreshold = Infinity;
     recordPoseSnapshot(p);

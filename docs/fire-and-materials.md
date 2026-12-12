@@ -198,7 +198,11 @@ Wood blackens before it goes, as it does in strong acid. Stone and glass still r
   shards; fixed glass keeps its shape; at most 200 drops and 80 beads): rubber softening, melting and dripping tar; coal cracking and
   crumbling; metal glow colours, weakening and steam; stone holding heat and cracking in water; glass and sand
   melting into molten glass that sets into beads.
-- [ ] **Stage 4: new matter** (paper done 2026-12-12, `solids.js`: lights at about 230 °C from a spark, a 4 px
+- [ ] **Stage 4: new matter** (oil, gunpowder and tar done 2026-12-12, `fuels.js`: drops that cook, light, burn down
+  and join the fires; oil burns across a slick at about 40 px a second, a drop about 30 s, spits when water lands on
+  it, and sand smothers it; gunpowder burns along a trail at about 30 px a second, a lit heap rushes up in a flash, and
+  12 or more grains going up together in a closed space bang through bomb.js; rubber softens from about 150 °C and,
+  burning, drips burning tar that sets into lumps (at most 120 drops and 16 lumps). Paper done the same day, `solids.js`: lights at about 230 °C from a spark, a 4 px
   sheet burns in about 2 s, a stroke of it is a fuse at about 48 px a second, soaked it keeps 8% of its strength
   and won't light. Gas and acid done the same day, `gas.js`, `acid.js`: a 12 px gas field stepped every
   other step only where there is gas; steam (rises 6 cells a second, half-life 6 s, condenses on things under 0.05
