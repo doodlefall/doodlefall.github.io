@@ -158,6 +158,9 @@ body.rewind-shown #inspectorPanel {
 body[data-mode="menu"] .game-ui {
     display: none !important;
 }
+body[data-mode="menu"] #fpsCounter {
+    display: none !important;
+}
 body:not([data-mode="sandbox"]) .sandbox-only {
     display: none !important;
 }

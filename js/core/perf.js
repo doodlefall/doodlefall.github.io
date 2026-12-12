@@ -1,4 +1,5 @@
-// The frame meter: where each frame's time goes (physics, liquids, the rest of the drawing), for tuning.
+// The FPS counter in the bottom-left corner, and the frame meter: where each frame's time goes (physics, liquids,
+// the rest of the drawing), for tuning.
 // Off unless the address has ?perf in it (e.g. /?perf#sandbox) or F2 is pressed. While off it costs a flag
 // check per frame. The times are the script's own: time the graphics card spends shows only in the frame
 // time, so a slow frame with small numbers under it means the card is the limit.
@@ -64,6 +65,7 @@ export function setPerfMeter(on) {
         document.body.appendChild(panel);
     }
     if (panel) panel.style.display = on ? 'block' : 'none';
+    showFpsCounter();
     if (on) {
         sums = {};
         shown = freshWindow();
@@ -71,7 +73,38 @@ export function setPerfMeter(on) {
     }
 }
 
+// ---- The FPS counter: a small figure in the bottom-left corner, always on (the meter, when open, takes its place)
+const FPS_EVERY_MS = 500;
+let fpsEl = null;
+let fpsValue = null;
+let fpsFrames = 0;
+let fpsSince = 0;
+let fpsShown = -1;
+
+// Once per frame, with the frame's time stamp
+export function fpsFrame(now) {
+    if (!fpsEl) return;
+    fpsFrames++;
+    if (!fpsSince) fpsSince = now;
+    const span = now - fpsSince;
+    if (span < FPS_EVERY_MS) return;
+    const fps = Math.round((fpsFrames * 1000) / span);
+    fpsFrames = 0;
+    fpsSince = now;
+    if (fps === fpsShown) return;
+    fpsShown = fps;
+    fpsValue.textContent = fps;
+    fpsValue.style.color = fps >= 55 ? '#6ee7b7' : fps >= 30 ? '#fcd34d' : '#fca5a5';
+}
+
+function showFpsCounter() {
+    if (fpsEl) fpsEl.style.display = perf.on ? 'none' : '';
+}
+
 export function initPerfMeter() {
+    fpsEl = document.getElementById('fpsCounter');
+    fpsValue = document.getElementById('fpsValue');
+    showFpsCounter();
     if (new URLSearchParams(location.search).has('perf')) setPerfMeter(true);
     window.addEventListener('keydown', e => {
         if (e.key !== 'F2' || e.repeat) return;

@@ -3,7 +3,7 @@ import { fireSoundFrame } from './audio/fire-sound.js';
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { canvas, ctx } from './core/canvas.js';
 import { Composite, Engine, engine, world } from './core/engine.js';
-import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
+import { fpsFrame, perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
 import { arenaBounds } from './physics/arena.js';
@@ -97,6 +97,7 @@ export function renderLoop(now) {
     lastFrameTime = now;
     const clampedDelta = Math.min(rawDelta, 50);
     const frameStart = performance.now();
+    fpsFrame(now);
     resolutionFrame(rawDelta, lastScriptMs, frameStart);
 
     const allBodiesNow = Composite.allBodies(world);

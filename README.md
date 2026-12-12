@@ -101,6 +101,9 @@ Modules only declare things when imported; anything with side effects lives in a
 
 ## Measuring speed
 
+The small figure in the bottom-left corner is frames a second, over the last half second (green from 55, amber
+from 30, red below); it shows in the sandbox and in levels, not on menus.
+
 Add `?perf` to the address (`http://localhost:8000/?perf#sandbox`) or press **F2** for the frame meter: frames
 per second, how long each frame spends on physics, on liquids and on the rest of the drawing, whether the
 backdrop came from its kept picture, and the canvas's size and sharpness (canvas pixels to a screen pixel).
