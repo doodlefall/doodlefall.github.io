@@ -13,16 +13,16 @@
 //
 // check() compares fingerprints (a hash of every body's position, angle and speed, to the last bit, every
 // 100 steps) of the benchmark scenes, every preset, the hole scenes below and every level that places a
-// hole or hands the player one, against the ones in the engine's baseline (simbaseline.json for Matter,
-// simbaseline-box2d.json for Box2D); checkLevels() does the same for the other levels. A hole without
-// any of the newer traits must behave exactly as it did when the baseline was taken; so must everything
-// that has no hole in it. "Baselines" below says how to take them.
+// hole or hands the player one, against the ones in the baseline (dev/lab/simbaseline.json); checkLevels()
+// does the same for the other levels. A hole without any of the newer traits must behave exactly as it did
+// when the baseline was taken; so must everything that has no hole in it. "Baselines" below says how to take
+// them.
 // shot() and check() keep their files through dev/serve.py, in dev/lab/ (POST /__out/<name>,
 // GET /__lab/<name>).
 import { loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES, kit, makeCrate } from '../challenges/levels.js';
 import { canvas } from '../core/canvas.js';
-import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, usingBox2D, world, worldAdd } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { view } from '../core/view.js';
 import { physicsStep, renderLoop } from '../loop.js';
@@ -360,18 +360,16 @@ export function fingerprints(names) {
 }
 
 // ---- Baselines -------------------------------------------------------------------------------------
-// Each engine has its own: Matter's in dev/lab/simbaseline.json and levelbaseline.json, Box2D's (the page
-// opened without ?engine=matter) in simbaseline-box2d.json and levelbaseline-box2d.json. Two of them:
+// In dev/lab/simbaseline.json and levelbaseline.json. Two of them:
 // - the scenes: the benchmark scenes, every preset, the hole scenes and the levels with holes (sceneNames)
 //     takeBaseline(0, 2); takeBaseline(1, 2); await saveBaseline();      then, after a change:
 //     await check(0, 2); await check(1, 2);                             // [] for each: nothing changed
 // - the other levels of the campaign, 400 steps each (levelNames)
 //     takeLevelBaseline(); await saveLevelBaseline();   ...   await checkLevels();
-// Under either engine a scene is built in a world just emptied (Box2D's is made new when it is cleared), so
-// the same scene gives the same fingerprints whatever ran before it in the page.
-const SUFFIX = usingBox2D ? '-box2d' : '';
-const SCENES_FILE = `simbaseline${SUFFIX}.json`;
-const LEVELS_FILE = `levelbaseline${SUFFIX}.json`;
+// A scene is built in a world just emptied (Box2D's is made new when it is cleared), so the same scene gives
+// the same fingerprints whatever ran before it in the page.
+const SCENES_FILE = 'simbaseline.json';
+const LEVELS_FILE = 'levelbaseline.json';
 
 // The levels of the campaign, as scene names, but for those the scenes' baseline holds (with a hole of their own)
 export function levelNames() {

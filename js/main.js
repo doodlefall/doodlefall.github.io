@@ -1,6 +1,5 @@
 // Entry point: starts everything in order, then the screen the address bar asks for.
 import { renderLoop } from './loop.js';
-import { initMatterPatches } from './core/matter-patches.js';
 import { initPerfMeter } from './core/perf.js';
 import { initPointerInput } from './input/pointer.js';
 import { initArena } from './physics/arena.js';
@@ -57,7 +56,6 @@ function liftStartCover() {
 }
 
 // Wire everything up in the order the original single script ran it, then open the first screen
-initMatterPatches();
 initArena();
 initHoles();
 initPointerInput();
@@ -65,7 +63,7 @@ initCollisions();
 initUiBindings();
 initPerfMeter();
 initLiquids();
-// Under Box2D this runs only once its WebAssembly has loaded (js/physics/box2d/load.js waits for it), which
-// can be after the page's load event
+// This runs only once Box2D's WebAssembly has loaded (js/physics/box2d/load.js waits for it), which can be
+// after the page's load event
 if (document.readyState === 'complete') bootstrap();
 else window.addEventListener('load', bootstrap);

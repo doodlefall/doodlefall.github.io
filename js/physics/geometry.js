@@ -1,6 +1,6 @@
-// Sums on outlines: lists of points { x, y } in the world, which runs y-down. The sums are Matter's own
+// Sums on outlines: lists of points { x, y } in the world, which runs y-down. The sums are Matter.js's own
 // (Vertices.contains, centre and clockwiseSort), step for step, so the game gets the same numbers to the
-// last bit whichever physics engine runs.
+// last bit as it did on Matter.
 
 // Is pt inside the convex outline vs? vs must go clockwise on screen, as every body's outline does.
 export function pointInConvex(vs, pt) {

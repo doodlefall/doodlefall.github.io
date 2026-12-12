@@ -471,7 +471,7 @@ the level fingerprints still match.
   the engine. Not done: one call that reads every body's state needs a custom build of the binding (about
   0.25 ms per 1,000 bodies); move events help only once sleep is on.
 
-### Stage 5: switch over
+### Stage 5: switch over (done 2026-12-12)
 
 - [x] **Default (2026-12-12):** Box2D runs the game; `?engine=matter` in the address runs it on Matter, the
   fallback for one release. `load.js` picks the engine. `index.html` starts downloading Box2D (680 KB of
@@ -480,10 +480,13 @@ the level fingerprints still match.
   title and "Loading…" hides the page (`#startCover`, lifted in `main.js`), as Box2D can come after the page's
   load event. Both engines check clean against their own baselines; the README and CLAUDE.md describe Box2D
   as the engine.
-- [ ] **Delete**, once the default has been live for a release: Matter's script tag, `matter-patches.js`, the
-  switch, and the compat calls left in hot paths. Under Box2D the game's bodies, joints and world list are
-  still Matter's objects, so this means giving the game its own (Deleting Matter, below).
-- [ ] **Docs:** the README's code layout and CLAUDE.md, once Matter is gone.
+- [x] **Delete (2026-12-12):** done at once at the owner's word, without the release on the fallback. Matter's
+  script tag, `matter-patches.js`, the `?engine=matter` switch and every Matter branch are gone; the game's
+  bodies, joints and world list are its own (`js/physics/model/`, Deleting Matter, below). Box2D's baselines
+  hold as they were. Testing it by hand found a bug from stage 4: a world made new while gravity was off
+  (opening a level after playing with gravity on) never got gravity once it was turned on, as `step.js`
+  compared the game's gravity with the old world's. The world's gravity is now kept with the world (`b2`).
+- [x] **Docs:** the README's code layout and CLAUDE.md.
 
 #### Deleting Matter
 
@@ -513,7 +516,33 @@ files:
 | Wiring: `engine.js` takes the new models, the switch and the script tag go | `engine.js`, `box2d/compat.js`, `box2d/load.js`, `index.html` | everything `[]`; no `Matter` left |
 
 The first four can start now and wire nothing in; the rest wait for the fallback release. About 800 lines
-new and 1,300 removed. The risk is in the body model: its sums have to match Matter's to the last bit (the
+new and 1,300 removed.
+
+How it went (2026-12-12), five agents side by side, then the wiring:
+
+- **Bodies** (`model/body.js`, `bodies.js`, `vertices.js`, `vector.js`, `bounds.js`, `axes.js`, `common.js`): every
+  `Body.create`, `Bodies.*` and setter call of the 138 scenes and levels (44,969 calls), and a 34-step setter
+  sequence on 1,549 bodies, run on both models with the same ids and random seed: 0 differences, field by field
+  and in field order. After the wiring the same harness, turned round to load Matter from its CDN, found 0 in
+  46,930 calls. `fromVertices` keeps Matter's behaviour without poly-decomp (a concave outline becomes its
+  hull).
+- **Joints** (`model/constraint.js`): 1,680 joints from the scenes, levels, joint and rope tools, every car and
+  jelly, and a save and load: 0 differences.
+- **World list and engine object** (`model/world.js`): 10,550 adds, removes and clears recorded in 158 scenes
+  (Rewind, undo, erasing, breaking, bites), replayed, plus 52,121 fuzzed calls: the same lists in the same
+  order. The engine object is `{ gravity, world }`; the solver iteration counts, `Events` and `Sleeping` went
+  with Matter (nothing sleeps under Box2D).
+- **Queries** (`model/sat.js`): 25,914 part pairs and 87,520 rays at random and on edge cases, and every pair and
+  a ray sweep in the 138 scenes and levels: the same answers. A hole's spit no longer uses up a body id for
+  the ray, so bodies made after a spit get lower ids (no baseline scene spits).
+- **Ids** (`model/ids.js`): one counter for bodies, parts, joints and the world, as Matter's was.
+- **Checks:** `check(0, 2)`, `check(1, 2)` and `checkLevels()` `[]` (and a step 0.01% longer flags 22 scenes),
+  compare.js's 34 scenes as before, and by hand: drawing, gravity, Select and fixed in place and back (mass
+  and inertia come back to the bit), Rewind, undo and redo, save and load, a level, the level editor.
+- In all 1,644 lines of model came in and 1,659 went out of the game's files (1,008 of them
+  `matter-patches.js`). The baselines in `dev/lab/` took the plain names (`simbaseline.json`,
+  `levelbaseline.json`, `compare.json`, `levelcheck.json`); Matter's last results stay as `compare-matter.json`
+  and `levelcheck-matter.json` to compare against. The risk is in the body model: its sums have to match Matter's to the last bit (the
 centre of a compound body, the sign of an area, the polygon of a circle, whose area sets a circle's density),
 ids must be used up in the same order (fracture's random numbers come from them), and Rewind and saving copy
 a body's fields, so they must stay the same set.
@@ -573,8 +602,9 @@ Made 2026-12-12.
 - **Stage 4:** every level loads without errors (`levelcheck.js`); Box2D's own fingerprint baselines, which
   `check()` and `checkLevels()` use under `?engine=box2d`.
 - **Each push to `main` deploys.** Until stage 5 the default stayed Matter, so a half-done Box2D side never
-  reached players unless they asked for it with the switch. From stage 5's first push, players get Box2D, and
-  `?engine=matter` is the way back for a release.
+  reached players unless they asked for it with the switch. From stage 5's first push, players get Box2D and
+  nothing else: with Matter deleted, the way back is a Netlify rollback (Deploys → an earlier deploy →
+  Publish deploy) or reverting the commits.
 
 ## Rough size
 

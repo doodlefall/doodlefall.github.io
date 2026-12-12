@@ -158,7 +158,7 @@ export function loadPresetContraption(presetName) {
         const fulcrumSize = 76;
         const tip = fulcrumSize * 0.58; // centre-to-corner, as the factory makes it
         const fulcrum = createPrimitiveShape('triangle', pivotAt.x, pivotAt.y + tip, fulcrumSize, fulcrumSize, '#a855f7', true);
-        Body.rotate(fulcrum, -Math.PI / 6); // Matter's triangle points sideways: turn a corner straight up
+        Body.rotate(fulcrum, -Math.PI / 6); // a made triangle points sideways: turn a corner straight up
         recordPoseSnapshot(fulcrum);
         const arm = createPrimitiveShape('rectangle', pivotAt.x, pivotAt.y, 260, 14, '#f59e0b', false);
         // The arm turns on the tip: it must not collide with the fulcrum, or it jams against it

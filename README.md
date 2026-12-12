@@ -12,26 +12,28 @@ python dev/serve.py 8000
 
 then open http://localhost:8000. Any static server works (`python -m http.server 8000` too), but `dev/serve.py`
 turns caching off, so a reload always runs the files as they are now, and it lets the level editor save the
-campaign's levels (see Editing the campaign's levels). There is no build step. Matter.js, Tone.js, Tailwind and Lucide icons load from CDNs, so you need an internet connection; Box2D is in `vendor/`.
+campaign's levels (see Editing the campaign's levels). There is no build step. Tone.js, Tailwind and Lucide icons load from CDNs, so you need an internet connection; Box2D, the physics engine, is in `vendor/`.
 
 ## Code layout
 
 - `index.html`: the page markup; `css/styles.css`: the few styles Tailwind doesn't cover.
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
-- `js/core/`: the engine (Box2D, or Matter.js under `?engine=matter`) and constants, the canvas, the shared
-  `state` object, and Matter speed-ups (`matter-patches.js`: faster replacements for parts of Matter 0.19.0 that
-  give exactly the same results; under any other Matter version they stay off). Things go into the world and come out only through
-  `worldAdd` and `worldRemove` in `engine.js`.
+- `js/core/`: the engine and constants, the canvas, the shared `state` object. Things go into the world and come
+  out only through `worldAdd` and `worldRemove` in `engine.js`.
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
   (`motors.js`). `geometry.js` holds sums on outlines.
+- `js/physics/model/`: the game's own bodies, joints and world list: `body.js`, `bodies.js`, `vertices.js`,
+  `vector.js`, `bounds.js`, `axes.js` and `common.js` for bodies and their outlines, `constraint.js` for joints,
+  `world.js` for the list of what is in the world (`Composite`) and the engine object, `ids.js` for the ids they
+  share, and `sat.js` for the hit tests (two parts overlapping, a thick ray). The game was first built on
+  Matter.js 0.19, and these are its maths step for step, to the last bit, with its names, fields and id order.
 - `js/physics/box2d/`: the physics engine, Box2D v3 (`docs/box2d-port.md` has the port from Matter.js). Box2D
-  moves everything; Matter.js still builds the bodies and keeps the list of what is in the world. With
-  `?engine=matter` in the address (the fallback for one release) Matter moves them too and nothing here
-  loads. `compat.js` is what `engine.js` hands out in Matter's place, `body.js` and `joints.js` build a Box2D
+  moves everything; the model above builds the bodies and keeps the list of what is in the world.
+  `compat.js` is what `engine.js` hands out, `body.js` and `joints.js` build a Box2D
   body or joint for each of the game's, `step.js` steps the world and writes where
   everything went back into the game's bodies, `contacts.js` turns Box2D's events into the game's contacts and
   impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
@@ -110,16 +112,14 @@ console.table(sim.simTimes());      // milliseconds per step in each scene: medi
 `drops`, `go`, `step`, `frame`), screenshots (`shot`), and `check()`, which fingerprints the benchmark scenes,
 the presets, a set of black hole scenes and every level with a hole against a saved baseline, to show that
 they still move exactly as before, and `checkLevels()` the levels without a hole. `takeBaseline()` and
-`saveBaseline()` take the baseline, `takeLevelBaseline()` and `saveLevelBaseline()` the levels'. Each engine
-has its own: Box2D's are `simbaseline-box2d.json` and `levelbaseline-box2d.json`, Matter's (under
-`?engine=matter`) `simbaseline.json` and `levelbaseline.json`. Under
-`dev/serve.py`, screenshots and the baselines are kept in `dev/lab/`, which git leaves out: each machine takes
-its own.
+`saveBaseline()` take the baseline (`simbaseline.json`), `takeLevelBaseline()` and `saveLevelBaseline()` the
+levels' (`levelbaseline.json`). Under `dev/serve.py`, screenshots and the baselines are kept in `dev/lab/`,
+which git leaves out: each machine takes its own.
 
-`js/dev/compare.js` measures what a player sees, under whichever engine the page runs: how hard glass must
-be hit to break, how high a jelly bounces, how far each car drives and brakes, how a sand pile stands, and
-more. `await cmp.run()` saves the numbers to `dev/lab/compare-<engine>.json`, and `await cmp.table()` puts
-both engines' last runs side by side; open the page with and without `?engine=matter` to fill both.
+`js/dev/compare.js` measures what a player sees: how hard glass must be hit to break, how high a jelly
+bounces, how far each car drives and brakes, how a sand pile stands, and more. `await cmp.run()` saves the
+numbers to `dev/lab/compare.json`, and `await cmp.table()` puts them next to the last ones taken under
+Matter.js (`compare-matter.json`, kept from before Matter was taken out).
 
 ```js
 const cmp = await import('/js/dev/compare.js');

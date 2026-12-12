@@ -2,7 +2,7 @@
 // A car is a compound body, wheels pinned to it, and optional extras (a booster, a trailer, a plow, balloons).
 // Every part carries customMeta.car (the car's id) and they share one collision group, so they never hit
 // each other.
-import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, usingBox2D, world } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { eachContact } from '../physics/contacts.js';
@@ -96,7 +96,7 @@ export const TYRES = {
 };
 
 const TYRE_COLOR = '#27272a';
-const SLIPPERY_TYRE_GRIP = 0.3; // under Box2D (makeWheel)
+const SLIPPERY_TYRE_GRIP = 0.3; // the least grip a tyre has (makeWheel)
 const MIN_STRETCH = 0.7; // a dragged car may be this much shorter or longer than the type's own length
 const MAX_STRETCH = 1.8;
 
@@ -261,7 +261,8 @@ function solid(polys, color) {
         frictionAir: state.gravityEnabled ? REALISTIC_AIR_FRICTION : 0.14,
         slop: 0.06
     };
-    // Matter's contact test expects every part wound the same way round
+    // Every part wound the same way round, as the body's own vertices are (Matter's contact test needed it;
+    // Box2D takes each part's hull)
     const parts = polys.map(p => {
         const vs = sortClockwise(p.map(v => ({ x: v.x, y: v.y })));
         return Body.create({ ...opts, position: centroid(vs), vertices: vs });
@@ -277,10 +278,10 @@ function makeWheel(w, opts, car, rim) {
     const tyre = TYRES[opts.tyre] || TYRES.grippy;
     if (tyre.material) {
         applyMaterial(wheel, tyre.material);
-        // Under Matter slippery tyres held the road by its static friction (the higher of the two) until they
-        // spun, then slid. Box2D has one friction, the lower of the two: a grip of their own keeps them
-        // driving, with their wheels spinning, and still slippery on ice.
-        if (usingBox2D && wheel.friction < SLIPPERY_TYRE_GRIP) wheel.friction = SLIPPERY_TYRE_GRIP;
+        // Box2D has one friction, the lower of the two: a grip of their own keeps slippery tyres driving, with
+        // their wheels spinning, and still slippery on ice. (Under Matter they held the road by its static
+        // friction, the higher of the two, until they spun, then slid.)
+        if (wheel.friction < SLIPPERY_TYRE_GRIP) wheel.friction = SLIPPERY_TYRE_GRIP;
     } else {
         wheel.friction = 1;
         wheel.frictionStatic = 1.6;
@@ -454,10 +455,9 @@ export function driveCarAxle(c, meta) {
         letJointTurn(c);
         return;
     }
-    // Under Box2D the motor's torque limits how fast it spins up (box2d/joints.js); a ramp of the target
-    // there would only chase the wheel as the road holds it back
-    const accel = 0.012 + target * 0.08;
-    turnJoint(c, wheel, base, (usingBox2D ? target : Math.min(target, rel + accel)) * input);
+    // The motor's torque limits how fast it spins up (box2d/joints.js); a ramp of the target (Matter's way)
+    // would only chase the wheel as the road holds it back
+    turnJoint(c, wheel, base, target * input);
 }
 
 const TILT = 0.0035;

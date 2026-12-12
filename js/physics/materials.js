@@ -742,7 +742,7 @@ function conduct(a, ma, matA, b, mb, matB) {
     if (!burning.has(b)) mb.heat = Math.max(0, hb + flow / cb);
 }
 
-// Matter makes no contact pairs between two fixed bodies, so fixed material bodies that touch or nearly
+// The physics engine makes no contacts between two fixed bodies, so fixed material bodies that touch or nearly
 // touch (a metal beam drawn onto a wooden bridge) are found here, now and then, and pass heat along too
 const STATIC_LINK_EVERY = 15; // ticks
 let staticLinks = [];

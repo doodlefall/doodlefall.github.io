@@ -1,10 +1,11 @@
-// Plays every campaign level for a while, untouched, under whichever engine the page runs, and measures
-// what the port to Box2D could change in it. The game doesn't load this module: from the console,
+// Plays every campaign level for a while, untouched, and measures what a change to the physics could change
+// in it. Matter.js is gone (docs/box2d-port.md stage 5); its last results are kept, to compare against. The
+// game doesn't load this module: from the console,
 //     const lc = await import('/js/dev/levelcheck.js');
 //     lc.run();                                // every level (or lc.run(from, to))
-//     await lc.save();                         // dev/lab/levelcheck-<engine>.json
-// then the same under the other engine (?engine=matter for Matter), and
-//     await lc.compare();                      // the levels ranked by how differently they behave
+//     await lc.save();                         // dev/lab/levelcheck.json
+//     await lc.compare();                      // the levels ranked by how differently they behave from
+//                                              // Matter's last results (levelcheck-matter.json)
 //     lc.driveLevel(i);                        // a car level, its car dropped in START and driven right
 // run() first checks that the page started whole (a module that timed out leaves spikes harmless); if it
 // throws, reload, or import('/js/main.js?boot=' + Date.now()) to start the page over.
@@ -12,7 +13,7 @@
 // pieces of the player's. Random numbers and body ids start over for each level, as in holelab.js.
 import { exitChallenge, loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES, LEVEL_FILES } from '../challenges/levels.js';
-import { Composite, Engine, engine, setNextId, usingBox2D, world, worldAdd } from '../core/engine.js';
+import { Composite, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { physicsStep } from '../loop.js';
@@ -25,7 +26,7 @@ const STEP_MS = 1000 / 60;
 const STEPS = 600;
 const SETTLE = 60; // steps: what moves in the first second moves by itself
 const MOVED = 5; // px: a body that went further than this in the first second didn't rest
-const ENGINE = usingBox2D ? 'box2d' : 'matter';
+const ENGINE = 'box2d';
 
 export const results = {};
 
@@ -242,18 +243,18 @@ export function driveLevel(index, steps = 900) {
 }
 
 export async function save() {
-    await fetch(`/__out/levelcheck-${ENGINE}.json`, { method: 'POST', body: JSON.stringify(results) });
+    await fetch('/__out/levelcheck.json', { method: 'POST', body: JSON.stringify(results) });
     return Object.keys(results).length;
 }
 
-async function load(e) {
-    return (await fetch(`/__lab/levelcheck-${e}.json`, { cache: 'reload' })).json();
+async function load(file) {
+    return (await fetch(`/__lab/${file}`, { cache: 'reload' })).json();
 }
 
 // The levels side by side, the most different first. Each row: why it differs.
 export async function compare() {
-    const m = await load('matter');
-    const b = await load('box2d');
+    const m = await load('levelcheck-matter.json');
+    const b = await load('levelcheck.json');
     const rows = [];
     for (const k of Object.keys(m)) {
         const a = m[k];

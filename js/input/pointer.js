@@ -328,7 +328,7 @@ function bodyToTieTo(pt, ownBeads) {
 }
 
 // Tie a rope's end bead to the point it was drawn from: to the world if the body there is fixed, to the
-// body itself if it is loose (Matter keeps pointB turning with the body from here on)
+// body itself if it is loose (the joint keeps pointB turning with the body from here on: box2d/joints.js)
 function tieRopeEnd(bead, at, body) {
     const length = Math.hypot(bead.position.x - at.x, bead.position.y - at.y);
     const customMeta = { color: state.activeStrokeColor, jointType: 'chain', ropeTie: true };

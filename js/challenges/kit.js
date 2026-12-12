@@ -22,7 +22,8 @@ export function makeHero(x, y, weight = 1) {
         density: REALISTIC_DENSITY * weight,
         customMeta: { color: '#facc15', isHero: true, acidProof: true, airFriction: HERO_AIR_FRICTION }
     });
-    // Roll like a real ball: the normal air drag and Matter's 4x spin inertia make balls crawl down slopes
+    // Roll like a real ball: a solid disc's spin inertia (under Matter, whose bodies resisted turning 4 times
+    // as much, balls crawled down slopes), and its own low air drag above
     Body.setInertia(hero, (hero.mass * 15 * 15) / 2);
     hero.sleepThreshold = Infinity; // a slow start on a gentle slope must not put it to sleep
     recordPoseSnapshot(hero);

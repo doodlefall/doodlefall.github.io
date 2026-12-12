@@ -1,4 +1,4 @@
-// A Box2D joint for each of the game's joints in the world. The game's joint (a Matter.js constraint)
+// A Box2D joint for each of the game's joints in the world. The game's joint (js/physics/model/constraint.js)
 // keeps its fields: bodyA/bodyB, pointA/pointB (offsets from each body's position, turned with the body, or
 // a point in the world where there is no body), length, stiffness, damping. c._b2 holds its Box2D joint:
 // - id: the b2JointId; kind: PIN, WHEEL or ROD

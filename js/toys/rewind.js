@@ -1,6 +1,6 @@
 // Recording the last 10 seconds and scrubbing, replaying or resuming from them.
 import { resetAccumulator } from '../loop.js';
-import { Body, Composite, Sleeping, world, worldAdd, worldRemove, worldVersion } from '../core/engine.js';
+import { Body, Composite, world, worldAdd, worldRemove, worldVersion } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
@@ -78,7 +78,6 @@ export function restoreRewindSnapshot(index) {
         Body.setAngle(b, lerp(2));
         Body.setVelocity(b, { x: d[o + 3], y: d[o + 4] });
         Body.setAngularVelocity(b, d[o + 5]);
-        if (b.isSleeping) Sleeping.set(b, false);
         b._portalLock = null;
     }
     // ...and ones that were already gone by then disappear again

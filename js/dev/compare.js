@@ -1,13 +1,15 @@
 // Engine comparison, for the port to Box2D (docs/box2d-port.md): fixed scenes that measure what a player
 // sees (how far a box must fall to break a pane of glass, how high a jelly bounces, how far a car gets in two
-// seconds), run under each engine and shown side by side. The game doesn't load this module: import it from
-// the console on the Sandbox screen, once at / (Box2D) and once at /?engine=matter:
+// seconds). Matter.js is gone (docs/box2d-port.md stage 5); its last results are kept, and table() shows
+// them next to the game's. The game doesn't load this module: import it from the console on the Sandbox
+// screen:
 //     const cmp = await import('/js/dev/compare.js');
 //     await cmp.run();                 // every scene; or cmp.run(['glass', 'car']) for some
-//     await cmp.table();               // after a run under each engine: both side by side
-// run() saves its results through dev/serve.py, in dev/lab/compare-<engine>.json. The scenes leave the
-// sandbox empty and the saved scene, progress and settings as they were.
-import { Body, Composite, Constraint, usingBox2D, world, worldAdd, worldRemove } from '../core/engine.js';
+//     await cmp.table();               // Matter's last results and these side by side
+// run() saves its results through dev/serve.py, in dev/lab/compare.json; Matter's are in
+// compare-matter.json. The scenes leave the sandbox empty and the saved scene, progress and settings as
+// they were.
+import { Body, Composite, Constraint, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { moveGrabbed } from '../physics/body-utils.js';
 import { createSoftBodyJellyStroke } from '../physics/jelly.js';
@@ -24,7 +26,6 @@ import { makeHero } from '../challenges/kit.js';
 import { onImpact } from '../physics/contacts.js';
 import { createNoteBlock } from '../toys/notes.js';
 
-const ENGINE = usingBox2D ? 'box2d' : 'matter';
 const K = kit((x, y) => ({ x, y }));
 
 const alive = b => Composite.allBodies(world).includes(b);
@@ -337,7 +338,7 @@ export const SCENES = {
     // What a bite's swap costs the engine: the pieces a bite or a break leaves are new bodies put into the
     // world, and what they take the place of is taken out (toys/wells.js). 300 pieces of 4 corners, the
     // most common kind, made, put in and taken out one at a time; µs a piece, the best of 20 rounds (made:
-    // Matter's Body.create, which both engines use)
+    // Body.create, js/physics/model/body.js)
     swaps() {
         reset();
         const n = 300;
@@ -849,26 +850,26 @@ export async function run(names = Object.keys(SCENES)) {
     }
     let saved = {};
     try {
-        saved = await (await fetch(`/__lab/compare-${ENGINE}.json`, { cache: 'reload' })).json();
+        saved = await (await fetch('/__lab/compare.json', { cache: 'reload' })).json();
     } catch {
         saved = {};
     }
     Object.assign(saved, results);
-    await fetch(`/__out/compare-${ENGINE}.json`, { method: 'POST', body: JSON.stringify(saved, null, 1) });
+    await fetch('/__out/compare.json', { method: 'POST', body: JSON.stringify(saved, null, 1) });
     return results;
 }
 
-// Both engines' last results, scene by scene: { scene: { measure: 'matter | box2d' } }
+// Matter's last results and the game's, scene by scene: { scene: { measure: 'matter | box2d' } }
 export async function table() {
-    const load = async e => {
+    const load = async file => {
         try {
-            return await (await fetch(`/__lab/compare-${e}.json`, { cache: 'reload' })).json();
+            return await (await fetch(`/__lab/${file}`, { cache: 'reload' })).json();
         } catch {
             return {};
         }
     };
-    const m = await load('matter');
-    const b = await load('box2d');
+    const m = await load('compare-matter.json');
+    const b = await load('compare.json');
     const out = {};
     for (const scene of new Set([...Object.keys(m), ...Object.keys(b)])) {
         const keys = new Set([...Object.keys(m[scene] || {}), ...Object.keys(b[scene] || {})]);

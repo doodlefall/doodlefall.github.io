@@ -1,5 +1,5 @@
 // Soft-body jelly: building it and keeping its springs and pressure going each step.
-import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, usingBox2D, world } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { addForce } from './forces.js';
@@ -214,64 +214,6 @@ export function createSoftBodyJellyStroke(rawPoints, thickness, color) {
     return { bodies: nodes, constraints, jellyGroup };
 }
 
-// Which beads of a jelly are joined by one of its own springs: those sit close together on purpose
-function springLinks(jg) {
-    if (jg.links) return jg.links;
-    const own = new Set(jg.nodes);
-    const links = new Map();
-    const add = (a, b) => {
-        if (!links.has(a.id)) links.set(a.id, new Set());
-        links.get(a.id).add(b.id);
-    };
-    Composite.allConstraints(world).forEach(c => {
-        if (own.has(c.bodyA) && own.has(c.bodyB)) {
-            add(c.bodyA, c.bodyB);
-            add(c.bodyB, c.bodyA);
-        }
-    });
-    // Springs are added to the world just after the jelly is made: try again next step until they are there
-    if (links.size > 0) jg.links = links;
-    return links;
-}
-
-// A jelly's beads share a collision group so its springs can overlap them, which also let a jelly sink
-// into itself. Beads that aren't joined push each other apart, so a folded ribbon lies on itself. (Under
-// Box2D the beads collide with each other, except where a spring joins them: box2d/body.js.)
-function resolveSelfContact(jg) {
-    const nodes = jg.nodes;
-    if (nodes.length < 4) return;
-    const links = springLinks(jg);
-    const minDist = jg.nodeRadius * 2 * 0.95;
-    const sorted = nodes.slice().sort((a, b) => a.position.x - b.position.x);
-    for (let i = 0; i < sorted.length; i++) {
-        const a = sorted[i];
-        const near = links.get(a.id);
-        for (let j = i + 1; j < sorted.length; j++) {
-            const b = sorted[j];
-            const dx = b.position.x - a.position.x;
-            if (dx >= minDist) break;
-            const dy = b.position.y - a.position.y;
-            if (dy >= minDist || dy <= -minDist) continue;
-            const distSq = dx * dx + dy * dy;
-            if (distSq >= minDist * minDist || (near && near.has(b.id))) continue;
-            const dist = Math.sqrt(distSq) || 0.001;
-            const nx = distSq > 0 ? dx / dist : 1;
-            const ny = distSq > 0 ? dy / dist : 0;
-            // Gentle, so a ribbon drawn across itself untangles instead of exploding
-            const push = Math.min((minDist - dist) * 0.5, 4);
-            Body.setPosition(a, { x: a.position.x - nx * push, y: a.position.y - ny * push });
-            Body.setPosition(b, { x: b.position.x + nx * push, y: b.position.y + ny * push });
-            // Stop them closing in on each other, like any other contact
-            const closing = (b.velocity.x - a.velocity.x) * nx + (b.velocity.y - a.velocity.y) * ny;
-            if (closing < 0) {
-                const imp = -closing * 0.5;
-                Body.setVelocity(a, { x: a.velocity.x - nx * imp, y: a.velocity.y - ny * imp });
-                Body.setVelocity(b, { x: b.velocity.x + nx * imp, y: b.velocity.y + ny * imp });
-            }
-        }
-    }
-}
-
 function isGone(b) {
     return !!(b.customMeta && b.customMeta.consumed);
 }
@@ -416,35 +358,17 @@ function keepRibbonUntwisted(jg) {
     }
 }
 
-// Continuous perimeter edge repulsion & hydrostatic area pressure so soft bodies never interlock or fold inside-out
+// Hydrostatic area pressure, so a soft body doesn't fold inside-out, and the beads' speed limit and the
+// ribbon's untwisting. Box2D keeps beads apart itself, of one jelly and of two (box2d/body.js): the pushes
+// apart that Matter needed are gone.
 export function stepSoftBodies() {
     const groups = state.jellyGroups;
     if (groups.length === 0) return;
 
-    const boundsList = [];
-
-    // 1. Hydrostatic internal area pressure & bounding-box calculation
+    // Restore internal volume if compressed or starting to invert: each piece of a bitten jelly on its own
     for (let g = 0; g < groups.length; g++) {
         const jg = groups[g];
-        const perim = jg.perimeter;
-        const n = perim.length;
-        if (n < 3) {
-            boundsList.push(null);
-            continue;
-        }
-
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let i = 0; i < n; i++) {
-            const p = perim[i].position;
-            if (p.x < minX) minX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y > maxY) maxY = p.y;
-        }
-        const pad = jg.nodeRadius * 2.2;
-        boundsList.push({ minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad });
-
-        // Restore internal volume if compressed or starting to invert: each piece of a bitten jelly on its own
+        if (jg.perimeter.length < 3) continue;
         const outlines = outlinesOf(jg);
         for (let o = 0; o < outlines.length; o++) {
             const perim = outlines[o].perimeter;
@@ -473,105 +397,8 @@ export function stepSoftBodies() {
         }
     }
 
-    // 2. Continuous perimeter edge-to-node separation between colliding soft bodies
-    const resolveEdgeVsNodes = (edgeGroup, nodeGroup) => {
-        const outlines = outlinesOf(edgeGroup);
-        for (let o = 0; o < outlines.length; o++) resolveOutlineVsNodes(outlines[o].perimeter, edgeGroup, nodeGroup);
-    };
-    const resolveOutlineVsNodes = (perimA, edgeGroup, nodeGroup) => {
-        const perimB = nodeGroup.perimeter;
-        const nA = perimA.length;
-        const nB = perimB.length;
-        const minDist = edgeGroup.nodeRadius + nodeGroup.nodeRadius - 1.0;
-        const minDistSq = minDist * minDist;
-
-        for (let i = 0; i < nA; i++) {
-            const nodeA1 = perimA[i];
-            const nodeA2 = perimA[(i + 1) % nA];
-            const ax = nodeA1.position.x;
-            const ay = nodeA1.position.y;
-            const dx = nodeA2.position.x - ax;
-            const dy = nodeA2.position.y - ay;
-            const segLenSq = dx * dx + dy * dy;
-            if (segLenSq < 0.001) continue;
-            const segLen = Math.sqrt(segLenSq);
-            const outNx = dy / segLen;
-            const outNy = -dx / segLen;
-
-            for (let j = 0; j < nB; j++) {
-                const nodeP = perimB[j];
-                const px = nodeP.position.x;
-                const py = nodeP.position.y;
-
-                let t = ((px - ax) * dx + (py - ay) * dy) / segLenSq;
-                if (t < 0) t = 0;
-                else if (t > 1) t = 1;
-
-                const cx = ax + t * dx;
-                const cy = ay + t * dy;
-                const vx = px - cx;
-                const vy = py - cy;
-                const distSq = vx * vx + vy * vy;
-
-                if (distSq < minDistSq) {
-                    const dist = Math.sqrt(distSq) || 0.001;
-                    // Prefer pushing along the outward edge normal if nodeP slipped slightly past the centerline
-                    const sideDot = vx * outNx + vy * outNy;
-                    const pushX = sideDot < 0 ? outNx : vx / dist;
-                    const pushY = sideDot < 0 ? outNy : vy / dist;
-                    const overlap = sideDot < 0 ? (minDist + Math.abs(sideDot)) : (minDist - dist);
-                    const correction = Math.min(overlap * 0.42, 6.0);
-
-                    const w1 = 1 - t;
-                    const w2 = t;
-                    Body.setPosition(nodeP, {
-                        x: px + pushX * correction * 0.6,
-                        y: py + pushY * correction * 0.6
-                    });
-                    Body.setPosition(nodeA1, {
-                        x: ax - pushX * correction * 0.4 * w1,
-                        y: ay - pushY * correction * 0.4 * w1
-                    });
-                    Body.setPosition(nodeA2, {
-                        x: nodeA2.position.x - pushX * correction * 0.4 * w2,
-                        y: nodeA2.position.y - pushY * correction * 0.4 * w2
-                    });
-
-                    // Dampen inward relative velocity along the surface normal so jellies glide cleanly
-                    const edgeVx = nodeA1.velocity.x * w1 + nodeA2.velocity.x * w2;
-                    const edgeVy = nodeA1.velocity.y * w1 + nodeA2.velocity.y * w2;
-                    const relVn = (nodeP.velocity.x - edgeVx) * pushX + (nodeP.velocity.y - edgeVy) * pushY;
-                    if (relVn < 0) {
-                        const impulse = -relVn * 0.55;
-                        Body.setVelocity(nodeP, {
-                            x: nodeP.velocity.x + pushX * impulse,
-                            y: nodeP.velocity.y + pushY * impulse
-                        });
-                    }
-                }
-            }
-        }
-    };
-
     for (let g = 0; g < groups.length; g++) {
         limitInternalSpeed(groups[g]);
         keepRibbonUntwisted(groups[g]);
-        if (!usingBox2D) resolveSelfContact(groups[g]);
-    }
-
-    // Box2D keeps beads apart itself, those of one jelly too: there only Matter needs pushing apart
-    if (usingBox2D) return;
-    for (let a = 0; a < groups.length; a++) {
-        const bA = boundsList[a];
-        if (!bA) continue;
-        for (let b = a + 1; b < groups.length; b++) {
-            const bB = boundsList[b];
-            if (!bB) continue;
-            if (bA.maxX < bB.minX || bA.minX > bB.maxX || bA.maxY < bB.minY || bA.minY > bB.maxY) {
-                continue;
-            }
-            resolveEdgeVsNodes(groups[a], groups[b]);
-            resolveEdgeVsNodes(groups[b], groups[a]);
-        }
     }
 }

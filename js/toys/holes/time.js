@@ -1,12 +1,12 @@
 // Time runs slower near a hole: things move slower and fuses burn slower close to its core.
 // (holes/core.js says what a hole is, which hooks a feature has and how to keep things on a hole.)
 //
-// A body in the zone of a hole with the trait gets a slower clock of its own (setBodyTime, which is
-// Matter's per-body timeScale): in each step it lives through only that part of a step. Matter's
-// Body.update (and its stand-in in core/matter-patches.js) shortens the body's stride, the push of every
-// force and its air drag by it, and when the scale changes it rescales the stride to match
-// (Body._timeCorrection). So body.velocity, which is px per whole step, carries over unchanged: a ball
-// that falls through the zone comes out as fast as if the zone weren't there, only later. The disc's drag
+// A body in the zone of a hole with the trait gets a slower clock of its own (setBodyTime: body.timeScale):
+// in each step it lives through only that part of a step. The physics step (physics/box2d/step.js) moves it
+// at that part of its speed, and cuts the push of every force, gravity and its air drag to match, as
+// Matter's Body.update did; its speed is given back after the step. So body.velocity, which is px per whole
+// step, carries over unchanged: a ball that falls through the zone comes out as fast as if the zone weren't
+// there, only later. The disc's drag
 // (toys/wells.js), fuses and fires (physics/materials.js) count by the same scale.
 //
 // Each body goes by where its own middle is; liquids are slowed drop by drop. The beads of a jelly all go

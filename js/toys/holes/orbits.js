@@ -15,7 +15,7 @@
 //     pulls and nothing else: what is aimed at the core goes in.
 // What reaches the core is still eaten.
 import { ctx } from '../../core/canvas.js';
-import { Body, REALISTIC_DENSITY, engine, usingBox2D } from '../../core/engine.js';
+import { Body, REALISTIC_DENSITY, engine } from '../../core/engine.js';
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { bodyTime, prevPosition, spareFromAir } from '../../physics/body-utils.js';
@@ -64,10 +64,10 @@ function bendAt(x, y, body, ahead) {
 const force = { x: 0, y: 0 }; // scratch
 const spot = { x: 0, y: 0 };
 
-// Under Box2D: turns b's speed by half of bend (the turn of its whole stride), unless that is too little to
-// bother with. (kx, ky): the kick the holes' pull is about to give it this step (toys/wells.js), which is
-// turned with it, as Matter turns the speed a body has after the pull: turned without it, an orbit
-// creeps in or out by a few px a round.
+// Turns b's speed by half of bend (the turn of its whole stride), unless that is too little to bother with.
+// (kx, ky): the kick the holes' pull is about to give it this step (toys/wells.js), which is turned with it,
+// as Matter turned the speed a body had after the pull: turned without it, an orbit creeps in or out by a
+// few px a round.
 function turnSpeed(b, bend, kx = 0, ky = 0) {
     if (bend < BEND_LEAST && bend > -BEND_LEAST) return;
     const cos = Math.cos(bend / 2);
@@ -79,7 +79,7 @@ function turnSpeed(b, bend, kx = 0, ky = 0) {
     Body.setVelocity(b, spot);
 }
 
-// Under Box2D: the kick the holes' pull gives a thing at (x, y) in a step, in px a step, into `force`
+// The kick the holes' pull gives a thing at (x, y) in a step, in px a step, into `force`
 // (physics/forces.js: addKick). ahead: with the holes where they will be that many steps from now.
 function kickAt(x, y, body, scale, ahead) {
     const wells = state.attractors;
@@ -157,19 +157,17 @@ export function predictPath(body, vx, vy) {
     pathEaten = false;
     for (let i = 1; i <= PATH_STEPS && !pathEaten; i++) {
         const scale = timeScaleAt(x, y, body, i);
-        if (usingBox2D) {
-            // A clean hole's spin turns half the stride before the step, with the pull's kick to come
-            // (beforeStep below)
-            const bend = bendAt(x + (vx * scale) / 2, y + (vy * scale) / 2, body, i) * scale;
-            if (bend >= BEND_LEAST || bend <= -BEND_LEAST) {
-                kickAt(x, y, body, scale, i);
-                const cos = Math.cos(bend / 2);
-                const sin = Math.sin(bend / 2);
-                const kx = vx + force.x;
-                const ky = vy + force.y;
-                vx = kx * cos - ky * sin - force.x;
-                vy = kx * sin + ky * cos - force.y;
-            }
+        // A clean hole's spin turns half the stride before the step, with the pull's kick to come
+        // (beforeStep below)
+        const bendFirst = bendAt(x + (vx * scale) / 2, y + (vy * scale) / 2, body, i) * scale;
+        if (bendFirst >= BEND_LEAST || bendFirst <= -BEND_LEAST) {
+            kickAt(x, y, body, scale, i);
+            const cos = Math.cos(bendFirst / 2);
+            const sin = Math.sin(bendFirst / 2);
+            const kx = vx + force.x;
+            const ky = vy + force.y;
+            vx = kx * cos - ky * sin - force.x;
+            vy = kx * sin + ky * cos - force.y;
         }
         let airless = false;
         let keep = 1;
@@ -187,36 +185,27 @@ export function predictPath(body, vx, vy) {
         }
         const fromX = x;
         const fromY = y;
-        if (usingBox2D) {
-            // The discs' drag, then the holes' pull all at once as speed (physics/forces.js: addKick)
-            vx = vx * keep + force.x * STEP_MS * STEP_MS * scale;
-            vy = vy * keep + force.y * STEP_MS * STEP_MS * scale;
-            // Box2D's step, in px a step for a body whose time runs at `scale` (box2d/step.js): it moves at
-            // scale of its speed and gravity acts at scale², and in each substep the air takes its share of
-            // the speed (box2d/body.js: airOf, box2d/world.js: dampingOf), gravity adds a quarter of the
-            // step's and the body moves a quarter of it
-            const thin = airless ? 0 : body.frictionAir * scale;
-            const air = thin > 0 ? Math.pow(1 - Math.min(thin, 0.99), 1 / SUBSTEPS) : 1;
-            const ux = (gx * STEP_MS * STEP_MS * scale * scale) / SUBSTEPS;
-            const uy = (gy * STEP_MS * STEP_MS * scale * scale) / SUBSTEPS;
-            let sx = vx * scale;
-            let sy = vy * scale;
-            for (let k = 0; k < SUBSTEPS; k++) {
-                sx = sx * air + ux;
-                sy = sy * air + uy;
-                x += sx / SUBSTEPS;
-                y += sy / SUBSTEPS;
-            }
-            vx = sx / scale;
-            vy = sy / scale;
-        } else {
-            // Matter's Body.update, for a body whose time runs at `scale`
-            const air = airless ? 1 : 1 - body.frictionAir * scale;
-            vx = vx * keep * air + (force.x + gx) * STEP_MS * STEP_MS * scale;
-            vy = vy * keep * air + (force.y + gy) * STEP_MS * STEP_MS * scale;
-            x += vx * scale;
-            y += vy * scale;
+        // The discs' drag, then the holes' pull all at once as speed (physics/forces.js: addKick)
+        vx = vx * keep + force.x * STEP_MS * STEP_MS * scale;
+        vy = vy * keep + force.y * STEP_MS * STEP_MS * scale;
+        // Box2D's step, in px a step for a body whose time runs at `scale` (box2d/step.js): it moves at
+        // scale of its speed and gravity acts at scale², and in each substep the air takes its share of
+        // the speed (box2d/body.js: airOf, box2d/world.js: dampingOf), gravity adds a quarter of the
+        // step's and the body moves a quarter of it
+        const thin = airless ? 0 : body.frictionAir * scale;
+        const air = thin > 0 ? Math.pow(1 - Math.min(thin, 0.99), 1 / SUBSTEPS) : 1;
+        const ux = (gx * STEP_MS * STEP_MS * scale * scale) / SUBSTEPS;
+        const uy = (gy * STEP_MS * STEP_MS * scale * scale) / SUBSTEPS;
+        let sx = vx * scale;
+        let sy = vy * scale;
+        for (let k = 0; k < SUBSTEPS; k++) {
+            sx = sx * air + ux;
+            sy = sy * air + uy;
+            x += sx / SUBSTEPS;
+            y += sy / SUBSTEPS;
         }
+        vx = sx / scale;
+        vy = sy / scale;
         // Does this stride take it into a hole? (as swallowIntoWells finds it: a big thing is bitten as
         // soon as its edge is there, taken here to be half its size from its middle; the golden ball is
         // never eaten)
@@ -255,32 +244,14 @@ export function predictPath(body, vx, vy) {
                 break;
             }
         }
-        // A clean hole's spin turns the stride (afterStep below)
-        if (usingBox2D) {
-            const bend = pathEaten ? 0 : bendAt((fromX + x) / 2, (fromY + y) / 2, body, i) * scale;
-            if (bend >= BEND_LEAST || bend <= -BEND_LEAST) {
-                const cos = Math.cos(bend / 2);
-                const sin = Math.sin(bend / 2);
-                const tx = vx * cos - vy * sin;
-                vy = vx * sin + vy * cos;
-                vx = tx;
-            }
-            path[count * 2] = x;
-            path[count * 2 + 1] = y;
-            count++;
-            if (x < 0 || x > WORLD.w || y < 0 || y > WORLD.h) break; // out of the picture
-            continue;
-        }
-        const bend = airless && !pathEaten ? bendAt((fromX + x) / 2, (fromY + y) / 2, body, i) : 0;
+        // A clean hole's spin turns the other half of the stride (afterStep below)
+        const bend = pathEaten ? 0 : bendAt((fromX + x) / 2, (fromY + y) / 2, body, i) * scale;
         if (bend >= BEND_LEAST || bend <= -BEND_LEAST) {
-            const cos = Math.cos(bend * scale);
-            const sin = Math.sin(bend * scale);
+            const cos = Math.cos(bend / 2);
+            const sin = Math.sin(bend / 2);
             const tx = vx * cos - vy * sin;
-            const ty = vx * sin + vy * cos;
-            x += ((tx - vx) * scale) / 2;
-            y += ((ty - vy) * scale) / 2;
+            vy = vx * sin + vy * cos;
             vx = tx;
-            vy = ty;
         }
         path[count * 2] = x;
         path[count * 2 + 1] = y;
@@ -333,7 +304,8 @@ function drawPath(count, skip) {
 }
 
 export const orbitsFeature = {
-    // Before the engine moves the bodies: the air's share is given back to those in a clean hole's reach
+    // Before the engine moves the bodies: a clean hole's spin turns the first half of each body's stride,
+    // and the air is spared those in a clean hole's reach
     beforeStep(bodies) {
         const wells = state.attractors;
         let any = false;
@@ -342,17 +314,15 @@ export const orbitsFeature = {
         for (let i = 0; i < bodies.length; i++) {
             const b = bodies[i];
             if (b.isStatic || b.isSleeping) continue;
-            // Under Box2D the spin turns a path by the body's speed alone, half of it now and half after
-            // the step (afterStep), so that nothing is moved by hand: as Matter's turned stride, it is
-            // turned as if halfway through the stride. (The air is spared below, and the pull is a kick,
-            // physics/forces.js: under both engines the body then goes round as Matter's update takes it.)
-            if (usingBox2D) {
-                const t = bodyTime(b);
-                const bend = bendAt(b.position.x + (b.velocity.x * t) / 2, b.position.y + (b.velocity.y * t) / 2, b, 0) * t;
-                if (bend >= BEND_LEAST || bend <= -BEND_LEAST) {
-                    kickAt(b.position.x, b.position.y, b, t, 0);
-                    turnSpeed(b, bend, force.x, force.y);
-                }
+            // The spin turns a path by the body's speed alone, half of it now and half after the step
+            // (afterStep), so that nothing is moved by hand: it is turned as if halfway through the stride,
+            // as Matter's turned stride was. (The air is spared below, and the pull is a kick,
+            // physics/forces.js: the body then goes round as Matter's update took it.)
+            const t = bodyTime(b);
+            const bend = bendAt(b.position.x + (b.velocity.x * t) / 2, b.position.y + (b.velocity.y * t) / 2, b, 0) * t;
+            if (bend >= BEND_LEAST || bend <= -BEND_LEAST) {
+                kickAt(b.position.x, b.position.y, b, t, 0);
+                turnSpeed(b, bend, force.x, force.y);
             }
             if (b.frictionAir <= 0) continue;
             let near = false;
@@ -365,9 +335,10 @@ export const orbitsFeature = {
         }
     },
 
-    // After the engine has moved them: a clean hole's spin turns each body's stride. The body is put
-    // where it would be had it turned halfway through the stride: turned only at the stride's end, it
-    // would be nudged along its orbit a little every step, and orbits would creep in or out.
+    // After the engine has moved them: a clean hole's spin turns the second half of each body's stride, by
+    // its speed, at the stride's middle. (Under Matter the body was put where it would be had it turned
+    // halfway through the stride: turned only at the stride's end, it would be nudged along its orbit a
+    // little every step, and orbits would creep in or out.)
     afterStep(bodies) {
         const wells = state.attractors;
         let any = false;
@@ -381,19 +352,7 @@ export const orbitsFeature = {
             const sy = b.position.y - prev.y;
             if (sx === 0 && sy === 0) continue;
             const bend = bendAt(b.position.x - sx / 2, b.position.y - sy / 2, b, 0);
-            if (usingBox2D) {
-                turnSpeed(b, bend * bodyTime(b));
-                continue;
-            }
-            if (bend < BEND_LEAST && bend > -BEND_LEAST) continue;
-            const cos = Math.cos(bend * bodyTime(b));
-            const sin = Math.sin(bend * bodyTime(b));
-            spot.x = b.position.x + (sx * cos - sy * sin - sx) / 2;
-            spot.y = b.position.y + (sx * sin + sy * cos - sy) / 2;
-            Body.setPosition(b, spot);
-            spot.x = b.velocity.x * cos - b.velocity.y * sin;
-            spot.y = b.velocity.x * sin + b.velocity.y * cos;
-            Body.setVelocity(b, spot);
+            turnSpeed(b, bend * bodyTime(b));
         }
     },
 

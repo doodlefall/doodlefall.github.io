@@ -1,7 +1,7 @@
 // The fixed-timestep physics step and the render loop.
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { canvas, ctx } from './core/canvas.js';
-import { CROWDED_BODY_COUNT, Composite, Engine, SOLVER_CROWDED, SOLVER_PRECISE, engine, world } from './core/engine.js';
+import { Composite, Engine, engine, world } from './core/engine.js';
 import { perf, perfAdd, perfFrame, perfNote } from './core/perf.js';
 import { state } from './core/state.js';
 import { WORLD, useScreenTransform, useWorldTransform, view } from './core/view.js';
@@ -51,10 +51,6 @@ let lastBodyCount = -1;
 // One simulation step plus everything the new toys do around it
 export function physicsStep() {
     const all = Composite.allBodies(world);
-    // Fewer solver passes once the scene is crowded
-    const solver = all.length > CROWDED_BODY_COUNT ? SOLVER_CROWDED : SOLVER_PRECISE;
-    engine.positionIterations = solver.position;
-    engine.velocityIterations = solver.velocity;
     steerGrabbed();
     holesBeforeStep(all);
     applyGravityWells(all);

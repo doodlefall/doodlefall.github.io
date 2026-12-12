@@ -18,6 +18,8 @@ export const b2 = {
     world: null,      // b2WorldId
     ground: null,     // a static body with no shapes at (0, 0): joints tied to a point in the world use it
     engine: null,     // the game's engine object: gravity is read from it
+    gravityX: NaN,    // the gravity the Box2D world has: step.js passes the game's on when it differs
+    gravityY: NaN,
     bodies: [],       // the game's bodies that have a Box2D body, in the order they came in
     joints: [],       // the game's joints that have a Box2D joint
     shapeOwner: [],   // a shape's index1 → the game body it belongs to
@@ -97,10 +99,13 @@ export function renewWorld() {
 
 function makeWorld() {
     const def = B.b2DefaultWorldDef();
-    // The game's gravity as it is now. step.js passes it on only when it changes, so a new world must start
-    // with what it last passed on, which is what the game has now or is about to change
+    // The game's gravity as it is now. step.js passes it on when the game's differs from the world's, so the
+    // world's is noted here: a world made while gravity is off, then turned on before the next step, would
+    // otherwise be compared against the old world's and never get it (a level opened after playing).
     const eg = b2.engine.gravity;
-    const g = new B.b2Vec2(eg.x * eg.scale * FORCE_TO_BOX2D, eg.y * eg.scale * FORCE_TO_BOX2D);
+    b2.gravityX = eg.x * eg.scale * FORCE_TO_BOX2D;
+    b2.gravityY = eg.y * eg.scale * FORCE_TO_BOX2D;
+    const g = new B.b2Vec2(b2.gravityX, b2.gravityY);
     def.gravity = g;
     g.delete();
     // No sleeping, as under Matter: resting things that dozed off missed joints and things moving under them

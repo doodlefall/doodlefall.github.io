@@ -11,31 +11,13 @@
     <!-- Inline SVG Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='24' cy='24' r='8' fill='%23ffffff'/%3E%3Cpolygon points='44,18 52,34 36,34' fill='%23fde047'/%3E%3Cpath d='M16 44 Q32 54 48 42' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 
-    <!-- Tailwind CSS -->
     <!-- Box2D, the physics engine (js/physics/box2d/load.js): its download starts now, alongside the scripts
-         below, rather than once the game's modules ask for it. Not under ?engine=matter, which doesn't use it. -->
-    <script>
-        if (new URLSearchParams(location.search).get('engine') !== 'matter') {
-            for (const [rel, href, as] of [
-                ['modulepreload', 'vendor/box2d3-wasm/entry-compat.mjs'],
-                ['modulepreload', 'vendor/box2d3-wasm/compat/Box2D.compat.mjs'],
-                ['preload', 'vendor/box2d3-wasm/compat/Box2D.compat.wasm', 'fetch']
-            ]) {
-                const link = document.createElement('link');
-                link.rel = rel;
-                link.href = href;
-                if (as) {
-                    link.as = as;
-                    link.type = 'application/wasm';
-                    link.crossOrigin = 'anonymous';
-                }
-                document.head.append(link);
-            }
-        }
-    </script>
+         below, rather than once the game's modules ask for it -->
+    <link rel="modulepreload" href="vendor/box2d3-wasm/entry-compat.mjs">
+    <link rel="modulepreload" href="vendor/box2d3-wasm/compat/Box2D.compat.mjs">
+    <link rel="preload" href="vendor/box2d3-wasm/compat/Box2D.compat.wasm" as="fetch" type="application/wasm" crossorigin="anonymous">
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Matter.js 2D Physics Engine -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
     <!-- Tone.js for Procedural Musical Collisions -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <!-- Lucide Icons -->

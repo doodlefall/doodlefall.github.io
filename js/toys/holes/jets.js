@@ -11,7 +11,7 @@
 // hole's middle the beam along the angle and the one against it reach now (px).
 import { playHiss, playToneNote } from '../../audio/audio.js';
 import { ctx } from '../../core/canvas.js';
-import { REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, usingBox2D } from '../../core/engine.js';
+import { REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y } from '../../core/engine.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { wakeBody } from '../../physics/body-utils.js';
@@ -30,11 +30,11 @@ const JET_RISE = 0.25; // a step: how fast a jet comes on, as a share of the way
 const JET_PUSH = 0.009; // the force on a thing in a beam at full power, right by the hole...
 const JET_PUSH_MOST = 10; // ...but on a light thing no more than this many times its weight
 const JET_FASTEST = 16; // px a step along the beam: what is already that fast is pushed no faster
-// How much of the turning force a thing hit off-centre feels. It was set for the feel under Matter, whose
+// How much of the turning force a thing hit off-centre feels. The feel was set under Matter, at 0.5, whose
 // bodies resist turning 4 times as much as real ones do; Box2D's resist as real ones do (decision 1 of
-// docs/box2d-port.md), so there a quarter of it turns a thing as fast (a box hit 12 px off-centre: 0.037
-// rad/step after 10 steps under Matter, 0.148 under Box2D with the same twist)
-const JET_TWIST = usingBox2D ? 0.125 : 0.5;
+// docs/box2d-port.md), so a quarter of it turns a thing as fast (a box hit 12 px off-centre: 0.037 rad/step
+// after 10 steps under Matter, 0.148 under Box2D with the same twist)
+const JET_TWIST = 0.125;
 const JET_HEAT = 0.08; // heat a step at full power, right by the hole: wood is alight in five steps
 const JET_FADES = 0.5; // the push and the heat lost by the far end of a full beam
 const JET_SOUND_MS = 180; // between two sounds of a firing jet at least

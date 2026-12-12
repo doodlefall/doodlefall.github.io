@@ -8,7 +8,7 @@
 import { loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES } from '../challenges/levels.js';
 import { ctx } from '../core/canvas.js';
-import { Bodies, Composite, Engine, engine, usingBox2D, world, worldAdd } from '../core/engine.js';
+import { Bodies, Composite, Engine, engine, world, worldAdd } from '../core/engine.js';
 import { useWorldTransform } from '../core/view.js';
 import { physicsStep } from '../loop.js';
 import { createPrimitiveShape } from '../physics/factories.js';
@@ -226,10 +226,10 @@ export function heaviestLevels(n = 4) {
 const round = (ms, steps) => Math.round((ms / steps) * 1000) / 1000;
 
 // Times the physics step on each scene, after letting it settle: the whole step (physicsStep, with the
-// game's own work around the engine), the engine's step (Engine.update) and, under Box2D, the parts of
-// that (box2d/step.js: what goes in, Box2D's own step, writing back, joints, contacts). ms a step.
+// game's own work around the engine), the engine's step (Engine.update) and the parts of that
+// (box2d/step.js: what goes in, Box2D's own step, writing back, joints, contacts). ms a step.
 export async function benchSteps(names = Object.keys(STEP_SCENES), steps = 120) {
-    const parts = usingBox2D ? (await import('../physics/box2d/step.js')).stepTimes : null;
+    const parts = (await import('../physics/box2d/step.js')).stepTimes;
     const update = Engine.update;
     let inEngine = 0;
     Engine.update = (...args) => {

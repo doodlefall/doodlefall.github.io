@@ -103,7 +103,7 @@ export function applyGravityWells(bodies) {
             if (dist < 0.001) continue;
             wakeBody(b);
             const p = pullOf(dx, dy, dist, closest, b.mass, sign, swirl, power);
-            addKick(b, p.x, p.y); // (as Matter moves a body under a force: physics/forces.js)
+            addKick(b, p.x, p.y); // (all of it this step, as Matter moved a body under a force: physics/forces.js)
             if (drags && dist < disc) addDrag(b, discKeep(power, disc, dist, bodyTime(b)));
         }
     }

@@ -1,4 +1,4 @@
-// A Box2D body for each of the game's bodies in the world. The game's body (a Matter.js object) keeps its
+// A Box2D body for each of the game's bodies in the world. The game's body (js/physics/model/) keeps its
 // shape and every field the game reads; body._b2 holds its Box2D body while it is in the world:
 // - id: the b2BodyId; shapes: its b2ShapeIds
 // - c, s: cosine and sine of its angle at the last step (step.js turns its corners by the change)
@@ -299,7 +299,7 @@ export function passOnChanges(body) {
 }
 
 // ---- What the game's Body functions change ---------------------------------------------------------
-// Each runs after Matter's own function has changed the game's body.
+// Each runs after the model's own function (js/physics/model/body.js) has changed the game's body.
 
 export function passOnTransform(body) {
     const rec = body._b2;

@@ -6,8 +6,6 @@ import { readContactEvents } from './contacts.js';
 import { realizeWaitingJoints, steadyCarBodies, turnJointEnds } from './joints.js';
 import { FORCE_TO_BOX2D, PER_SECOND, SUBSTEPS, b2, heap64 } from './world.js';
 
-let gravityX = NaN;
-let gravityY = NaN;
 const rebuilds = [];
 
 // Where a step's time goes, in ms summed over the steps since it was switched on (js/dev/bench.js:
@@ -31,9 +29,9 @@ export function stepWorld(engine, deltaMs, allJoints) {
     const g = engine.gravity;
     const gx = g.x * g.scale * FORCE_TO_BOX2D;
     const gy = g.y * g.scale * FORCE_TO_BOX2D;
-    if (gx !== gravityX || gy !== gravityY) {
-        gravityX = gx;
-        gravityY = gy;
+    if (gx !== b2.gravityX || gy !== b2.gravityY) {
+        b2.gravityX = gx;
+        b2.gravityY = gy;
         B.b2World_SetGravityXY(b2.world, gx, gy);
     }
 

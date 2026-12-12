@@ -12,7 +12,7 @@
 // before toys/wells.js adds the hole's pull; nothing new is kept on the hole or on a drop.
 import { playHiss } from '../../audio/audio.js';
 import { ctx } from '../../core/canvas.js';
-import { Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, usingBox2D, world } from '../../core/engine.js';
+import { Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, world } from '../../core/engine.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { MAX_SPARKS } from '../../physics/collisions.js';
@@ -162,13 +162,11 @@ function beforeStep(bodies) {
             let hold = Math.min(1, depth / (1 - WHIRL_FULL));
             hold = hold * hold * (3 - 2 * hold);
             const k = (b.mass * hold) / STEP_MS2;
-            if (usingBox2D) {
-                // The whirl's push goes as the hole's pull does, which it partly takes the place of
-                // (physics/forces.js: addKick); the weight it carries goes as gravity does, a force, so
-                // that the two cancel
-                addKick(b, (nx * ar - ny * at * turn) * k, (ny * ar + nx * at * turn) * k);
-                addForce(b, -gx * k, -gy * k);
-            } else addForce(b, (nx * ar - ny * at * turn - gx) * k, (ny * ar + nx * at * turn - gy) * k);
+            // The whirl's push goes as the hole's pull does, which it partly takes the place of
+            // (physics/forces.js: addKick); the weight it carries goes as gravity does, a force, so that
+            // the two cancel
+            addKick(b, (nx * ar - ny * at * turn) * k, (ny * ar + nx * at * turn) * k);
+            addForce(b, -gx * k, -gy * k);
         }
         if (kind === 'lava') {
             // Close to the core lava doesn't cool (physics/materials.js hardens a drop once cool reaches 1)

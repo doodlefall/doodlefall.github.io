@@ -5,7 +5,7 @@ import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { applyMaterial } from './materials.js';
 
-const DEFAULT_SLEEP = 60; // Matter's own sleep threshold
+const DEFAULT_SLEEP = 60; // the sleep threshold a body is made with (Matter's; nothing sleeps now)
 
 export function snapshotProps(b) {
     const meta = b.customMeta || {};

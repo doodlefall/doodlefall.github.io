@@ -3,6 +3,7 @@ import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
 import { pointInConvex } from './geometry.js';
+import { bandHits, convexOverlap } from './model/sat.js';
 
 // ---- Hit tests: the game's own, so the rest of the game asks these and not the physics engine ----------
 
@@ -20,15 +21,15 @@ export function pointInBody(body, pt) {
     return false;
 }
 
-// Do two convex pieces of bodies (parts) overlap? The engine's own contact test.
+// Do two convex pieces of bodies (parts) overlap? Touching isn't overlapping. (Matter's Collision.collides,
+// answer for answer: model/sat.js.)
 export function partsOverlap(p, q) {
-    const hit = Matter.Collision.collides(p, q);
-    return !!(hit && hit.collided);
+    return convexOverlap(p, q);
 }
 
-// Does a band `width` wide, from `from` to `to`, cross any of bodies? The engine's own contact test.
+// Does a band `width` wide, from `from` to `to`, cross any of bodies? (Matter's Query.ray, answer for answer.)
 export function bandHitsAny(bodies, from, to, width) {
-    return Matter.Query.ray(bodies, from, to, width).length > 0;
+    return bandHits(bodies, from, to, width);
 }
 
 // Kaleidoscope radial symmetry helper

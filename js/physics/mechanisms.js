@@ -1,5 +1,5 @@
 // Motors, thrusters and breakable joints, stepped before each physics update.
-import { Composite, Constraint, Sleeping, world, worldRemove } from '../core/engine.js';
+import { Composite, Constraint, world, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from './body-utils.js';
 import { addForce } from './forces.js';
@@ -13,18 +13,8 @@ export function stepMotorsThrustersAndBreakables() {
 
     for (let i = 0; i < constraints.length; i++) {
         const c = constraints[i];
-
-        // Matter doesn't wake bodies through joints: wake a sleeping end when the other end moves
         const cA = c.bodyA;
         const cB = c.bodyB;
-        if (cA && cB && cA.isSleeping !== cB.isSleeping) {
-            const awake = cA.isSleeping ? cB : cA;
-            if (!awake.isStatic && awake.motion > Sleeping._motionSleepThreshold) {
-                wakeBody(cA);
-                wakeBody(cB);
-            }
-        }
-
         const meta = c.customMeta;
         if (!meta) continue;
 

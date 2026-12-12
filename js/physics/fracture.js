@@ -1,6 +1,6 @@
 // Breaking bodies into pieces, each material its own way, and giving the broken edges a rough outline.
 //
-// Patterns (all pieces are convex, so Matter can simulate them as they are):
+// Patterns (all pieces are convex, so the physics engine takes them as they are):
 //   radial: glass. Cracks run out from where it was hit, and rings cut the wedges into shards.
 //   cells:  stone, ice, coal. Irregular chunks around random seeds (a Voronoi split of the outline).
 //   grain:  wood. Long splinters along the grain, snapped across at a slant.
@@ -468,7 +468,7 @@ export function crushCrumbs() {
     if (state.stepCounter % 2 !== 0) return;
     let crushed = null;
     eachContact((a, b, contact) => {
-        // The depth last: under Box2D reading it is a call into the engine for each contact
+        // The depth last: reading it is a call into Box2D for each contact
         const crushA = isCrushedBy(a, b);
         const crushB = isCrushedBy(b, a);
         if ((!crushA && !crushB) || contact.sensor || contact.depth < CRUSH_DEPTH) return;

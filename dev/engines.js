@@ -322,8 +322,8 @@ const SCENES = {
 
 function makeMatter(specs) {
     const { Engine, Bodies, Body, Composite } = Matter;
-    // The app's settings: 10 position / 8 velocity passes, no sleeping (js/core/engine.js). Stock Matter 0.19,
-    // without the app's patches in js/core/matter-patches.js.
+    // The settings the game used while it ran on Matter: 10 position / 8 velocity passes, no sleeping.
+    // Stock Matter 0.19, without the speed-ups the game had for it.
     const engine = Engine.create({ positionIterations: 10, velocityIterations: 8, constraintIterations: 4, enableSleeping: false });
     engine.gravity.scale = 0.00045;
     engine.gravity.y = (G * PX / 1e6) / engine.gravity.scale;
