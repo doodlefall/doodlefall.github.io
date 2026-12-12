@@ -10,7 +10,7 @@ import { setBounce, setColor, setFixed, setFriction, setMaterial, setWeight, wei
 import { removeBodies } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import {
-    beginEdit, beginHoleEdit, clearSelection, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
+    beginEdit, beginHoleEdit, clearSelection, editable, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
     selectedHole, selection, setHoleField
 } from '../tools/select.js';
 import { bellyOf, spitOut } from '../toys/holes/belly.js';
@@ -163,9 +163,11 @@ function watchHole(on) {
 
 function refresh() {
     const hole = selectedHole();
-    const sel = hole ? [] : selection();
-    const none = !hole && sel.length === 0;
-    $('selectCount').textContent = none || hole ? '' : `${sel.length} selected`;
+    const all = hole ? [] : selection();
+    const drops = all.length - all.filter(editable).length;
+    const sel = all.filter(editable); // the settings below are for objects: drops of liquid only move or go
+    const none = !hole && all.length === 0;
+    $('selectCount').textContent = none || hole ? '' : `${all.length} selected`;
     $('selectEmpty').classList.toggle('hidden', !none);
     show($('selectProps'), sel.length > 0);
     show($('selectHole'), !!hole);
@@ -177,6 +179,10 @@ function refresh() {
         return;
     }
     if (none) return;
+    if (sel.length === 0) {
+        $('selectHint').textContent = `${drops} drop${drops === 1 ? '' : 's'}. Drag them to move them; Delete removes them.`;
+        return;
+    }
 
     const material = shared(sel, b => b.customMeta.material || null);
     document.querySelectorAll('.select-chip').forEach(chip => {
@@ -205,7 +211,8 @@ function refresh() {
     $('selectColorLabel').textContent = plain.length === 0 ? 'Colour (plain objects only)' : 'Colour';
 
     const loose = sel.filter(b => !b.isStatic).length;
-    const parts = [loose && `${loose} loose`, sel.length - loose && `${sel.length - loose} fixed`].filter(Boolean);
+    const parts = [loose && `${loose} loose`, sel.length - loose && `${sel.length - loose} fixed`,
+        drops && `${drops} drop${drops === 1 ? '' : 's'}`].filter(Boolean);
     $('selectHint').textContent = `${parts.join(', ')}. Drag a selected object to move them all; Ctrl+Z undoes a change.`;
 }
 
@@ -246,7 +253,7 @@ export function initSelectPanel() {
         slider.addEventListener('input', () => {
             const v = s.fromSlider(parseFloat(slider.value));
             beginEdit();
-            selection().forEach(b => s.set(b, v));
+            selection().filter(editable).forEach(b => s.set(b, v));
             $(`select${s.key}Val`).textContent = s.show(v);
         });
         slider.addEventListener('change', () => {
@@ -258,7 +265,7 @@ export function initSelectPanel() {
     const color = $('selectColor');
     color.addEventListener('input', () => {
         beginEdit();
-        selection().filter(b => !b.customMeta.material).forEach(b => setColor(b, color.value));
+        selection().filter(b => editable(b) && !b.customMeta.material).forEach(b => setColor(b, color.value));
     });
     color.addEventListener('change', () => endEdit());
 

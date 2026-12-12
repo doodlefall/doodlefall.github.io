@@ -19,10 +19,54 @@ const RING_GAP = 6; // px between a selected hole's glow and its selection ring
 const AIM_REACH = 2.6; // a jet's arrow reaches this many times the hole's size from its centre
 const AIM_TAIL = 1.5; // ...and the faint other half of the axis this many
 
-// What can be selected: not the arena walls, the golden ball, or single drops of liquid or sand
+// What can be selected: not the arena walls or the golden ball. Drops of liquid or sand can be selected to
+// move or delete them, but the panel's settings (material, fixed, sliders, colour) leave them alone.
 function selectable(b) {
     const m = b.customMeta;
-    return !!m && !m.isArenaBound && !m.isHero && !m.isFluid && !m.consumed;
+    return !!m && !m.isArenaBound && !m.isHero && !m.consumed;
+}
+
+// What the panel's settings change: everything but drops
+export function editable(b) {
+    return !b.customMeta.isFluid;
+}
+
+const PUDDLE_REACH = 1.6; // drops this many times their radii apart count as one puddle
+
+// A click on a drop takes the whole puddle it is part of: the drops of its kind that touch it, and so on
+function puddleOf(drop) {
+    const kind = drop.customMeta.fluidKind;
+    const drops = Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.isFluid
+        && b.customMeta.fluidKind === kind && selectable(b));
+    const r = b => b.circleRadius || b.customMeta.radius || 4;
+    const cell = 2 * PUDDLE_REACH * Math.max(...drops.map(r));
+    const grid = new Map();
+    const key = (x, y) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+    for (const d of drops) {
+        const k = key(d.position.x, d.position.y);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(d);
+    }
+    const out = new Set([drop]);
+    const todo = [drop];
+    while (todo.length > 0) {
+        const a = todo.pop();
+        const cx = Math.floor(a.position.x / cell);
+        const cy = Math.floor(a.position.y / cell);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+            for (let gy = cy - 1; gy <= cy + 1; gy++) {
+                for (const b of grid.get(`${gx},${gy}`) || []) {
+                    if (out.has(b)) continue;
+                    const reach = PUDDLE_REACH * (r(a) + r(b));
+                    if (Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y) <= reach) {
+                        out.add(b);
+                        todo.push(b);
+                    }
+                }
+            }
+        }
+    }
+    return [...out];
 }
 
 // A jelly is selected whole
@@ -252,7 +296,7 @@ export function selectPointerDown(pt, shift) {
         state.selectDrag = { mode: 'box', start: pt, end: pt, add: shift };
         return;
     }
-    const group = withGroups([hit]);
+    const group = hit.customMeta.isFluid ? puddleOf(hit) : withGroups([hit]);
     const sel = selection();
     if (shift) {
         // Shift-click adds an object, or drops it if it was selected
@@ -358,7 +402,7 @@ export function endEdit() {
 // One edit applied to every selected body, kept as one undo step
 export function editSelection(fn) {
     beginEdit();
-    selection().forEach(fn);
+    selection().filter(editable).forEach(fn);
     endEdit();
     announce();
 }
@@ -429,16 +473,30 @@ export function drawSelection() {
     // A jelly gets one box round all its beads
     const boxes = [];
     const inJelly = new Set();
+    const selSet = new Set(sel);
     for (const jg of state.jellyGroups) {
-        if (!jg.nodes.some(n => sel.includes(n))) continue;
+        if (!jg.nodes.some(n => selSet.has(n))) continue;
         jg.nodes.forEach(n => inJelly.add(n));
         boxes.push(jg.nodes.reduce((bx, n) => ({
             x0: Math.min(bx.x0, n.bounds.min.x), y0: Math.min(bx.y0, n.bounds.min.y),
             x1: Math.max(bx.x1, n.bounds.max.x), y1: Math.max(bx.y1, n.bounds.max.y)
         }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
     }
-    sel.filter(b => !inJelly.has(b)).forEach(b => boxes.push({ x0: b.bounds.min.x, y0: b.bounds.min.y, x1: b.bounds.max.x, y1: b.bounds.max.y }));
+    sel.filter(b => !inJelly.has(b) && editable(b)).forEach(b => boxes.push({ x0: b.bounds.min.x, y0: b.bounds.min.y, x1: b.bounds.max.x, y1: b.bounds.max.y }));
     for (const bx of boxes) ctx.strokeRect(bx.x0 - 3, bx.y0 - 3, bx.x1 - bx.x0 + 6, bx.y1 - bx.y0 + 6);
+    // Selected drops get a plain ring each, all in one path: a dashed box round every drop would be a blur
+    const drops = sel.filter(b => !editable(b));
+    if (drops.length > 0) {
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        for (const d of drops) {
+            const r = (d.circleRadius || 4) + 2;
+            ctx.moveTo(d.position.x + r, d.position.y);
+            ctx.arc(d.position.x, d.position.y, r, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        ctx.setLineDash([5, 4]);
+    }
     if (drag && drag.mode === 'box') {
         const x = Math.min(drag.start.x, drag.end.x);
         const y = Math.min(drag.start.y, drag.end.y);
