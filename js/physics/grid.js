@@ -9,8 +9,8 @@
 // change to meta.heat made as a whole (meta.heat = ...) is spread over all the cells (syncGrid); heat that goes in at
 // a point goes through addHeatAt, which keeps the mean in step. meta.hottest is its hottest cell (what lights first).
 //
-// So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3) and wet (stage 5b) are per cell, for
-// things that char (physics/cell-rules.js has their rules). Acid and melting per cell come later in stage 5.
+// So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3), wet (stage 5b) and ice melting
+// (stage 5c) are per cell (physics/cell-rules.js has the rules for things that char). Acid per cell comes in stage 5d.
 
 import { cellRulesOf } from './cell-rules.js';
 
@@ -27,7 +27,7 @@ const EVEN = 0.004; // a grid whose cells all lie within this of each other is u
 // px: heat put in at a point goes into the cells within this of it (at least the one it is in), whatever their size,
 // so a thing heats and lights the same with small cells or big
 const SPOT = 12;
-const WHOLE = new Set(['glass', 'ice', 'balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a)
+const WHOLE = new Set(['glass', 'balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a; ice melts by cells, 5c)
 const SMALLEST = 8 * SPOT * SPOT; // px²: smaller things hold no cells (about 34x34)
 
 // For the lab: how often each costly thing happens (builds, points read, heat put in at a point, cells stepped)
@@ -147,8 +147,10 @@ function layout(b) {
     const h = maxY - minY;
     let cell = CELL;
     while (Math.ceil(w / cell) * Math.ceil(h / cell) > MAX_CELLS) cell *= 2;
-    const cols = Math.max(1, Math.ceil(w / cell));
-    const rows = Math.max(1, Math.ceil(h / cell));
+    // (as many cells across as fit best, not one more: an 80.3 px box takes 10 cells of 8 px over its middle, not 11
+    // whose outer ones' middles fall on its rough edge and leave 9, so a body remade from its cells keeps its size)
+    const cols = Math.max(1, Math.round(w / cell));
+    const rows = Math.max(1, Math.round(h / cell));
     const x0 = minX + (w - cols * cell) / 2;
     const y0 = minY + (h - rows * cell) / 2;
     const mask = new Uint8Array(cols * rows);
@@ -186,7 +188,7 @@ function layout(b) {
         }
     }
     const skin = new Int32Array(idx.filter(c => surf[c]));
-    return { gen, area: b.area, cell, cols, rows, x0, y0, mask, surf, skin, idx, n, heat: new Float32Array(cols * rows), mean: 0, hot: 0, spare: new Float32Array(cols * rows),
+    return { gen, area: b.area, cell, cols, rows, x0, y0, box: [minX, minY, maxX, maxY], mask, surf, skin, idx, n, heat: new Float32Array(cols * rows), mean: 0, hot: 0, spare: new Float32Array(cols * rows),
         fuel: new Float32Array(cols * rows), state: new Uint8Array(cols * rows), wet: null, burnt: false, gone: 0 };
 }
 
@@ -730,6 +732,153 @@ export function wetCellsAt(b, x, y) {
     return alight;
 }
 
+// ---- Melting per cell (stage 5c) ---------------------------------------------------------------------------------
+// Ice melts cell by cell. A cell's fuel is the share of its ice left (1 whole): a cell past its melting point melts by
+// how far it is over it (latent: the heat over it that melts a cell through) and stays at its melting point, as the
+// whole-body model does, and a cell melted through is gone. Lava lying on it melts the cells under it (meltAt).
+// Returns the cells that melted through just now (a shared list), or null if b holds no cells.
+const melted = [];
+export function meltCells(b, meltsAt, latent) {
+    const g = b._grid;
+    if (!g) return null;
+    melted.length = 0;
+    const { heat, fuel, state, idx, n } = g;
+    let sum = 0, hot = 0;
+    for (let q = 0; q < n; q++) {
+        const c = idx[q];
+        if (state[c] !== GONE) {
+            if (heat[c] > meltsAt) {
+                if (!g.burnt) g.burnt = true; // (its cells' fuel and state now matter: kept, and saved for Rewind)
+                fuel[c] -= (heat[c] - meltsAt) / latent;
+                heat[c] = meltsAt;
+            }
+            if (fuel[c] <= 0) {
+                fuel[c] = 0;
+                state[c] = GONE;
+                g.gone++;
+                melted.push(c);
+            }
+        }
+        sum += heat[c];
+        if (heat[c] > hot) hot = heat[c];
+    }
+    g.mean = sum / n;
+    g.hot = hot;
+    b.customMeta.heat = g.mean;
+    b.customMeta.hottest = hot;
+    return melted;
+}
+
+// share of the whole of b melted at (x, y): out of the cells within SPOT of it. False if b holds no cells.
+export function meltAt(b, x, y, share) {
+    let g = gridOf(b);
+    if (!g) {
+        if (!gridable(b)) return false;
+        g = build(b, b.customMeta.heat || 0);
+        if (!g) return false;
+        b._grid = g;
+        active.add(b);
+    }
+    g.burnt = true;
+    // (in cells of ice: what one can't take, melted through, goes to the next ones in, as the drop sinks in)
+    let left = share * g.n;
+    for (let reach = SPOT; left > 1e-9 && reach <= 8 * SPOT; reach *= 2) {
+        const near = spotCells(g, b, x, y, reach).filter(c => g.fuel[c] > 0);
+        for (let k = 0; k < near.length && left > 1e-9; k++) {
+            const c = near[k];
+            const take = Math.min(g.fuel[c], left / (near.length - k));
+            g.fuel[c] -= take;
+            left -= take;
+        }
+    }
+    return true;
+}
+
+// The cells within reach (px) of world point (x, y), at least the one nearest it (a shared list), cells gone left out
+const spotList = [];
+function spotCells(g, b, x, y, spot = SPOT) {
+    const p = toLocal(b, x, y);
+    const c0 = cellAt(g, p);
+    const px = g.x0 + ((c0 % g.cols) + 0.5) * g.cell;
+    const py = g.y0 + (Math.floor(c0 / g.cols) + 0.5) * g.cell;
+    const reach = Math.ceil(spot / g.cell);
+    const ci = c0 % g.cols;
+    const cj = Math.floor(c0 / g.cols);
+    spotList.length = 0;
+    for (let j = Math.max(0, cj - reach); j <= Math.min(g.rows - 1, cj + reach); j++) {
+        for (let i = Math.max(0, ci - reach); i <= Math.min(g.cols - 1, ci + reach); i++) {
+            const c = j * g.cols + i;
+            if (!g.mask[c] || g.state[c] === GONE) continue;
+            const dx = g.x0 + (i + 0.5) * g.cell - px;
+            const dy = g.y0 + (j + 0.5) * g.cell - py;
+            if (c === c0 || dx * dx + dy * dy <= spot * spot) spotList.push(c);
+        }
+    }
+    if (spotList.length === 0) spotList.push(c0);
+    return spotList;
+}
+
+// Where b's meltwater can go when it is remade without its gone cells (materials.js): points in those cells, one for
+// each `per` px² of them (a drop's worth), each moved clear of the cells that stay by a drop's radius r. World points.
+export function meltSpots(b, r, per) {
+    const g = b._grid;
+    const out = [];
+    if (!g) return out;
+    const { cols, rows, cell, x0, y0, mask, state } = g;
+    const k = Math.max(1, Math.round(cell / Math.sqrt(per)));
+    const reach = Math.ceil(r / cell) + 1;
+    const ca = Math.cos(b.angle), sa = Math.sin(b.angle);
+    for (let q = 0; q < g.n; q++) {
+        const c = g.idx[q];
+        if (state[c] !== GONE) continue;
+        const ci = c % cols;
+        const cj = Math.floor(c / cols);
+        for (let u = 0; u < k; u++) {
+            for (let v = 0; v < k; v++) {
+                let lx = x0 + (ci + (u + 0.5) / k) * cell;
+                let ly = y0 + (cj + (v + 0.5) / k) * cell;
+                // (away from the cells that stay and overlap it: by the deepest of them)
+                let px = 0, py = 0, deep = 0;
+                for (let j = Math.max(0, cj - reach); j <= Math.min(rows - 1, cj + reach); j++) {
+                    for (let i = Math.max(0, ci - reach); i <= Math.min(cols - 1, ci + reach); i++) {
+                        const o = j * cols + i;
+                        if (!mask[o] || state[o] === GONE) continue;
+                        const nx = Math.max(x0 + i * cell, Math.min(lx, x0 + (i + 1) * cell));
+                        const ny = Math.max(y0 + j * cell, Math.min(ly, y0 + (j + 1) * cell));
+                        const dx = lx - nx, dy = ly - ny;
+                        const d = Math.hypot(dx, dy);
+                        if (d < r && r - d > deep) {
+                            deep = r - d;
+                            const away = d > 1e-6 ? 1 / d : 0;
+                            px = dx * away;
+                            py = dy * away;
+                            if (!away) { // (its middle inside a cell that stays: out from that cell's middle)
+                                const mx = lx - (x0 + (i + 0.5) * cell), my = ly - (y0 + (j + 0.5) * cell);
+                                const m = Math.hypot(mx, my) || 1;
+                                px = mx / m;
+                                py = my / m;
+                            }
+                        }
+                    }
+                }
+                lx += px * (deep + 0.5);
+                ly += py * (deep + 0.5);
+                out.push({ x: b.position.x + lx * ca - ly * sa, y: b.position.y + lx * sa + ly * ca });
+            }
+        }
+    }
+    return out;
+}
+
+// World middle of cell c of b
+export function cellPoint(b, c) {
+    const g = b._grid;
+    const lx = g.x0 + ((c % g.cols) + 0.5) * g.cell;
+    const ly = g.y0 + (Math.floor(c / g.cols) + 0.5) * g.cell;
+    const ca = Math.cos(b.angle), sa = Math.sin(b.angle);
+    return { x: b.position.x + lx * ca - ly * sa, y: b.position.y + lx * sa + ly * ca };
+}
+
 // Wet cells dry: slowly in the air, fast when hot, and the drying cools them. The array goes once all are dry.
 function dryCells(g, rules, dt) {
     const { wet, heat, idx, n } = g;
@@ -868,6 +1017,19 @@ function rectsOf(g, seen, id, j0 = 0, j1 = g.rows - 1) {
         out.sort((p, q) => (q[2] - q[0]) * (q[3] - q[1]) - (p[2] - p[0]) * (p[3] - p[1]));
         out.length = MOST_RECTS;
     }
+    // (no further out than the thing it was made from: a whole cell at its edge may reach past it, into the floor say)
+    const box = g.box;
+    if (box) {
+        let k = 0;
+        for (const r of out) {
+            r[0] = Math.max(r[0], box[0]);
+            r[1] = Math.max(r[1], box[1]);
+            r[2] = Math.min(r[2], box[2]);
+            r[3] = Math.min(r[3], box[3]);
+            if (r[2] - r[0] > 0.5 && r[3] - r[1] > 0.5) out[k++] = r;
+        }
+        out.length = k;
+    }
     return out;
 }
 
@@ -901,6 +1063,7 @@ export function adoptCells(piece, from, cells, dx, dy) {
     const list = Array.from(cells);
     const ng = {
         gen, area: piece.area, cell: g.cell, cols, rows, x0: g.x0 - dx, y0: g.y0 - dy, mask, surf,
+        box: g.box ? [g.box[0] - dx, g.box[1] - dy, g.box[2] - dx, g.box[3] - dy] : null,
         skin: Int32Array.from(list.filter(c => surf[c])), idx: Int32Array.from(list), n: list.length, heat, mean: sum / list.length, hot,
         spare: new Float32Array(cols * rows), fuel, state, wet, burnt: g.burnt, gone: 0
     };

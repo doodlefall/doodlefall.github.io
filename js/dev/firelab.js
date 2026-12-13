@@ -558,6 +558,29 @@ export const SCENES = {
             };
         }
     },
+    'ice-lava': {
+        about: 'a block of ice (160x60) on the floor, 12 lava drops let fall on its left end at 1 s: it melts there first, '
+            + 'into water, and the rest of it stays (ice melting by cells, material grid stage 5c)',
+        build() {
+            const ice = box(500, FLOOR - 30.5, 160, 60, 'ice');
+            return {
+                events: [{ at: 1, what: '12 lava drops let go 20 px above its left end', run: () => drops(432, FLOOR - 80, 12, 'lava', 6) }],
+                watch: { ice }
+            };
+        }
+    },
+    'ice-fire': {
+        about: 'a block of ice (80x80) 25 px from the right end of a log (160x30) lit all along at 1 s, each on a stone '
+            + 'pedestal 20 px high, so its meltwater runs into the trench between (not into the fire): its side towards '
+            + 'the fire melts first',
+        build() {
+            box(400, FLOOR - 10, 160, 20, 'stone', true);
+            box(545, FLOOR - 10, 80, 20, 'stone', true);
+            const log = box(400, FLOOR - 35, 160, 30, 'wood');
+            const ice = box(545, FLOOR - 60.5, 80, 80, 'ice');
+            return { events: [{ at: 1, what: 'heatBody(the log, 1.5)', run: () => light(log) }], watch: { ice, log } };
+        }
+    },
     'cell-snap': {
         about: 'a thick wooden beam (300x34, burns in cells) on two fixed stone posts 260 apart, a 60x60 stone block on its '
             + 'middle, a 4x3 wood fire under its middle: it chars from below and snaps under the stone (stage 3)',

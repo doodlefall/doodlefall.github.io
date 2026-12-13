@@ -555,6 +555,27 @@ every size (the top two rows; the end face and the bottom burn on), back within 
 out. Rewind restores the wet cells (the snapshot stride is 6). holelab, the levels and firelab: `[]`, as no existing
 scene pours water on a fire burning in cells; fire baseline retaken with `cell-douse` (73 scenes).
 
+### Stage 5c: ice melts by its cells (2026-12-13)
+
+- Ice left the WHOLE set. A grid's `fuel` is the ice left in a cell: `meltCells` (each materials tick) melts a cell past
+  its melting point by how far over it is (ICE_LATENT, as the whole-body model) and keeps it at its melting point; a
+  cell melted through is gone. Lava on ice melts the cells under the drop (`meltAt`); what a cell can't take goes to the
+  next ones in. Acid still melts ice as a whole (stage 5d).
+- At each rebuild (reshapeDue, or all gone) the meltwater, a drop per 40 px² of the gone cells, goes where they were,
+  each drop moved clear of the ice that stays (`meltSpots`). Made beside the ice or inside it, the drops shoved it away.
+- Two fixes to every rebuild (stage 2 code): a grid now has as many cells across as fit best (Math.round, was
+  Math.ceil). An 80.3 px box took 11 cells of 8 px, the outer ones' middles fell on its rough edge, it kept 9, and its
+  first rebuild cut it to 72 px (76, 72 and 64 px at 4, 8 and 16 px cells). And the rebuilt rectangles are clipped to
+  the body's own bounds (grid `box`), so a whole cell at its edge doesn't reach into the floor.
+- New firelab scenes. `ice-lava` (12 lava drops on one end of a 160x60 block) melts about 1,100 px² at 4, 8 and 16 px
+  alike (before: 23% of it melted inside, nothing visible). `ice-fire` (an 80x80 block 25 px from a burning log, both on
+  pedestals) melts on its fire side. Its meltwater falls against the nearly frictionless block and slides it out of
+  the fire's reach, so how much melts varies with cell size (the whole block melted in 5 s before). With no pedestals,
+  the meltwater runs into the log and puts it out within a second (the old douse rule: about 10 drops for that log).
+- Changed: every firelab scene with a body big enough for cells (burn times and charcoal about the same; at the end
+  more pieces burn at once, as they no longer shrink at their first rebuild: tower 99 against 37, cell-shelf 48 against
+  18; a step about 20% slower in those, frames the same), holelab `fireAndIce` and `shredder`. Baselines retaken.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:

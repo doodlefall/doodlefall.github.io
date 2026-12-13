@@ -28,7 +28,7 @@ import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
-import { addHeatAt, burnCells, burnsInCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids, wetCellsAt } from './grid.js';
+import { addHeatAt, burnCells, burnsInCells, evenOut, meltSpots, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, meltAt, meltCells, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids, wetCellsAt } from './grid.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -868,25 +868,41 @@ export function acidMeltsIce(b, share) {
     melting.add(b);
 }
 
+// Ice that melts by its cells (stage 5c) leaves a drop of water for each WATER_PER_AREA of them, where they were
+function meltWater(spots, area, vel) {
+    const count = Math.min(40, spots.length, Math.round(area / WATER_PER_AREA));
+    if (count === 0 || spots.length === 0) return;
+    const drops = [];
+    for (let k = 0; k < count; k++) {
+        const p = spots[Math.floor((k * spots.length) / count)];
+        drops.push(waterDrop(p.x, p.y, { velocity: vel }));
+    }
+    worldAdd(drops);
+}
+
+function waterDrop(x, y, from) {
+    const r = 4.2;
+    const d = Bodies.circle(x, y, r, {
+        restitution: 0.15,
+        friction: 0.002,
+        frictionStatic: 0,
+        density: REALISTIC_DENSITY * 0.7,
+        frictionAir: 0.008,
+        customMeta: { color: '#38bdf8', isFluid: true, fluidKind: 'water', radius: r, derived: true, wasConsumed: true }
+    });
+    Body.setVelocity(d, { x: from.velocity.x, y: from.velocity.y });
+    return d;
+}
+
 // Ice melts into water drops where it was
 function meltIce(b) {
     melting.delete(b);
     const count = Math.max(1, Math.min(40, Math.round(b.area / WATER_PER_AREA)));
-    const r = 4.2;
     const drops = [];
     for (let i = 0; i < count; i++) {
         const x = b.bounds.min.x + physicsRandom() * (b.bounds.max.x - b.bounds.min.x);
         const y = b.bounds.min.y + physicsRandom() * (b.bounds.max.y - b.bounds.min.y);
-        const d = Bodies.circle(x, y, r, {
-            restitution: 0.15,
-            friction: 0.002,
-            frictionStatic: 0,
-            density: REALISTIC_DENSITY * 0.7,
-            frictionAir: 0.008,
-            customMeta: { color: '#38bdf8', isFluid: true, fluidKind: 'water', radius: r, derived: true, wasConsumed: true }
-        });
-        Body.setVelocity(d, { x: b.velocity.x, y: b.velocity.y });
-        drops.push(d);
+        drops.push(waterDrop(x, y, b));
     }
     consumeBodies([b], true);
     worldAdd(drops);
@@ -1180,10 +1196,12 @@ function lavaOnIce(b, meta, mat, lava, take) {
     let melt = ICE_MELTS * size * take;
     const spends = lava.customMeta.fluidKind === 'lava';
     if (spends) melt = spendLava(lava, melt * latent, mat) / latent;
-    meta.iceMelt = (meta.iceMelt || 0) + melt;
+    // (ice with cells melts under the drop, stage 5c: grid.js meltAt)
+    if (!meltAt(b, lava.position.x, lava.position.y, melt)) meta.iceMelt = (meta.iceMelt || 0) + melt;
     melting.add(b);
     if (spends && physicsRandom() < ICE_CRUSTS && alive(lava)) {
-        meta.iceMelt += (ICE_KEEPS * (1 - Math.min(1, lava.customMeta.cool || 0)) * lavaStore(lava)) / latent;
+        const more = (ICE_KEEPS * (1 - Math.min(1, lava.customMeta.cool || 0)) * lavaStore(lava)) / latent;
+        if (!meltAt(b, lava.position.x, lava.position.y, more)) meta.iceMelt += more;
         const pebble = harden(lava);
         crustOnIce.set(pebble, b);
         steam(pebble.position.x, pebble.position.y, 5);
@@ -2025,7 +2043,7 @@ export function stepMaterials() {
         // Hot metal and wet paper give way under a load (solids.js)
         if (solidTick(b, meta, loadAt[i], loadXAt[i], loadYAt[i], tickNow, all, takeAway)) continue;
         const heat = meta.heat || 0;
-        if (heat <= 0.001 && !(meta.iceMelt > 0) && !(meta.cook > 0)) continue;
+        if (heat <= 0.001 && !(meta.iceMelt > 0) && !(meta.cook > 0) && !melting.has(b)) continue;
         const mat = MATERIALS[meta.material];
         if (!mat) continue;
         const soaked = meta.wet > WET_BLOCKS;
@@ -2053,7 +2071,20 @@ export function stepMaterials() {
                 if (meta.cook >= cookShare(b, mat)) ignite(b, mat, sourceOf(i, meta));
             } else if (meta.cook > 0) meta.cook = Math.max(0, meta.cook - COOK_FADES * DT * cookShare(b, mat));
         }
-        if (mat.melts) {
+        const meltGone = mat.melts && b._grid ? meltCells(b, mat.melts, ICE_LATENT) : null;
+        if (meltGone) {
+            // Ice with cells melts by them (stage 5c): its shape follows what is left, and the water goes where the
+            // cells were (not before: drops made inside it, or squeezed beside it, would shove it away)
+            if (meta.iceMelt >= 1) meltIce(b); // (acid melts it as a whole)
+            else if (b._grid.gone >= b._grid.n || reshapeDue(b)) {
+                const area = b._grid.gone * b._grid.cell * b._grid.cell;
+                const spots = meltSpots(b, 4.2, WATER_PER_AREA);
+                const vel = { x: b.velocity.x, y: b.velocity.y };
+                if (b._grid.gone >= b._grid.n) consumeBodies([b], true);
+                else reshapeFromCells(b, meta, mat, takeAway);
+                meltWater(spots, area, vel);
+            }
+        } else if (mat.melts) {
             if (heat > mat.melts) {
                 // Melting ice stays at its melting point: the heat it takes goes into melting it
                 meta.iceMelt = (meta.iceMelt || 0) + (heat - mat.melts) / ICE_LATENT;
