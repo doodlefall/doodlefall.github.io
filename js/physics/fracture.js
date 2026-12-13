@@ -337,7 +337,7 @@ export function breakPattern(b, at, pull, rand, count = 0, style = styleOf(b)) {
         let res;
         if (style.pattern === 'radial') res = radial(poly, at, rand, size);
         else if (style.pattern === 'grain') res = grain(poly, longAxis(b), rand);
-        else if (style.pattern === 'checks') res = checks(poly, longAxis(parts.length > 1 ? { parts: [part], vertices: part.vertices } : b), rand, count > 0 ? Math.max(1, Math.round((count * part.area) / b.area)) : 4);
+        else if (style.pattern === 'checks') res = checks(poly, longAxis(parts.length > 1 ? { parts: [part], vertices: part.vertices, position: part.position } : b), rand, count > 0 ? Math.max(1, Math.round((count * part.area) / b.area)) : 4);
         else if (style.pattern === 'tear') res = tear(poly, pull, rand, style.tears);
         else {
             const n = count > 0
