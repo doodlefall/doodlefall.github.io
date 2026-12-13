@@ -396,7 +396,10 @@ smoulder and fall away, so a big block burns in from its outline and the body is
 along the weakest way across, which is where it is charred, and a rope tied to it lets go when the wood under the knot
 has charred. Water puts such a fire out where it lands: a few drops on one end of a burning log put that part out,
 and the fire creeps back over it as the wet wood dries; water over all of it puts it out. A TNT block goes off as soon
-as any part of it is hot enough, and water on a hot block cools the spot it lands on.
+as any part of it is hot enough, and water on a hot block cools the spot it lands on. Ice melts where it is hot, so
+lava on one end of a slab eats into that end; glass in lava softens and melts away from its hot surface, slowly; a
+burning tyre burns cell by cell and drips burning tar from under the part that burns; and a black hole warms the side
+of a thing that faces it first.
 
 Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
 thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,

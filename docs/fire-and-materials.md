@@ -104,6 +104,12 @@ The changes that make the biggest difference, in `materials.js`:
   cell instead (`docs/material-grid.md`, stages 2 and 3): only its cells open to the air burn, it burns in from its
   outline, burnt-out cells smoulder and fall away as embers and ash, the body is remade from the cells left (and
   falls apart where they part), and it breaks, snaps under a load and lets go of ropes where its cells are charred.
+- **Everything else in cells too** (`docs/material-grid.md`, stage 5): water wets and puts a fire out where it lands;
+  ice melts by its hot cells; acid eats the cells it touches; glass softens by its surface heat and melts from its
+  hot surface; rubber softens by its surface, burns in its cells and drips tar from under its burning cells; TNT goes
+  off from its hottest cell; metal glows where it is hot; and a black hole's heat goes into the side facing it. A
+  piece too small for cells (under about 1,150 px²), a balloon, jelly and the hero keep the whole-body model
+  described above.
 
 ## Rules as data
 

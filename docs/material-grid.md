@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 to 5 done (see Progress); stage 6 to come.
+Status: design agreed 2026-12-13 (answers below); stages 0 to 5 done, stage 6 in part (see Progress).
 
 ## Why
 
@@ -644,6 +644,32 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   whole, as before. Balloons stay whole (they pop near the core).
 - Changed: holelab `shredder`, `holeZoo` (hole baseline retaken); firelab and the levels unchanged. Shredder takes
   2–3 ms a frame with it (5 ms in the run without: the runs vary that much).
+
+### Stage 6, part 1: speed (2026-12-13)
+
+Measured against the code before stage 0 (b7494fe, copied under `dev/lab/pre`), in the same tab, in turn, in the
+hidden pane (slower than the table above, and varying ±10% between runs). ms a step:
+
+| Scene | before the grid | stage 5 | now |
+|---|---|---|---|
+| bench pool / deepPool / threeKinds | 0.74 / 2.21 / 1.87 | 0.89 / 2.59 / 2.17 | 0.78 / 2.32 / 1.98 |
+| bench pour / pile / terrain / holeGround | 0.61 / 0.99 / 0.57 / 0.63 | 0.69 / 1.15 / 0.64 / 0.71 | 0.62 / 1.04 / 0.58 / 0.65 |
+| firelab stack / size-burn / campfire / tower (30 s) | 0.07 / 0.12 / 0.16 / 0.10 | 0.12 / 0.15 / 0.25 / 0.19 | 0.13 / 0.15 / 0.23 / 0.18 |
+| firelab bigwood (30 s) | - | 1.17 | 0.75 |
+| firelab pile-lava (30 s) | 3.38 | - | 4.41 |
+
+- Scenes with no heat were 10-25% slower, all of it in stepMaterials' contact pass: stage 4's rule table built a
+  string key (`kind|kind`) for every contact. Rules are now maps of maps (materials.js contactRules), and those scenes
+  are 2-4% slower than before the grid, about the 3% target.
+- A contact between two things cold all through no longer asks Box2D where they touch (materials.js conduct).
+- Fire scenes stay 1.3-1.9x: their contact pass reads where two warm things touch from Box2D (several WASM calls a
+  contact, `box2d/contacts.js` readManifold; this build has no cheaper call) so heat goes in there, and radiant heat
+  goes into cells. In milliseconds that is 0.04-0.08 ms a step for the small scenes and 1 ms for pile-lava.
+- The big block's whole step is 0.75 ms, under the 1 ms set for its grid work.
+- Nothing moves differently: holelab, levels and firelab `[]`.
+- Cleanup: the unused exports left are lab helpers (etchShapeOf, pitsOf, fireSparks, ...). The whole-body paths the
+  stage list meant to remove (shrinkBurning, frontCut, the thick skin, char cracks) stay: they are how a piece too
+  small for cells burns. README and fire-and-materials.md now describe stage 5.
 
 ## Answers (2026-12-13)
 

@@ -1438,6 +1438,8 @@ function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
     // hold cells
     let px = NaN, py = NaN;
     if (!a._grid && !b._grid && Math.abs(ha - hb) < 0.005) return; // (both even and alike: nothing to read)
+    // (both cold all through, no cell of either warm: nothing passes, and Box2D isn't asked where they touch, stage 6)
+    if (ha < 0.005 && hb < 0.005 && !(ma.hottest >= 0.005) && !(mb.hottest >= 0.005)) return;
     if ((gridable(a) || gridable(b)) && touching) {
         const pt = touching.point;
         gridCount.points++;
@@ -1621,7 +1623,8 @@ const CONTACT_RULES = [
     ['solid', 'solid', touchSolids],
     ['solid', 'thing', touchSolids]
 ];
-let contactRule = null; // "kindA|kindB" -> (a, b) => ..., both ways round (made on first use)
+let contactRule = null; // kindA -> kindB -> (a, b) => ..., both ways round (made on first use; maps of maps, so a
+// contact builds no key: stage 6)
 
 function contactKind(meta) {
     return meta.fluidKind || (meta.material ? 'solid' : 'thing');
@@ -1645,10 +1648,14 @@ function ruleOf(spec) {
 
 function contactRules() {
     contactRule = new Map();
+    const put = (x, y, rule) => {
+        if (!contactRule.has(x)) contactRule.set(x, new Map());
+        contactRule.get(x).set(y, rule);
+    };
     for (const [x, y, spec] of CONTACT_RULES) {
         const rule = ruleOf(spec);
-        contactRule.set(x + '|' + y, rule);
-        if (x !== y) contactRule.set(y + '|' + x, (a, b) => rule(b, a));
+        put(x, y, rule);
+        if (x !== y) put(y, x, (a, b) => rule(b, a));
     }
     return contactRule;
 }
@@ -1666,7 +1673,8 @@ function touchPair(a, b, contact) {
     }
     const ka = contactKind(ma);
     const kb = contactKind(mb);
-    const rule = (contactRule || contactRules()).get(ka + '|' + kb);
+    const byA = (contactRule || contactRules()).get(ka);
+    const rule = byA && byA.get(kb);
     if (rule) rule(a, b);
     else if (!ma.material && !mb.material && (ma.fluidKind || mb.fluidKind)) glassFluids(a, b, ma.fluidKind, mb.fluidKind);
 }
