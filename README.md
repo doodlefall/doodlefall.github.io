@@ -397,7 +397,9 @@ and turns to ash after a few seconds (longer in a heap). A burning piece throws 
 chunks flare in the fresh air. A bomb crumbles char too. Cold charred wood crumbles into chunks and black dust,
 with no glow. Embers too small to keep crumble into cinders as well. Water or sand puts a cinder out for good.
 Glowing embers crumble as they burn down, twice, into smaller embers and cinders that flare in the fresh air, so
-a fire settles into a bed of glowing grit; an ember that falls 300 px or so breaks where it lands.
+a fire settles into a bed of glowing grit; an ember that falls 300 px or so breaks where it lands. A burning block
+loses its top corner first, as fire takes a corner from two sides: the corner cracks off as cinders and the block
+is left with a rough, rounded edge.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns

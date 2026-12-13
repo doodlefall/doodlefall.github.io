@@ -95,8 +95,9 @@ function sizeFor(meta, mat) {
     return Math.sqrt(mat.shrinksTo + (1 - mat.shrinksTo) * Math.min(1, left));
 }
 
-// tick: the materials tick's count, so bodies take their turns
-export function shrinkBurning(b, meta, mat, tick) {
+// tick: the materials tick's count, so bodies take their turns; consume: materials.js's way of taking b out (a
+// corner that burns off makes a new body of what is left: chipCorner)
+export function shrinkBurning(b, meta, mat, tick, consume = null) {
     if (!mat.shrinksTo || (tick + b.id) % SHRINK_EVERY !== 0 || !shrinkable(b, meta)) return;
     const now = meta.shrunk || 1;
     const want = sizeFor(meta, mat);
@@ -107,9 +108,73 @@ export function shrinkBurning(b, meta, mat, tick) {
     }
     if (++shrinksNow > SHRINKS_PER_TICK) return; // (its next turn comes in SHRINK_EVERY ticks)
     const area = b.area;
+    if (consume && chipCorner(b, meta, mat, (want / now) ** 2, want, consume)) return;
     scaleBody(b, want / now);
     meta.shrunk = want;
     oweAsh(b, meta, mat, area - b.area, false);
+}
+
+// ---- Corners burn first ------------------------------------------------------------------------------------------
+// Fire takes a corner from two sides at once, so a burning beam rounds off: its char cracks and falls away at the
+// corners, the more so the one most open to the air (the top, where the flames are). So when wood burning in the open
+// is due to shrink, part of what it loses burns off its most open corner, which falls as glowing cinders, and the
+// rest off all round as before. A buried piece (little air) shrinks evenly.
+const CHIP_SHARE = 0.7; // of the area a shrink takes, this share comes off the corner
+const CHIP_FROM = 250; // px²: only a piece at least this big (one part, not a stroke) loses corners
+const CHIP_AIR = 0.35; // ...burning at least this strongly (open to the air)
+const CHIP_CINDERS = 2; // cinders a corner falls as, at most
+
+// Makes b `keep` times its area (its size then `shrunk`: shrinkBurning): a corner off and the rest all round, as a new
+// body in its place. Returns true when it did (b is out of the world then), false when b isn't such a piece.
+function chipCorner(b, meta, mat, keep, shrunk, consume) {
+    if (mat.leaves !== 'charcoal' || meta.material === 'charcoal' || b.parts.length > 1 || b.circleRadius || meta.isStroke) return false;
+    if (b.isStatic || b.area < CHIP_FROM || !((meta.fireStrength || 0) >= CHIP_AIR)) return false;
+    const poly = b.vertices.map(v => ({ x: v.x, y: v.y }));
+    if (poly.length < 4) return false;
+    const area = polyArea(poly);
+    const lose = area * (1 - keep);
+    // All round first, then the corner
+    const mid = centroidOf(poly);
+    const round = scalePoly(poly, Math.sqrt((area - lose * (1 - CHIP_SHARE)) / area), mid);
+    // The most open corner: the highest (against gravity)
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    const ux = gl > 0 ? -g.x / gl : 0;
+    const uy = gl > 0 ? -g.y / gl : -1;
+    let top = round[0];
+    for (const p of round) if (p.x * ux + p.y * uy > top.x * ux + top.y * uy) top = p;
+    const dx = top.x - mid.x;
+    const dy = top.y - mid.y;
+    const dl = Math.hypot(dx, dy) || 1;
+    const nx = dx / dl;
+    const ny = dy / dl;
+    // Cut across that corner, as deep as takes the corner's share off (found by halving)
+    const tip = top.x * nx + top.y * ny;
+    const target = polyArea(round) - lose * CHIP_SHARE;
+    let lo = 0, hi = dl;
+    let cut = round;
+    for (let i = 0; i < 14; i++) {
+        const depth = (lo + hi) / 2;
+        cut = clipHalf(round, nx, ny, tip - depth);
+        if (polyArea(cut) > target) lo = depth;
+        else hi = depth;
+    }
+    cut = clipHalf(round, nx, ny, tip - lo);
+    if (cut.length < 3 || polyArea(cut) < 2) return false;
+    const piece = bodyFromPolys([cut], b);
+    madeLike(piece, b);
+    const pm = piece.customMeta;
+    attachRough(piece, [cut], [{ nx, ny, c: tip - lo }], BREAK_STYLES.charcoal, rng(b.id * 1.37 + state.stepCounter), !!meta.rough);
+    pm.crackFlash = 0;
+    const chip = polyArea(round) - polyArea(cut);
+    const burnt = area - polyArea(round);
+    const corner = { x: top.x - nx * lo * 0.4, y: top.y - ny * lo * 0.4 };
+    swapIn(b, [piece], [], false, consume);
+    kindle(piece, { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: meta.fireStrength, core: meta.core });
+    Object.assign(pm, { shrunk, ashDue: meta.ashDue || 0, cook: 0 });
+    gritFrom(piece, [corner], chip, null, meta.heat || mat.ignite, fresh, CHIP_CINDERS);
+    oweAsh(piece, pm, mat, burnt, false);
+    return true;
 }
 
 // Makes b k times as wide about its middle: its outline, mass and spin inertia (Body.scale passes them to

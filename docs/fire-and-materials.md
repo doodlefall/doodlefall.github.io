@@ -269,8 +269,11 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   what the ember had left (else a crumbling bed burnt out too soon: the fires end within 5 s of before); and charcoal's blow is
   2.5, so a glowing ember breaks when it lands from about 170 px or more (air drag holds a falling ember to about
   7 px a step).
-  Next ideas, from the plan of 2026-12-13: corners that burn first and
-  drop chips, breaks along the drawn char cracks, quenching that cracks hot coal, paper that breaks into
+  Corners burn first (done 2026-12-13, `burning.js` chipCorner): when a burning wood block in the open (fire
+  strength 0.35 or more, one part, 250 px² or more, not a stroke) is due to shrink, 70% of what it loses comes off
+  its top corner (a straight cut, found by halving), which falls as up to 2 cinders; the rest goes all round. The
+  block is made anew, with rough char edges on the cut.
+  Next ideas, from the plan of 2026-12-13: breaks along the drawn char cracks, quenching that cracks hot coal, paper that breaks into
   burning flakes, and ghost logs of ash that fall apart at a touch.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin

@@ -1808,7 +1808,7 @@ export function stepMaterials() {
             if (crumble(b, meta, mat)) return;
             if (mat.spits) spit(b, meta);
             if (slot !== undefined && loadAt[slot] > 0 && snapUnderLoad(b, meta, mat, loadAt[slot], { x: loadXAt[slot], y: loadYAt[slot] }, takeAway)) return;
-            shrinkBurning(b, meta, mat, tickNow);
+            shrinkBurning(b, meta, mat, tickNow, takeAway);
         });
         done.forEach(b => {
             burning.delete(b);
