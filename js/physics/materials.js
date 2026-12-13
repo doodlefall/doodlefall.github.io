@@ -28,7 +28,7 @@ import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
-import { addHeatAt, burnCells, burnsInCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
+import { addHeatAt, burnCells, burnsInCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids, wetCellsAt } from './grid.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -1238,11 +1238,14 @@ function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
 function touchWater(b, meta, mat, water) {
     if (burning.has(b)) {
         // The drop boils off and beats the fire down a little; the fire dries itself again (FIRE_DRIES), so
-        // it takes enough water at once, and more for a bigger fire
+        // it takes enough water at once, and more for a bigger fire. One burning in its cells is also put out
+        // where the drops land, and is out once no cell of it burns or smoulders (grid.js wetCellsAt, stage 5b);
+        // the water running over it (meta.wet) still puts out what the drops can't reach, as the bottom of a log.
+        const alight = wetCellsAt(b, water.position.x, water.position.y);
         meta.wet = (meta.wet || 0) + 1 / dropsToDouse(b);
         steam(water.position.x, water.position.y, 2);
         consumeBodies([water], false);
-        if (meta.wet >= 1) {
+        if (alight === 0 || meta.wet >= 1) {
             // Doused glowing hot all at once, coal and embers crack: the outside shrinks round the hot inside. (Not
             // charred wood: its wood holds it together, and small wet pieces would only dry and light again.)
             const cracks = (meta.heat || 0) >= QUENCH_CRACKS && !b.isStatic && b.area >= QUENCH_LEAST &&

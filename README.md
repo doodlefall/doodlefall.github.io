@@ -394,7 +394,9 @@ burn cell by cell: only the cells open to the air burn, the fire spreads to the 
 smoulder and fall away, so a big block burns in from its outline and the body is remade from the cells it has left
 (pieces that come apart fall apart). Such a piece also breaks by its cells: a knock, a load or a dousing breaks it
 along the weakest way across, which is where it is charred, and a rope tied to it lets go when the wood under the knot
-has charred.
+has charred. Water puts such a fire out where it lands: a few drops on one end of a burning log put that part out,
+and the fire creeps back over it as the wet wood dries; water over all of it puts it out. A TNT block goes off as soon
+as any part of it is hot enough, and water on a hot block cools the spot it lands on.
 
 Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
 thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,

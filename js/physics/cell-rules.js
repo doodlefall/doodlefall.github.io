@@ -9,13 +9,19 @@
 //   spent:    seconds it smoulders on as char before it falls away, while the thing burns; heat: how hot, as a share
 //             of the fire's heat; holds: what char holds, as a share of fresh (breaks run along weak cells)
 //   stress:   a heat step of 1 between a cell and its neighbours weakens it 1 + this times (a quench)
+//   wet:      a drop of water wets the cells within 12 px of where it lands by `drop` (1 soaked) and cools them to
+//             `cools`; a cell wetter than `blocks` doesn't catch, burn or smoulder. It dries `drying` a second in the
+//             air and `heat` a second for each unit of its heat (the drying cools it, 4 x what boils off), and a
+//             fire beside it dries it as if it ate in `fireDries` px a second, so a doused stretch takes as long to
+//             dry out at any cell size
 
 // Things that char as they burn: wood, coal, charcoal
 const CHARS = {
     unlit: { catchesAlone: 0.5 },
     burning: { eat: 2, lick: { up: 40, side: 12, down: 4 } },
     spent: { seconds: 4, heat: 0.8, holds: 0.05 },
-    stress: 4
+    stress: 4,
+    wet: { drop: 1, cools: 0.2, blocks: 0.15, drying: 0.045, heat: 0.45, fireDries: 3 }
 };
 
 export const CELL_RULES = {

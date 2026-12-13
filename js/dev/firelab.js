@@ -544,6 +544,20 @@ export const SCENES = {
             return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { plank } };
         }
     },
+    'cell-douse': {
+        about: 'a log (240x40) burning all along, at 10 s 8 water drops (too few to douse all of it) let fall on its '
+            + 'left end: its top there goes out, the rest burns on (wet per cell, material grid stage 5b)',
+        build() {
+            const log = box(500, FLOOR - 20.5, 240, 40, 'wood');
+            return {
+                events: [
+                    { at: 1, what: 'heatBody(the log, 1.5)', run: () => light(log) },
+                    { at: 10, what: '8 water drops let go 30 px above its left end', run: () => drops(388, FLOOR - 70, 8, 'water', 8) }
+                ],
+                watch: { log }
+            };
+        }
+    },
     'cell-snap': {
         about: 'a thick wooden beam (300x34, burns in cells) on two fixed stone posts 260 apart, a 60x60 stone block on its '
             + 'middle, a 4x3 wood fire under its middle: it chars from below and snaps under the stone (stage 3)',

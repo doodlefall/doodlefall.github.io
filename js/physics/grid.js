@@ -9,8 +9,8 @@
 // change to meta.heat made as a whole (meta.heat = ...) is spread over all the cells (syncGrid); heat that goes in at
 // a point goes through addHeatAt, which keeps the mean in step. meta.hottest is its hottest cell (what lights first).
 //
-// So far heat (stage 1), fire, char and the shape (stage 2) and strength (stage 3) are per cell, for things that char
-// (physics/cell-rules.js has their rules). Wet, acid and melting per cell come in stage 5.
+// So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3) and wet (stage 5b) are per cell, for
+// things that char (physics/cell-rules.js has their rules). Acid and melting per cell come later in stage 5.
 
 import { cellRulesOf } from './cell-rules.js';
 
@@ -187,7 +187,7 @@ function layout(b) {
     }
     const skin = new Int32Array(idx.filter(c => surf[c]));
     return { gen, area: b.area, cell, cols, rows, x0, y0, mask, surf, skin, idx, n, heat: new Float32Array(cols * rows), mean: 0, hot: 0, spare: new Float32Array(cols * rows),
-        fuel: new Float32Array(cols * rows), state: new Uint8Array(cols * rows), burnt: false, gone: 0 };
+        fuel: new Float32Array(cols * rows), state: new Uint8Array(cols * rows), wet: null, burnt: false, gone: 0 };
 }
 
 // b's grid if it holds cells (null while uniform). A grid made at another shape or cell size is dropped: the body
@@ -397,6 +397,7 @@ export function stepGrids(conductOf, dt, all) {
         }
         syncGrid(b);
         if (g.burnt && !b.customMeta.burning) quenchCells(b);
+        if (g.wet && !b.customMeta.burning) dryCells(g, cellRulesOf(b.customMeta.material).wet, dt);
         gridCount.stepped += g.n;
         const k = (conductOf(b) * DIFFUSE * dt) / (g.cell * g.cell);
         const passes = Math.min(MOST_PASSES, Math.max(1, Math.ceil(k / MOST_K)));
@@ -455,7 +456,7 @@ export function gridSnapshot() {
     const out = [];
     for (const b of active) {
         const g = gridOf(b);
-        if (g) out.push(b, g, g.heat.slice(), g.burnt ? g.fuel.slice() : null, g.burnt ? g.state.slice() : null);
+        if (g) out.push(b, g, g.heat.slice(), g.burnt ? g.fuel.slice() : null, g.burnt ? g.state.slice() : null, g.wet ? g.wet.slice() : null);
     }
     return out;
 }
@@ -464,11 +465,12 @@ export function restoreGridSnapshot(snap) {
     for (const b of active) b._grid = null;
     active.clear();
     if (!snap) return;
-    for (let i = 0; i < snap.length; i += 5) {
+    for (let i = 0; i < snap.length; i += 6) {
         const b = snap[i];
         const g = snap[i + 1];
         if (g.gen !== gen || Math.abs(g.area - b.area) > 1e-6 * g.area) continue;
         g.heat = snap[i + 2].slice();
+        g.wet = snap[i + 5] ? snap[i + 5].slice() : null;
         g.burnt = !!snap[i + 3];
         if (g.burnt) {
             g.fuel = snap[i + 3].slice();
@@ -530,8 +532,9 @@ function open(g, c) {
 
 function afire(g, c) {
     const st = g.state[c];
-    return st === BURNING || (st === SPENT && g.mask[c]);
+    return st === BURNING || (st === SPENT && g.mask[c] && !(g.wet && g.wet[c] > WET_OUT));
 }
+let WET_OUT = 0.15; // (the rules' wet.blocks: set by burnCells)
 
 // A body that holds cells and has just caught: the open cells within SPOT of (x, y), or else its open cells at its
 // hottest, start burning. A burning body with no grid (lit as a whole, a piece broken off a fire) gets one with all of
@@ -596,6 +599,9 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     const { cols, rows, mask, state, fuel, heat, idx, n } = g;
     const rules = cellRulesOf(b.customMeta.material);
     const { eat, lick: reach } = rules.burning;
+    const wet = g.wet;
+    const blocks = (WET_OUT = rules.wet.blocks);
+    if (wet) dryCells(g, rules.wet, dt);
     const spend = (rate * dt) / (burnTime * g.cell * eat);
     // (which way up is in its own frame, as a neighbour: the one above, below, and the two beside)
     let du = 0;
@@ -608,8 +614,10 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     const kUp = Math.min(0.5, (reach.up * dt) / g.cell);
     const kSide = Math.min(0.5, (reach.side * dt) / g.cell);
     const kDown = Math.min(0.5, ((up ? reach.down : reach.side) * dt) / g.cell);
+    const fireDries = wet ? (rules.wet.fireDries * dt) / g.cell : 0;
     const lick = (c, k) => {
-        if (state[c] === UNLIT && heat[c] < fireHeat) heat[c] += (fireHeat - heat[c]) * k;
+        if (wet && wet[c] > 0) wet[c] = Math.max(0, wet[c] - fireDries); // (a wet cell boils dry first)
+        else if (state[c] === UNLIT && heat[c] < fireHeat) heat[c] += (fireHeat - heat[c]) * k;
     };
     let burningNow = 0;
     const fall = dt / rules.spent.seconds;
@@ -619,6 +627,7 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     for (let q = 0; q < n; q++) {
         const c = idx[q];
         if (state[c] === SPENT) {
+            if (wet && wet[c] > blocks) continue; // (put out: wet char doesn't smoulder)
             heat[c] = Math.max(heat[c], fireHeat * smoulderHeat);
             fuel[c] -= fall; // (below 0: how far it has smouldered away)
             if (fuel[c] <= -1) {
@@ -628,8 +637,8 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
             continue;
         }
         if (state[c] !== BURNING) continue;
-        if (!open(g, c)) {
-            state[c] = UNLIT; // (closed in: no air)
+        if (!open(g, c) || (wet && wet[c] > blocks)) {
+            state[c] = UNLIT; // (closed in: no air; or put out by water)
             continue;
         }
         fuel[c] -= spend;
@@ -653,7 +662,7 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     let s2 = 0, hot = 0;
     for (let q = 0; q < n; q++) {
         const c = idx[q];
-        if (state[c] === UNLIT && fuel[c] > 0 && heat[c] >= ignite && open(g, c)) {
+        if (state[c] === UNLIT && fuel[c] > 0 && heat[c] >= ignite && !(wet && wet[c] > blocks) && open(g, c)) {
             const i = c % cols;
             // (one heated far past its lighting point catches by itself: lava on another part of it)
             // (from a burning cell, or one just burnt out and still smouldering)
@@ -683,6 +692,57 @@ export function quenchCells(b) {
     const g = b._grid;
     if (!g) return;
     for (let q = 0; q < g.n; q++) if (g.state[g.idx[q]] === BURNING) g.state[g.idx[q]] = UNLIT;
+}
+
+// ---- Wet per cell (stage 5b) --------------------------------------------------------------------------------------
+// A drop of water lands on b at (x, y): the cells within SPOT of it get wetter by the rules' wet.drop, and those
+// burning there go out. Returns how many of its cells still burn or smoulder, or -1 if b doesn't burn in cells.
+export function wetCellsAt(b, x, y) {
+    const g = b._grid;
+    if (!g || !g.burnt) return -1;
+    const rules = cellRulesOf(b.customMeta.material).wet;
+    if (!g.wet) g.wet = new Float32Array(g.cols * g.rows);
+    const p = toLocal(b, x, y);
+    const c0 = cellAt(g, p);
+    const px = g.x0 + ((c0 % g.cols) + 0.5) * g.cell;
+    const py = g.y0 + (Math.floor(c0 / g.cols) + 0.5) * g.cell;
+    const reach = Math.ceil(SPOT / g.cell);
+    const ci = c0 % g.cols;
+    const cj = Math.floor(c0 / g.cols);
+    for (let j = Math.max(0, cj - reach); j <= Math.min(g.rows - 1, cj + reach); j++) {
+        for (let i = Math.max(0, ci - reach); i <= Math.min(g.cols - 1, ci + reach); i++) {
+            const c = j * g.cols + i;
+            if (!g.mask[c]) continue;
+            const dx = g.x0 + (i + 0.5) * g.cell - px;
+            const dy = g.y0 + (j + 0.5) * g.cell - py;
+            if (c !== c0 && dx * dx + dy * dy > SPOT * SPOT) continue;
+            g.wet[c] = Math.min(1, g.wet[c] + rules.drop);
+            if (g.heat[c] > rules.cools) g.heat[c] = rules.cools;
+            if (g.state[c] === BURNING && g.wet[c] > rules.blocks) g.state[c] = UNLIT;
+        }
+    }
+    let alight = 0;
+    for (let q = 0; q < g.n; q++) {
+        const c = g.idx[q];
+        const st = g.state[c];
+        if (st === BURNING || (st === SPENT && g.fuel[c] > -1 && !(g.wet[c] > rules.blocks))) alight++;
+    }
+    return alight;
+}
+
+// Wet cells dry: slowly in the air, fast when hot, and the drying cools them. The array goes once all are dry.
+function dryCells(g, rules, dt) {
+    const { wet, heat, idx, n } = g;
+    let any = false;
+    for (let q = 0; q < n; q++) {
+        const c = idx[q];
+        if (!(wet[c] > 0)) continue;
+        const boiled = Math.min(wet[c], heat[c] * rules.heat * dt);
+        heat[c] = Math.max(0, heat[c] - boiled * 4);
+        wet[c] = Math.max(0, wet[c] - boiled - rules.drying * dt);
+        if (wet[c] > 0) any = true;
+    }
+    if (!any) g.wet = null;
 }
 
 // For drawing: fn(x, y, size, state, heat, fuel) for every cell of b in its own frame
@@ -828,8 +888,10 @@ export function adoptCells(piece, from, cells, dx, dy) {
     const heat = new Float32Array(cols * rows);
     const fuel = new Float32Array(cols * rows);
     const state = new Uint8Array(cols * rows);
+    const wet = g.wet ? new Float32Array(cols * rows) : null;
     let sum = 0, hot = 0;
     for (const c of cells) {
+        if (wet) wet[c] = g.wet[c];
         heat[c] = g.heat[c];
         fuel[c] = g.fuel[c];
         state[c] = g.state[c];
@@ -840,7 +902,7 @@ export function adoptCells(piece, from, cells, dx, dy) {
     const ng = {
         gen, area: piece.area, cell: g.cell, cols, rows, x0: g.x0 - dx, y0: g.y0 - dy, mask, surf,
         skin: Int32Array.from(list.filter(c => surf[c])), idx: Int32Array.from(list), n: list.length, heat, mean: sum / list.length, hot,
-        spare: new Float32Array(cols * rows), fuel, state, burnt: g.burnt, gone: 0
+        spare: new Float32Array(cols * rows), fuel, state, wet, burnt: g.burnt, gone: 0
     };
     piece._grid = ng;
     piece._cells = ng;

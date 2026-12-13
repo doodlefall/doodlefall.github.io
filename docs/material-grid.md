@@ -534,6 +534,27 @@ cells there (addHeatAt), not from the whole thing evenly. So a quench leaves a c
 `fireAndIce` and `shredder` presets. The same at 4, 8 and 16 px within a piece or a few drops. Baselines retaken.
 Wet per cell (part 2) is not done yet.
 
+### Stage 5b, part 2: wet per cell (2026-12-13)
+
+A grid that burns holds a `wet` array once water lands on it (null otherwise, and again once all of it is dry). A
+drop on a body burning in cells (grid.js `wetCellsAt`) soaks the cells within SPOT of where it lands (wet.drop 1) and
+cools them to 0.2, and the burning ones there go out. A cell wetter than wet.blocks (0.15) doesn't catch, burn or
+smoulder, and a wet smouldering cell doesn't light its neighbours (afire). Wet cells dry in the air (0.045 a second),
+by their heat (0.45 a second for each unit of it, cooling 4 x what boils off), and next to a burning cell as if eaten
+at wet.fireDries (3 px a second: a fire's lick dries a wet cell before it heats it), so a doused stretch takes as long
+to dry out at any cell size. The numbers are the whole-body model's, per second, in cell-rules.js `wet`.
+
+The whole-body wetting stays as well: every drop adds 1/dropsToDouse to meta.wet, and at 1 the fire goes out as before.
+Drops land on top, and the bottom row of a log on the floor counts as open to the air (stage 2), so without it a log
+on the floor could never be put out. A fire whose cells are all out goes out too.
+
+Measured with the new firelab scene `cell-douse` (a 240x40 log burning along its length, 8 drops on its left end at
+10 s, fewer than the 14 that douse it whole): burning area in its left third, before / 1 s after / 4 s after / 8 s
+after: 4 px 768/416/560/688 px², 8 px 1280/640/832/1280, 16 px 2816/1536/2048/2816. That is about half of it out at
+every size (the top two rows; the end face and the bottom burn on), back within 8 s. 26 drops along all of it put it
+out. Rewind restores the wet cells (the snapshot stride is 6). holelab, the levels and firelab: `[]`, as no existing
+scene pours water on a fire burning in cells; fire baseline retaken with `cell-douse` (73 scenes).
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
