@@ -833,6 +833,33 @@ export function surfaceHeat(b) {
     return k > 0 ? sum / k : g.mean;
 }
 
+// Rubber burning in its cells (stage 5e): the px² of fuel its cells have left, and the world middles of those burning,
+// furthest along (dx, dy) first (it drips tar from its lowest: fuels.js)
+export function fuelLeftPx(b) {
+    const g = b._grid;
+    if (!g) return 0;
+    let sum = 0;
+    for (let q = 0; q < g.n; q++) {
+        const c = g.idx[q];
+        if (g.state[c] !== GONE && g.fuel[c] > 0) sum += g.fuel[c];
+    }
+    return sum * g.cell * g.cell;
+}
+
+export function burningCellsAlong(b, dx, dy) {
+    const g = b._grid;
+    if (!g) return [];
+    const out = [];
+    for (let q = 0; q < g.n; q++) {
+        const c = g.idx[q];
+        if (g.state[c] === BURNING) {
+            const p = cellPoint(b, c);
+            out.push({ x: p.x, y: p.y, d: p.x * dx + p.y * dy });
+        }
+    }
+    return out.sort((u, v) => v.d - u.d);
+}
+
 // share of the whole of b melted (ice under lava or acid) or eaten (acid, stage 5d) at (x, y): out of the cells
 // within SPOT of it, and a cell with nothing left is gone. They are marked eaten (g.eaten), so a rebuild leaves no
 // embers or ash for them (burning.js). False if b holds no cells.

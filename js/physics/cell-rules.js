@@ -24,10 +24,20 @@ const CHARS = {
     wet: { drop: 1, cools: 0.2, blocks: 0.15, drying: 0.045, heat: 0.45, fireDries: 3 }
 };
 
+// Rubber (material grid stage 5e): it doesn't char. A cell burnt out melts away in a moment (it went into the tar it
+// dripped as it burnt: fuels.js), and its flames lick on fast: a rubber fire runs over it.
+const MELTS = {
+    ...CHARS,
+    unlit: { catchesAlone: 0.3 },
+    burning: { eat: 2, lick: { up: 60, side: 24, down: 8 } },
+    spent: { seconds: 0.3, heat: 0.5, holds: 0 }
+};
+
 export const CELL_RULES = {
     wood: CHARS,
     coal: CHARS,
-    charcoal: CHARS
+    charcoal: CHARS,
+    rubber: MELTS
 };
 
 export function cellRulesOf(material) {

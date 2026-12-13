@@ -434,11 +434,11 @@ function cookShare(b, mat) {
 function ignite(b, mat, at = null) {
     if (burning.has(b)) return;
     const meta = b.customMeta;
-    // A thing that holds cells and chars (wood, coal, charcoal) burns where it lit, and from there (grid.js); else its
-    // fire is one fire (rubber melts as it burns: fuels.js). Lit where it
+    // A thing that holds cells and chars (wood, coal, charcoal), or rubber, burns where it lit, and from there
+    // (grid.js); else its fire is one fire. Lit where it
     // was hot, it is as hot inside as it was there.
     const peak = b._grid ? meta.hottest || 0 : 0;
-    const inCells = !!mat.burnTime && chars(b) && lightCells(b, at ? at.x : NaN, at ? at.y : NaN);
+    const inCells = !!mat.burnTime && burnsByCells(b) && lightCells(b, at ? at.x : NaN, at ? at.y : NaN);
     if (!inCells) evenOut(b);
     burning.add(b);
     meta.burning = true;
@@ -486,6 +486,11 @@ export function kindle(b, { heat = 0, strength = 0.5, core = 0, burnLeft = 0, bu
 export function takeAway(list) {
     for (let i = 0; i < list.length; i++) if (list[i].isStatic) staticStale = true;
     consumeBodies(list, true);
+}
+
+// What burns in its cells (grid.js burnCells): what chars, and rubber (stage 5e: it melts away where it burns)
+function burnsByCells(b) {
+    return chars(b) || (!!b.customMeta && b.customMeta.material === 'rubber');
 }
 
 // The fire goes out and leaves the body warm. Water leaves it in a cloud of steam, sand in a puff of smoke.
@@ -1899,7 +1904,7 @@ function burnFire(b, meta, mat) {
     meta.fireStrength = strength;
     const fireHeat = mat.burnHeat * (SMOULDER_HEAT + (1 - SMOULDER_HEAT) * strength);
     // Burning in its cells (grid.js): only where they burn; it goes out when none does
-    if (gridable(b) && mat.burnTime && chars(b)) {
+    if (gridable(b) && mat.burnTime && burnsByCells(b)) {
         const rate = bodyTime(b) * (SLOW_BURN + (1 - SLOW_BURN) * strength);
         const up = upNow ? upDir() : null;
         let r = burnCells(b, fireHeat, mat.ignite, mat.burnTime, rate, DT, up);

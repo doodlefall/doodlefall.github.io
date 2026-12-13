@@ -21,7 +21,8 @@
 //   won't light. Acid eats it grain by grain, fizzing, and strong acid heats what it eats: a grain lights after a
 //   second or so in it, a chemical fuse (acidOnPowder).
 // - Rubber softens from about 200 °C (it loses its bounce and grips more), and burning, it drips burning tar: a tyre
-//   over a fire drips onto it, and what is left of it at the end melts into tar too.
+//   over a fire drips onto it, and what is left of it at the end melts into tar too. One that holds cells softens by
+//   its surface and drips from under its burning cells (material grid stage 5e).
 // Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
 import { playFxNote, playHiss } from '../audio/audio.js';
 import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
@@ -34,7 +35,7 @@ import { leaveAsh, setCinderMaker, setMelter } from './burning.js';
 import { centroidOf } from './fracture.js';
 import { makeFluidDrop } from './fluids.js';
 import { addDrag, addForce } from './forces.js';
-import { surfaceHeat } from './grid.js';
+import { burnsInCells, burningCellsAlong, fuelLeftPx, surfaceHeat } from './grid.js';
 import { DT, boxGap, lastFireCells, upward } from './heat.js';
 import { MATERIALS, flameOn, heatBody, setFuelHooks } from './materials.js';
 import { bandHitsAny } from './queries.js';
@@ -915,6 +916,10 @@ function closedIn(x, y, reach) {
 // A burning piece of rubber drips burning tar from its underside as it burns away
 function drip(b, meta) {
     if (!(meta.burnTotal > 0)) return;
+    if (burnsInCells(b)) {
+        dripFromCells(b, meta);
+        return;
+    }
     const burnt = 1 - Math.max(0, meta.burnLeft) / meta.burnTotal;
     const from = meta.tarFrom || 0;
     if (burnt <= from) return;
@@ -923,6 +928,23 @@ function drip(b, meta) {
     const area = b.area / (shrunk * shrunk); // as big as it was when it lit
     const small = Math.min(1, area / TAR_SMALL);
     meta.tarDue = (meta.tarDue || 0) + (area * (1 - MATERIALS.rubber.shrinksTo) * (burnt - from) * TAR_SHARE * small) / TAR_AREA;
+    while (meta.tarDue >= 1) {
+        meta.tarDue -= 1;
+        if (tarNow >= TAR_CAP) continue;
+        tarDrop(b, false, meta);
+    }
+}
+
+// Rubber burning in its cells (material grid stage 5e): tar by the fuel its cells burnt since last time (kept on its
+// grid, so a piece remade from it starts afresh), from under its lowest burning cells (tarDrop)
+function dripFromCells(b, meta) {
+    const g = b._grid;
+    const left = fuelLeftPx(b);
+    const burnt = g.tarLeft === undefined ? 0 : Math.max(0, g.tarLeft - left);
+    g.tarLeft = left;
+    if (burnt <= 0) return;
+    const small = Math.min(1, (g.n * g.cell * g.cell) / TAR_SMALL);
+    meta.tarDue = (meta.tarDue || 0) + (burnt * (1 - MATERIALS.rubber.shrinksTo) * TAR_SHARE * small) / TAR_AREA;
     while (meta.tarDue >= 1) {
         meta.tarDue -= 1;
         if (tarNow >= TAR_CAP) continue;
@@ -939,13 +961,18 @@ function tarDrop(b, inside, from) {
     const bb = b.bounds;
     const w = bb.max.x - bb.min.x;
     const h = bb.max.y - bb.min.y;
-    let x, y;
+    let x, y, low;
     if (inside) {
         const rad = Math.sqrt(b.area / Math.PI) * 0.6;
         const a = physicsRandom() * Math.PI * 2;
         const d = Math.sqrt(physicsRandom()) * rad;
         x = b.position.x + Math.cos(a) * d;
         y = b.position.y + Math.sin(a) * d;
+    } else if ((low = burningCellsAlong(b, dx, dy)).length > 0) {
+        // (one burning in its cells: under one of its lowest burning cells, stage 5e)
+        const p = low[Math.floor(physicsRandom() * Math.min(3, low.length))];
+        x = p.x + dx * TAR_R;
+        y = p.y + dy * TAR_R;
     } else {
         const reach = Math.max(0, (Math.abs(dx) * w) / 2 + (Math.abs(dy) * h) / 2 - TAR_R);
         x = b.position.x + dx * reach + (physicsRandom() - 0.5) * w * Math.abs(dy) * 0.6;

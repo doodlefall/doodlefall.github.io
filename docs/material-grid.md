@@ -623,6 +623,18 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   needs it to burn in cells first, part 2.
 - Changed: firelab `pane-lava`, `block-lava`; holelab and the levels unchanged. Fire baseline retaken.
 
+### Stage 5e, part 2: rubber burns in its cells (2026-12-13)
+
+- Rubber that holds cells burns in them as wood does (materials.js burnsByCells), by its own cell rules
+  (cell-rules.js MELTS): its flames lick on faster, and a cell burnt out melts away in 0.3 s instead of smouldering as
+  char. It drips burning tar by the fuel its cells burn (kept on its grid, so a piece remade from it starts afresh),
+  from under its lowest burning cells (fuels.js dripFromCells). A piece too small for cells burns on as one body.
+- The tyre scenes made no tar at all before (the whole-body drip had stopped working since rubber held cells); a
+  68 px tyre now drips 26–31 drops of tar in 60 s at 4, 8 and 16 px, from its underside. It burns down a little more
+  slowly: about 400 px² of it still burns at 60 s (it was gone, as a lump, by 45–60 s).
+- Rewind brings a burning tyre's cells back exactly. Changed: firelab `tyre`, `tyre-tar`; holelab and the levels
+  unchanged. Fire baseline retaken.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
