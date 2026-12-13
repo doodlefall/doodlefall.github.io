@@ -6,6 +6,7 @@ import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
+import { drawEtchSolid, drawEtchStroke } from './etch-look.js';
 
 const TAU = Math.PI * 2;
 
@@ -292,6 +293,7 @@ function drawStroke(b, meta, mat, fade) {
         if (glow) line(t, glow);
         drawHalo(b, meta, () => traceStroke(meta), t);
     } else if (heat > 0.3 && !meta.burning) line(t, heatColor(heat, Math.min(0.75, heat - 0.25)));
+    if (meta.pits) drawEtchStroke(b, meta, () => traceStroke(meta), t); // (where acid has eaten into it: etch-look.js)
 }
 
 // ---- Solid shapes: fill, clip to the outline, and draw the material in the body's own frame --------
@@ -312,6 +314,7 @@ function drawSolid(b, meta, mat, fade) {
         const rand = bodyRng(b.id);
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
         if (painter) painter(e, rand, meta, b);
+        if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
         // Char: darker, with cracks that glow while it burns
         drawCharSolid(b, meta, e, charOf(meta));
         if (meta.wet > 0.05 && !meta.burning) {

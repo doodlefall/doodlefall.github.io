@@ -10,6 +10,7 @@ import { arenaBounds } from './physics/arena.js';
 import { flushAcid } from './physics/acid.js';
 import { steerGrabbed } from './physics/body-utils.js';
 import { processDissolves, soakStep } from './physics/fluids.js';
+import { stepEtch } from './physics/etch.js';
 import { crushCrumbs } from './physics/fracture.js';
 import { stepGas } from './physics/gas.js';
 import { applyBalloonLift, burningBodies, stepMaterials } from './physics/materials.js';
@@ -75,6 +76,7 @@ export function physicsStep() {
     crushCrumbs();
     if (state.pendingDissolve.size > 0) processDissolves();
     flushAcid();
+    stepEtch();
     stepGas();
     if (state.challenge) checkChallengeGoal();
     if (++state.stepCounter % REWIND_EVERY_STEPS === 0) recordRewindSnapshot();

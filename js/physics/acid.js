@@ -12,6 +12,8 @@ import { worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { scaleBody } from './burning.js';
 import { makeFluidDrop } from './fluids.js';
+import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
+import { etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
 import { emitGas } from './gas.js';
 import { physicsRandom } from './random.js';
 
@@ -24,7 +26,7 @@ const EATS = {
     coal: { eats: 100, fumes: 0.8, slag: 0.8 },
     charcoal: { eats: 100, fumes: 0.6, slag: 0.4 },
     rubber: { eats: 100, fumes: 1.2, slag: 0.6 },
-    metal: { eats: 30, hydrogen: true, slag: 1.2 }, // (metal salts)
+    metal: { eats: 30, hydrogen: true, slag: 1.2, etches: true }, // (metal salts; it is eaten spot by spot: etch.js)
     ice: { eats: 150 }, // (it melts into water: fluids.js)
     tnt: { eats: 100, fumes: 1.4, slag: 0.5 },
     balloon: { eats: 100, fumes: 0.6, slag: 0.1 },
@@ -49,6 +51,7 @@ const bitten = new Map(); // bitten this step -> where
 let slag = []; // the grains made (counted for the cap)
 
 const kindOf = meta => EATS[meta.material] || EATS.plain;
+setEtchingMaterials(Object.keys(EATS).filter(k => EATS[k].etches));
 
 // The drop of acid ate area px² of b: it goes once it has eaten its share (b null: area is the share itself)
 export function spendAcid(drop, b, area) {
@@ -101,6 +104,7 @@ export function acidBite(b, share, at, drop) {
     else emitGas('fumes', at.x, at.y, area * FUMES_PER_AREA * kind.fumes);
     if (kind.blackens) meta.blackened = Math.min(1, (meta.blackened || 0) + share * BLACKENS);
     meta.slagDue = (meta.slagDue || 0) + (area * kind.slag) / SLAG_GRAIN;
+    if (kind.etches && etches(b)) etchAt(b, at, drop.position, area);
     bitten.set(b, { x: at.x, y: at.y });
     fizz(at, 2); // (a few bubbles rising off it)
 }
@@ -139,7 +143,8 @@ export function flushAcid() {
             const d = Math.hypot(dx, dy) || 1;
             makeSlag(at.x + (dx / d) * SLAG_R + (physicsRandom() - 0.5) * 4, at.y + (dy / d) * SLAG_R + (physicsRandom() - 0.5) * 4, fresh);
         }
-        // Smaller, by how much is eaten
+        // Worn away where it is wet (etch-shape.js), or else smaller all over, by how much is eaten
+        if (etches(b) && etchShape(b)) return;
         if (!shrinkable(b, meta) || shrinks >= SHRINKS_AT_ONCE) return;
         const now = meta.shrunk || 1;
         const want = Math.sqrt(1 - (1 - SHRINKS_TO) * Math.min(1, meta.melt || 0));
@@ -184,7 +189,7 @@ export function acidSnapshot() {
     const out = [];
     eaten.forEach(b => {
         const m = b.customMeta;
-        out.push([b, m.melt || 0, m.shrunk || 1, m.blackened || 0, m.slagDue || 0]);
+        out.push([b, m.melt || 0, m.shrunk || 1, m.blackened || 0, m.slagDue || 0, pitsSnapshot(b), etchShapeSnapshot(b)]);
     });
     spending.forEach(d => out.push([d, d.customMeta.spent || 0, d.customMeta.strength || 1]));
     return out;
@@ -203,8 +208,10 @@ export function restoreAcid(snap) {
     eaten.forEach(b => {
         const m = b.customMeta;
         // (not bitten yet then: whole again)
-        const [, melt, shrunk, blackened, slagDue] = then.get(b) || [b, 0, 1, 0, 0];
+        const [, melt, shrunk, blackened, slagDue, pits, shape] = then.get(b) || [b, 0, 1, 0, 0, null, null];
         m.melt = melt;
+        restorePits(b, pits);
+        etchShapeRestore(b, shape);
         m.blackened = blackened;
         m.slagDue = slagDue;
         const now = m.shrunk || 1;
@@ -227,6 +234,8 @@ export function resetAcid() {
         d.customMeta.spent = 0;
         d.customMeta.strength = 1;
     });
+    eaten.forEach(b => etchShapeRestore(b, null));
+    resetEtch();
     eaten.clear();
     spending.clear();
     bitten.clear();

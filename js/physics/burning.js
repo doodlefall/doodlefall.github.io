@@ -122,6 +122,7 @@ export function scaleBody(b, k) {
     if (meta.height) meta.height *= k;
     if (meta.radius) meta.radius *= k;
     if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(times));
+    if (meta.pits) meta.pits.forEach(pit => { pit.x *= k; pit.y *= k; }); // (acid's pits: etch.js)
     // Its joints, and those it has lost for now (let go by fire, or taken with something consumed): Rewind and
     // Retry put them back on it as it is then
     const joints = new Set(Composite.allConstraints(world));

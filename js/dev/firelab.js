@@ -636,6 +636,77 @@ export const SCENES = {
             };
         }
     },
+    // ---- acid etching metal (physics/etch.js and the etch-*.js beside it) ----
+    'etch-tub': {
+        about: 'a metal tub of acid: two fixed metal posts (40x330) with a loose metal slab (238x109) on the floor '
+            + 'between them, 370 drops of acid let go over the slab (a scene a player made)',
+        build() {
+            const left = box(548, FLOOR - 165, 40, 330, 'metal', true);
+            const right = box(828, FLOOR - 170, 40, 340, 'metal', true);
+            const slab = box(688, FLOOR - 55, 238, 109, 'metal');
+            drops(572, FLOOR - 118, 370, 'acid', 25);
+            return { events: [{ at: 0, what: 'the acid falls into the tub', run() {} }], watch: { left, right, slab } };
+        }
+    },
+    'etch-tank': {
+        about: 'a tank with a thin metal floor: a loose metal plate (200x10) on two stone posts, fixed stone walls '
+            + 'at its ends; 120 drops of acid let go into it. The plate should be eaten through and the acid drain',
+        build() {
+            box(612, FLOOR - 40, 16, 80, 'stone', true);
+            box(788, FLOOR - 40, 16, 80, 'stone', true);
+            const plate = box(700, FLOOR - 85, 200, 10, 'metal');
+            box(594, FLOOR - 140, 12, 120, 'stone', true);
+            box(806, FLOOR - 140, 12, 120, 'stone', true);
+            drops(608, FLOOR - 100, 120, 'acid', 20);
+            return { events: [{ at: 0, what: 'the acid falls on the plate', run() {} }], watch: { plate } };
+        }
+    },
+    'etch-beam': {
+        about: 'a metal beam (320x14) across two fixed stone posts 260 apart, a 60 px stone block on its middle; '
+            + 'at 1 s 50 drops of acid let go onto the beam beside the block. The beam should weaken and give way',
+        build() {
+            box(570, FLOOR - 100, 30, 200, 'stone', true);
+            box(830, FLOOR - 100, 30, 200, 'stone', true);
+            const beam = box(700, FLOOR - 207, 320, 14, 'metal');
+            const load = box(700, FLOOR - 244, 60, 60, 'stone');
+            return {
+                events: [{ at: 1, what: '50 drops of acid let go 60 px over the beam, left of the block', run: () => drops(615, FLOOR - 280, 50, 'acid', 6) }],
+                watch: { beam, load }
+            };
+        }
+    },
+    'etch-wall': {
+        about: 'a fixed metal wall (30x260) standing on the floor, a fixed stone wall 120 px to its left; 160 drops of '
+            + 'acid let go between them. The wall should wear away on its wet side, below where the acid stands',
+        build() {
+            const wall = box(760, FLOOR - 130, 30, 260, 'metal', true);
+            box(624, FLOOR - 130, 12, 260, 'stone', true);
+            drops(642, FLOOR - 10, 160, 'acid', 12); // (its right column against the wall)
+            return { events: [{ at: 0, what: 'the acid falls between the walls', run() {} }], watch: { wall } };
+        }
+    },
+    'etch-cup': {
+        about: 'a cup drawn in metal (a loose U-shaped stroke 12 thick, 160 wide, 110 deep) on the floor, 80 drops of '
+            + 'acid let go into it',
+        build() {
+            const cup = stroke([[620, FLOOR - 120], [624, FLOOR - 20], [640, FLOOR - 8], [760, FLOOR - 8], [776, FLOOR - 20], [780, FLOOR - 120]], 12, 'metal');
+            drops(640, FLOOR - 40, 80, 'acid', 14);
+            return { events: [{ at: 0, what: 'the acid falls into the cup', run() {} }], watch: { cup } };
+        }
+    },
+    'etch-drip': {
+        about: 'a loose metal plate (160x24) on the floor, 8 drops of acid let go over it one by one, a second apart: '
+            + 'a few small pits',
+        build() {
+            const plate = box(700, FLOOR - 12, 160, 24, 'metal');
+            const events = [];
+            for (let i = 0; i < 8; i++) {
+                const x = 640 + i * 17;
+                events.push({ at: i, what: `a drop of acid let go 80 px over the plate at x ${x}`, run: () => drops(x, FLOOR - 100, 1, 'acid') });
+            }
+            return { events, watch: { plate } };
+        }
+    },
     'gas-rain': {
         about: 'a pool of 120 lava drops between two walls, a cold stone slab (fixed, 420 wide) 300 px over it; 90 water '
             + 'drops let go between them at 2 s: the steam gathers under the slab and drips back',
