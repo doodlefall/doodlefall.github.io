@@ -284,7 +284,16 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   (not a stroke: that is a fuse) tears into about 3 scraps at half its burn, thrown up a little, with air drag 0.05;
   for 4 s each rides the plume (the ash's rideAir) with up to 3 times its weight, so over a campfire they rise about
   40 px as they burn away.
-  Next idea, from the plan of 2026-12-13: ghost logs of ash that fall apart at a touch.
+  Ghost logs (done 2026-12-13, `burning.js` makeEmbers, `render/char.js`): a wood log that burns out moving under
+  0.25 px a step and turning under 0.01, not just broken, leaving 250 px² or more of embers, leaves one ember the
+  shape of the log (as much as its embers would be: 60% of what is left of it) instead of several, marked `ghost`:
+  drawn under a coat of pale ash, its cracks glowing through. It breaks at a blow of 0.15 (charcoal's is 2.5), gives
+  way under more than 0.3 of its own weight lying on it (snapUnderLoad), and falls apart by itself at 65% of its burn
+  as embers do (crumbleEmber); falling apart, it leaves 4 more grains of ash and pale dust, and at most 3 cinders. It
+  burns as long as an ember of 300 px² (no longer for being one thick piece). Fires last a little longer: the stack
+  scene is out at 199 s (was 181), the campfire at 130 (was 123).
+  Cinders keep half of what their ember had left (CINDER_KEEPS) only when it crumbles burning down; knocked or
+  crushed apart, they are ordinary cinders (a crushed ghost's lasted 50 s and kept the stack burning).
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
   Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune

@@ -403,6 +403,8 @@ is left with a rough, rounded edge. Charred wood breaks along its char cracks: i
 across it, staggered like brickwork, where charcoal crumbles into lumps. Water thrown on red-hot coal or embers
 cracks them with a hiss: the pieces jump apart and stay soaked. A burning sheet of paper tears into burning scraps
 halfway through, which the hot air over a fire carries up as they burn away; a stroke of paper stays whole, a fuse.
+A log that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing through a coat of pale
+ash. The lightest touch, a load on it, or burning down a third of the way makes it fall apart into embers and ash.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns

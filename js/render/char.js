@@ -253,6 +253,11 @@ export function drawCharSolid(b, meta, e, char) {
         ctx.fillStyle = `rgba(22,15,11,${((meta.burning ? 0.6 : 0.72) * char).toFixed(3)})`;
         ctx.fillRect(e.minX, e.minY, e.w, e.h);
     }
+    if (meta.ghost) {
+        // A ghost log (physics/burning.js): a coat of pale ash over it, the embers glowing through its cracks
+        ctx.fillStyle = 'rgba(200,196,193,0.68)';
+        ctx.fillRect(e.minX, e.minY, e.w, e.h);
+    }
     if (heating > 0) {
         // Coal cracks as it heats: its fissures show, glowing dull red
         ctx.lineCap = 'round';

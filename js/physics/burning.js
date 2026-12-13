@@ -446,13 +446,26 @@ function emberPolys(b, n, rand) {
 
 // Wood whose flames are done breaks into a few glowing embers of charcoal, smaller than it was (the rest is
 // ash). Returns the area of charcoal it left (or gave to an ember nearby).
+// A log that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing under a coat of
+// white ash, which falls apart into embers and a puff of ash at the lightest touch (charBlow: GHOST_BLOW), or by
+// itself as it burns down (crumbleEmber)
+const GHOST_STILL = 0.25; // px a step: lying at least this still as it burns out...
+const GHOST_LEAST = 250; // px²: ...and this big (as an ember), a log leaves a ghost
+const GHOST_KEEPS = EMBER_SHARE; // of what is left of the log, the ghost is as much as its embers would be (by area)
+const GHOST_BLOW = 0.15; // the blow that breaks a ghost 12 px thick (charcoal's is 2.5): a touch
+const GHOST_HOLDS = 0.3; // it gives way under more than this share of its own weight lying on it
+const GHOST_PUFF = 4; // grains of ash it leaves when it falls apart, over its crumbs
+const GHOST_DUST = '#d6d3d1'; // and the dust it falls in
+
 function makeEmbers(b, meta) {
     const area = b.area * EMBER_SHARE;
     const room = roomForRemains();
     if (area < EMBER_MIN || room <= 0 || b.isStatic) return giveFuel(b, area);
-    const n = Math.max(1, Math.min(MOST_EMBERS, room, Math.round(area / EMBER_SIZE)));
+    const ghost = area >= GHOST_LEAST && Math.hypot(b.velocity.x, b.velocity.y) < GHOST_STILL &&
+        Math.abs(b.angularVelocity) < 0.01 && !(meta.brokeAt !== undefined && state.stepCounter - meta.brokeAt < 60);
+    const n = ghost ? 1 : Math.max(1, Math.min(MOST_EMBERS, room, Math.round(area / EMBER_SIZE)));
     const rand = rng(b.id * 5.17 + state.stepCounter);
-    const k = Math.sqrt(EMBER_SHARE);
+    const k = Math.sqrt(ghost ? GHOST_KEEPS : EMBER_SHARE);
     let made = 0;
     for (const group of emberPolys(b, n, rand)) {
         const about = middleOf(group);
@@ -463,7 +476,10 @@ function makeEmbers(b, meta) {
         applyMaterial(ember, 'charcoal');
         attachRough(ember, polys, [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
         ember.customMeta.crackFlash = 0;
-        kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });
+        if (ghost) ember.customMeta.ghost = true;
+        // (a ghost glows as long as the embers it stands for would: no longer for being one thick piece)
+        const burnTotal = ghost ? MATERIALS.charcoal.burnTime * Math.min(thicknessOf(ember), Math.sqrt(EMBER_SIZE)) : 0;
+        kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnTotal, burnLeft: burnTotal });
         fresh.push(ember);
         made += ember.area;
     }
@@ -540,7 +556,7 @@ export function charBlow(b) {
     if (!meta || b.isStatic || meta.consumed || meta.terrain || meta.carWheel || meta.carLook || meta.isJellyNode || meta.isHero) return 0;
     if (meta.brokeAt !== undefined && state.stepCounter - meta.brokeAt < BROKE_RESTS && state.stepCounter >= meta.brokeAt) return 0;
     let blow;
-    if (meta.material === 'charcoal') blow = CHARCOAL_BLOW;
+    if (meta.material === 'charcoal') blow = meta.ghost ? GHOST_BLOW : CHARCOAL_BLOW;
     else {
         const mat = MATERIALS[meta.material];
         if (!mat || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return 0;
@@ -591,7 +607,7 @@ function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST, burn = 0) {
 // the world now (this runs after the physics step: materials.js processMaterialEvents; or in the materials tick, for
 // an ember crumbling as it burns). count: chunks, if not by its size; kick: how hard they fly apart (1: a hit);
 // quiet: softer, with less dust. Returns the chunks.
-export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } = {}) {
+export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, burnDown = false } = {}) {
     const meta = b.customMeta;
     const mat = MATERIALS[meta.material];
     const hot = meta.burning ? Math.max(meta.heat || 0, mat.ignite) : meta.heat || 0;
@@ -625,6 +641,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } 
         return scalePoly(p, Math.sqrt(1 - BREAK_CRUMBS), c);
     });
     const made = [];
+    if (meta.ghost) for (let i = 0; i < GHOST_PUFF; i++) spawnAsh(b, true, made); // (its coat of ash falls)
     const chunks = big.length > 0 ? piecesOf(b, big, lines, rand, BREAK_STYLES.charcoal) : [];
     const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: hot, strength: 1, core: meta.core };
     chunks.forEach((p, i) => {
@@ -632,6 +649,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } 
         const pm = p.customMeta;
         pm.brokeAt = state.stepCounter;
         pm.shrunk = meta.shrunk;
+        pm.ghost = false;
         // They fly apart from the break, as they were moving
         const dx = p.position.x - at.x;
         const dy = p.position.y - at.y;
@@ -642,13 +660,15 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } 
         else pm.burning = false;
         made.push(p);
     });
-    // (an ember's cinders glow on with half of what it had left: a bed of embers that crumbles keeps glowing)
-    const lasts = meta.material === 'charcoal' && meta.burning ? meta.burnLeft * CINDER_KEEPS : 0;
-    if (crumbs > 0) gritFrom(b, spots, crumbs, push >= 1 ? at : null, hot, made, CINDERS_MOST, lasts);
+    // (an ember crumbling as it burns down: its cinders glow on with half of what it had left, so a bed of embers that
+    // crumbles keeps glowing; knocked apart, they are cinders like any)
+    const lasts = burnDown && meta.material === 'charcoal' && meta.burning ? meta.burnLeft * CINDER_KEEPS : 0;
+    // (a ghost log is one big ember where there would have been several: it throws as few cinders as a small one)
+    if (crumbs > 0) gritFrom(b, spots, crumbs, push >= 1 ? at : null, hot, made, meta.ghost ? EMBER_CINDERS : CINDERS_MOST, lasts);
     consumeBodies([b], true);
     if (made.length > 0) worldAdd(made);
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
-    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
+    breakDebris('charcoal', at, meta.ghost ? GHOST_DUST : MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
     playFxNote(hot >= mat.ignite ? 'E3' : 'B3', quiet ? 0.12 : 0.3, 70);
     return chunks;
 }
@@ -667,7 +687,7 @@ function crumbleEmber(b, meta) {
     if (step >= EMBER_CRUMBLE_AT.length || meta.burnLeft > EMBER_CRUMBLE_AT[step] * meta.burnTotal) return false;
     meta.crumbled = step + 1; // (its chunks carry this on: they crumble once more at most)
     const count = Math.max(EMBER_CHUNKS, Math.round(b.area / CHUNK));
-    crumbleChar(b, b.position, { count, kick: EMBER_KICK, quiet: true });
+    crumbleChar(b, b.position, { count, kick: EMBER_KICK, quiet: true, burnDown: true });
     return true;
 }
 
@@ -1122,6 +1142,12 @@ export function frontCut(b, meta, mat, at, consume, lit = true) {
 // more than its charred strength. load: the mass lying on it; at: where the heaviest of that lies. Returns true
 // when it snapped (it is out of the world then).
 export function snapUnderLoad(b, meta, mat, load, at, consume) {
+    if (meta.ghost) {
+        // A ghost log holds up next to nothing: under more than a share of its own weight its ash gives way
+        if (!(load > b.mass * GHOST_HOLDS)) return false;
+        crumbleChar(b, at, { kick: 0.3, quiet: true });
+        return true;
+    }
     if (b.isStatic || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return false; // (a fixed thing holds)
     const char = 1 - meta.burnLeft / meta.burnTotal;
     if (char < SNAP_CHAR || !(load > 0)) return false;
