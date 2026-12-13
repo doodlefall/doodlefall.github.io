@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 and 1 done, stage 2 parts a and b done (see Progress).
+Status: design agreed 2026-12-13 (answers below); stages 0, 1 and 2 done (see Progress).
 
 ## Why
 
@@ -362,6 +362,43 @@ Against stage 1, with the same scenes (dev/lab/old):
 
 Checks: holelab: only bonfire, acidLab (its wooden shelf burns) and embers differ; levels `[]`. New baselines saved
 (holelab, firelab).
+
+### Stage 2, part c: what is left (2026-12-13)
+
+- **Embers come from the char that falls off.** When a body is remade, the cells that burnt away (and bits of fewer
+  than 3 cells) fall off. Wood owes `shrinksTo x EMBER_SHARE` of their area as charcoal (`charDue`): 0.42, what the
+  whole-body model left at the end. Each EMBER_SIZE (300 px²) of that falls as one rough, glowing charcoal ember, and
+  the rest of the area is ash.
+  - Embers are squares of a fixed size, not the shape of the cells. Made from the cells, they came out one cell thick
+    and so depended on the cell size: at most 5% of the wood lay as charcoal at 4 px, 38% at 16 px.
+  - An ember is placed where the char was, pushed out of what is left of the body along the outward direction there
+    (the side its cells' neighbours are air), so it doesn't start inside the body.
+  - What is still owed goes on with the biggest piece. When nothing is left, it falls as one last smaller ember.
+  - `charDue` goes into Rewind snapshots and saves like `ashDue`.
+- **The end:** a body burning in cells is done when all its cells have burnt away, not when its fuel is spent. Its
+  char smoulders on until then, and the last remake leaves the last embers. `burnOut` and `makeEmbers` only run for
+  bodies without cells.
+- **Ghost logs** don't happen to a body burning in cells: it never reaches makeEmbers. A burnt-out log leaves its
+  embers where its char was, which comes to much the same.
+- **Crumble thresholds** (coal cracking at 88%, 60% and 30% burnt) are skipped for bodies burning in cells.
+- **selfThick / FEED_AREA stay.** They don't depend on the whole-body model. They decide how strongly a thick piece
+  burns on its own, and without them a lone log would burn as hard as a stack. Changing that is a separate decision.
+- **Small bodies** (no cells: embers, sticks, coal lumps under 1,152 px²) keep the whole-body model.
+
+The most charcoal lying at once, as a share of the wood's area, and in pieces:
+
+| scene | 4 px | 8 px | 16 px |
+|---|---|---|---|
+| lone log | 30%, 12 | 41%, 11 | 38%, 13 |
+| stack | 28%, 22 | 33%, 39 | 33%, 40 |
+
+How fast the wood burns away is unchanged from 2a-b.
+
+Against 2a-b (dev/lab/old):
+- Charcoal pieces at most: stack 6 to 18 (stage 1: 26), lone log 7 to 11, size-burn 2 to 20, campfire 3 to 6.
+- The big block drops embers as it burns (17 by 60 s), with ash.
+- Unchanged: bridge, tyre, size-store, paper-candle; the scenes without wood change only by run-to-run noise.
+- Speed: within 0.03 ms a step in every scene.
 
 ## Answers (2026-12-13)
 

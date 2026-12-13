@@ -26,7 +26,7 @@ import { addKick } from './forces.js';
 import {
     BREAK_STYLES, attachRough, breakDebris, breakPattern, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, piecesOf, polyArea, rng
 } from './fracture.js';
-import { BURNING, SPENT, adoptCells, cellPieces, fuelOf, gridOf, gridable, goneCells } from './grid.js';
+import { BURNING, SPENT, adoptCells, cellChunks, cellPieces, fuelOf, gridOf, gridable } from './grid.js';
 import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
@@ -757,7 +757,7 @@ function tearPaper(b, meta) {
 export function crumble(b, meta, mat) {
     if (meta.material === 'charcoal') return crumbleEmber(b, meta);
     if (meta.material === 'paper') return tearPaper(b, meta);
-    if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA) return false;
+    if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA || b._grid) return false; // (in cells: it burns away as they do)
     const step = meta.crumbled || 0;
     if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;
     meta.crumbled = step + 1;
@@ -1201,13 +1201,16 @@ export function pointAlong(b, span, s) {
     return { x: b.position.x + span.axis.x * off, y: b.position.y + span.axis.y * off };
 }
 
-// ---- The shape follows its cells (material grid, stage 2b) -------------------------------------------------------
+// ---- The shape follows its cells (material grid, stage 2) ---------------------------------------------------------
 // A thing burning in its cells (grid.js) loses the cells that have burnt away. Once enough have, it is made again
 // from the cells it has left: rectangles of them as its parts, a piece for each bit no longer joined to the rest,
-// each taking its own cells (their heat, fuel and fire). Bits of a few cells fall as ash.
+// each taking its own cells (their heat, fuel and fire). What burnt away falls off as it goes: wood's char as glowing
+// charcoal embers (as much as the whole-body model left at the end: shrinksTo x EMBER_SHARE of it), the rest, and bits
+// of a few cells, as ash. A thing burning in its cells leaves no ghost and doesn't crumble by thresholds: its embers
+// are the char that fell off it.
 const RESHAPE_SHARE = 0.03; // of its cells gone, it is made again...
 const RESHAPE_LEAST = 3; // ...or at least this many
-const CRUMB = 3; // cells: a bit this small falls as ash
+const CRUMB = 3; // cells: a bit this small falls off with what burnt away
 
 export function reshapeDue(b) {
     const g = b._grid;
@@ -1223,10 +1226,10 @@ export function reshapeFromCells(b, meta, mat, consume) {
     const ca = Math.cos(b.angle);
     const sa = Math.sin(b.angle);
     const pieces = [];
-    let lost = goneCells(b) * cell2;
+    const off = bits.gone.slice(); // (the cells that fall off)
     for (const bit of bits) {
         if (bit.cells.length < CRUMB || bit.rects.length === 0) {
-            lost += bit.cells.length * cell2;
+            for (const c of bit.cells) off.push(c);
             continue;
         }
         // (built unturned about b's middle, then turned as b is)
@@ -1255,16 +1258,88 @@ export function reshapeFromCells(b, meta, mat, consume) {
         if (gridable(piece)) adoptCells(piece, b, bit.cells, dx, dy);
         pieces.push(piece);
     }
+    const kept = embersFromCells(b, meta, mat, off, cell2, pieces.length === 0);
+    // (the ash it owes falls a little at a time, as while it shrinks: what is still owed goes on with its biggest piece)
+    oweAsh(b, meta, mat, off.length * cell2 - kept, pieces.length === 0);
     if (pieces.length === 0) {
-        oweAsh(b, meta, mat, b.area, true);
         consume([b]);
         return true;
     }
-    // (the ash it owes falls a little at a time, as while it shrinks: what is still owed goes on with its biggest piece)
-    oweAsh(b, meta, mat, lost, false);
     const heir = pieces.reduce((a, p) => (p.area > a.area ? p : a));
     heir.customMeta.ashDue = meta.ashDue || 0;
-    for (const p of pieces) if (p !== heir) p.customMeta.ashDue = 0;
+    heir.customMeta.charDue = meta.charDue || 0;
+    for (const p of pieces) if (p !== heir) p.customMeta.ashDue = p.customMeta.charDue = 0;
     swapIn(b, pieces, [], false, consume);
     return true;
+}
+
+// Wood's char that fell off b (these cells) as glowing charcoal embers: it owes shrinksTo x EMBER_SHARE of their area
+// as charcoal (charDue), and each EMBER_SIZE of that falls as one rough ember just outside where the char was, the
+// biggest bits of it first. The rest it owes goes on with what is left of it, or, when nothing is, as one last
+// smaller ember. Embers are the same size at any cell size. Returns the area they take (the rest is ash).
+const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+function embersFromCells(b, meta, mat, cells, cell2, last) {
+    if (mat.leaves !== 'charcoal' || cells.length === 0 || b.isStatic) return 0;
+    const yieldShare = (mat.shrinksTo || 1) * EMBER_SHARE;
+    meta.charDue = (meta.charDue || 0) + cells.length * cell2 * yieldShare;
+    const chunks = cellChunks(b, cells, Math.max(1, Math.round(EMBER_SIZE / yieldShare / cell2)))
+        .sort((p, q) => q.cells.length - p.cells.length);
+    const g = b._grid;
+    const leaving = new Uint8Array(g.cols * g.rows);
+    for (const c of cells) leaving[c] = 1;
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+    const rand = rng(b.id * 3.71 + state.stepCounter);
+    let made = 0;
+    for (let i = 0; chunks.length > 0; i++) {
+        const size = meta.charDue >= EMBER_SIZE ? EMBER_SIZE : last && meta.charDue >= EMBER_MIN ? meta.charDue : 0;
+        if (size === 0 || roomForRemains() <= 0) break;
+        // (the middle of a bit of char, moved out of what is left of b: towards the air round those cells, which is
+        // where none of b's cells stay)
+        const chunk = chunks[i % chunks.length];
+        let lx = 0, ly = 0, nx = 0, ny = 0;
+        for (const c of chunk.cells) {
+            const ci = c % g.cols;
+            const cj = Math.floor(c / g.cols);
+            lx += g.x0 + (ci + 0.5) * g.cell;
+            ly += g.y0 + (cj + 0.5) * g.cell;
+            for (const [di, dj] of SIDES) {
+                const oi = ci + di, oj = cj + dj;
+                const o = oj * g.cols + oi;
+                if (oi < 0 || oj < 0 || oi >= g.cols || oj >= g.rows || !g.mask[o] || leaving[o]) {
+                    nx += di;
+                    ny += dj;
+                }
+            }
+        }
+        lx /= chunk.cells.length;
+        ly /= chunk.cells.length;
+        let d = Math.hypot(nx, ny);
+        if (d < 1e-6) {
+            nx = lx;
+            ny = ly;
+            d = Math.hypot(nx, ny);
+        }
+        const side = Math.sqrt(size);
+        const out = Math.max(0, side / 2 - g.cell / 2) + (i >= chunks.length ? side : 0);
+        if (d > 1e-6) {
+            lx += (nx / d) * out;
+            ly += (ny / d) * out;
+        }
+        const cx = b.position.x + lx * ca - ly * sa;
+        const cy = b.position.y + lx * sa + ly * ca;
+        const h = side / 2;
+        const poly = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => ({ x: cx + x * ca - y * sa, y: cy + x * sa + y * ca }));
+        const ember = bodyFromPolys([poly], b);
+        ember.customMeta = { color: MATERIALS.charcoal.color, derived: true, wasConsumed: true, remains: 'charcoal' };
+        applyMaterial(ember, 'charcoal');
+        attachRough(ember, [poly], [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
+        ember.customMeta.crackFlash = 0;
+        kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });
+        fresh.push(ember);
+        made += ember.area;
+        meta.charDue -= size;
+    }
+    if (last) meta.charDue = 0;
+    return made;
 }

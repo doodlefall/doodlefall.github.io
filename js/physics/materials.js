@@ -1832,7 +1832,8 @@ function burnFire(b, meta, mat) {
         if (!r && lightCells(b, NaN, NaN, meta.burnTotal > 0 ? Math.max(0, meta.burnLeft) / meta.burnTotal : 1)) r = burnCells(b, fireHeat, mat.ignite, mat.burnTime, rate, DT, up);
         if (r) {
             meta.fireSize = r.area * strength;
-            meta.burnLeft = (meta.burnTotal || 1) * r.fuel;
+            // (its char still smoulders when its fuel is spent: it is done once that has burnt away too)
+            meta.burnLeft = (meta.burnTotal || 1) * Math.max(r.fuel, r.smoulder > 0 ? 1e-4 : 0);
             if (!(meta.burnTotal > 0)) meta.burnTotal = 1;
             return r.burning > 0 || r.smoulder > 0; // (smouldering cells can light the ones next to them yet)
         }
@@ -1909,6 +1910,8 @@ export function stepMaterials() {
             }
             const going = burnFire(b, meta, mat);
             if (meta.burnLeft <= 0) {
+                // (one burning in its cells is done when they have all burnt away, and leaves what they left)
+                if (b._grid && reshapeFromCells(b, meta, mat, takeAway)) return;
                 done.push(b);
                 return;
             }
@@ -2060,8 +2063,8 @@ function plumeHere(x, y, out = null) {
 // so a burnt bridge can come back), and how far each cooling drop of lava has cooled. Rewind keeps one 30 times a
 // second for ten seconds: each is a list of the bodies and one array of numbers, SNAP_KEYS a body, rather than an
 // array for each body (hundreds of thousands of small arrays for the garbage collector to go over, in a big heap).
-const SNAP_KEYS = 14; // heat, burning, burnLeft, fuse, iceMelt, wet, cook, burnTotal, fireStrength, fireSize, core, shrunk,
-// crumbled, ashDue
+const SNAP_KEYS = 15; // heat, burning, burnLeft, fuse, iceMelt, wet, cook, burnTotal, fireStrength, fireSize, core, shrunk,
+// crumbled, ashDue, charDue
 export function materialSnapshot() {
     const all = Composite.allBodies(world);
     let n = 0;
@@ -2106,6 +2109,7 @@ export function materialSnapshot() {
         values[o + 11] = meta.shrunk || 1;
         values[o + 12] = meta.crumbled || 0;
         values[o + 13] = meta.ashDue || 0;
+        values[o + 14] = meta.charDue || 0;
     }
     // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
     // glass have melted)
@@ -2162,6 +2166,7 @@ export function restoreMaterialSnapshot(snap) {
         meta.wet = v[o + 5];
         meta.crumbled = v[o + 12];
         meta.ashDue = v[o + 13];
+        meta.charDue = v[o + 14];
         // As big as it was then (burning.js shrinks what burns)
         const shrunk = v[o + 11];
         const now = meta.shrunk || 1;
@@ -2201,6 +2206,7 @@ export function resetMaterialState(bodies) {
         meta.shrunk = 1;
         meta.crumbled = 0;
         meta.ashDue = 0;
+        meta.charDue = 0;
         meta.heat = 0;
         meta.burning = false;
         meta.burnLeft = 0;
@@ -2224,7 +2230,7 @@ export function resetMaterialState(bodies) {
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
+    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'charDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
 // (fuels.js: drops of fuel, and rubber softening and dripping tar)

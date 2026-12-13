@@ -714,14 +714,9 @@ export function burnsInCells(b) {
 
 // ---- The shape follows the cells (stage 2b) -----------------------------------------------------------------------
 
-// How many of b's cells have burnt away since it was last made from its cells
-export function goneCells(b) {
-    const g = b._grid;
-    return g ? g.gone : 0;
-}
-
 // The pieces b's cells left make (4-connected): for each, rectangles covering its cells in b's own frame
-// ([x0, y0, x1, y1], rows of cells merged downward where they line up) and the cells. Null if it holds no cells.
+// ([x0, y0, x1, y1], rows of cells merged downward where they line up) and the cells; and as .gone, the cells that
+// have burnt away. Null if it holds no cells.
 const MOST_RECTS = 48;
 export function cellPieces(b) {
     const g = gridOf(b);
@@ -729,8 +724,10 @@ export function cellPieces(b) {
     const { cols, rows, idx, n, state } = g;
     const seen = new Int32Array(cols * rows).fill(-1);
     const pieces = [];
+    const gone = [];
     for (let q = 0; q < n; q++) {
         const c0 = idx[q];
+        if (state[c0] === GONE) gone.push(c0);
         if (state[c0] === GONE || seen[c0] >= 0) continue;
         const id = pieces.length;
         const list = [c0];
@@ -746,18 +743,52 @@ export function cellPieces(b) {
         }
         pieces.push({ cells: Int32Array.from(list), rects: rectsOf(g, seen, id) });
     }
+    pieces.gone = gone;
     return pieces;
+}
+
+// These cells of b (those burnt away, say) in chunks of up to `most` cells that hang together, each with rectangles
+// covering it in b's own frame, as cellPieces gives them
+export function cellChunks(b, cells, most) {
+    const g = b._grid;
+    if (!g || cells.length === 0) return [];
+    const { cols, rows } = g;
+    const pick = new Uint8Array(cols * rows);
+    for (const c of cells) pick[c] = 1;
+    const seen = new Int32Array(cols * rows).fill(-1);
+    const chunks = [];
+    for (const c0 of cells) {
+        if (seen[c0] >= 0) continue;
+        const id = chunks.length;
+        const list = [c0];
+        seen[c0] = id;
+        let j0 = Math.floor(c0 / cols), j1 = j0;
+        for (let k = 0; k < list.length && list.length < most; k++) {
+            const c = list[k];
+            const i = c % cols;
+            for (const o of [i > 0 ? c - 1 : -1, i < cols - 1 ? c + 1 : -1, c - cols, c + cols]) {
+                if (o < 0 || o >= cols * rows || !pick[o] || seen[o] >= 0 || list.length >= most) continue;
+                seen[o] = id;
+                list.push(o);
+                const j = Math.floor(o / cols);
+                if (j < j0) j0 = j;
+                if (j > j1) j1 = j;
+            }
+        }
+        chunks.push({ cells: list, rects: rectsOf(g, seen, id, j0, j1) });
+    }
+    return chunks;
 }
 
 // Rectangles covering the cells marked id: runs along each row, a run carried down while the row below has the
 // same run. Past MOST_RECTS, the smallest are dropped (bits too small to matter to how it moves).
-function rectsOf(g, seen, id) {
-    const { cols, rows, cell, x0, y0 } = g;
+function rectsOf(g, seen, id, j0 = 0, j1 = g.rows - 1) {
+    const { cols, cell, x0, y0 } = g;
     const open = new Map(); // "i0,i1" -> the rectangle being carried down
     const out = [];
-    for (let j = 0; j <= rows; j++) {
+    for (let j = j0; j <= j1 + 1; j++) {
         const runs = new Set();
-        if (j < rows) {
+        if (j <= j1) {
             let i = 0;
             while (i < cols) {
                 if (seen[j * cols + i] !== id) {

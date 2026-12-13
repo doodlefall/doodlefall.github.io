@@ -207,9 +207,9 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   - **Balloon Ride**: balloons lift a stone into the spikes, then it drops through a glass table into lava.
   - **Acid Lab**: lava burns through a shelf, and the stone on it smashes a beaker of acid over test samples
     of each material.
-  - **Embers & Ash**: three fires lit by lava. A stack of logs drops cinders from its corners and burns down to
-    ghost logs of ash, with a sheet of paper over its kindling that tears into rising scraps; a thick beam lights in
-    seconds and burns back from its surface; a shelf of charcoal snaps and its embers break where they land.
+  - **Embers & Ash**: three fires lit by lava. A stack of logs burns in from its outlines and drops glowing embers
+    as its char falls off, with a sheet of paper over its kindling that tears into rising scraps; a thick beam lights
+    in seconds and burns back from its surface; a shelf of charcoal snaps and its embers break where they land.
   - **Road Trip**: a monster truck at the start of a landscape made with the Terrain tool: hills, a suspension
     bridge over a lava river, then dunes. Turn gravity on and drive with A / D (S brakes). It is the same
     every time.
@@ -402,7 +402,7 @@ joint on a part burnt half through lets go, so a burning bridge comes down. A lo
 was lit, and the burning end breaks off as the fire moves along; a fixed plank does the same a piece at a time,
 the pieces staying fixed (terrain never burns). Burning rubber seals what it lies on, so wood under it gets
 little air until the rubber has burnt away. What burns leaves remains: wood leaves
-glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
+glowing charcoal embers (a piece big enough to burn in cells drops them as its char falls off), coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
 grey ash, which drifts up in the rising heat, flutters down around the fire and fades. The liquid brush paints
 ash too: painted ash stays, and a thick layer slows a fire.
 
@@ -413,13 +413,13 @@ and turns to ash after a few seconds (longer in a heap). A burning piece throws 
 chunks flare in the fresh air. A bomb crumbles char too. Cold charred wood crumbles into chunks and black dust,
 with no glow. Embers too small to keep crumble into cinders as well. Water or sand puts a cinder out for good.
 Glowing embers crumble as they burn down, twice, into smaller embers and cinders that flare in the fresh air, so
-a fire settles into a bed of glowing grit; an ember that falls 300 px or so breaks where it lands. A burning block
-loses its top corner first, as fire takes a corner from two sides: the corner cracks off as cinders and the block
-is left with a rough, rounded edge. Charred wood breaks along its char cracks: into blocks along the grain and
+a fire settles into a bed of glowing grit; an ember that falls 300 px or so breaks where it lands. A small burning
+block (too small to burn in cells) loses its top corner first, as fire takes a corner from two sides: the corner
+cracks off as cinders and the block is left with a rough, rounded edge. Charred wood breaks along its char cracks: into blocks along the grain and
 across it, staggered like brickwork, where charcoal crumbles into lumps. Water thrown on red-hot coal or embers
 cracks them with a hiss: the pieces jump apart and stay soaked. A burning sheet of paper tears into burning scraps
 halfway through, which the hot air over a fire carries up as they burn away; a stroke of paper stays whole, a fuse.
-A log that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing through a coat of pale
+A small log (too small to burn in cells) that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing through a coat of pale
 ash. The lightest touch, a load on it, or burning down a third of the way makes it fall apart into embers and ash.
 A thick beam lights by its surface, about as soon as a log does, and burns back from its surface steadily, its top
 rounding off first, rather than staying the same size for minutes.
