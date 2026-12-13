@@ -12,6 +12,7 @@ import { drawLiquids } from './liquids.js';
 import { drawFires } from './fire.js';
 import { drawGas } from './gas.js';
 import { drawSparks } from './sparks.js';
+import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 
 export function drawPhysicsBodies() {
@@ -133,6 +134,7 @@ export function drawPhysicsBodies() {
     drawGas();
     drawFires();
     drawSparks(); // (fires' embers and coal's sparks: physics/sparks.js)
+    if (cellOverlayOn()) drawCellOverlay(); // (F3: the material grid's cells)
 }
 
 // How far a body is drawn out by the nearest black hole: null when it isn't close to one

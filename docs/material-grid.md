@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 and 1 in progress.
+Status: design agreed 2026-12-13 (answers below); stages 0 and 1 done (see Progress).
 
 ## Why
 
@@ -187,6 +187,98 @@ Each stage ends with the checks above, its numbers in this file, and a commit. N
    - black-hole heat.
 6. **Speed pass and cleanup.** Meet the targets, revisit slower machines, update README and
    fire-and-materials.md.
+
+## Progress
+
+### Stages 0 and 1: heat in cells (2026-12-13)
+
+Built: `js/physics/grid.js` (the grids), `js/render/cells.js` (drawing them, and F3), hooks in `materials.js`.
+
+**How it came out, against the plan above:**
+- **No tiles.** A body either holds no cells (uniform: its `meta.heat` is every cell's heat) or a whole grid. It takes
+  a grid when heat goes in at a point (`addHeatAt`) and drops it once its cells are within 0.004 of each other. It
+  keeps its cells' layout (`_cells`) while its shape stays, so taking cells again costs a fill.
+- **Small things hold no cells:** under 1,152 px² (about 34x34), a body fits inside the spot that heat goes into and
+  gains nothing from cells. Drops and grains are whole too, and so is terrain (for now).
+- **The heated spot is 12 px round the point, whatever the cell size,** and a body that is hot in a spot cooks to
+  light by a 24 px piece's share. So the outcome doesn't depend on the cell size (below).
+- **Where heat goes in at a point:**
+  - contacts: at their manifold point, read only when one side holds cells or the two differ in heat;
+  - lava, at the drop;
+  - radiant heat, on the side facing the fire;
+  - sparks, where they land.
+  
+  Everything else still heats or cools a body as a whole, spread over its cells (`syncGrid`).
+- **Air cools the surface cells only,** by as much in all as the whole body would lose at its mean, so a hot spot on
+  the surface cools fast and the heat inside stays.
+- **Burning bodies are uniform:** a fire is one fire until stage 2. So the skin (THICK_FROM) still sets how much heat
+  a thick piece holds while it burns.
+- **Saves carry no grids,** as they carry no heat. Rewind copies the cells of every body that holds them, and
+  restores them exactly. Retry and Clear drop every grid.
+- **Drawing:** a body with cells glows from a picture of its cells, one pixel a cell, drawn stretched with smoothing.
+- **Lab tools:**
+  - `setCellSize(px, most)`;
+  - `gridStats()`;
+  - `gridCount` (builds, contact points read, spots heated, cells stepped);
+  - F3;
+  - firelab scene `bigwood` (from `dev/lab/bigwood.json`).
+
+**The big block** (`bigwood`: an 829x445 wood block, lava on top):
+
+| | lights at | cells | scene ms a step |
+|---|---|---|---|
+| before the stopgaps | about 50 s | - | - |
+| skin stopgap (ac776e1) | 5.15 s | - | 0.36 |
+| 4 px cells (no cap) | 2.58 s | 23,292 | 0.52 |
+| 8 px cells (no cap) | 2.58 s | 5,824 | 0.39 |
+| 16 px cells (the 4,096 cap's choice) | 2.68 s | 1,456 | 0.36 |
+
+**Heat along a metal bar** (300x16, its left end held at 1,000 °C; heat at 5 points from the hot end):
+
+| cells | 15 s | 30 s |
+|---|---|---|
+| 4 px | 1.0, 0.57, 0.34, 0.22, 0.18 | 1.0, 0.66, 0.51, 0.44, 0.41 |
+| 8 px | 1.0, 0.57, 0.34, 0.22, 0.18 | 1.0, 0.66, 0.50, 0.44, 0.41 |
+| 16 px | 1.0, 0.56, 0.33, 0.21, 0.18 | 0.94, 0.65, 0.49, 0.42, 0.40 |
+
+(Measured before surface cooling went in.)
+
+**Cost, from the same state with grids off and then on** (best of 4 runs of 30 steps):
+
+| scene | grids off | grids on |
+|---|---|---|
+| campfire | 0.09 ms | 0.10 ms |
+| tower | 0.037 ms | 0.047 ms |
+| pile-lava | 2.98 ms | 3.08 ms (its pieces are too small for cells) |
+
+A first try rebuilt small pieces' grids about 470 times a tick, which made pile-lava 2 ms slower. The size floor and
+kept layouts fixed that.
+
+**Checks:**
+- holelab: only the fire presets (bonfire, fireAndIce, embers) move differently; every level matches.
+  `shredder` and `holeZoo` changed too until small bodies stopped taking cells.
+- New code with grids turned off matches the old code exactly, so every change in the fire lab comes from the grids.
+
+**What changed in the fire lab** (each scene run 60 s with grids on and with them off; 47 of 67 scenes come out the
+same):
+
+- **Logs light where the fire touches them, so stacks catch much sooner.**
+  - The stack's bottom, second and top logs light at 11, 16 and 19 s (before: 20, 30 and 39 s).
+  - The whole stack is gone by 42 s.
+- **The lone log now burns away instead of going out.**
+  - It lights at 4.3 s (before: 14.9 s) and is gone at 28.6 s (before: it went out at 37 s).
+  - Lit where it was hot, it keeps that heat inside (`core` starts at its hottest cell's heat). A lone log going out
+    is worth looking at again in stage 2, when its fire is per cell.
+- **Rubber lights sooner.** A tyre by a fire lights at 6.5 s (before: 13.5 s); in tyre-tar, at 11 s (before: 20 s).
+- **Ice cools only where it sits.** The pan's plate heats over the fire beside the ice cubes, so it ends at 0.66, not
+  0.14.
+- **The rest move by a few percent:** campfire, tower, bridge, planks, shelf, fixed floor, hot beam, paper fuse,
+  oil slick, sparks.
+- **Glass, ice, TNT and balloons stay whole until stage 5.** They melt, go off or pop by their heat as a whole; with
+  cells, glass under lava stopped melting.
+- **The skin is not removed yet.** It still sets how much heat a thick piece holds while it burns.
+- **New baselines** were taken in `dev/lab/` (holelab `simbaseline.json`, firelab `firebaseline.json`, which now has
+  `bigwood`).
 
 ## Answers (2026-12-13)
 

@@ -285,9 +285,10 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   is measured for this without being kept (thicknessOf(b, false)): keeping it earlier than before shifted when
   thicknesses are first kept, and with them 19 fire lab scenes. Rubber is left out (it melts, not chars), so is
   every circle.
-  Not done: body resolution. A body has one heat, one burn and one size, so these are stopgaps for what a grid of
-  cells inside each big body would do by itself (heat where the fire touches, burn where air reaches, split where it
-  burns through); see the conversation of 2026-12-13 for the outline.
+  Body resolution: being replaced by the material grid (`docs/material-grid.md`). Since its stage 1 (2026-12-13,
+  `grid.js`) a body heats where it is touched and lights there, so the skin now only sets how much heat a thick
+  piece holds while it burns; a piece that heats unevenly cooks by the 24 px spot that is hottest, not by its
+  thickness. The big block now catches after about 2.6 s. Burning, char and splitting per cell come in its stage 2.
   The Embers & Ash preset (`scene/material-presets.js`) shows the burning features together. Water cracking coal is
   not in it: a tray of water tipped onto a coal bed boiled dry through its stone first, and water poured on a bed lit
   by lava mostly boils off the hot stone the lava leaves on top.

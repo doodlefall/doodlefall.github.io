@@ -222,6 +222,8 @@ function smallFire(x, y) {
 // build(rand) makes the bodies and returns { events: [{ at, what, run }], watch: { label: body } }; gravity:
 // 'down' (default), 'zero' or 'up'.
 let tuzData; // undefined: not looked for yet; null: there is no dev/lab/fire-tuz.json here
+let bigData; // the same for dev/lab/bigwood.json
+const fileScene = n => (n === 'tuz' ? tuzData : n === 'bigwood' ? bigData : true);
 
 export const SCENES = {
     'pile-lava': {
@@ -251,6 +253,13 @@ export const SCENES = {
         build() {
             deserializeScene(structuredClone(tuzData));
             return { events: [{ at: 0, what: 'the 3 lava drops in the save fall on the pile', run() {} }] };
+        }
+    },
+    bigwood: {
+        about: "the user's own scene (dev/lab/bigwood.json): an 829x445 wood block with lava drops on top: it should light where the lava lies within seconds",
+        build() {
+            deserializeScene(structuredClone(bigData));
+            return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
         }
     },
     campfire: {
@@ -1078,13 +1087,15 @@ function oilPan() {
 // The scene names; 'tuz' only where dev/lab/fire-tuz.json is (dev/lab is kept per machine)
 export async function scenes() {
     await findTuz();
-    return Object.keys(SCENES).filter(n => n !== 'tuz' || tuzData);
+    return Object.keys(SCENES).filter(n => fileScene(n));
 }
 
 async function findTuz() {
     if (tuzData !== undefined) return;
     const res = await fetch('/__lab/fire-tuz.json', { cache: 'reload' });
     tuzData = res.ok ? await res.json() : null;
+    const big = await fetch('/__lab/bigwood.json', { cache: 'reload' });
+    bigData = big.ok ? await big.json() : null;
 }
 
 // ---- Building and stepping by hand ---------------------------------------------------------------------
@@ -1106,7 +1117,7 @@ function emptyWorld() {
 function buildNow(name) {
     const scene = SCENES[name];
     if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(SCENES).join(', ')}`);
-    if (name === 'tuz' && !tuzData) throw new Error('No dev/lab/fire-tuz.json here');
+    if (!fileScene(name)) throw new Error(`No dev/lab file for ${name} here`);
     seedPhysicsRandom(SEED);
     emptyWorld();
     const made = scene.build(seeded(SEED)) || {};
@@ -1517,7 +1528,7 @@ export async function check(names = null) {
     const res = await fetch(`/__lab/${BASELINE_FILE}`, { cache: 'reload' });
     if (!res.ok) throw new Error(`No ${BASELINE_FILE} yet: takeBaseline() and saveBaseline() first`);
     const baseline = await res.json();
-    const all = (names || Object.keys(baseline.scenes)).filter(n => n !== 'tuz' || tuzData !== null);
+    const all = (names || Object.keys(baseline.scenes)).filter(n => fileScene(n));
     const now = await fingerprints(all, baseline.seconds);
     return all.filter(name => now[name] !== baseline.scenes[name]);
 }

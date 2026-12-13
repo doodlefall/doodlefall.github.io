@@ -97,8 +97,10 @@ export function chars(b) {
 export function heatStoreOf(b, mat) {
     // (no piece thinner than its area allows for: area/span <= sqrt(area / 2). Measured without being kept, so
     // when a body's thickness is first kept stays as it was: what is kept is scaled as it burns, not measured again)
+    // A thick thing burning holds its fire's heat in its skin. Not yet lit, it holds heat all through: its cells
+    // (grid.js) keep the heat where it went in.
     let area = b.area;
-    if (area > 2 * THICK_FROM * THICK_FROM && chars(b) && !b.circleRadius) {
+    if (area > 2 * THICK_FROM * THICK_FROM && chars(b) && !b.circleRadius && b.customMeta.burning) {
         const t = thicknessOf(b, false);
         if (t > THICK_FROM) area = Math.min(area, 2 * (area / t + t) * SKIN);
     }

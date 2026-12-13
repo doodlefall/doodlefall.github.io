@@ -5,6 +5,7 @@ import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
+import { drawCellGlow } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
@@ -22,11 +23,13 @@ function bodyRng(seed) {
 }
 
 // Red, then orange, then yellow-white as heat rises from 0.3 to 1.2
-function heatColor(heat, alpha) {
+function heatRGB(heat) {
     const t = Math.max(0, Math.min(1, (heat - 0.3) / 0.9));
-    const r = 255;
-    const g = Math.round(40 + 200 * t);
-    const b = Math.round(20 + 120 * Math.max(0, t - 0.6));
+    return [255, Math.round(40 + 200 * t), Math.round(20 + 120 * Math.max(0, t - 0.6))];
+}
+
+function heatColor(heat, alpha) {
+    const [r, g, b] = heatRGB(heat);
     return `rgba(${r},${g},${b},${alpha})`;
 }
 
@@ -44,7 +47,7 @@ function metalDark(heat) {
 }
 
 // The colour hot metal glows at this heat (null: too cool to glow), its alpha times k
-function metalGlow(heat, k = 1) {
+function metalGlowRGBA(heat) {
     if (heat <= STEEL_GLOW[0][0]) return null;
     let i = 1;
     while (i < STEEL_GLOW.length - 1 && heat > STEEL_GLOW[i][0]) i++;
@@ -52,7 +55,37 @@ function metalGlow(heat, k = 1) {
     const z = STEEL_GLOW[i];
     const t = Math.max(0, Math.min(1, (heat - a[0]) / (z[0] - a[0])));
     const c = j => Math.round(a[j] + (z[j] - a[j]) * t);
-    return `rgba(${c(1)},${c(2)},${c(3)},${((a[4] + (z[4] - a[4]) * t) * k).toFixed(3)})`;
+    return [c(1), c(2), c(3), a[4] + (z[4] - a[4]) * t];
+}
+
+function metalGlow(heat, k = 1) {
+    const g = metalGlowRGBA(heat);
+    return g ? `rgba(${g[0]},${g[1]},${g[2]},${(g[3] * k).toFixed(3)})` : null;
+}
+
+// One cell's colour (render/cells.js): metal's dark oxide with its glow over it, or the red glow of anything else hot
+function metalCell(heat) {
+    if (heat <= 0.3) return null;
+    const ad = Math.min(0.65, (heat - 0.3) * 2.2);
+    const g = metalGlowRGBA(heat);
+    if (!g) return [41, 37, 36, ad];
+    const ag = g[3];
+    const a = ag + ad * (1 - ag);
+    const mix = j => Math.round((g[j] * ag + [41, 37, 36][j] * ad * (1 - ag)) / a);
+    return [mix(0), mix(1), mix(2), a];
+}
+
+function hotCell(heat) {
+    if (heat <= 0.3) return null;
+    const c = heatRGB(heat);
+    c.push(Math.min(0.7, heat - 0.25));
+    return c;
+}
+
+// Its heat drawn cell by cell when it holds cells, in its own frame (clipped to it); false: draw it as a whole
+function cellHeat(b, meta, name) {
+    if (!b._grid || meta.burning) return false;
+    return drawCellGlow(b, name === 'metal' ? metalCell : hotCell);
 }
 
 // The glow a hot thing gives off around it: metal from cherry red up, brighter the hotter (added light)
@@ -289,7 +322,19 @@ function drawStroke(b, meta, mat, fade) {
     traceStroke(meta);
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
-    if (name === 'metal') {
+    if (b._grid && !meta.burning) {
+        // (cell by cell: clipped to its parts, which lie in the world's frame)
+        ctx.save();
+        ctx.rotate(-b.angle);
+        ctx.translate(-b.position.x, -b.position.y);
+        tracePolygons(b);
+        ctx.clip();
+        ctx.translate(b.position.x, b.position.y);
+        ctx.rotate(b.angle);
+        cellHeat(b, meta, name);
+        ctx.restore();
+        if (name === 'metal') drawHalo(b, meta, () => traceStroke(meta), t);
+    } else if (name === 'metal') {
         const dark = metalDark(heat);
         if (dark) line(t, dark);
         const glow = metalGlow(heat);
@@ -344,15 +389,17 @@ function drawSolid(b, meta, mat, fade) {
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
         const heat = meta.heat || 0;
-        const dark = name === 'metal' ? metalDark(heat) : null;
-        if (dark) {
-            ctx.fillStyle = dark;
-            ctx.fillRect(e.minX, e.minY, e.w, e.h);
-        }
-        const glow = name === 'metal' ? metalGlow(heat) : heat > 0.3 && !meta.burning ? heatColor(heat, Math.min(0.7, heat - 0.25)) : null;
-        if (glow) {
-            ctx.fillStyle = glow;
-            ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        if (!cellHeat(b, meta, name)) {
+            const dark = name === 'metal' ? metalDark(heat) : null;
+            if (dark) {
+                ctx.fillStyle = dark;
+                ctx.fillRect(e.minX, e.minY, e.w, e.h);
+            }
+            const glow = name === 'metal' ? metalGlow(heat) : heat > 0.3 && !meta.burning ? heatColor(heat, Math.min(0.7, heat - 0.25)) : null;
+            if (glow) {
+                ctx.fillStyle = glow;
+                ctx.fillRect(e.minX, e.minY, e.w, e.h);
+            }
         }
         ctx.restore();
         drawHalo(b, meta, () => tracePolygons(b), 0);

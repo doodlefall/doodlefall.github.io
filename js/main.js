@@ -1,6 +1,7 @@
 // Entry point: starts everything in order, then the screen the address bar asks for.
 import { renderLoop } from './loop.js';
 import { initPerfMeter } from './core/perf.js';
+import { initCellOverlay } from './render/cells.js';
 import { initPointerInput } from './input/pointer.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
@@ -67,6 +68,7 @@ initGas(blast); // (hydrogen goes off with the bomb's blast, small)
 initFuels();
 initUiBindings();
 initPerfMeter();
+initCellOverlay();
 initLiquids();
 // This runs only once Box2D's WebAssembly has loaded (js/physics/box2d/load.js waits for it), which can be
 // after the page's load event

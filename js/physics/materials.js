@@ -28,6 +28,7 @@ import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
+import { addHeatAt, evenOut, gridCount, gridOf, hotPatch, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -423,7 +424,9 @@ function addHeat(b, amount) {
 // its skin, about as soon as a log)
 function cookShare(b, mat) {
     const t = thicknessOf(b);
-    return (mat.cook * (chars(b) ? Math.min(t, THICK_FROM) : t)) / BLOCK_THICK;
+    // (hot in one spot, it lights there: it has only that spot to cook, grid.js)
+    const patch = hotPatch(b);
+    return (mat.cook * (patch ? Math.min(t, patch) : chars(b) ? Math.min(t, THICK_FROM) : t)) / BLOCK_THICK;
 }
 
 // at: where the fire that lit it is (the hottest thing next to it), or null where that isn't known (a torch held
@@ -431,6 +434,9 @@ function cookShare(b, mat) {
 function ignite(b, mat, at = null) {
     if (burning.has(b)) return;
     const meta = b.customMeta;
+    // (its fire is one fire: its cells burn as one, for now. Lit where it was hot, it is as hot inside as it was there)
+    const peak = b._grid ? meta.hottest || 0 : 0;
+    evenOut(b);
     burning.add(b);
     meta.burning = true;
     if (!meta.burnLeft) {
@@ -441,7 +447,7 @@ function ignite(b, mat, at = null) {
     meta.cook = 0;
     // The heat inside it is what it had when it lit: heated through, it burns on; lit at its surface, it needs
     // its fire to keep it hot (burnFire)
-    meta.core = Math.max(meta.heat || 0, mat.ignite);
+    meta.core = Math.max(meta.heat || 0, peak, mat.ignite);
     // It starts as strongly as the air around it allows (the fires step eases it from there)
     if (!(meta.fireStrength > 0)) meta.fireStrength = 0.5;
     meta.fireSize = b.area * meta.fireStrength;
@@ -967,8 +973,12 @@ export function sparkLands(b, heat, at) {
     const meta = b.customMeta;
     const mat = meta.material ? MATERIALS[meta.material] : null;
     if (!mat || !mat.burnTime || mat.fuse || meta.terrain || burning.has(b)) return null;
-    const own = meta.heat || 0;
-    if (heat > own) meta.heat = own + (heat - own) * Math.min(0.5, SPARK_STORE / heatStoreOf(b, mat));
+    const own = at ? heatAtPoint(b, at.x, at.y) : meta.heat || 0;
+    if (heat > own) {
+        const d = (heat - own) * Math.min(0.5, SPARK_STORE / heatStoreOf(b, mat));
+        if (at) addHeatAt(b, at.x, at.y, d, heat);
+        else meta.heat = own + d;
+    }
     if (!mat.tinder || meta.wet > WET_BLOCKS || heat <= mat.ignite) return false;
     meta.cook = (meta.cook || 0) + (heat - mat.ignite) * SPARK_GLOW * mat.tinder * bodyTime(b);
     if (meta.cook < cookShare(b, mat)) return false;
@@ -1199,14 +1209,17 @@ function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
         lavaOnIce(b, meta, mat, lava, take);
     } else if (!burning.has(b)) {
         const rate = mat === MATERIALS.coal ? 1 : mat.ignite ? LAVA_FUEL : mat === MATERIALS.metal ? LAVA_METAL : LAVA_STONE;
-        const heat = meta.heat || 0;
+        // (the heat of it where the lava lies: a big thing gets hot there first, grid.js)
+        const grid = gridable(b);
+        const heat = grid ? heatAtPoint(b, lava.position.x, lava.position.y) : meta.heat || 0;
         if (heat < hot) {
             let gain = (hot - heat) * Math.min(0.5, (LAVA_TAKE * rate * take) / heatStoreOf(b, mat));
             if (spends) {
                 const store = heatStoreOf(b, mat) * skinOf(mat);
                 gain = spendLava(lava, gain * store, mat) / store;
             }
-            meta.heat = heat + gain;
+            if (grid) addHeatAt(b, lava.position.x, lava.position.y, gain, hot);
+            else meta.heat = heat + gain;
         }
     }
 }
@@ -1359,11 +1372,29 @@ function sourceOf(i, meta) {
 const flowFrom = [];
 const flowTo = [];
 const flowHeat = [];
+const flowX = []; // where each flow goes in (NaN: as a whole), and the heat of the side it comes from there
+const flowY = [];
+const flowTop = [];
+let touching = null; // the contact touchPair is on (its point is read only when a grid needs it)
 const takers = [];
 
 function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
-    const ha = ma.heat || 0;
-    const hb = mb.heat || 0;
+    let ha = ma.heat || 0;
+    let hb = mb.heat || 0;
+    // Where they touch (the material grid: grid.js): each side's heat there, not as a whole, for a thing big enough to
+    // hold cells
+    let px = NaN, py = NaN;
+    if (!a._grid && !b._grid && Math.abs(ha - hb) < 0.005) return; // (both even and alike: nothing to read)
+    if ((gridable(a) || gridable(b)) && touching) {
+        const pt = touching.point;
+        gridCount.points++;
+        if (pt) {
+            px = pt.x;
+            py = pt.y;
+            if (gridOf(a)) ha = heatAtPoint(a, px, py);
+            if (gridOf(b)) hb = heatAtPoint(b, px, py);
+        }
+    }
     if (Math.abs(ha - hb) < 0.005) return;
     const aHot = ha > hb;
     const hot = aHot ? a : b;
@@ -1388,7 +1419,15 @@ function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
     flowFrom.push(hot);
     flowTo.push(slot);
     flowHeat.push(q);
+    flowX.push(px);
+    flowY.push(py);
+    flowTop.push(aHot ? ha : hb);
 }
+
+const conductOfBody = b => {
+    const mat = MATERIALS[b.customMeta.material];
+    return mat ? mat.conduct : 0;
+};
 
 function applyFlows(all) {
     for (let i = 0; i < takers.length; i++) {
@@ -1403,10 +1442,18 @@ function applyFlows(all) {
         const cold = all[flowTo[i]];
         const q = flowHeat[i] * takesAt[flowTo[i]];
         const mc = cold.customMeta;
-        mc.heat = (mc.heat || 0) + q / heatStoreOf(cold, MATERIALS[mc.material]);
-        if (!burning.has(hot) && hot.customMeta.material) {
-            const mh = hot.customMeta;
-            mh.heat = Math.max(0, (mh.heat || 0) - q / heatStoreOf(hot, MATERIALS[mh.material]));
+        const x = flowX[i];
+        if (x === x) {
+            // (at the point they touch: never past the heat of the side it comes from there)
+            const y = flowY[i];
+            addHeatAt(cold, x, y, q / heatStoreOf(cold, MATERIALS[mc.material]), flowTop[i]);
+            if (!burning.has(hot) && hot.customMeta.material) addHeatAt(hot, x, y, -q / heatStoreOf(hot, MATERIALS[hot.customMeta.material]), 0);
+        } else {
+            mc.heat = (mc.heat || 0) + q / heatStoreOf(cold, MATERIALS[mc.material]);
+            if (!burning.has(hot) && hot.customMeta.material) {
+                const mh = hot.customMeta;
+                mh.heat = Math.max(0, (mh.heat || 0) - q / heatStoreOf(hot, MATERIALS[mh.material]));
+            }
         }
     }
     for (let i = 0; i < takers.length; i++) takesAt[takers[i]] = 0;
@@ -1414,6 +1461,9 @@ function applyFlows(all) {
     flowFrom.length = 0;
     flowTo.length = 0;
     flowHeat.length = 0;
+    flowX.length = 0;
+    flowY.length = 0;
+    flowTop.length = 0;
 }
 
 // The physics engine makes no contacts between two fixed bodies, so fixed material bodies that touch or nearly
@@ -1494,6 +1544,7 @@ function touchSand(grain, meta) {
 // Two things touching in a tick of stepMaterials: heat passes, lava and water work on what they lie on
 function touchPair(a, b, contact) {
     if (contact.sensor) return;
+    touching = contact;
     const ma = a.customMeta;
     const mb = b.customMeta;
     if (!ma || !mb || ma.consumed || mb.consumed) return;
@@ -1736,7 +1787,10 @@ function radiate(all) {
         // (at most RADIANT_CAP, and that only through its open surface: half buried, it sees half as much of a fire
         // however big the fire is)
         const most = RADIANT_CAP * quick * (mat.catches || 1) * open * DT * RADIANT_EVERY;
-        meta.heat = Math.min(Math.max(own, radTopAt[i]), 1.5, own + Math.min(take * radAt[i], most) + take * hotAt[i]);
+        const want = Math.min(Math.max(own, radTopAt[i]), 1.5, own + Math.min(take * radAt[i], most) + take * hotAt[i]);
+        // (on the side facing the fire, when it is known and the thing holds cells: grid.js)
+        if (want > own && slot !== undefined && srcHeatAt[slot] > 0 && gridable(t)) addHeatAt(t, srcXAt[slot], srcYAt[slot], want - own, Math.max(own, radTopAt[i]));
+        else meta.heat = want;
         if (slot !== undefined && srcHeatAt[slot] > 0 && mat.burnTime) {
             meta.litX = srcXAt[slot];
             meta.litY = srcYAt[slot];
@@ -1809,8 +1863,11 @@ export function stepMaterials() {
         touchFire(a, a.customMeta, MATERIALS[a.customMeta.material], b, b.customMeta, MATERIALS[b.customMeta.material], length, sa, sb);
     }
     eachContact(touchPair);
+    touching = null;
     applyFlows(all);
     if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
+    // Heat spreads inside each thing that holds cells (grid.js)
+    stepGrids(conductOfBody, DT, all);
     if (fuel) fuel.step(all, tickNow, upNow); // drops of fuel, and rubber softening and dripping tar (fuels.js)
 
     // Fires: burn by the air they get, and go out when there is nothing left
@@ -1900,14 +1957,16 @@ export function stepMaterials() {
         } else if (mat.ignite && !mat.fuse && !burning.has(b)) {
             // Lighting takes time: above its lighting point a thing cooks, and lights once it has its share. It
             // cooks by the air it gets: buried in a pile, slowly.
-            if (heat > mat.ignite && !soaked) {
+            // (by its hottest cell: a big thing lights where it is hot, grid.js)
+            const peak = b._grid ? Math.max(heat, meta.hottest || 0) : heat;
+            if (peak > mat.ignite && !soaked) {
                 // Under a fire that melts over it (burning rubber lies on it) it gets no air: it chars, and the gas it
                 // gives off rises into that fire and burns there. It catches once that fire has burnt away.
                 const air = heat >= HOT_LIGHTS ? 1
                     : fireOnAt[i] > 0 ? LEAST_COOK
                     : meta.depth <= 1 ? 1
                     : Math.min(1, Math.max(feedAt[i], LEAST_COOK, DEPTH_COOKS ** (meta.depth - 1), (openShare(b, i) - SIDE_AIR) / (1 - SIDE_AIR)));
-                meta.cook = (meta.cook || 0) + (heat - mat.ignite) * DT * bodyTime(b) * air;
+                meta.cook = (meta.cook || 0) + (peak - mat.ignite) * DT * bodyTime(b) * air;
                 if (meta.cook >= cookShare(b, mat)) ignite(b, mat, sourceOf(i, meta));
             } else if (meta.cook > 0) meta.cook = Math.max(0, meta.cook - COOK_FADES * DT * cookShare(b, mat));
         }
@@ -1926,7 +1985,7 @@ export function stepMaterials() {
         if (!burning.has(b) && meta.heat > 0) {
             const surface = surfaceOf(b);
             const open = meta.depth >= 2 ? BURIED_COOLS : Math.max(BURIED_COOLS, 1 - coverAt[i] / surface);
-            meta.heat *= 1 - Math.min(0.5, (AIR_COOLS * surface * open * DT) / heatStoreOf(b, mat));
+            scaleHeat(b, 1 - Math.min(0.5, (AIR_COOLS * surface * open * DT) / heatStoreOf(b, mat)));
         }
     }
 
@@ -2024,7 +2083,7 @@ export function materialSnapshot() {
     }
     // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
     // glass have melted)
-    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null };
+    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot() };
 }
 
 export function restoreMaterialSnapshot(snap) {
@@ -2089,12 +2148,16 @@ export function restoreMaterialSnapshot(snap) {
         if (meta.iceMelt > 0) melting.add(b);
     });
     if (revive.length > 0) worldAdd(revive);
+    // Heat as it lay in their cells then (grid.js); the rest are even
+    for (let i = 0; i < all.length; i++) if (all[i].customMeta) all[i].customMeta.hottest = all[i].customMeta.heat || 0;
+    restoreGridSnapshot(snap.grids);
     if (snap.glass) restoreGlassSnapshot(snap.glass, all);
     if (fuel) fuel.restore(snap.fuel, Composite.allBodies(world));
 }
 
 // Everything cold again and nothing burning (a level's Retry, a cleared canvas)
 export function resetMaterialState(bodies) {
+    resetGrids();
     clearSparks();
     clearSolids();
     burning.clear();
@@ -2139,6 +2202,6 @@ export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal'
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
 // (fuels.js: drops of fuel, and rubber softening and dripping tar)
-RUNTIME_MATERIAL_KEYS.push('hot', 'flame', 'doused', 'spent', 'flare', 'set', 'softFrom', 'tarDue', 'tarFrom');
+RUNTIME_MATERIAL_KEYS.push('hottest', 'hot', 'flame', 'doused', 'spent', 'flare', 'set', 'softFrom', 'tarDue', 'tarFrom');
 // (etch-effects.js: how rough acid has made metal, which changes its grip as rubber's softening does: softFrom)
 RUNTIME_MATERIAL_KEYS.push('etchRough');

@@ -116,6 +116,11 @@ The times are the script's own, so a slow frame with small numbers under it mean
 limit. When that goes on for a few seconds on a sharp screen, the game draws a less sharp canvas (2, then
 1.5, then 1), keeps it only if frames got faster, and tries the sharper one again later.
 
+**F3** shows the material grid: each body's cells coloured by heat (blue cold, red, yellow hot), and at the top
+left how many bodies hold cells and how many cells there are in all. From the console,
+`(await import('/js/physics/grid.js')).setCellSize(4, 1e6)` changes the cell size (and the most cells a body
+takes before its cells double) to compare how things come out.
+
 The sandbox's Benchmarks presets (pause menu → Load a preset) time a stress test for 10 seconds after a second
 to settle in, from the game's own frames, and list for each: frames a second, the slowest frame (ms), the
 script's time a frame (ms, physics and drawing), of which physics, and the world's speed against real time
@@ -380,6 +385,11 @@ flows between things by how much of them touches, and fire and hot things warm w
 closer it is and the bigger the fire, and most of all what lies above a fire, in its rising heat. What one
 thing gives up the other takes, each by its size: a small red-hot ball barely warms a big cold slab, and cools
 fast against it, while a big hot stone stays hot for a long time.
+
+Heat goes in where it touches. Every body is a grid of small cells (`js/physics/grid.js`, design in
+`docs/material-grid.md`), and a body heated in one spot gets hot there first: lava on a big block glows where
+it lies and lights it there within a few seconds, and heat creeps along a metal bar from its hot end. A body
+heated evenly holds no cells at all, so this costs nothing until something is hot.
 
 Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
 thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,
