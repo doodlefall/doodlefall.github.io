@@ -35,6 +35,7 @@ export const PRESET_GROUPS = [
             ['fireAndIce', 'Fire & Ice'],
             ['balloonRide', 'Balloon Ride'],
             ['acidLab', 'Acid Lab'],
+            ['embers', 'Embers & Ash'],
             ['roadTrip', 'Road Trip']
         ]
     },

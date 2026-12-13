@@ -202,6 +202,9 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   - **Balloon Ride**: balloons lift a stone into the spikes, then it drops through a glass table into lava.
   - **Acid Lab**: lava burns through a shelf, and the stone on it smashes a beaker of acid over test samples
     of each material.
+  - **Embers & Ash**: three fires lit by lava. A stack of logs drops cinders from its corners and burns down to
+    ghost logs of ash, with a sheet of paper over its kindling that tears into rising scraps; a thick beam lights in
+    seconds and burns back from its surface; a shelf of charcoal snaps and its embers break where they land.
   - **Road Trip**: a monster truck at the start of a landscape made with the Terrain tool: hills, a suspension
     bridge over a lava river, then dunes. Turn gravity on and drive with A / D (S brakes). It is the same
     every time.
@@ -405,6 +408,8 @@ cracks them with a hiss: the pieces jump apart and stay soaked. A burning sheet 
 halfway through, which the hot air over a fire carries up as they burn away; a stroke of paper stays whole, a fuse.
 A log that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing through a coat of pale
 ash. The lightest touch, a load on it, or burning down a third of the way makes it fall apart into embers and ash.
+A thick beam lights by its surface, about as soon as a log does, and burns back from its surface steadily, its top
+rounding off first, rather than staying the same size for minutes.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns

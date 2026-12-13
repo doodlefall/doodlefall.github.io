@@ -236,8 +236,62 @@ export const MATERIAL_PRESETS = {
             ];
             return { bodies };
         }
+    },
+
+    // Three fires show what fire leaves and how it falls apart (buildEmbers, below)
+    embers: {
+        toast: 'Loaded Embers & Ash — Turn On Gravity: logs burn to ghosts of ash, paper flies up, the beam burns back!',
+        build: () => buildEmbers()
     }
 };
+
+// What fire leaves, and how it falls apart (physics/burning.js): three fires lit by lava.
+// Left, a stack of logs: their top corners burn off as cinders, the embers crumble as they burn down, and the logs
+// that burn out undisturbed are ghost logs of ash, which collapse when the logs above them come down.
+// A sheet of paper over the stack's kindling tears into burning scraps that rise on the hot air.
+// Middle, a thick beam with lava on it: it lights by its skin within seconds and burns back from its surface, its top
+// rounding off first.
+// Right, a wooden plank on two stone posts carrying a heap of charcoal and a stone: it chars, snaps under the stone,
+// and falls; the charred halves break into blocks along their cracks and the glowing embers break where they land.
+const EMBERS_GROUND = 271; // the top of the ground plank
+
+// A heap of square blocks centred on x: rows of cols, cols - 1, ... on top
+function heapOf(K, x, rows, cols, size, material, top = EMBERS_GROUND) {
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+        const n = cols - r;
+        for (let c = 0; c < n; c++) out.push(K.block(x + (c - (n - 1) / 2) * size, top - size / 2 - r * size, size - 1, size - 1, material));
+    }
+    return out;
+}
+
+function buildEmbers() {
+    const K = kit(P);
+    const g = EMBERS_GROUND;
+    const bodies = [K.plank([[-560, 280], [560, 280]], 'stone', true, 18)];
+    // Left: four logs stacked, a heap of kindling at the foot of the bottom one with lava on it, and a sheet of paper on
+    // a metal grate over the kindling
+    for (let i = 0; i < 4; i++) bodies.push(wood(K, -330 + (i % 2) * 12, g - 15 - i * 30, 160, 29));
+    bodies.push(...heapOf(K, -432, 2, 3, 13, 'wood'));
+    bodies.push(...K.pool(-448, g - 70, -416, g - 34, 'lava'));
+    bodies.push(K.plank([[-490, g - 110], [-466, g - 110]], 'metal', true, 8));
+    bodies.push(K.plank([[-430, g - 110], [-410, g - 110]], 'metal', true, 8));
+    bodies.push(K.block(-450, g - 117, 90, 5, 'paper'));
+    // Middle: a thick beam with lava poured on it
+    bodies.push(wood(K, -10, g - 60, 220, 120));
+    bodies.push(...K.pool(-50, g - 170, 30, g - 128, 'lava'));
+    // Right: a plank on two stone posts, charcoal and a stone on it, lava on the charcoal
+    const shelf = -40;
+    bodies.push(
+        K.plank([[260, g], [260, shelf + 14]], 'stone', true, 16),
+        K.plank([[440, g], [440, shelf + 14]], 'stone', true, 16),
+        wood(K, 350, shelf, 220, 14)
+    );
+    bodies.push(...heapOf(K, 320, 2, 4, 18, 'charcoal', shelf - 7));
+    bodies.push(K.block(405, shelf - 25, 36, 36, 'stone'));
+    bodies.push(...K.pool(300, shelf - 90, 340, shelf - 50, 'lava'));
+    return { bodies };
+}
 
 // The black hole showcases: holes with the newer behaviours (toys/holes/), each doing its thing at once
 export const HOLE_PRESETS = {
