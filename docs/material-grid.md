@@ -119,6 +119,14 @@ that cell burns, melts or is eaten away, the joint lets go.
 - **Char cracks:** char.js draws cracks where cells are charred, not over the whole body.
 - **Acid:** the etch look reads the `eaten` field.
 - **Smoothing:** cells are smoothed when drawn, so the 8 px squares don't show.
+- **Burning in cells** (render/burn-look.js, 2026-12-13): wood browns where it is hot; where it burns it blackens into
+  char checked into blocks (longer along the grain), its faces glowing red and its cracks orange, flickering out of
+  step; burnt out, only the cracks glow, pulsing as they cool. Coal and charcoal glow in patches under a film of ash
+  (their own fissures come from char.js). Each frame works out one value a cell for the cells a piece takes up, and
+  the graphics card stretches them over the body and cuts them by a crack picture made once per layout of cells, at
+  2.5 px a texel whatever the cell size (pieces remade from a body keep its cracks). The big block draws in about the
+  time it did (0.98 ms a frame at 8 px, 0.74 at 16, 1.7 at 4). A body of several parts (one remade from its cells) is
+  outlined round its outside only, not along the seams between its parts.
 
 ## Saving, Rewind, Retry
 

@@ -5,6 +5,7 @@ import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
+import { drawBurnLook } from './burn-look.js';
 import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
 import { drawCellGlow } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
@@ -86,10 +87,16 @@ function hotCell(heat) {
 // Its heat drawn cell by cell when it holds cells, in its own frame (clipped to it); false: draw it as a whole
 function cellHeat(b, meta, name) {
     if (!b._grid) return false;
-    if (burnsInCells(b)) return drawCellGlow(b, fireCell);
+    if (burnsInCells(b)) {
+        // (wood, coal and charcoal char into glowing blocks: render/burn-look.js)
+        if (CHAR_LOOK.has(name) && !lowGraphics()) return drawBurnLook(b, name, state.stepCounter / 60);
+        return drawCellGlow(b, fireCell);
+    }
     if (meta.burning) return false;
     return drawCellGlow(b, name === 'metal' ? metalCell : hotCell);
 }
+
+const CHAR_LOOK = new Set(['wood', 'coal', 'charcoal']);
 
 // A cell of a thing burning in its cells: burning, a bright glow; burnt out, charcoal, glowing red while hot
 const CHAR_RGB = [28, 25, 23];
@@ -442,7 +449,25 @@ function drawSolid(b, meta, mat, fade) {
         ctx.strokeStyle = fixed ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)';
     }
     if (etched) inFrame(b, () => ctx.stroke(etched));
-    else ctx.stroke();
+    else if (b.parts.length > 2 && !b.circleRadius && !meta.rough) {
+        // (one made of several parts, as a thing remade from its cells is: only round its outside, not along the seams
+        // between its parts, as the outer half of a line twice as wide)
+        ctx.save();
+        ctx.beginPath();
+        const bb = b.bounds;
+        ctx.rect(bb.min.x - 10, bb.min.y - 10, bb.max.x - bb.min.x + 20, bb.max.y - bb.min.y + 20);
+        for (const part of b.parts.slice(1)) {
+            const verts = part.vertices;
+            ctx.moveTo(verts[0].x, verts[0].y);
+            for (let v = 1; v < verts.length; v++) ctx.lineTo(verts[v].x, verts[v].y);
+            ctx.closePath();
+        }
+        ctx.clip('evenodd');
+        tracePolygons(b);
+        ctx.lineWidth *= 2;
+        ctx.stroke();
+        ctx.restore();
+    } else ctx.stroke();
     drawCrackFlash(b, meta);
     if (b.circleRadius && name !== 'balloon' && !lowGraphics()) {
         // A spoke, so a rolling ball shows that it rolls
