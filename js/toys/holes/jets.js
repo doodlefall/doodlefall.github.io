@@ -16,7 +16,7 @@ import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { wakeBody } from '../../physics/body-utils.js';
 import { addForce, addTorque } from '../../physics/forces.js';
-import { heatBody } from '../../physics/materials.js';
+import { heatBodyFrom } from '../../physics/materials.js';
 import { TAU } from '../common.js';
 import { horizonOf } from './size.js';
 
@@ -150,7 +150,8 @@ function beam(well, ux, uy, level, bodies) {
         const s = inBeamAt[i];
         if (s >= stop) continue; // behind the wall
         const k = level * (1 - JET_FADES * Math.min(1, (s - start) / JET_REACH));
-        if (b.customMeta && b.customMeta.material) heatBody(b, JET_HEAT * k);
+        // (where the beam meets it: the side facing the hole warms first, material grid stage 5f)
+        if (b.customMeta && b.customMeta.material) heatBodyFrom(b, JET_HEAT * k, ox + ux * s, oy + uy * s);
         touched = true;
         if (b.isStatic || b.velocity.x * ux + b.velocity.y * uy > JET_FASTEST) continue;
         const f = Math.min(JET_PUSH, b.mass * WORLD_G * JET_PUSH_MOST) * k;
@@ -166,7 +167,7 @@ function beam(well, ux, uy, level, bodies) {
     if (wall) {
         touched = true;
         if (wall.customMeta && wall.customMeta.material) {
-            heatBody(wall, JET_HEAT * level * (1 - JET_FADES * Math.min(1, Math.max(0, stop - start) / JET_REACH)));
+            heatBodyFrom(wall, JET_HEAT * level * (1 - JET_FADES * Math.min(1, Math.max(0, stop - start) / JET_REACH)), ox + ux * stop, oy + uy * stop);
         }
     }
     return stop;

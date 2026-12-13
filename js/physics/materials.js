@@ -992,6 +992,14 @@ export function heatBody(b, amount) {
     addHeat(b, amount);
 }
 
+// Heat from a black hole (toys/wells.js tidal heating, holes/life.js its disc, holes/jets.js its jets) goes into the
+// cells of b nearest (x, y), the hole or where a jet meets it: the side facing it warms first (material grid stage
+// 5f). A thing that can't hold cells takes it as a whole, as heatBody.
+export function heatBodyFrom(b, amount, x, y) {
+    if (!b.customMeta || burning.has(b)) return;
+    addHeatAt(b, x, y, amount);
+}
+
 // ---- Sparks (physics/sparks.js) --------------------------------------------------------------------------
 // A spark is a glowing grain of heat. Landing on a thing that burns, it warms it a little, by its heat store (as a
 // small hot thing touching it would: a scrap of paper, not a log), and chars the spot it lies on for as long as it

@@ -6,7 +6,7 @@ import { addDrag, addKick, addTorque } from '../physics/forces.js';
 import { createStrokeRigidBody } from '../physics/factories.js';
 import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from '../physics/fracture.js';
 import { pointInConvex } from '../physics/geometry.js';
-import { applyMaterial, heatBody, lightFuseOf, materialOf } from '../physics/materials.js';
+import { applyMaterial, heatBodyFrom, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { strengthOf } from '../physics/solids.js';
 import { autoSaveScene } from '../scene/serialize.js';
@@ -728,7 +728,7 @@ function tidalStep(bodies) {
             const heatReach = horizon * 7;
             if (d < heatReach) {
                 const k = 1 - d / heatReach;
-                heatBody(b, 0.012 * power * k * k);
+                heatBodyFrom(b, 0.012 * power * k * k, well.x, well.y); // (on the side facing the core)
                 if (mat.fuse && d < horizon * 4) lightFuseOf(b, 20);
             }
             if (!mat.tidal || breaks >= TIDAL_PER_STEP) continue;

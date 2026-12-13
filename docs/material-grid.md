@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 to 4 done (see Progress).
+Status: design agreed 2026-12-13 (answers below); stages 0 to 5 done (see Progress); stage 6 to come.
 
 ## Why
 
@@ -634,6 +634,16 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   slowly: about 400 px² of it still burns at 60 s (it was gone, as a lump, by 45–60 s).
 - Rewind brings a burning tyre's cells back exactly. Changed: firelab `tyre`, `tyre-tar`; holelab and the levels
   unchanged. Fire baseline retaken.
+
+### Stage 5f: black-hole heat where it meets a thing (2026-12-13)
+
+- A black hole's tidal heating (toys/wells.js), its disc (holes/life.js) and its jets (holes/jets.js) heat the
+  cells of a thing nearest the hole, or where the jet meets it (materials.js heatBodyFrom, by grid.js addHeatAt), not
+  the whole of it: the side facing the hole warms first, and lights there. Heated so, a log's end facing the point
+  reaches 1.5 while the log as a whole is at 0.2–0.3, at 4, 8 and 16 px alike. A thing too small for cells warms
+  whole, as before. Balloons stay whole (they pop near the core).
+- Changed: holelab `shredder`, `holeZoo` (hole baseline retaken); firelab and the levels unchanged. Shredder takes
+  2–3 ms a frame with it (5 ms in the run without: the runs vary that much).
 
 ## Answers (2026-12-13)
 

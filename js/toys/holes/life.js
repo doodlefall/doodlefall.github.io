@@ -20,7 +20,7 @@ import { state } from '../../core/state.js';
 import { wakeBody } from '../../physics/body-utils.js';
 import { MAX_SPARKS } from '../../physics/collisions.js';
 import { rng } from '../../physics/fracture.js';
-import { heatBody } from '../../physics/materials.js';
+import { heatBodyFrom } from '../../physics/materials.js';
 import { blast } from '../bomb.js';
 import { TAU } from '../common.js';
 import { removeWell } from './core.js';
@@ -241,7 +241,7 @@ function warmDisc(well, heat, bodies) {
         const dy = b.position.y - well.y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= disc2) continue;
-        heatBody(b, WARMTH * heat * (1 - Math.sqrt(d2) / disc));
+        heatBodyFrom(b, WARMTH * heat * (1 - Math.sqrt(d2) / disc), well.x, well.y); // (on its side facing the hole)
     }
 }
 
