@@ -9,8 +9,10 @@
 // change to meta.heat made as a whole (meta.heat = ...) is spread over all the cells (syncGrid); heat that goes in at
 // a point goes through addHeatAt, which keeps the mean in step. meta.hottest is its hottest cell (what lights first).
 //
-// Stage 1 of the plan: only heat is per cell. A burning body is uniform (its fire is one fire, burning.js); burning,
-// char, wet and acid per cell come in later stages.
+// So far heat (stage 1), fire, char and the shape (stage 2) and strength (stage 3) are per cell, for things that char
+// (physics/cell-rules.js has their rules). Wet, acid and melting per cell come in stage 5.
+
+import { cellRulesOf } from './cell-rules.js';
 
 // px: the side of a cell. setCellSize changes it (the lab compares 4, 8 and 16 px); a body that would need more than
 // MAX_CELLS takes cells twice as big, and again, so a huge block costs no more than a big one.
@@ -526,13 +528,7 @@ export const UNLIT = 0;
 export const BURNING = 1;
 export const SPENT = 2;
 export const GONE = 3;
-const SMOULDER = 4; // s a spent cell smoulders on (as char) before it falls away, while the thing burns...
-const SMOULDER_HEAT = 0.8; // ...this hot, as a share of the fire's heat
-const LICK_UP = 40; // px a second: how fast the flames' heat reaches up a burning thing (towards the fire's heat)...
-const LICK_SIDE = 12; // ...along it...
-const LICK_DOWN = 4; // ...and down it
-const CATCHES_ALONE = 0.5; // past its lighting point by this, a cell catches with no fire next to it
-const EAT = 2; // a cell burns from more than one side: it lasts burnTime x its size x this (as the whole-body model's thickness)
+// (how fast: physics/cell-rules.js, by material)
 
 function open(g, c) {
     if (g.surf[c]) return true;
@@ -609,7 +605,9 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     syncGrid(b);
     g.burnt = true;
     const { cols, rows, mask, state, fuel, heat, idx, n } = g;
-    const spend = (rate * dt) / (burnTime * g.cell * EAT);
+    const rules = cellRulesOf(b.customMeta.material);
+    const { eat, lick: reach } = rules.burning;
+    const spend = (rate * dt) / (burnTime * g.cell * eat);
     // (which way up is in its own frame, as a neighbour: the one above, below, and the two beside)
     let du = 0;
     if (up) {
@@ -618,19 +616,21 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
         const ly = -up.x * s + up.y * c;
         du = Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 1 : -1) : ly > 0 ? cols : -cols;
     }
-    const kUp = Math.min(0.5, (LICK_UP * dt) / g.cell);
-    const kSide = Math.min(0.5, (LICK_SIDE * dt) / g.cell);
-    const kDown = Math.min(0.5, ((up ? LICK_DOWN : LICK_SIDE) * dt) / g.cell);
+    const kUp = Math.min(0.5, (reach.up * dt) / g.cell);
+    const kSide = Math.min(0.5, (reach.side * dt) / g.cell);
+    const kDown = Math.min(0.5, ((up ? reach.down : reach.side) * dt) / g.cell);
     const lick = (c, k) => {
         if (state[c] === UNLIT && heat[c] < fireHeat) heat[c] += (fireHeat - heat[c]) * k;
     };
     let burningNow = 0;
-    const fall = dt / SMOULDER;
+    const fall = dt / rules.spent.seconds;
+    const smoulderHeat = rules.spent.heat;
+    const alone = rules.unlit.catchesAlone;
     let smoulder = 0;
     for (let q = 0; q < n; q++) {
         const c = idx[q];
         if (state[c] === SPENT) {
-            heat[c] = Math.max(heat[c], fireHeat * SMOULDER_HEAT);
+            heat[c] = Math.max(heat[c], fireHeat * smoulderHeat);
             fuel[c] -= fall; // (below 0: how far it has smouldered away)
             if (fuel[c] <= -1) {
                 state[c] = GONE;
@@ -668,7 +668,7 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
             const i = c % cols;
             // (one heated far past its lighting point catches by itself: lava on another part of it)
             // (from a burning cell, or one just burnt out and still smouldering)
-            if (heat[c] >= ignite + CATCHES_ALONE || (i > 0 && afire(g, c - 1)) || (i < cols - 1 && afire(g, c + 1))
+            if (heat[c] >= ignite + alone || (i > 0 && afire(g, c - 1)) || (i < cols - 1 && afire(g, c + 1))
                 || (c >= cols && afire(g, c - cols)) || (c + cols < mask.length && afire(g, c + cols))) {
                 state[c] = BURNING;
                 burningNow++;
@@ -872,24 +872,23 @@ export function fuelOf(b, cells) {
 // ---- Strength (stage 3) -------------------------------------------------------------------------------------------
 // What a cell holds, as a share of fresh: char holds next to nothing, a burning cell as much as its fuel left (char
 // forms as it burns), a cell burnt away nothing. Breaks run along the weakest cells, and a joint holds by its cell.
-const CHAR_HOLDS = 0.05;
-const STRESS = 4; // a heat step of 1 between a cell and its neighbours weakens it 1 + this times (a quench)
 
-export function cellStrength(g, c) {
+export function cellStrength(g, c, rules = cellRulesOf(null)) {
+    const holds = rules.spent.holds;
     if (!g.mask[c]) return 0;
     const st = g.state[c];
     if (st === GONE) return 0;
-    if (st === SPENT) return CHAR_HOLDS;
+    if (st === SPENT) return holds;
     if (!g.burnt) return 1;
     const f = Math.max(0, Math.min(1, g.fuel[c]));
-    return CHAR_HOLDS + (1 - CHAR_HOLDS) * f;
+    return holds + (1 - holds) * f;
 }
 
 // What the cell nearest world point (x, y) holds (1 for a thing without cells)
 export function strengthAt(b, x, y) {
     const g = gridOf(b);
     if (!g) return 1;
-    return cellStrength(g, cellAt(g, toLocal(b, x, y)));
+    return cellStrength(g, cellAt(g, toLocal(b, x, y)), cellRulesOf(b.customMeta.material));
 }
 
 function heatStep(g, c) {
@@ -914,6 +913,7 @@ export function weakestCut(b, at, { angle = 0, spread = Math.PI, tries = 12, shi
     if (!g) return null;
     syncGrid(b);
     const { cols, rows, cell, x0, y0, mask } = g;
+    const rules = cellRulesOf(b.customMeta.material);
     const reach = Math.hypot(cols, rows) * cell;
     const step = cell / 3;
     const seen = new Int32Array(cols * rows).fill(-1);
@@ -941,9 +941,9 @@ export function weakestCut(b, at, { angle = 0, spread = Math.PI, tries = 12, shi
                 if (seen[c] === mark) continue;
                 seen[c] = mark;
                 cells.push(c);
-                const s = cellStrength(g, c);
+                const s = cellStrength(g, c, rules);
                 sum += s;
-                score += stress ? s / (1 + STRESS * heatStep(g, c)) : s;
+                score += stress ? s / (1 + rules.stress * heatStep(g, c)) : s;
             }
             if (cells.length === 0) continue;
             const across = t1 - t0 + step;

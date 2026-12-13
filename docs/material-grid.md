@@ -470,6 +470,24 @@ the two, then an optional function. `ruleOf` turns it into a function when the m
 wetting stays inside `touchWater`: it is bound up with quenching, steam and soaking, and moves with wet per cell in
 stage 5. holelab, the levels and firelab: `[]`.
 
+### Stage 4c: cell rules as data (2026-12-13)
+
+The numbers that decide how a material's cells behave moved out of grid.js into `js/physics/cell-rules.js`, one entry
+per material, by the state a cell is in:
+
+| state | rule | wood, coal, charcoal |
+|---|---|---|
+| unlit | `catchesAlone`: past its lighting point by this, a cell catches without a fire beside it | 0.5 |
+| burning | `eat`: a cell lasts burnTime x its size x this | 2 |
+| burning | `lick`: px a second the flames' heat reaches the cells up, along and down | 40, 12, 4 |
+| spent | `seconds` it smoulders, `heat` (share of the fire's), `holds` (strength as char) | 4 s, 0.8, 0.05 |
+| | `stress`: how much a heat step weakens a cell (quench) | 4 |
+
+A material without an entry takes the charring one. grid.js reads them in burnCells, cellStrength, strengthAt and
+weakestCut. The rows hold numbers, not when/does conditions: the behaviour of each state (catch, burn, smoulder, fall
+away) stays code in grid.js. That is the same for every material that chars, and stage 5 adds the states other
+materials need (melting, eaten, wet) with their own rows. holelab, the levels and firelab: `[]`.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
