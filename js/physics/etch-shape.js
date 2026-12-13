@@ -23,7 +23,9 @@
 //   id: the body it belongs to; seed: for its grain (GRAIN); base: the outline before; edges: its faces, each { nx, ny: outward, c: n·p on
 //   it, sa, sb: where it runs (along t = (-ny, nx)), so: where its stretches start }; built: the wear the body
 //   is built to now, null for none, else { bins: per face null or { k0: first stretch, d: px worn of each
-//   stretch from there } , off: where the body's position is then } (never changed: Rewind keeps it as it is);
+//   stretch from there } , off: where the body's position is then, floor: as bins, how deep each stretch is worn
+//   as built (a face drawn coarser is worn a little deeper than its pits ate: the wear due is never less) }
+//   (never changed: Rewind keeps it as it is);
 //   off: where the body's position is now; whole: what Retry puts back (verts and meta keys of the thing as it
 //   was, or for a piece the wear it was cut with); at: the step it last changed; area, parts: its area and
 //   number of parts then. All in the base frame.
@@ -61,6 +63,8 @@ const TURNED_AWAY = -0.2; // ...and never on a face turned further from it than 
 const FACE_MIN = 6; // px: a face shorter than this (a box's rounded corner) isn't worn: its pits go to the face beside it
 const FLAT = 0.4; // px: a worn face is drawn through fewer points where they stay this near it...
 const POINTS_MAX = 14; // ...no more than this many points along one face (FLAT is doubled until it fits)...
+const COARSE_MAX = 2; // ...but never past this (px): a face drawn coarser eats a little deeper than its pits did, and
+// no more than this, so it doesn't cut into metal the acid never reached (it then has more points)...
 const PARTS_MAX = 40; // ...and no more than this many convex pieces to a thing (Box2D builds each as a shape)
 const SAVED_AREA = 0.01; // a body with a thing's etchShape is that thing saved and loaded again when its area is
 // within this share of it (a saved scene rounds its corners) and it has as many parts
@@ -90,7 +94,7 @@ export function etchShape(b) {
         shapesNow = 0;
     }
     if (shapesNow >= RESHAPES_AT_ONCE) return true;
-    const want = wearOf(st, inBase(st, meta.pits));
+    const want = atLeastBuilt(wearOf(st, inBase(st, meta.pits)), st.built);
     const through = throughOf(st, want);
     if (through) {
         shapesNow++;
@@ -277,6 +281,40 @@ function grainOf(seed, e, k) {
     return 1 + GRAIN * (((h >>> 0) % 10000) / 5000 - 1);
 }
 
+// The wear due, but nowhere less deep than b is built to now (built.floor): a face drawn coarser may have been worn
+// a little deeper than its pits ate (fewer), and building it again must not put that metal back
+function atLeastBuilt(want, built) {
+    const floor = built && built.floor;
+    if (!floor) return want;
+    return {
+        bins: want.bins.map((bins, i) => {
+            const was = floor[i];
+            if (!was) return bins;
+            if (!bins) return was;
+            const k0 = Math.min(bins.k0, was.k0);
+            const k1 = Math.max(bins.k0 + bins.d.length, was.k0 + was.d.length);
+            const d = [];
+            for (let k = k0; k < k1; k++) d.push(Math.max(depthIn(bins, k), depthIn(was, k)));
+            return { k0, d };
+        })
+    };
+}
+
+// How deep each stretch of each face is worn as built (at the middle of the stretch), from the profiles it was
+// built to (shapeOf): { k0, d } per face, null where none is worn
+function floorOf(edges, profiles) {
+    return edges.map((e, i) => {
+        const profile = profiles[i];
+        if (!profile) return null;
+        const k0 = kOf(e, e.sa);
+        const d = [];
+        for (let k = k0; k <= kOf(e, e.sb - 1e-6); k++) {
+            d.push(depthAt(profile, Math.max(e.sa, Math.min(e.sb, e.so + (k + 0.5) * BIN))));
+        }
+        return { k0, d };
+    });
+}
+
 const depthIn = (bins, k) => (bins && k >= bins.k0 && k < bins.k0 + bins.d.length ? bins.d[k - bins.k0] : 0);
 
 // Has the wear due moved on from what is built by MOVE_MIN somewhere?
@@ -331,14 +369,16 @@ function profileOf(e, bins, flat = FLAT) {
         if (s > e.sa && s < e.sb) pts.push({ s, d: depthIn(bins, k) });
     }
     pts.push({ s: e.sb, d: depthIn(bins, kEnd) });
-    for (let tol = flat; ; tol *= 2) {
+    for (let tol = Math.min(flat, COARSE_MAX); ; tol *= 2) {
         const out = fewer(pts, tol);
-        if (out.length <= POINTS_MAX || tol > 64) return out;
+        if (out.length <= POINTS_MAX || tol * 2 > COARSE_MAX) return out;
     }
 }
 
-// The points of a line { s, d } that keep it within tol of what it was (Douglas and Peucker's way), never
-// deeper than it by more than FLAT: a coarser face leaves metal on, it doesn't eat where acid hasn't
+// The points of a line { s, d } that keep it within tol of what it was (Douglas and Peucker's way), and never
+// shallower than it: a coarser face eats a little deeper where the acid ate less (tol at most), it never leaves
+// metal on that the acid has eaten. (It used to leave metal on, and a face drawn coarser as it wore rougher grew
+// back: atLeastBuilt keeps what a coarse face ate.)
 function fewer(pts, tol) {
     const keep = new Array(pts.length).fill(false);
     keep[0] = keep[pts.length - 1] = true;
@@ -350,7 +390,7 @@ function fewer(pts, tol) {
         for (let m = i + 1; m < j; m++) {
             const p = pts[m];
             const line = a.d + ((q.d - a.d) * (p.s - a.s)) / (q.s - a.s || 1);
-            const off = Math.max((line - p.d) / FLAT, (p.d - line) / tol);
+            const off = p.d > line + 1e-6 ? Infinity : (line - p.d) / tol;
             if (off > most) {
                 most = off;
                 far = m;
@@ -415,12 +455,14 @@ function wearAlong(parts, e, profile) {
 function shapeOf(base, edges, built) {
     for (let flat = FLAT; ; flat *= 2) {
         let parts = [base];
-        edges.forEach((e, i) => {
+        const profiles = edges.map((e, i) => {
             const profile = profileOf(e, built && built.bins[i], flat);
             if (profile) parts = wearAlong(parts, e, profile);
+            return profile;
         });
-        if (parts.length <= PARTS_MAX || flat > 64) {
+        if (parts.length <= PARTS_MAX || flat * 2 > COARSE_MAX) {
             parts.coarse = flat; // (how coarse its faces came out: onSurface)
+            parts.profiles = profiles; // (the worn faces it was built to: floorOf)
             return parts;
         }
     }
@@ -617,10 +659,12 @@ const partsOf = b => (b.parts.length > 1 ? b.parts.slice(1) : [b]);
 // b built to the wear `built`: its shape, its outline to draw, its pits on its surface. from: where b's position
 // is now in the base frame (Rewind: where it was then); without it, b is changing as it goes on being eaten.
 function build(b, st, built, from = null) {
-    const { polys, rough } = outlined(shapeOf(st.base, st.edges, built));
+    const parts = shapeOf(st.base, st.edges, built);
+    const { polys, rough } = outlined(parts);
     if (polys.length === 0) return;
     const off = middleOf(polys);
     if (!built.off) built.off = off; // (where its position is, built so)
+    if (!built.floor) built.floor = floorOf(st.edges, parts.profiles); // (how deep it is worn, built so)
     setShape(b, polys.map(p => p.map(v => baseToWorld(b, from || st.off, v))));
     frameMoved(b, off.x - st.off.x, off.y - st.off.y, !from);
     st.off = off;
@@ -759,8 +803,9 @@ function eatThrough(b, st, want, through) {
             pe.so = st.edges[i].so;
             return want.bins[i];
         });
-        const { polys, rough } = outlined(shapeOf(base, edges, { bins }));
-        const built = { bins, off: middleOf(polys) };
+        const parts = shapeOf(base, edges, { bins });
+        const { polys, rough } = outlined(parts);
+        const built = { bins, off: middleOf(polys), floor: floorOf(edges, parts.profiles) };
         if (polys.reduce((sum, p) => sum + polyArea(p), 0) < PIECE_MIN) continue;
         const mine = pits.filter(p => {
             const s = tx * p.x + ty * p.y;
