@@ -6,7 +6,7 @@ import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
-import { drawEtchSolid, drawEtchStroke } from './etch-look.js';
+import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
 const TAU = Math.PI * 2;
 
@@ -230,7 +230,10 @@ function drawStroke(b, meta, mat, fade) {
         traceStroke(meta);
     }
     ctx.globalAlpha = fade;
-    if (lowGraphics()) return;
+    if (lowGraphics()) {
+        if (meta.pits) drawEtchMarks(meta, t); // (where acid has eaten into it: etch-look.js)
+        return;
+    }
     const line = (width, style, dash) => {
         ctx.lineWidth = width;
         ctx.strokeStyle = style;
@@ -296,20 +299,39 @@ function drawStroke(b, meta, mat, fade) {
     if (meta.pits) drawEtchStroke(b, meta, () => traceStroke(meta), t); // (where acid has eaten into it: etch-look.js)
 }
 
+// Do draw in b's own frame (unturned, from its position)
+function inFrame(b, draw) {
+    ctx.save();
+    ctx.translate(b.position.x, b.position.y);
+    ctx.rotate(b.angle);
+    draw();
+    ctx.restore();
+}
+
 // ---- Solid shapes: fill, clip to the outline, and draw the material in the body's own frame --------
 function drawSolid(b, meta, mat, fade) {
     const name = meta.material;
-    tracePolygons(b);
+    // Where acid has eaten into it, its outline is bitten in (etch-look.js): the fill, the clip and the edge.
+    // That outline is in its own frame.
+    const etched = meta.pits && !lowGraphics() ? etchedOutline(b, meta) : null;
+    if (!etched) tracePolygons(b);
     const see = name === 'glass' || name === 'ice';
     ctx.globalAlpha = fade * (name === 'glass' ? 0.16 : name === 'ice' ? 0.55 : 0.94);
     ctx.fillStyle = meta.color;
-    ctx.fill();
+    if (etched) inFrame(b, () => ctx.fill(etched));
+    else ctx.fill();
     ctx.globalAlpha = fade;
+    if (lowGraphics() && meta.pits) {
+        // Low graphics: only dark marks where acid has eaten into it (etch-look.js)
+        const e = localExtent(b);
+        inFrame(b, () => drawEtchMarks(meta, Math.min(e.w, e.h)));
+    }
     if (!lowGraphics()) {
         ctx.save();
-        ctx.clip();
+        if (!etched) ctx.clip();
         ctx.translate(b.position.x, b.position.y);
         ctx.rotate(b.angle);
+        if (etched) ctx.clip(etched);
         const e = localExtent(b);
         const rand = bodyRng(b.id);
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
@@ -341,7 +363,7 @@ function drawSolid(b, meta, mat, fade) {
         }
     }
     // Outline: bright on glass and ice, a light edge on the rest
-    tracePolygons(b);
+    if (!etched) tracePolygons(b);
     if (see) {
         ctx.lineWidth = name === 'glass' ? 1.6 : 1.4;
         ctx.strokeStyle = name === 'glass' ? 'rgba(224,242,254,0.9)' : 'rgba(255,255,255,0.75)';
@@ -351,7 +373,8 @@ function drawSolid(b, meta, mat, fade) {
         ctx.lineWidth = fixed ? 2 : 1.4;
         ctx.strokeStyle = fixed ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)';
     }
-    ctx.stroke();
+    if (etched) inFrame(b, () => ctx.stroke(etched));
+    else ctx.stroke();
     drawCrackFlash(b, meta);
     if (b.circleRadius && name !== 'balloon' && !lowGraphics()) {
         // A spoke, so a rolling ball shows that it rolls

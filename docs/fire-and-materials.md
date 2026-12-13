@@ -152,11 +152,19 @@ pool makes it glow; puddles set in 15–30 s, pools of 30 drops or more stay mol
 glass as water does, with fumes.
 
 Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag. How fast, by
-material: metal fastest (fizzing hydrogen, and using the acid up fastest), then paper, ice (into water) and balloons
-(they pop), then wood and TNT (black at a tenth eaten); coal, charcoal and rubber barely; glass and stone not at all. A drop
+material: paper fastest, then ice (into water), then balloons (they pop), wood and TNT (black at a tenth eaten), then
+metal (etched where it lies, fizzing hydrogen, and using the acid up fastest); coal, charcoal and rubber barely; glass
+and stone not at all. A drop
 goes once it has eaten its share; water thins it by halves; ash neutralises it. A level's crate is hollow (`fragile`):
 less to eat.
 Wood blackens before it goes, as it does in strong acid. Stone and glass still resist it.
+Metal is the exception to shrinking (physics/etch.js): acid eats it spot by spot, where it lies. Each bite is a pit
+on the surface; the wet side wears in by what its pits ate (the dry sides stay), and where it is worn as deep as the
+metal is thick it is cut through and the acid runs out. Etched metal grips more (friction 0.3 up to 0.6) and is
+weaker, by its deepest pit against its thickness, so a loaded beam folds there. Most of the metal goes into the acid
+as salts: the acid clouds over olive, what one drop has eaten spreads through the pool (so its middle is used up
+too), and the hydrogen kicks what slag there is off the metal, so it never seals it. Metal's rate (acid 0.06) is
+set so that a pool takes half a minute to eat into a slab: slow enough to watch.
 
 ## Stages
 

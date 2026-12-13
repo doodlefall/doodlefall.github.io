@@ -4,11 +4,13 @@
 //      a picture: the kinds past four, ash and molten glass, go in a second picture and the fuels in a third, each
 //      drawn only when there is some)
 //   2. the glow under acid, lava and molten glass: their surface, shrunk to an eighth (stretched back in pass 3)
-//   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other
+//   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other (acid
+//      from lime to murky olive by a small picture of the world's murk: liquid-looks.js murkField)
 // render/liquids.js draws the picture onto the canvas, and draws the liquids itself where WebGL is missing.
 import { WORLD, view } from '../core/view.js';
 import {
-    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, GL_ORDER, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, GL_ORDER, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, MURK_CELL,
+    MURK_H, MURK_W, RIM
 } from './liquid-looks.js';
 
 const MAX_SIDE = 4096; // pixels: a wider screen gets a coarser picture
@@ -17,16 +19,19 @@ const CORNERS = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]; // a squ
 const CHANNELS = 'rgba';
 const PER_PICTURE = 4; // layers to a field picture: one in each colour channel
 const LAYERS = GL_LAYERS.length;
-const PICTURES = Math.ceil(LAYERS / PER_PICTURE); // at most 3: texture units 0, 2 and 3 (1 is the glow)
+const PICTURES = Math.ceil(LAYERS / PER_PICTURE); // at most 3: texture units 0, 2 and 3 (1 is the glow, 4 the murk)
 const GLOW_LAYERS = GL_LAYERS.map((kind, i) => (LOOKS[kind].glow ? i : -1)).filter(i => i >= 0);
 // Picture p's names in the shaders: its field u_field, u_field2, u_field3, whether it has anything (u_second,
 // u_third: the first always has) and its values at a pixel (f, f2, f3 and their differences)
 const SUFFIX = ['', '2', '3'];
 const HAS = ['', 'u_second', 'u_third'];
 const UNIT = [0, 2, 3];
+const MURK_UNIT = 4; // texture unit of the murk grid
+const ACID = GL_LAYERS.indexOf('acid'); // acid's layer: the one whose colour goes murky
 
 const num = x => (Number.isInteger(x) ? `${x}.` : `${x}`);
 const vec3 = v => `vec3(${v.map(num).join(', ')})`;
+const vec2 = v => `vec2(${v.map(num).join(', ')})`;
 
 const FIELD_VERTEX = `
 attribute vec2 a_pos;
@@ -62,11 +67,16 @@ void main() {
 
 // One layer's surface laid over what is there so far (c), from the field (f, or f2, f3 for the second and third
 // pictures) and its differences (dx, dy)
+// (acid's colours move toward the murky ones by the murk where it is: u_murk, a picture of the world, y running down)
 const layerLine = i => {
     const ch = CHANNELS[i % PER_PICTURE];
     const p = Math.floor(i / PER_PICTURE);
     const n = SUFFIX[p];
-    const line = `c = over(c, surface(f${n}.${ch}, vec2(dx${n}.${ch}, dy${n}.${ch}), u_rim[${i}], u_body[${i}], u_core[${i}], u_shading[${i}]));`;
+    let line = `c = over(c, surface(f${n}.${ch}, vec2(dx${n}.${ch}, dy${n}.${ch}), u_rim[${i}], u_body[${i}], u_core[${i}], u_shading[${i}]));`;
+    if (i === ACID) {
+        line = `{ float am = u_murkOn * texture2D(u_murk, vec2(uv.x, 1. - uv.y) * MURK_SCALE).r;
+        c = over(c, surface(f${n}.${ch}, vec2(dx${n}.${ch}, dy${n}.${ch}), mix(u_rim[${i}], u_murkRim, am), mix(u_body[${i}], u_murkBody, am), mix(u_core[${i}], u_murkCore, am), u_shading[${i}])); }`;
+    }
     return p > 0 ? `    if (${HAS[p]} > 0.5) ${line}` : `    ${line}`;
 };
 
@@ -92,7 +102,13 @@ uniform vec4 u_rim[${LAYERS}];
 uniform vec4 u_body[${LAYERS}];
 uniform vec4 u_core[${LAYERS}];
 uniform vec3 u_shading[${LAYERS}]; // diffuse, spec, shine
+uniform sampler2D u_murk; // how murky the acid is over the world (liquid-looks.js murkField), in the red channel
+uniform float u_murkOn; // 0: no acid is murky (u_murk is not read)
+uniform vec4 u_murkRim; // what acid's rim, body and core colours go to as it gets murky
+uniform vec4 u_murkBody;
+uniform vec4 u_murkCore;
 varying vec2 v_uv;
+const vec2 MURK_SCALE = ${vec2([WORLD.w / (MURK_W * MURK_CELL), WORLD.h / (MURK_H * MURK_CELL)])}; // the world's width and height in the grid's
 const float LEVEL = ${num(LEVEL)};
 const float RIM = ${num(RIM)};
 const float FEATHER = ${num(FEATHER)};
@@ -214,6 +230,19 @@ function target() {
     return { texture, frame, w: 0, h: 0 };
 }
 
+// The murk grid: one byte a cell, read as a texture (a cell's middle is its value, blended between)
+function murkTarget() {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, MURK_W, MURK_H, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(MURK_W * MURK_H));
+    return { texture };
+}
+
 function sizeTarget(t, w, h) {
     if (t.w === w && t.h === h) return;
     gl.bindTexture(gl.TEXTURE_2D, t.texture);
@@ -237,6 +266,12 @@ function looksTo(p) {
         return [look.diffuse, look.spec, look.shine];
     })));
     for (let k = 0; k < PICTURES; k++) gl.uniform1i(p[`u_field${SUFFIX[k]}`], UNIT[k]);
+    const murky = LOOKS.acid.murky;
+    const colour = c => new Float32Array([c[0] / 255, c[1] / 255, c[2] / 255, c[3]]);
+    gl.uniform4fv(p.u_murkRim, colour(murky.rim));
+    gl.uniform4fv(p.u_murkBody, colour(murky.body));
+    gl.uniform4fv(p.u_murkCore, colour(murky.core));
+    gl.uniform1i(p.u_murk, MURK_UNIT);
 }
 
 function setUp() {
@@ -256,7 +291,7 @@ function setUp() {
         if (!gl) throw new Error('no WebGL');
     }
     const shared = ['u_field', 'u_field2', 'u_field3', 'u_second', 'u_third', 'u_texel', 'u_slope', 'u_rim[0]', 'u_body[0]', 'u_core[0]',
-        'u_shading[0]', 'u_glowScale'];
+        'u_shading[0]', 'u_glowScale', 'u_murk', 'u_murkOn', 'u_murkRim', 'u_murkBody', 'u_murkCore'];
     r = {
         field: program(FIELD_VERTEX, FIELD_FRAGMENT, ['u_world', 'u_base']),
         glow: GLOW_LAYERS.length > 0 ? program(SCREEN_VERTEX, GLOW_FRAGMENT, shared) : null,
@@ -265,6 +300,7 @@ function setUp() {
         screen: gl.createBuffer(),
         fieldPictures: Array.from({ length: PICTURES }, target),
         glowPicture: target(),
+        murkPicture: murkTarget(),
         maxSide: Math.min(MAX_SIDE, gl.getParameter(gl.MAX_TEXTURE_SIZE))
     };
     r.field.a_corner = gl.getAttribLocation(r.field.program, 'a_corner');
@@ -301,10 +337,11 @@ function drawScreen() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-// Draws these liquids (a map of kind to droplets; only the GL_LAYERS kinds) into a picture of the world.
+// Draws these liquids (a map of kind to droplets; only the GL_LAYERS kinds) into a picture of the world; murk: the
+// grid liquid-looks.js murkField made for the acid (null: none is murky).
 // Returns where they are in it: { canvas, x, y, w, h } in the picture's pixels (w or h 0: nothing in view)
 // and cellX, cellY, world units per pixel. Returns null where WebGL can't be used (now, or at all).
-export function renderLiquidsGl(byKind) {
+export function renderLiquidsGl(byKind, murk = null) {
     if (!ready()) return null;
     const density = Math.min(view.dpr, MAX_SCREEN_DENSITY) * view.scale;
     let w = Math.ceil(WORLD.w * density);
@@ -374,6 +411,13 @@ export function renderLiquidsGl(byKind) {
     const gh = Math.ceil(h / GLOW_SHRINK);
     gl.activeTexture(gl.TEXTURE0);
     sizeTarget(r.glowPicture, gw, gh);
+    if (murk) {
+        gl.activeTexture(gl.TEXTURE0 + MURK_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, r.murkPicture.texture);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MURK_W, MURK_H, gl.LUMINANCE, gl.UNSIGNED_BYTE, murk);
+        gl.activeTexture(gl.TEXTURE0);
+    }
 
     // 1. The field: four layers to a picture; the first picture always, the others only when they have drops
     for (let p = 0; p < PICTURES; p++) has[p] = p === 0 || firstOf[p + 1] > firstOf[p];
@@ -413,6 +457,7 @@ export function renderLiquidsGl(byKind) {
         gl.useProgram(p.program);
         gl.uniform1f(p.u_second, has[1] ? 1 : 0);
         gl.uniform1f(p.u_third, has[2] ? 1 : 0);
+        gl.uniform1f(p.u_murkOn, murk ? 1 : 0);
         gl.uniform2f(p.u_texel, 1 / w, 1 / h);
         gl.uniform2f(p.u_slope, HEIGHT / (2 * cellX), HEIGHT / (2 * cellY));
         gl.uniform2f(p.u_glowScale, (gw * GLOW_SHRINK) / w, (gh * GLOW_SHRINK) / h);

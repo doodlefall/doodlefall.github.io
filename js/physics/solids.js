@@ -3,7 +3,9 @@
 // - Metal weakens as it heats, as steel does: it keeps half its strength at about 600 °C and a tenth at 800. A hot
 //   beam with a load on it gives way where nothing holds it up under the load: it is cut across there and hinged
 //   at its top, so it folds (burning.js cutAcross). Joints and ropes on hot metal stretch (their Box2D joints go
-//   soft), and a black hole tears hot metal from further out (toys/wells.js). It cools fast in water.
+//   soft), and a black hole tears hot metal from further out (toys/wells.js). It cools fast in water. Metal that
+//   acid has etched is weak the same way, by how deep its pits are (etch-effects.js): cold, it folds under a load
+//   at that, and its joints stretch.
 // - Stone cracks when it is hot and water hits it (thermal shock): enough drops at once split it into pieces
 //   (fracture.js cells), with a crack and sparks. A big piece, still hot, can crack again.
 // - (Coal spits as it burns: now and then a pop throws a spark. Sparks are physics/sparks.js's.)
@@ -16,6 +18,7 @@ import { state } from '../core/state.js';
 import { burstSparks } from '../toys/common.js';
 import { FIRM_HERTZ, tuneJoint } from './box2d/joints.js';
 import { along, cutAcross, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
+import { etchGripSync, etchSpot, etchStrength } from './etch-effects.js';
 import { fractureBody } from './fracture.js';
 import { thicknessOf, upward } from './heat.js';
 import { MATERIALS, applyMaterial, steam } from './materials.js';
@@ -39,13 +42,13 @@ function steel(heat) {
     return STEEL[STEEL.length - 1][1];
 }
 
-// How strong b is now, as a share of its strength cold and dry: metal (weakens) by its heat, paper (wetStrength)
-// by how wet it is; everything else 1
+// How strong b is now, as a share of its strength cold and dry: metal (weakens) by its heat and by how far acid has
+// etched it (etch-effects.js), paper (wetStrength) by how wet it is; everything else 1
 export function strengthOf(b) {
     const meta = b && b.customMeta;
     const mat = meta && meta.material ? MATERIALS[meta.material] : null;
     if (!mat) return 1;
-    if (mat.weakens) return steel(meta.heat || 0);
+    if (mat.weakens) return steel(meta.heat || 0) * etchStrength(b);
     if (mat.wetStrength && meta.wet > 0) return 1 - (1 - mat.wetStrength) * Math.min(1, meta.wet);
     return 1;
 }
@@ -56,6 +59,7 @@ const WEAK = 0.6; // only a thing weaker than this share of its strength gives w
 const GIVE_EVERY = 3; // ticks between looks at whether a weak thing gives way, staggered by its id
 const GIVE_ASPECT = 4; // a beam is at least this many times as long as it is thick
 const HELD_UNDER = 4; // px under it where something that holds it up is looked for
+const HOT_FOLD = 0.4; // heat (1 is about 1,000 °C) from which metal that folds is glowing: below it, it is etched metal
 const WET_SAGS = 0.3; // wetter than this, paper's own weight counts (it sags and tears where it spans a gap)
 
 // Is there something right under p (against gravity), within the thickness of the thing there and a little
@@ -99,7 +103,8 @@ export function solidTick(b, meta, load, lx, ly, tick, all, consume) {
     if (length < GIVE_ASPECT * span.thick) return false;
     const holds = (4 * mat.yields * span.thick * span.thick * s) / length;
     if (load + b.mass / 2 <= holds) return false;
-    const at = load > 0 ? { x: lx, y: ly } : b.position;
+    // Where the load lies, or where acid has eaten deepest when that is what made it weak (it gives way there)
+    const at = etchSpot(b, meta) || (load > 0 ? { x: lx, y: ly } : b.position);
     const sAt = Math.max(span.lo + span.thick, Math.min(span.hi - span.thick, along(span, at)));
     const p = span.pts ? strokeAt(span.pts, sAt) : pointAlong(b, span, sAt);
     if (heldAt(b, p, span.thick, all)) return false;
@@ -130,7 +135,9 @@ export function solidTick(b, meta, load, lx, ly, tick, all, consume) {
             length: 0, stiffness: 1, damping: 0,
             customMeta: { jointType: 'chain', hidden: true, hotHinge: true }
         }));
-        burstSparks(p.x, p.y, 8, ['#fde047', '#fb923c', '#7c2d12'], 2);
+        // (cold, etched metal gives way in a spray of grey and acid green)
+        const hot = (meta.heat || 0) > HOT_FOLD;
+        burstSparks(p.x, p.y, 8, hot ? ['#fde047', '#fb923c', '#7c2d12'] : ['#d9f99d', '#a3e635', '#94a3b8'], 2);
         playFxNote('E2', 0.4, 90);
     }
     return true;
@@ -225,8 +232,10 @@ export function clearSolids() {
 }
 
 // ---- The tick's end ---------------------------------------------------------------------------------------------
-// After the materials step (materials.js): stones that cracked break, joints soften or firm up
+// After the materials step (materials.js): stones that cracked break, joints soften or firm up, etched metal's grip
+// is put right
 export function stepSolids(all, tick) {
+    etchGripSync(); // (etched metal's grip follows how much is etched, which Rewind can change)
     if (cracking.size > 0) crackStones();
     if (tick % JOINTS_EVERY === 0) softenJoints();
 }

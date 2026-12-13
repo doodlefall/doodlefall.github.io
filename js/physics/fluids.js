@@ -5,7 +5,7 @@ import { Bodies, Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
-import { acidBite, acidGone, acidMeetsAsh, spendAcid, thinAcid } from './acid.js';
+import { acidBite, acidGone, acidMeetsAsh, shareSpent, spendAcid, thinAcid, wholeAreaOf } from './acid.js';
 import { acidMeltsIce, materialOf } from './materials.js';
 import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -108,8 +108,7 @@ export function corrode(victim, drop, at, share = 1) {
     // acid), so a chip goes faster than a block. Fragile things go faster (a crate: it is hollow), thinned acid
     // (mixFluids) slower. By its size before anything ate it, so it doesn't go faster as it shrinks.
     const acid = mat ? mat.acid : 1;
-    const shrunk = meta.shrunk || 1;
-    const whole = victim.area / (shrunk * shrunk);
+    const whole = wholeAreaOf(victim);
     const strength = kind === 'acid' ? drop.customMeta.strength || 1 : 1;
     const bite = share * (meta.fragile || 1) * acid * strength * type.corrosion / (5 * acid + whole / 140);
     const pt = at || victim.position;
@@ -163,8 +162,9 @@ function soakPair(a, b, contact) {
     const ka = a.customMeta && a.customMeta.fluidKind;
     const kb = b.customMeta && b.customMeta.fluidKind;
     if (ka && kb) {
-        // Acid and water lying side by side go on mixing where they meet
+        // Acid and water lying side by side go on mixing where they meet; what acid has eaten spreads through it
         if (ka !== kb) mixFluids(a, b, THIN_AT_REST);
+        else if (ka === 'acid' && !a.customMeta.consumed && !b.customMeta.consumed) shareSpent(a, b);
         return;
     }
     if (!ka && !kb) return;

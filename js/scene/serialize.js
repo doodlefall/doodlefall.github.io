@@ -6,6 +6,7 @@ import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { makeHero } from '../challenges/levels.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
+import { Vertices } from '../physics/model/vertices.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { applyTuned } from '../physics/body-props.js';
@@ -157,6 +158,8 @@ function hullOf(b, meta) {
     }));
 }
 
+const ROUNDING = 1e-6; // px: a part's centre of mass this near the average of its corners is that average
+
 function bodyFromHull(sb, meta) {
     const opts = {
         isStatic: sb.isStatic,
@@ -165,11 +168,28 @@ function bodyFromHull(sb, meta) {
     };
     const parts = meta.hull.filter(poly => Array.isArray(poly) && poly.length >= 3).map(poly => {
         const pts = poly.map(p => ({ x: sb.x + p.x, y: sb.y + p.y }));
-        const c = pts.reduce((acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }), { x: 0, y: 0 });
+        // At its centre of mass, where the body puts it: at the average of its corners, a piece that isn't
+        // symmetrical would be moved by the difference (the parts of a shape acid has worn pulled apart). Where the
+        // two are the same but for rounding (a box, a symmetrical piece), the average, as scenes were always loaded
+        const avg = pts.reduce((acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }), { x: 0, y: 0 });
+        const mid = Vertices.centre(pts);
+        const c = Math.abs(mid.x - avg.x) + Math.abs(mid.y - avg.y) > ROUNDING ? mid : avg;
         return Body.create({ ...opts, position: c, vertices: pts });
     });
     if (parts.length === 0) return null;
     const body = parts.length === 1 ? parts[0] : Body.create({ ...opts, parts });
+    // A fixed shape acid has worn (physics/etch-shape.js) keeps its position at the middle of its area, where it
+    // was saved from; built of fixed parts it would take the plain average of their middles, and be put off by
+    // the difference when it is moved to where it was saved
+    if (sb.isStatic && meta.etchShape && parts.length > 1) {
+        let x = 0, y = 0, a = 0;
+        body.parts.slice(1).forEach(p => { // (body.parts[0] is the body itself)
+            x += p.position.x * p.area;
+            y += p.position.y * p.area;
+            a += p.area;
+        });
+        Body.setCentre(body, { x: x / a, y: y / a });
+    }
     // (not a fixed piece, what a ground-eating hole left of a fixed shape: a density would undo its being fixed)
     if (!sb.isStatic) Body.setDensity(body, REALISTIC_DENSITY);
     // The rough outline is kept around the old position; the rebuilt body may sit a hair off it

@@ -6,6 +6,7 @@ import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { surfaceSkin } from '../terrain/surfaces.js';
 import { horizonOf } from '../toys/holes/size.js';
+import { etches } from '../physics/etch.js';
 import { drawCarBody, drawCarWheel } from './cars.js';
 import { drawLiquids } from './liquids.js';
 import { drawFires } from './fire.js';
@@ -211,7 +212,9 @@ function drawSpikes(meta, meltFade) {
 
 function drawRigidBody(b, meta) {
     const color = meta.color || '#818cf8';
-    const meltFade = meta.melt ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
+    // Eaten by acid it fades, but metal doesn't: it is bitten into where the acid is (render/etch-look.js) and
+    // worn away there (physics/etch-shape.js)
+    const meltFade = meta.melt && !etches(b) ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     // Earth, Sand and Asphalt ground: render/terrain.js draws their grass, ripples and road markings

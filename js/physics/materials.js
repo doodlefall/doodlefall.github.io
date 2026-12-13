@@ -116,14 +116,14 @@ export const MATERIALS = {
     },
     metal: {
         tidal: 3.5,
-        hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid eats it fastest, fizzing hydrogen that burns.',
+        hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid etches it where it lies: it pits, wears thin and gives way, fizzing hydrogen that burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, specificHeat: 0.5,
         absorbs: 0.6, // bare metal reflects some of it
         weakens: true, // half as strong at about 600 °C, a tenth at 800 (solids.js)
         yields: 90, // a 300x12 beam holds 173 cold (21 stone blocks of 40 px), 81 at 600 °C, 19 at 800
         quench: 3, // water cools it fast: it carries the heat out to the water
-        acid: 0.2
+        acid: 0.06 // (slow enough to watch it eat in: physics/etch-shape.js wears it where it is wet)
     },
     coal: {
         tidal: 13,
@@ -2081,3 +2081,5 @@ export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal'
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
 // (fuels.js: drops of fuel, and rubber softening and dripping tar)
 RUNTIME_MATERIAL_KEYS.push('hot', 'flame', 'doused', 'spent', 'flare', 'set', 'softFrom', 'tarDue', 'tarFrom');
+// (etch-effects.js: how rough acid has made metal, which changes its grip as rubber's softening does: softFrom)
+RUNTIME_MATERIAL_KEYS.push('etchRough');

@@ -676,12 +676,13 @@ export const SCENES = {
         }
     },
     'etch-wall': {
-        about: 'a fixed metal wall (30x260) standing on the floor, a fixed stone wall 120 px to its left; 160 drops of '
+        about: 'a fixed metal wall (30x260) standing on the floor, a fixed stone wall 120 px to its left; 161 drops of '
             + 'acid let go between them. The wall should wear away on its wet side, below where the acid stands',
         build() {
             const wall = box(760, FLOOR - 130, 30, 260, 'metal', true);
             box(624, FLOOR - 130, 12, 260, 'stone', true);
-            drops(642, FLOOR - 10, 160, 'acid', 12); // (its right column against the wall)
+            mound(640, FLOOR - 6, [12, 11, 12, 11, 12, 11, 12, 11, 12, 11, 12, 11, 12, 11], 'acid'); // (staggered rows press
+            // on the walls, as a pool does: columns would stand on each other)
             return { events: [{ at: 0, what: 'the acid falls between the walls', run() {} }], watch: { wall } };
         }
     },

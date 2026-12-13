@@ -306,3 +306,87 @@ export function playSlideNote(note, velocity = 0.5, seconds = 0.25, fall = 0.5, 
         // Ignore audio hiccups
     }
 }
+
+// ---- Acid eating metal: a steady hiss (physics/etch-fizz.js says how loud, every step) ----
+const HISS_LOUDEST = 0.15; // the hiss's gain at level 1
+const HISS_THIN = 5200; // Hz: where its highpass filter cuts in when it is faint (thin and bright)...
+const HISS_FULL = 2300; // Hz: ...and at full level (fuller, wetter)
+const HISS_EVERY_MS = 70; // it is retuned this often at most; each retune also makes it flutter
+const HISS_FLUTTER = 0.4; // share of its loudness it wobbles by at each retune (a sizzle, not a steady blast)
+const HISS_GLIDE = 0.05; // s: it gets two thirds of the way to a new loudness in this time
+const HISS_FADE = 0.12; // s: the same, when it is told to be silent
+const HISS_HOLD = 0.5; // s: not retuned for this long (frames have stopped: a hidden tab), it fades by itself
+const HISS_STOP_MS = 1500; // silent for this long, its noise is switched off
+let hiss = null; // { noise, filter, out }, made the first time it has to sound
+let hissRunning = false; // is its noise switched on
+let hissLevel = 0; // what it was last told (0 to 1)
+let hissAt = 0; // when it was last retuned (ms)
+let hissQuietAt = 0; // since when it has been told to be silent (ms)
+let flutterSeed = 12345; // its own little random numbers (Math.random is the labs')
+
+const flutter = () => {
+    flutterSeed = (Math.imul(flutterSeed, 1664525) + 1013904223) | 0;
+    return (flutterSeed >>> 8) / 16777216;
+};
+
+// The one hiss all etching metal shares: level 0 (silent) to 1 (the loudest). Call it every step: it glides to
+// what it is told, and when nobody tells it anything any more it fades out by itself.
+export function setEtchHiss(level) {
+    if (!(level > 0) || !state.audioEnabled) {
+        if (!hiss || !hissRunning) return;
+        const now = performance.now();
+        try {
+            if (hissLevel > 0) {
+                const at = Tone.now();
+                hiss.out.gain.cancelScheduledValues(at);
+                hiss.out.gain.setTargetAtTime(0, at, HISS_FADE);
+                hissLevel = 0;
+                hissQuietAt = now;
+            } else if (now - hissQuietAt > HISS_STOP_MS) {
+                hissRunning = false;
+                hiss.noise.stop();
+            }
+        } catch (e) {
+            // Ignore audio hiccups
+        }
+        return;
+    }
+    const now = performance.now();
+    if (now - hissAt < HISS_EVERY_MS) return;
+    hissAt = now;
+    if (!audioRunning()) return;
+    try {
+        if (!hiss) {
+            const out = new Tone.Gain(0).toDestination();
+            const filter = new Tone.Filter({ type: 'highpass', frequency: HISS_THIN, Q: 0.5 }).connect(out);
+            const noise = new Tone.Noise('white').connect(filter);
+            hiss = { noise, filter, out };
+        }
+        const at = Tone.now();
+        if (!hissRunning) {
+            hiss.noise.start(at);
+            hissRunning = true;
+        }
+        const k = Math.min(1, level);
+        const wobble = 1 - HISS_FLUTTER * flutter();
+        hiss.out.gain.cancelScheduledValues(at);
+        hiss.out.gain.setTargetAtTime(HISS_LOUDEST * k * wobble, at, HISS_GLIDE);
+        hiss.out.gain.setTargetAtTime(0, at + HISS_HOLD, HISS_FADE);
+        hiss.filter.frequency.setTargetAtTime(HISS_THIN * Math.pow(HISS_FULL / HISS_THIN, k), at, HISS_GLIDE);
+        hissLevel = k;
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
+// What the hiss is doing, for a look from the console (a sound can't be checked any other way): made and running
+// say whether it exists and its noise is on, level what it was last told, gain and cutoff where it has got to.
+export function etchHissState() {
+    const told = { made: !!hiss, running: hissRunning, level: hissLevel };
+    if (!hiss) return told;
+    try {
+        return { ...told, gain: hiss.out.gain.value, cutoff: hiss.filter.frequency.value };
+    } catch (e) {
+        return told;
+    }
+}

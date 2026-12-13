@@ -11,7 +11,8 @@ import { perfNote } from '../core/perf.js';
 import { lowGraphics } from '../core/settings.js';
 import { view } from '../core/view.js';
 import {
-    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM, lookOf
+    BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, RIM, lookOf, murkAt,
+    murkField
 } from './liquid-looks.js';
 import { renderLiquidsGl, warmUpLiquidsGl } from './liquids-gl.js';
 
@@ -26,6 +27,7 @@ const FLAT_DIFFUSE = LIGHT[2];
 let renderer = 'auto';
 let lastUsed = 'none';
 let onCanvasKinds = new Set();
+let murkNow = null; // the grid of how murky the acid is, for this frame (drawLiquids)
 export function setLiquidRenderer(mode, onCanvas = []) {
     renderer = mode;
     onCanvasKinds = new Set(onCanvas);
@@ -54,7 +56,16 @@ export function isSurfaceLiquid(kind) {
 const tables = {};
 function tableFor(kind) {
     if (tables[kind]) return tables[kind];
-    const look = LOOKS[kind];
+    return (tables[kind] = tableOf(LOOKS[kind]));
+}
+
+// (kind: acid's murky colours are tabled as 'acid murky')
+function murkyTable() {
+    if (!tables['acid murky']) tables['acid murky'] = tableOf({ ...LOOKS.acid, ...LOOKS.acid.murky });
+    return tables['acid murky'];
+}
+
+function tableOf(look) {
     const t = { r: new Float32Array(256), g: new Float32Array(256), b: new Float32Array(256), a: new Float32Array(256) };
     for (let v = 0; v < 256; v++) {
         const f = v / 255;
@@ -71,7 +82,6 @@ function tableFor(kind) {
         t.b[v] = c[2];
         t.a[v] = c[3] * 255;
     }
-    tables[kind] = t;
     return t;
 }
 
@@ -107,10 +117,12 @@ function fit(c, w, h) {
     if (c.height < h) c.height = h;
 }
 
-// Colour and light the field (src: its pixels) into out: w x h pixels of cell world units each
-function shade(kind, src, out, w, h, cell) {
+// Colour and light the field (src: its pixels) into out: w x h pixels of cell world units each, from (x0, y0) in the
+// world; murk (acid only): the grid of how murky it is (liquid-looks.js murkField) or null
+function shade(kind, src, out, w, h, cell, x0, y0, murk) {
     const look = LOOKS[kind];
     const T = tableFor(kind);
+    const M = murk ? murkyTable() : null;
     const cut = Math.ceil(LEVEL * 255);
     const slope = HEIGHT / (255 * 2 * cell); // a field difference across two pixels, as a slope
     const [lx, ly, lz] = LIGHT;
@@ -127,6 +139,14 @@ function shade(kind, src, out, w, h, cell) {
                 continue;
             }
             let r = T.r[v], g = T.g[v], b = T.b[v], a = T.a[v];
+            if (M) {
+                // Acid moves toward its murky colours by the murk here
+                const m = murkAt(murk, x0 + (x + 0.5) * cell, y0 + (y + 0.5) * cell);
+                r += (M.r[v] - r) * m;
+                g += (M.g[v] - g) * m;
+                b += (M.b[v] - b) * m;
+                a += (M.a[v] - a) * m;
+            }
             if (v >= cut && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
                 // The field as a height map: its slope here tilts the surface
                 const nx = -(src[(i + 1) * 4 + 3] - src[(i - 1) * 4 + 3]) * slope;
@@ -184,7 +204,7 @@ function drawLiquid(kind, list) {
     // 2. Coloured by depth and lit
     const src = fieldCtx.getImageData(0, 0, w, h).data;
     if (!outImg || outImg.width !== w || outImg.height !== h) outImg = surfaceCtx.createImageData(w, h);
-    shade(kind, src, new Uint32Array(outImg.data.buffer), w, h, cell);
+    shade(kind, src, new Uint32Array(outImg.data.buffer), w, h, cell, x0, y0, kind === 'acid' ? murkNow : null);
     fit(surface, w, h);
     surfaceCtx.clearRect(0, 0, w, h);
     surfaceCtx.putImageData(outImg, 0, 0);
@@ -273,11 +293,12 @@ export function drawLiquids(droplets) {
         list.push(b);
     }
     if (byKind.size === 0) return rest;
+    murkNow = byKind.has('acid') ? murkField(byKind.get('acid')) : null;
 
     // The graphics card draws every kind it has a layer for, in one picture of the world
     let forGl = byKind;
     if (onCanvasKinds.size > 0) forGl = new Map([...byKind].filter(([kind]) => !onCanvasKinds.has(kind)));
-    const picture = renderer === 'auto' ? renderLiquidsGl(forGl) : null;
+    const picture = renderer === 'auto' ? renderLiquidsGl(forGl, murkNow) : null;
     if (picture) {
         ctx.save();
         ctx.imageSmoothingEnabled = true;

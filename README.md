@@ -34,6 +34,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
   near fire (hydrogen). `js/physics/acid.js`: what acid does to what it eats: fumes, hydrogen from metal,
   shrinking, slag. `js/render/gas.js` draws the gas and the pops' flashes.
+- `js/physics/etch.js`: acid etching metal spot by spot: the pits it eats, where and how fast. Beside it,
+  `etch-shape.js` wears the wet side away and eats through, `etch-fizz.js` makes the bubbles and the hiss, and
+  `etch-effects.js` makes etched metal grippier and weaker; `js/render/etch-look.js` draws the bites, the stain and
+  the line where the acid stood.
 - `js/physics/fuels.js`: drops of fuel: oil, gunpowder and tar warm, cook, light, burn down and go out drop by drop,
   and join the fires; rubber softening, dripping burning tar and melting into it.
 - `js/physics/solids.js`: metal, stone, coal and paper's own ways: hot metal and wet paper weaken (a beam gives
@@ -401,11 +405,15 @@ Smoke and steam are gas: they rise, gather under ceilings and in upturned cups, 
 (in zero gravity they only spread). Steam turns back into water drops on cold things, so a cold ceiling over boiling
 water drips. What acid eats fizzes, gives off fumes and shrinks, and leaves slag, grey-green grains that stay; acid
 on metal gives off hydrogen instead, which pops with a flash when it meets fire or anything hotter than 500 °C.
+Metal is etched where the acid lies rather than shrunk: it is bitten into and stained there, its wet side wears
+thin, bubbles stream off it with a hiss, and where it is eaten through the acid runs out. Etched metal grips more
+and is weaker: a beam under a load folds at its deepest pit. The acid clouds over olive as it fills with metal
+salts, and most of the metal goes into it, so little slag is left.
 
 | Material | Moves | Reacts |
 |---|---|---|
 | 🪵 Wood | light, floats | burns (lava, fire, red-hot metal), unless it is wet, and leaves charcoal and ash; acid chars it black and eats it slowly (a plank in a pool of acid takes 10–20 s) |
-| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid eats it slowly; acid eats it fastest, fizzing hydrogen, and is used up quickly |
+| 🔩 Metal | heavy, sinks | heats fast over a fire, carries heat and glows dull red, cherry, orange, then yellow-white; red-hot it softens: a hot beam folds under a load, and joints on it stretch; never burns; water cools it fast; acid etches it where it lies (pits, wears thin, eats through, weakens), fizzing hydrogen, and is used up quickly |
 | ⚫ Coal | heavy | hard to light, then burns long and very hot, crumbling as it goes; its cracks glow and it pops, throwing sparks that can light dry fuel; water puts it out, but it relights easily; acid barely touches it |
 | ◼️ Charcoal | very light | what wood leaves: lights easily and glows hot with almost no flame, so a burnt-out fire can be relit; acid barely touches it |
 | 🧊 Ice | slippery, floats | melts on anything hot into water drops; lava on it hisses, mostly sets into stone and melts it slowly (twelve drops take a 40×40 block in about 4 s); a hard hit cracks it into chunks; acid melts it into water |

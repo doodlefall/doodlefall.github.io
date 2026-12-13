@@ -3,30 +3,33 @@
 //   - fizzes and gives off fumes (pale, harmless, gone in seconds: physics/gas.js), or hydrogen from metal,
 //   - shrinks, down to a fifth of its area, before the last of it goes (fixed things keep their size),
 //   - and leaves slag: grey-green grains (fluids.js FLUID_TYPES.slag) that settle like sand and stay, a grain for
-//     every SLAG_GRAIN px² eaten, by its material. Wood blackens first, as it does in strong acid.
+//     every SLAG_GRAIN px² eaten, by its material. Wood blackens first, as it does in strong acid. Metal leaves
+//     little: most of it goes into the acid as metal salts (which is why the drop is murkier: render/liquid-looks.js),
+//     and the hydrogen coming off it lifts the slag near it and tumbles it aside, so it never seals the metal.
 // A drop of acid is used up by what it eats: it goes once it has eaten its share (EATS: eats). Water thins it by
 // steps and ash uses it up (fluids.js mixFluids). Stone and glass it doesn't touch (their acid is 0); ice it melts
 // into water (fluids.js). Rewind and Retry put back how far each thing was eaten, and how much of each drop is used
 // up and how strong it is.
-import { worldAdd } from '../core/engine.js';
+import { Body, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { scaleBody } from './burning.js';
 import { makeFluidDrop } from './fluids.js';
 import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
-import { etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
+import { baseArea, etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
 import { emitGas } from './gas.js';
+import { upward } from './heat.js';
 import { physicsRandom } from './random.js';
 
 // By material (no material: plain): px² of it a drop of acid eats before it is used up (a drop is about 55 px²:
 // metal uses acid up fastest, as it does in life: it turns into metal salts and hydrogen); fumes it gives off, by
-// area eaten (metal gives hydrogen); slag it leaves
+// area eaten (metal gives hydrogen); slag it leaves (metal's mostly dissolves into the acid: little is left)
 const EATS = {
     wood: { eats: 100, fumes: 1, slag: 0.5, blackens: true },
     paper: { eats: 100, fumes: 1, slag: 0.3, blackens: true },
     coal: { eats: 100, fumes: 0.8, slag: 0.8 },
     charcoal: { eats: 100, fumes: 0.6, slag: 0.4 },
     rubber: { eats: 100, fumes: 1.2, slag: 0.6 },
-    metal: { eats: 30, hydrogen: true, slag: 1.2, etches: true }, // (metal salts; it is eaten spot by spot: etch.js)
+    metal: { eats: 30, hydrogen: true, slag: 0.3, etches: true }, // (metal salts; it is eaten spot by spot: etch.js)
     ice: { eats: 150 }, // (it melts into water: fluids.js)
     tnt: { eats: 100, fumes: 1.4, slag: 0.5 },
     balloon: { eats: 100, fumes: 0.6, slag: 0.1 },
@@ -44,14 +47,37 @@ const SLAG_GRAIN = 260; // px² eaten (by the material's slag) for each grain: a
 const SLAG_R = 3.2; // px (sand's are 3.6)
 const SLAG_CAP = 160; // grains of slag in the world at most
 const SLAG_AT_ONCE = 4; // grains a thing leaves in one step at most (the rest later)
+// Hydrogen coming off metal that is being eaten lifts the slag lying near it: a push, not a gas (the bubbles drawn
+// are etch-fizz.js's)
+const BUBBLE_REACH = 18; // px: slag this near a spot where metal was just bitten is pushed
+const BUBBLE_LIFT = 1.4; // px a step: how fast a grain is thrown up (against gravity), at most; each gets 0.5 to 1 of it
+const BUBBLE_SIDE = 1; // px a step: ...and aside, away from the spot, at most
+const BUBBLES_MAX = 24; // spots kept in one step (the rest of the bites that step push nothing more)
 
 const eaten = new Set(); // everything acid has bitten since the scene began (for Rewind and Retry)
 const spending = new Set(); // every drop of acid that has eaten something (for Rewind and Retry)
 const bitten = new Map(); // bitten this step -> where
 let slag = []; // the grains made (counted for the cap)
+let bubbling = []; // x, y of each spot where metal was bitten this step (hydrogen came off it)
 
 const kindOf = meta => EATS[meta.material] || EATS.plain;
 setEtchingMaterials(Object.keys(EATS).filter(k => EATS[k].etches));
+
+// px² of b before anything ate it: what it is eaten against (so it isn't eaten faster as it goes). A thing worn
+// where it is wet (etch-shape.js): its shape before; one made smaller: its size before
+export function wholeAreaOf(b) {
+    const meta = b.customMeta;
+    const base = etches(b) ? baseArea(b) : 0;
+    if (base > 0) return base;
+    const shrunk = meta.shrunk || 1;
+    return b.area / (shrunk * shrunk);
+}
+
+// A piece cut from a thing acid is eating (etch-shape.js): Rewind and Retry keep how far it is eaten, as they do
+// for what acid has bitten
+export function markEaten(b) {
+    eaten.add(b);
+}
 
 // The drop of acid ate area px² of b: it goes once it has eaten its share (b null: area is the share itself)
 export function spendAcid(drop, b, area) {
@@ -59,6 +85,29 @@ export function spendAcid(drop, b, area) {
     m.spent = (m.spent || 0) + (b ? area / kindOf(b.customMeta).eats : area);
     spending.add(drop);
     if (m.spent >= 1) state.pendingDissolve.add(drop);
+}
+
+// What a drop has eaten spreads through the acid it lies against, as dissolved metal salts do: a pool clouds over
+// as one (render/liquid-looks.js), and the drops in its middle, that never touch what it eats, are used up too. But
+// a drop is used up (and goes) only by eating: what spreads fills the others no further than SHARED_UP_TO.
+const SHARES = 0.3; // share of the difference between two drops lying against each other that evens out, each pass
+// of soakStep (fluids.js: every 8 steps)
+const SHARED_UP_TO = 0.9; // spent: a drop takes no more than this from the others
+
+// Two drops of acid lying against each other (fluids.js soakStep): what they have eaten evens out a little
+export function shareSpent(a, b) {
+    const ma = a.customMeta;
+    const mb = b.customMeta;
+    const sa = ma.spent || 0;
+    const sb = mb.spent || 0;
+    const [hi, lo] = sa > sb ? [ma, mb] : [mb, ma];
+    const low = lo.spent || 0;
+    const move = Math.min((((hi.spent || 0) - low) * SHARES) / 2, SHARED_UP_TO - low);
+    if (!(move > 1e-4)) return;
+    hi.spent -= move;
+    lo.spent = low + move;
+    spending.add(a);
+    spending.add(b);
 }
 
 const WEAKEST = 0.25; // acid thinned weaker than this is sour water (fluids.js mixFluids)
@@ -95,13 +144,14 @@ export function acidBite(b, share, at, drop) {
     if (!(share > 0)) return;
     const meta = b.customMeta;
     const kind = kindOf(meta);
-    const shrunk = meta.shrunk || 1;
-    const area = (share * b.area) / (shrunk * shrunk * (meta.fragile || 1)); // (of it whole; a fragile thing, a crate,
+    const area = (share * wholeAreaOf(b)) / (meta.fragile || 1); // (of it whole; a fragile thing, a crate,
     // is hollow: there is less of it to eat)
     eaten.add(b);
     spendAcid(drop, b, area);
-    if (kind.hydrogen) emitGas('hydrogen', at.x, at.y, area * HYDROGEN_PER_AREA);
-    else emitGas('fumes', at.x, at.y, area * FUMES_PER_AREA * kind.fumes);
+    if (kind.hydrogen) {
+        emitGas('hydrogen', at.x, at.y, area * HYDROGEN_PER_AREA);
+        if (bubbling.length < BUBBLES_MAX * 2) bubbling.push(at.x, at.y);
+    } else emitGas('fumes', at.x, at.y, area * FUMES_PER_AREA * kind.fumes);
     if (kind.blackens) meta.blackened = Math.min(1, (meta.blackened || 0) + share * BLACKENS);
     meta.slagDue = (meta.slagDue || 0) + (area * kind.slag) / SLAG_GRAIN;
     if (kind.etches && etches(b)) etchAt(b, at, drop.position, area);
@@ -125,6 +175,37 @@ function makeSlag(x, y, out) {
     grain.customMeta.wasConsumed = true;
     out.push(grain);
     slag.push(grain);
+}
+
+// The hydrogen that came off metal this step throws the slag near it up and aside, so grains settle somewhere else
+// and the metal stays bare where the acid is eating it (with no gravity, straight away from the spot)
+function liftSlag() {
+    const up = upward();
+    const ux = up ? (up.vertical ? 0 : up.up) : 0;
+    const uy = up ? (up.vertical ? up.up : 0) : 0;
+    const reach2 = BUBBLE_REACH * BUBBLE_REACH;
+    for (let n = 0; n < slag.length; n++) {
+        const grain = slag[n];
+        if (grain.customMeta.consumed) continue;
+        for (let i = 0; i < bubbling.length; i += 2) {
+            const dx = grain.position.x - bubbling[i];
+            const dy = grain.position.y - bubbling[i + 1];
+            if (dx * dx + dy * dy > reach2) continue;
+            const d = Math.hypot(dx, dy) || 1;
+            const lift = up ? BUBBLE_LIFT : 0;
+            const side = BUBBLE_SIDE * (0.5 + 0.5 * physicsRandom());
+            const power = 0.5 + 0.5 * physicsRandom();
+            // (aside is along the surface the grain lies on: across the way up)
+            const sx = up ? (up.vertical ? Math.sign(dx) || 1 : 0) : dx / d;
+            const sy = up ? (up.vertical ? 0 : Math.sign(dy) || 1) : dy / d;
+            Body.setVelocity(grain, {
+                x: grain.velocity.x + (ux * lift + sx * side) * power,
+                y: grain.velocity.y + (uy * lift + sy * side) * power
+            });
+            break;
+        }
+    }
+    bubbling.length = 0;
 }
 
 // Each step, after the acid has bitten (loop.js): the slag owed, and things made smaller
@@ -154,6 +235,7 @@ export function flushAcid() {
         shrinks++;
     });
     bitten.clear();
+    if (bubbling.length > 0) liftSlag();
     if (fresh.length > 0) worldAdd(fresh);
 }
 
@@ -197,6 +279,7 @@ export function acidSnapshot() {
 
 export function restoreAcid(snap) {
     bitten.clear();
+    bubbling.length = 0;
     if (eaten.size === 0 && spending.size === 0) return;
     const then = new Map();
     if (snap) snap.forEach(row => then.set(row[0], row));
@@ -239,5 +322,6 @@ export function resetAcid() {
     eaten.clear();
     spending.clear();
     bitten.clear();
+    bubbling.length = 0;
     slag = [];
 }
