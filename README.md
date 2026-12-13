@@ -392,7 +392,9 @@ ash too: painted ash stays, and a thick layer slows a fire.
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns
 along a trail like a fuse, at about 30 px a second whatever the brush size; fire climbs a heap at once, so a heap
-a trail runs into goes up in a flash, and packed into a closed space it bangs. Wet, it won't light.
+a trail runs into goes up in a flash, and packed into a closed space it bangs. Wet, it won't light. Acid eats it
+grain by grain, fizzing, and strong acid heats what it eats, so powder in acid goes off after a second or so: a
+chemical fuse (acid thinned by water only eats it).
 Hot rubber softens (it loses its bounce and grips harder); burning, it drips burning tar, which sticks to what it lands
 on, spreads the fire downward, and sets into black lumps as it cools. The shape tool draws a paper rectangle as
 thin as 4 px, a sheet.

@@ -18,7 +18,8 @@
 // - Gunpowder pours like sand. It needs no air: a lit grain lights the grains near it by its hot gas, more of them
 //   the more burn around it, so a trail burns along as a fuse, a heap goes up in a flash, and a heap packed into a
 //   closed space goes off with a bang (toys/bomb.js), by how much went up at once and how closed in it was. Wet, it
-//   won't light.
+//   won't light. Acid eats it grain by grain, fizzing, and strong acid heats what it eats: a grain lights after a
+//   second or so in it, a chemical fuse (acidOnPowder).
 // - Rubber softens from about 200 °C (it loses its bounce and grips more), and burning, it drips burning tar: a tyre
 //   over a fire drips onto it, and what is left of it at the end melts into tar too.
 // Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
@@ -27,6 +28,7 @@ import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { blast } from '../toys/bomb.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
+import { acidOnGrain } from './acid.js';
 import { bodyTime, wakeBody } from './body-utils.js';
 import { setMelter } from './burning.js';
 import { centroidOf } from './fracture.js';
@@ -129,6 +131,14 @@ const CROWD_R = 12;
 const CROWD_FROM = 24;
 const RUSH = 1;
 const SPARKS_PER_TICK = 0.35; // sparks a burning grain throws, on average, a tick
+
+// Acid on gunpowder: the saltpetre dissolves, fizzing (acid.js acidOnGrain), and strong acid heats the grain as it
+// eats it, so a grain that lies in it lights in about a second and the powder around goes up from it: a chemical fuse.
+// Acid thinned by water only eats it.
+const ACID_EATS = 0.4; // share of a grain a drop of acid on it eats a second (a grain lasts 2.5 s under one)
+const ACID_WARMS = 0.45; // heat a second a grain gains for each drop of strong acid on it (it cools at 0.6 of its
+// heat a second, so under one drop it nears 0.75, and passes its lighting point in under a second)
+const ACID_MOST = 3; // drops of acid on a grain that count
 
 // A burst of powder: grains that light near each other close together in time. It ends once no grain has joined
 // it for BURST_QUIET ticks (or BURST_LONGEST after it began); then, if enough went up at once, it flashes, and if
@@ -262,7 +272,9 @@ function touch(a, b, contact) {
     const kind = om.fluidKind;
     if (kind) {
         if (kind === 'lava') warm(dm, LAVA_HEAT, 1);
-        else if (kind === 'water') touchWater(d, dm, o);
+        else if (kind === 'acid') {
+            if (dm.fluidKind === 'powder') acidOnPowder(o, d, dm);
+        } else if (kind === 'water') touchWater(d, dm, o);
         else if (kind === 'sand' || kind === 'ash') {
             // Oil soaks into sand, which puts it out and keeps it from lighting until it has dried off (wet). On
             // burning tar a grain lying on it smothers it; one beside or under it, half as well (ash half as well again).
@@ -278,6 +290,18 @@ function touch(a, b, contact) {
     if (dm.burning) flameOn(o, d, dm.heat || 0, dm.fireStrength || 0, dm.fluidKind !== 'powder');
     if (om.burning) warm(dm, om.heat || 0, om.fireStrength || 0);
     else if ((om.heat || 0) > (dm.heat || 0)) warm(dm, om.heat, 0);
+}
+
+// A drop of acid lies on a grain of powder this tick: it eats some of it, and strong acid heats it (stepDrop)
+function acidOnPowder(acid, grain, gm) {
+    const am = acid.customMeta;
+    if (am.consumed || gm.burning || (gm.acidOn || 0) >= ACID_MOST) return;
+    const strength = am.strength || 1;
+    const share = ACID_EATS * strength * DT;
+    gm.acidOn = (gm.acidOn || 0) + 1;
+    if (strength >= 1) gm.acidHot = (gm.acidHot || 0) + 1;
+    gm.acidEaten = (gm.acidEaten || 0) + share;
+    acidOnGrain(acid, grain, share);
 }
 
 // The hottest thing touching it this tick, and the strongest flame
@@ -543,7 +567,14 @@ function stepDrop(b, i, tick) {
     if (meta.burning) {
         burnDrop(b, meta, fuel, i);
     } else {
+        if (meta.acidEaten >= 1) {
+            // Eaten away by acid
+            consumeBodies([b], true);
+            if (physicsRandom() < 0.3) playHiss();
+            return;
+        }
         let heat = meta.heat || 0;
+        if (meta.acidHot > 0) heat += ACID_WARMS * meta.acidHot * DT * bodyTime(b);
         // Towards what touches it, what burns beside it and the fires near it; then out to the air
         if (meta.hot > heat) heat += (meta.hot - heat) * TOUCH_TAKES;
         if (gainAt[i] > heat) heat += (gainAt[i] - heat) * Math.min(1, fuel.spread * DT);
@@ -575,6 +606,8 @@ function stepDrop(b, i, tick) {
     meta.flame = 0;
     meta.smother = 0;
     meta.doused = false;
+    meta.acidOn = 0;
+    meta.acidHot = 0;
 }
 
 // Tar not burning: cool and lying still, it is set (setTar makes set drops that touch into lumps); cool for a while
@@ -957,16 +990,16 @@ function soften(b, meta) {
 }
 
 // ---- Rewind and Retry ---------------------------------------------------------------------------------------
-// Each drop's heat, cooking, fire, wetness and how long it has been cool, and how much each burning rubber body owes
-// in tar
-const SNAP_FIELDS = 11;
+// Each drop's heat, cooking, fire, wetness, how long it has been cool and how much of it acid has eaten, and how much
+// each burning rubber body owes in tar
+const SNAP_FIELDS = 12;
 
 function snapshot() {
     const list = [];
     for (const d of drops) {
         const m = d.customMeta;
         if (m.consumed) continue;
-        if (!(m.heat > 0) && !m.burning && !(m.wet > 0) && !(m.cook > 0) && !m.spent && !m.set && !(m.cool > 0)) continue;
+        if (!(m.heat > 0) && !m.burning && !(m.wet > 0) && !(m.cook > 0) && !m.spent && !m.set && !(m.cool > 0) && !(m.acidEaten > 0)) continue;
         list.push(d);
     }
     const data = new Float64Array(list.length * SNAP_FIELDS);
@@ -983,6 +1016,7 @@ function snapshot() {
         data[o + 8] = m.flare || 0;
         data[o + 9] = m.set ? 1 : 0;
         data[o + 10] = m.cool || 0;
+        data[o + 11] = m.acidEaten || 0;
     }
     return { list, data };
 }
@@ -1000,6 +1034,9 @@ function clearDrop(m) {
     m.flare = 0;
     m.set = false;
     m.cool = 0;
+    m.acidEaten = 0;
+    m.acidOn = 0;
+    m.acidHot = 0;
 }
 
 function restore(snap, all) {
@@ -1027,6 +1064,7 @@ function restore(snap, all) {
         m.flare = data[o + 8];
         m.set = data[o + 9] > 0;
         m.cool = data[o + 10];
+        m.acidEaten = data[o + 11];
         if (m.burning && !m.consumed) lit.add(b);
     }
 }

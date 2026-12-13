@@ -933,6 +933,21 @@ export const SCENES = {
             };
         }
     },
+    'powder-acid': {
+        about: 'a heap of 120 grains of gunpowder, 30 drops of acid poured on it at 0.5 s: they eat in and set it off (a chemical fuse)',
+        build() {
+            drops(740, FLOOR - 4, 120, 'powder', 16, POWDER_R);
+            return { events: [{ at: 0.5, what: '30 acid drops let go 60 px above the heap', run: () => drops(770, FLOOR - 120, 30, 'acid', 10) }] };
+        }
+    },
+    'powder-thin-acid': {
+        about: 'a heap of 120 grains of gunpowder, 30 drops of acid thinned once by water (half as strong) poured on it at 0.5 s: they eat grains but light none',
+        build() {
+            drops(740, FLOOR - 4, 120, 'powder', 16, POWDER_R);
+            const thin = list => list.forEach(d => { d.customMeta.strength = 0.5; });
+            return { events: [{ at: 0.5, what: '30 thinned acid drops let go 60 px above the heap', run: () => thin(drops(770, FLOOR - 120, 30, 'acid', 10)) }] };
+        }
+    },
     'powder-wet': {
         about: 'a heap of 120 grains of gunpowder, 80 water drops poured on it at 0.5 s; at 4 s a grain on top of it heated for a second',
         build() {

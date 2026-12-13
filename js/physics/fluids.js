@@ -40,11 +40,11 @@ export const FLUID_TYPES = {
 export const FLUID_HINTS = {
     water: 'Puts fires out and soaks wood. Floats wood and ice.',
     sand: 'Heavy grains that pile up. Smothers fire.',
-    acid: 'Runny. Eats metal fastest, fizzing hydrogen; paper, ice and balloons quickly; wood slowly, charring it black; coal and rubber hardly at all; glass and stone not at all. Each drop is used up by what it eats; water thins it and ash neutralises it.',
+    acid: 'Runny. Eats metal fastest, fizzing hydrogen; paper, ice and balloons quickly; wood slowly, charring it black; coal and rubber hardly at all; glass and stone not at all. Sets gunpowder off after a second of fizzing. Each drop is used up by what it eats; water thins it and ash neutralises it.',
     lava: 'Thick and heavy. Melts what it touches and sets wood alight. A splash cools to stone in the open, a pool stays molten; water or acid turns it to stone at once.',
     ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
     oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
-    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap goes up in a flash; packed in a closed box it bangs. Wet, it won\'t light.'
+    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap goes up in a flash; packed in a closed box it bangs. Acid fizzes on it and sets it off. Wet, it won\'t light.'
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.

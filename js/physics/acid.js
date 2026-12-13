@@ -7,7 +7,8 @@
 //     little: most of it goes into the acid as metal salts (which is why the drop is murkier: render/liquid-looks.js),
 //     and the hydrogen coming off it lifts the slag near it and tumbles it aside, so it never seals the metal.
 // A drop of acid is used up by what it eats: it goes once it has eaten its share (EATS: eats). Water thins it by
-// steps and ash uses it up (fluids.js mixFluids). Stone and glass it doesn't touch (their acid is 0); ice it melts
+// steps and ash uses it up (fluids.js mixFluids). Gunpowder it eats grain by grain, and strong acid sets it off
+// (fuels.js acidOnPowder). Stone and glass it doesn't touch (their acid is 0); ice it melts
 // into water (fluids.js). Rewind and Retry put back how far each thing was eaten, and how much of each drop is used
 // up and how strong it is.
 import { Body, worldAdd } from '../core/engine.js';
@@ -128,6 +129,17 @@ export function acidMeetsAsh(drop, grain) {
     state.pendingDissolve.add(grain);
     spendAcid(drop, null, ASH_NEUTRALISES);
     fizz(grain.position, 4);
+}
+
+// Gunpowder in acid (fuels.js acidOnPowder): the saltpetre dissolves, so a grain fizzes away into fumes and uses
+// the acid up as it goes; strong acid heats it too, and it lights (fuels.js). A drop eats POWDER_PER_DROP grains.
+const POWDER_PER_DROP = 3;
+
+// A drop of acid lay on a grain of powder for a tick in which it ate share of the grain (of 1: all of it)
+export function acidOnGrain(drop, grain, share) {
+    spendAcid(drop, null, share / POWDER_PER_DROP);
+    emitGas('fumes', grain.position.x, grain.position.y, share * grain.area * FUMES_PER_AREA * 1.2);
+    if (physicsRandom() < 0.3) fizz(grain.position, 1);
 }
 
 function fizz(at, n) {
