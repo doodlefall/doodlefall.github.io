@@ -282,9 +282,9 @@ export function longAxis(b) {
 
 // The pieces a body breaks into, in the world: { polys, lines }
 // at: where the break starts (glass cracks run out from it); pull: the direction it is being pulled;
-// count: for the cells pattern, about how many pieces in all (else by its size)
-export function breakPattern(b, at, pull, rand, count = 0) {
-    const style = styleOf(b);
+// count: for the cells pattern, about how many pieces in all (else by its size); style: break it another
+// material's way (charred wood crumbles as charcoal does: burning.js)
+export function breakPattern(b, at, pull, rand, count = 0, style = styleOf(b)) {
     const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
     const out = { polys: [], lines: [] };
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
@@ -368,9 +368,9 @@ export function attachRough(body, polys, lines, style, rand, all) {
     body.customMeta.crackFlash = 1;
 }
 
-// One loose body per piece, made of what b was made of, moving the way that part of b was moving
-export function piecesOf(b, polys, lines, rand) {
-    const style = styleOf(b);
+// One loose body per piece, made of what b was made of, moving the way that part of b was moving; style: how its
+// broken edges look
+export function piecesOf(b, polys, lines, rand, style = styleOf(b)) {
     const mat = materialOf(b);
     const again = !!(b.customMeta && b.customMeta.rough);
     const gen = ((b.customMeta && b.customMeta.gen) || 0) + 1;

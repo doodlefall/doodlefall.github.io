@@ -66,6 +66,13 @@ export const LOOKS = {
         rim: [63, 63, 70, 0.97], body: [28, 25, 23, 1], core: [10, 10, 12, 1],
         blob: 2.3, diffuse: 0.5, spec: 0.85, shine: 30
     },
+    // Cinders (physics/burning.js): glowing grit of charcoal, orange to yellow inside a dark crust, with black flecks
+    // of char and bright ones where it glows hottest
+    cinder: {
+        rim: [87, 22, 10, 0.95], body: [214, 72, 14, 1], core: [253, 160, 50, 1],
+        blob: 2.0, diffuse: 0.5, spec: 0.1, shine: 8, glow: true,
+        grains: ['rgba(28, 25, 23, 0.7)', 'rgba(254, 240, 138, 0.75)', 'rgba(41, 37, 36, 0.55)']
+    },
     // Gunpowder: dark grey grains, matte, with flecks; wet grains darker (wetGrain)
     powder: {
         rim: [82, 82, 91, 0.97], body: [52, 52, 58, 1], core: [32, 32, 36, 1],
@@ -177,13 +184,13 @@ export function lookOf(meta) {
 }
 
 // On the graphics card each kind has a colour channel of a field picture, four to a picture: the first four share
-// one; ash, molten glass hot and cooling and slag a second; the fuels (oil, tar, gunpowder) a third. The second and
-// third are made only when there is some. A kind that isn't listed is drawn on the canvas.
-export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool', 'slag', 'oil', 'tar', 'powder'];
+// one; ash, molten glass hot and cooling and slag a second; the fuels (oil, tar, gunpowder, cinders) a third. The
+// second and third are made only when there is some. A kind that isn't listed is drawn on the canvas.
+export const GL_LAYERS = ['sand', 'lava', 'acid', 'water', 'ash', 'moltenGlass', 'moltenGlassCool', 'slag', 'oil', 'tar', 'powder', 'cinder'];
 // The order they are laid over each other, from the bottom (indices into GL_LAYERS): ash and slag under the rest,
-// molten glass over lava (it floats on it), the fuels over everything (as the canvas drew them: after the rest),
-// oil on top (it floats)
-export const GL_ORDER = [4, 7, 0, 1, 6, 5, 2, 3, 10, 9, 8];
+// cinders on them (they lie in ash), molten glass over lava (it floats on it), the fuels over everything (as the
+// canvas drew them: after the rest), oil on top (it floats)
+export const GL_ORDER = [4, 7, 11, 0, 1, 6, 5, 2, 3, 10, 9, 8];
 
 // A droplet's blob: how much it adds to the field at its centre, half-way out and at its edge
 export const BLOB = [0.75, 0.36, 0];

@@ -29,7 +29,9 @@ const KINDS = {
     // Fuels (physics/fuels.js), drawn as small flames: oil and tar sooty, gunpowder fierce, with many sparks
     oil: { flame: 1.1, ember: 0.3, soot: 0.55, sparks: 0.3 },
     tar: { flame: 0.8, ember: 0.5, soot: 1, sparks: 0.2 },
-    powder: { flame: 0.75, ember: 0.2, soot: 0, sparks: 3 }
+    powder: { flame: 0.75, ember: 0.2, soot: 0, sparks: 3 },
+    // Cinders glow as charcoal does, with hardly a flame
+    cinder: { flame: 0.15, ember: 1.5, soot: 0, sparks: 0.5, glows: true }
 };
 const kindOf = meta => KINDS[meta.material] || KINDS[meta.fluidKind] || KINDS.wood;
 

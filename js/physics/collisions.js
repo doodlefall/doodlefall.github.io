@@ -31,7 +31,7 @@ function hit(a, b, impact) {
 
     // Glass and ice break and TNT goes off on a hard enough hit, balloons pop on spikes and shards
     if ((metaA && metaA.material) || (metaB && metaB.material)) {
-        materialImpact(a, b, impact.approach, impact.point);
+        materialImpact(a, b, impact.approach, impact.point, impact);
     }
 
     // Challenge spikes pop the golden ball

@@ -48,8 +48,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/physics/heat.js`: what the materials step (`materials.js`) measures heat with: heat stores, thickness and
   open surface, a 40 px grid of bodies, and burning pieces gathered into fires. `js/dev/firelab.js` is its test
   bench: fire scenes measured over time and fingerprinted against `dev/lab/firebaseline.json`. `burning.js` is
-  what fire does to a body: shrinking, snapping and letting go of joints, burning along a long thing, and the
-  remains (charcoal, coal crumbs, rubber lumps, ash, with caps of 40 remains bodies and 90 ash grains).
+  what fire does to a body: shrinking, snapping and letting go of joints, burning along a long thing, char that
+  crumbles when it is hit, and the remains (charcoal, coal crumbs, cinders, rubber lumps, ash, with caps of 40
+  remains bodies, 120 cinders and 90 ash grains).
 - `js/physics/model/`: the game's own bodies, joints and world list: `body.js`, `bodies.js`, `vertices.js`,
   `vector.js`, `bounds.js`, `axes.js` and `common.js` for bodies and their outlines, `constraint.js` for joints,
   `world.js` for the list of what is in the world (`Composite`) and the engine object, `ids.js` for the ids they
@@ -388,6 +389,13 @@ little air until the rubber has burnt away. What burns leaves remains: wood leav
 glowing charcoal embers, coal crumbles into smaller lumps, rubber leaves a black lump, and every fire leaves
 grey ash, which drifts up in the rising heat, flutters down around the fire and fades. The liquid brush paints
 ash too: painted ash stays, and a thick layer slows a fire.
+
+Char is brittle. Wood charred a third of the way through, and charcoal, crumble when something hits them hard
+enough, and the more burnt, the lighter the blow: drop a stone on a campfire, drive through it or fling a log into
+it, and the burnt wood breaks into chunks and a spray of cinders, glowing grit that heaps, keeps the fire going
+and turns to ash after a few seconds (longer in a heap). A burning piece throws sparks as it breaks, and the
+chunks flare in the fresh air. A bomb crumbles char too. Cold charred wood crumbles into chunks and black dust,
+with no glow. Embers too small to keep crumble into cinders as well. Water or sand puts a cinder out for good.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns

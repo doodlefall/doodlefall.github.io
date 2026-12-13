@@ -21,7 +21,7 @@ import { burstSparks, consumeBodies } from '../toys/common.js';
 import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
-    ageAsh, beginRemainsTick, burnOut, crumble, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
+    ageAsh, beginRemainsTick, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
     releaseBurntJoints, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
@@ -37,7 +37,7 @@ import { clearGas, emitGas, smokeFrom } from './gas.js';
 import { gapWithin } from './overlap.js';
 import { physicsRandom } from './random.js';
 import { clearSolids, quenchShock, solidTick, stepSolids, wetBlow } from './solids.js';
-import { clearSparks, spit, stepSparks } from './sparks.js';
+import { clearSparks, sparkBurst, spit, stepSparks } from './sparks.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it           specificHeat: heat it holds by mass (J/g·K, real)
@@ -898,6 +898,13 @@ export function shatter(b, from = null) {
     const meta = b.customMeta;
     if (!alive(b) || meta.shard) return;
     const at = from || b.position;
+    if (charBlow(b) > 0) {
+        // Charred wood and charcoal crumble (burning.js), throwing sparks if they were burning
+        const hot = meta.burning;
+        crumbleChar(b, at);
+        if (hot) sparkBurst(at.x, at.y, CHAR_SPARKS);
+        return;
+    }
     const pieces = fractureBody(b, at, { x: 0, y: 1 });
     pieces.forEach(piece => {
         // Shards fly apart from the break, keeping the pane's own motion
@@ -952,6 +959,7 @@ export function lightFuseOf(b, steps) {
 
 // ---- Collisions (called from physics/collisions.js) ---------------------------------------------
 const RESTING = 0.6; // px a step: slower than this, a thing is lying on something
+const CHAR_SPARKS = 6; // sparks a burning piece of char throws as it crumbles
 
 // How hard two bodies met: the energy of the blow, 1/2 x mass x speed², with the speed they closed in at.
 // The mass is what the two share (all of the moving one's when the other is fixed): a drop of rain or a
@@ -969,8 +977,9 @@ function blowOn(self, other, speed, energy) {
     return 0.5 * other.mass * speed * speed;
 }
 
-// speed: how fast the two closed in on each other along the contact; at: where they touch (or null)
-export function materialImpact(a, b, speed, at) {
+// speed: how fast the two closed in on each other along the contact; at: where they touch (or null); impact: the
+// hit as contacts.js gives it (the speeds the two had going in), when there is one
+export function materialImpact(a, b, speed, at, impact = null) {
     const ma = materialOf(a);
     const mb = materialOf(b);
     if (!ma && !mb) return;
@@ -982,6 +991,17 @@ export function materialImpact(a, b, speed, at) {
             const blow = blowOn(self, other, speed, energy);
             // (most hits are far too light to break even the thinnest piece: rain on a glass roof)
             if (blow > mat.brittle * 0.5 && blow > shatterEnergy(self, mat)) state.pendingShatter.set(self, at);
+        } else if (meta.burnTotal > 0 || meta.material === 'charcoal') {
+            // Char is brittle (burning.js charBlow): a burnt log knocked hard crumbles. (Drops don't knock it: a
+            // grain of sand or a cinder carries next to nothing.)
+            // It takes all of the blow if it was lying still going in (on a pile, under what fell on it): by the
+            // time the hit is reported the blow has pushed it
+            const need = charBlow(self);
+            if (need > 0 && !(other.customMeta && other.customMeta.isFluid)) {
+                const was = impact ? (self === a ? impact.speedA : impact.speedB) : Math.hypot(self.velocity.x, self.velocity.y);
+                const blow = !self.isStatic && !other.isStatic && was <= RESTING ? 0.5 * other.mass * speed * speed : energy;
+                if (blow > need) state.pendingShatter.set(self, at);
+            }
         }
         // A bigger block of TNT takes a harder knock: it is the speed of the knock that counts, so no block
         // goes off just from being dropped
@@ -1019,7 +1039,7 @@ export function blastHits(b, falloff, heat, pt) {
         return;
     }
     if (mat.fuse) lightFuse(b, CHAIN_FUSE);
-    if (falloff > 0.15 && breakable(b.customMeta, mat)) state.pendingShatter.set(b, pt);
+    if (falloff > 0.15 && (breakable(b.customMeta, mat) || charBlow(b) > 0)) state.pendingShatter.set(b, pt);
     if (mat.pops) state.pendingPop.add(b);
     if (heat > 0 && (mat.ignite || mat.melts)) addHeat(b, heat * falloff);
 }

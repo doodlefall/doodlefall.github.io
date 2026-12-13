@@ -173,6 +173,20 @@ export function spit(b, meta) {
     playBurst('pop');
 }
 
+// Burning char that crumbles (materials.js shatter, burning.js crumbleChar) throws a burst of sparks from (x, y): up
+// and out, as from a poked fire
+export function sparkBurst(x, y, count) {
+    const up = upward();
+    const ux = up ? (up.vertical ? 0 : up.up) : 0;
+    const uy = up ? (up.vertical ? up.up : 0) : -1;
+    for (let i = 0; i < count && sparks.length < SPARKS_MOST; i++) {
+        const speed = 1.5 + 3 * physicsRandom();
+        const turn = (physicsRandom() - 0.5) * 2.2;
+        const c = Math.cos(turn), s = Math.sin(turn);
+        make(x, y, (ux * c - uy * s) * speed, (ux * s + uy * c) * speed, SPIT_HEAT, GLOWS);
+    }
+}
+
 // ---- Each tick (materials.js, at the tick's end) -----------------------------------------------------------------
 // The fires throw sparks; sparks fly, cool and land. plume(x, y): how strongly a fire's hot air rises there, 0 to 1
 // (materials.js, heat.js plumeAt); up: heat.js upward()

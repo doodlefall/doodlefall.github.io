@@ -21,6 +21,7 @@ const PER_PICTURE = 4; // layers to a field picture: one in each colour channel
 const LAYERS = GL_LAYERS.length;
 const PICTURES = Math.ceil(LAYERS / PER_PICTURE); // at most 3: texture units 0, 2 and 3 (1 is the glow, 4 the murk)
 const GLOW_LAYERS = GL_LAYERS.map((kind, i) => (LOOKS[kind].glow ? i : -1)).filter(i => i >= 0);
+const GLOW_FIRST = GL_ORDER.find(i => GLOW_LAYERS.includes(i)); // the glow goes under the first glowing layer laid on
 // Picture p's names in the shaders: its field u_field, u_field2, u_field3, whether it has anything (u_second,
 // u_third: the first always has) and its values at a pixel (f, f2, f3 and their differences)
 const SUFFIX = ['', '2', '3'];
@@ -183,7 +184,7 @@ void main() {
     fieldAt(u_field, uv, f, dx, dy);
 ${fetchPictures(picturesOf(GL_ORDER))}
     vec4 c = vec4(0.);
-${GL_ORDER.map(i => (i === GLOW_LAYERS[0] ? `${GLOW_UNDER}\n` : '') + layerLine(i)).join('\n')}
+${GL_ORDER.map(i => (i === GLOW_FIRST ? `${GLOW_UNDER}\n` : '') + layerLine(i)).join('\n')}
     gl_FragColor = c;
 }`;
 

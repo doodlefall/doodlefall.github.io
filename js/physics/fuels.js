@@ -30,7 +30,7 @@ import { blast } from '../toys/bomb.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { acidOnGrain } from './acid.js';
 import { bodyTime, wakeBody } from './body-utils.js';
-import { setMelter } from './burning.js';
+import { leaveAsh, setCinderMaker, setMelter } from './burning.js';
 import { centroidOf } from './fracture.js';
 import { makeFluidDrop } from './fluids.js';
 import { addDrag, addForce } from './forces.js';
@@ -84,6 +84,20 @@ const FUELS = {
         airless: true,
         smothers: 0,
         sparks: true
+    },
+    // Cinders (glowing grit of charcoal: burning.js) are made burning. They glow hot with hardly a flame, a few
+    // seconds each in the open and longer in a heap (what lies under other grit smoulders), then turn to ash; water
+    // or a covering of sand or ash puts one out for good: it is ash then (cinderToAsh), too small to light again.
+    cinder: {
+        ignite: 0.3,
+        cook: 0.1,
+        burnTime: 22, // a cinder of 2.5 px glows about 8 s in the open, a heap's twice that
+        burnHeat: 1.1, // as hot as charcoal
+        spread: 2, // a bed of it keeps its own glow going
+        takes: 1,
+        flames: 0.35, // little flame for its size
+        smothers: 1,
+        sparks: true
     }
 };
 const DROP_AREA = Math.PI * 4.2 * 4.2; // px²: a drop of the brush's size at 14, the size burnTime is given for
@@ -95,7 +109,7 @@ const AIR_EASES = 0.15; // share of the way to its new strength a burning drop g
 const SLOW_BURN = 0.5; // a smouldering drop burns this fast next to an open one (0.5 + 0.5 x strength)
 const SMOULDER_HEAT = 0.6; // and is this share as hot
 const COOK_FADES = 0.5; // share of its cooking a drop below its lighting point forgets a second
-const COOLS = { oil: 0.6, tar: 0.25, powder: 0.6 }; // share of its heat an unlit drop loses to the air a second: tar
+const COOLS = { oil: 0.6, tar: 0.25, powder: 0.6, cinder: 0.8 }; // share of its heat an unlit drop loses to the air a second: tar
 // stays runny a while
 const TOUCH_TAKES = 0.35; // share of the way to the heat of what it touches a drop goes each tick (it is small)
 const LAVA_HEAT = 1.1; // (materials.js)
@@ -216,6 +230,7 @@ let tarNow = 0; // drops of tar in the world (counted each tick, plus those made
 let lumpsNow = 0;
 let powderLit = 0; // grains of powder burning
 let sanded = 0; // drops of oil soaked with sand
+let cindersNow = 0; // cinders in the world (counted each tick, plus those made since)
 
 const kindOf = meta => FUELS[meta.fluidKind];
 
@@ -281,6 +296,8 @@ function touch(a, b, contact) {
             if (kind === 'sand' && dm.fluidKind === 'oil') {
                 dm.wet = 1;
                 if (dm.burning) dm.smother = 1;
+            } else if (kind === 'ash' && dm.fluidKind === 'cinder') {
+                // (embers keep glowing under their own ash: it holds their heat in)
             } else if (dm.burning) dm.smother = (dm.smother || 0) + (above(o, d) ? 1 : 0.5) * (kind === 'sand' ? 1 : 0.5);
         }
         return;
@@ -383,6 +400,7 @@ function step(all, tick, upNow) {
     up = upNow;
     drops.length = 0;
     tarNow = 0;
+    cindersNow = 0;
     lumpsNow = 0;
     sanded = 0;
     for (let i = 0; i < all.length; i++) {
@@ -392,6 +410,7 @@ function step(all, tick, upNow) {
         if (meta.fuel) {
             drops.push(b);
             if (meta.fluidKind === 'tar') tarNow++;
+            else if (meta.fluidKind === 'cinder') cindersNow++;
             else if (meta.fluidKind === 'oil' && meta.wet > WET) sanded++;
         } else if (meta.material === 'rubber') rubber.push(b);
         else if (meta.remains === 'tar') lumpsNow++;
@@ -675,12 +694,21 @@ function burnDrop(b, meta, fuel, i) {
         meta.burnLeft = 0;
         return;
     }
+    if (meta.fluidKind === 'cinder') {
+        cinderToAsh(b);
+        return;
+    }
     if (meta.fluidKind === 'oil') puffAt(b.position.x, b.position.y, 2, 'rgba(41, 37, 36, 0.55)');
     consumeBodies([b], true);
 }
 
 // A fire put out (sand or water): it stays warm, and lights again from a fire beside it
 function putOut(b, meta, color) {
+    if (meta.fluidKind === 'cinder') {
+        puffAt(b.position.x, b.position.y, 1, color);
+        cinderToAsh(b);
+        return;
+    }
     meta.burning = false;
     meta.fireStrength = 0;
     meta.fireSize = 0;
@@ -688,6 +716,38 @@ function putOut(b, meta, color) {
     meta.flare = 0;
     meta.heat = Math.min(meta.heat || 0, 0.25);
     puffAt(b.position.x, b.position.y, 3, color);
+}
+
+// ---- Cinders ------------------------------------------------------------------------------------------------
+const CINDER_CAP = 120; // cinders in the world at most: past it, what would crumble into them leaves ash (burning.js)
+
+// A burning cinder (burning.js, through setCinderMaker): at (x, y), r px, moving at (vx, vy), at least this hot. Not yet
+// in the world: the caller puts it there. null when there are as many as there may be.
+function makeCinder(x, y, r, vx, vy, heat) {
+    if (cindersNow >= CINDER_CAP) return null;
+    cindersNow++;
+    const fuel = FUELS.cinder;
+    const d = makeFluidDrop(x, y, 'cinder', r);
+    const m = d.customMeta;
+    m.derived = true;
+    m.wasConsumed = true;
+    m.burning = true;
+    m.burnTotal = ((fuel.burnTime * d.area) / DROP_AREA) * (0.7 + 0.6 * physicsRandom());
+    m.burnLeft = m.burnTotal;
+    m.fireStrength = 1;
+    m.fireSize = d.area * fuel.flames;
+    m.heat = Math.max(heat || 0, fuel.burnHeat * SMOULDER_HEAT);
+    m.flare = FLARE; // (fresh grit flares in the air it is thrown into)
+    Body.setVelocity(d, { x: vx, y: vy });
+    return d;
+}
+
+// A cinder burnt out or put out: a grain of ash where it was
+function cinderToAsh(b) {
+    b.customMeta.burning = false;
+    b.customMeta.fireSize = 0;
+    consumeBodies([b], true);
+    leaveAsh(b);
 }
 
 // Smoke or steam (what is drawn only: Math.random)
@@ -1105,6 +1165,7 @@ export function initFuels() {
         blast: blastOn
     });
     setMelter(meltRubber);
+    setCinderMaker(makeCinder);
 }
 
 // For the fire lab (dev/firelab.js): how many drops of each fuel burn now

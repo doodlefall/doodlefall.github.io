@@ -33,7 +33,11 @@ export const FLUID_TYPES = {
     // touches); gunpowder pours like sand.
     oil: { label: 'Oil', emoji: '🛢️', color: '#ca8a04', count: 3, radius: 0.3, restitution: 0.05, friction: 0.001, frictionStatic: 0, density: 0.55, frictionAir: 0.01, fuel: true },
     tar: { label: 'Tar', emoji: '🌑', color: '#18181b', count: 2, radius: 0.26, restitution: 0, friction: 0.9, frictionStatic: 1, density: 1.1, frictionAir: 0.02, fuel: true, alwaysAwake: true },
-    powder: { label: 'Gunpowder', emoji: '💥', color: '#3f3f46', count: 4, radius: 0.26, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.2, frictionAir: 0.008, fuel: true }
+    powder: { label: 'Gunpowder', emoji: '💥', color: '#3f3f46', count: 4, radius: 0.26, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.2, frictionAir: 0.008, fuel: true },
+    // Cinders: glowing grit of charcoal that burnt wood crumbles into when it is knocked, and the crumbs too small
+    // to be embers (physics/burning.js). Light (charcoal is), gritty, and it heaps; it glows a while and turns to
+    // ash. A fuel, so it burns by fuels.js's model, hundreds at a time. Not on the brush.
+    cinder: { label: 'Cinders', emoji: '🔥', color: '#ea580c', count: 3, radius: 0.2, restitution: 0.05, friction: 0.65, frictionStatic: 0.85, density: 0.45, frictionAir: 0.02, fuel: true }
 };
 
 // What each kind the brush pours does (the hint under the brush's buttons)

@@ -11,16 +11,21 @@
 //   it burns, rubber leaves a black lump, and everything leaves ash in proportion to what burned: grains that
 //   drift up in the plume, settle in drifts and fade. Budgets keep a big fire fast: so many remains bodies and ash
 //   grains at most; past them, a small ember gives its fuel to one nearby, or is left as ash only.
+// - Char is brittle: charred wood and charcoal knocked hard enough crumble into chunks and glowing cinders (grit
+//   that burns by fuels.js's model, cheap enough for hundreds), the more easily the more charred: poke a fire and it
+//   falls apart. Crumbs too small to be embers are cinders too.
 // Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
 import { playFxNote } from '../audio/audio.js';
 import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { burstSparks } from '../toys/common.js';
+import { burstSparks, consumeBodies } from '../toys/common.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { createStrokeRigidBody } from './factories.js';
 import { makeFluidDrop } from './fluids.js';
 import { addKick } from './forces.js';
-import { BREAK_STYLES, attachRough, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, polyArea, rng } from './fracture.js';
+import {
+    BREAK_STYLES, attachRough, breakDebris, breakPattern, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, piecesOf, polyArea, rng
+} from './fracture.js';
 import { DT, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
@@ -172,8 +177,9 @@ function oweAsh(b, meta, mat, area, last) {
     }
 }
 
-// A grain of ash: on top of b (against gravity), thrown up off it; inside it where b is going
-function spawnAsh(b, inside) {
+// A grain of ash: on top of b (against gravity), thrown up off it; inside it where b is going. out: where it goes
+// (the bodies put in the world at the tick's end)
+function spawnAsh(b, inside, out = fresh) {
     if (ashLast >= ASH_CAP) return;
     ashLast++;
     const g = engine.gravity;
@@ -201,7 +207,12 @@ function spawnAsh(b, inside) {
     const thrown = ASH_THROWN * (0.4 + 0.6 * physicsRandom());
     const side = (physicsRandom() - 0.5) * 0.8;
     Body.setVelocity(grain, { x: b.velocity.x + ux * thrown - uy * side, y: b.velocity.y + uy * thrown + ux * side });
-    fresh.push(grain);
+    out.push(grain);
+}
+
+// A grain of ash where b is (a cinder that has burnt out or been put out: fuels.js)
+export function leaveAsh(b) {
+    spawnAsh(b, true);
 }
 
 const PLUME_EVERY = 3; // ticks between looks at the plume a grain is in (it is kicked each tick by the last look)
@@ -341,10 +352,10 @@ function emberNear(x, y) {
 }
 
 // An ember too small to make, or one there is no room for: its fuel goes to an ember nearby (which burns that
-// much longer), if there is one. Returns the area it took.
+// much longer), if there is one, or it crumbles into cinders. Returns the area it took.
 function giveFuel(b, area) {
     const e = emberNear(b.position.x, b.position.y);
-    if (!e) return 0;
+    if (!e) return b.isStatic ? 0 : gritFrom(b, [b.position], area, null, b.customMeta.heat || 0, fresh, EMBER_CINDERS);
     const m = e.customMeta;
     m.burnLeft = Math.min(m.burnTotal * MERGE_MOST, m.burnLeft + (m.burnTotal * area) / e.area);
     return area;
@@ -418,6 +429,143 @@ export function burnOut(b, mat) {
     else if (mat.leaves === 'tar') kept = (melter && melter(b)) || makeLump(b); // (no room for more tar: a lump)
     else if (mat.leaves === 'lump') kept = makeLump(b);
     oweAsh(b, meta, mat, b.area - kept, true);
+}
+
+// ---- Brittle char, and cinders -------------------------------------------------------------------------------
+// Char is weak and brittle: a knock that a fresh plank shrugs off breaks a burnt one, and charcoal (all char) breaks
+// at a tap. What a hit breaks crumbles: into a few chunks (as charcoal crumbles: in cubes) and glowing grit, cinders,
+// which fly, heap and glow on; a cold piece's crumbs are only black dust and a little ash. The chunks get fresh air
+// in the break and flare (kindled at full strength).
+const CHAR_FROM = 0.3; // wood is brittle once it is charred this far through (as snapUnderLoad)...
+const CHAR_BLOW = 60; // ...when a blow of this energy breaks a piece 12 px thick (glass: 37); charred further, by
+// ((1 - char) / (1 - CHAR_FROM))², less...
+const CHARCOAL_BLOW = 6; // ...down to charcoal's, which is all char
+const CHAR_PANE = 12; // px: the thickness those are for (a thicker piece takes more, up to 4 times: as glass)
+const BROKE_RESTS = 20; // steps a piece just broken off takes no more breaks: its pieces fly apart against each other
+const CHUNK = 260; // px²: it breaks into chunks about this big...
+const CHUNKS_MOST = 5; // ...this many at most...
+const CHUNK_LEAST = 80; // px²: ...and a piece smaller than this crumbles into cinders, as does all of a thing smaller
+// than two of them
+const BREAK_CRUMBS = 0.2; // a break crumbles this share of each chunk (by area) away: the chunks come out smaller
+const GRIT_SHARE = 0.6; // of what crumbles, this share (by area) is cinders; the rest is dust and ash
+const CINDER_R = [1.8, 3]; // px: a cinder's size, at least and at most
+const CINDERS_MOST = 10; // one break makes this many cinders at most...
+const EMBER_CINDERS = 3; // ...and an ember there is no room for this many (a burnt-out pile has many)
+const GRIT_KICK = 1.6; // px a step: cinders fly out from the break at up to this (and up a little)
+
+// Cinders are drops of fuel (fuels.js): it makes them, given here so the two modules don't import each other.
+// (x, y, r, vx, vy, heat) -> a burning cinder not yet in the world, or null when there are as many as there may be
+let cinderMaker = null;
+export function setCinderMaker(fn) {
+    cinderMaker = fn;
+}
+
+// The energy of a blow that breaks b (materials.js materialImpact), or 0 if it isn't charred brittle
+export function charBlow(b) {
+    const meta = b.customMeta;
+    if (!meta || b.isStatic || meta.consumed || meta.terrain || meta.carWheel || meta.carLook || meta.isJellyNode || meta.isHero) return 0;
+    if (meta.brokeAt !== undefined && state.stepCounter - meta.brokeAt < BROKE_RESTS && state.stepCounter >= meta.brokeAt) return 0;
+    let blow;
+    if (meta.material === 'charcoal') blow = CHARCOAL_BLOW;
+    else {
+        const mat = MATERIALS[meta.material];
+        if (!mat || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return 0;
+        const char = 1 - Math.max(0, meta.burnLeft) / meta.burnTotal;
+        if (char < CHAR_FROM) return 0;
+        blow = Math.max(CHARCOAL_BLOW, CHAR_BLOW * ((1 - char) / (1 - CHAR_FROM)) ** 2);
+    }
+    return blow * Math.max(0.5, Math.min(4, thicknessOf(b) / CHAR_PANE));
+}
+
+// Crumbs of b crumble into cinders: by area `area` in all, from around these points (world), flying out from `at` (or
+// as b moves, if null). hot: b's heat; a cold thing's crumbs are ash only (and dust). out: where the bodies go;
+// most: cinders at most. Returns the area of cinders made.
+function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST) {
+    const grit = area * GRIT_SHARE;
+    const n = Math.max(1, Math.min(most, Math.round(grit / (Math.PI * 2.4 * 2.4))));
+    const r = Math.max(CINDER_R[0], Math.min(CINDER_R[1], Math.sqrt(grit / n / Math.PI)));
+    const lit = cinderMaker && hot >= MATERIALS.charcoal.ignite;
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y) || 1;
+    let made = 0;
+    for (let i = 0; i < n; i++) {
+        const spot = spots[i % spots.length];
+        const x = spot.x + (physicsRandom() - 0.5) * r * 2;
+        const y = spot.y + (physicsRandom() - 0.5) * r * 2;
+        let vx = b.velocity.x;
+        let vy = b.velocity.y;
+        if (at) {
+            const dx = x - at.x;
+            const dy = y - at.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const kick = GRIT_KICK * (0.3 + 0.7 * physicsRandom());
+            const lift = GRIT_KICK * 0.4 * physicsRandom(); // (and up, against gravity)
+            vx += (dx / d) * kick - (g.x / gl) * lift;
+            vy += (dy / d) * kick - (g.y / gl) * lift;
+        }
+        const c = lit ? cinderMaker(x, y, r, vx, vy, hot) : null;
+        if (c) {
+            out.push(c);
+            made += c.area;
+        } else if (i % 3 === 0) spawnAsh(b, true, out);
+    }
+    return made;
+}
+
+// b, charred brittle (charBlow), was hit hard enough at `at`: it crumbles into chunks and cinders. They are put in
+// the world now (this runs after the physics step: materials.js processMaterialEvents). Returns the chunks.
+export function crumbleChar(b, at) {
+    const meta = b.customMeta;
+    const mat = MATERIALS[meta.material];
+    const hot = meta.burning ? Math.max(meta.heat || 0, mat.ignite) : meta.heat || 0;
+    const rand = rng(b.id * 3.97 + state.stepCounter);
+    const n = Math.min(CHUNKS_MOST, roomForRemains(), Math.round(b.area / CHUNK));
+    let big = [];
+    let lines = [];
+    let small = [];
+    if (b.area >= CHUNK_LEAST * 2 && n >= 2) {
+        const res = breakPattern(b, at, { x: 0, y: 1 }, rand, n, BREAK_STYLES.charcoal);
+        lines = res.lines;
+        for (const p of res.polys) (polyArea(p) >= CHUNK_LEAST ? big : small).push(p);
+        if (big.length === 1) { // (one chunk is no break: it all crumbles)
+            small.push(big[0]);
+            big = [];
+        }
+    } else small = polysOf(b);
+    // Each chunk crumbles a little at its broken edges
+    let crumbs = small.reduce((a, p) => a + polyArea(p), 0);
+    const spots = small.map(centroidOf);
+    big = big.map(p => {
+        const c = centroidOf(p);
+        crumbs += polyArea(p) * BREAK_CRUMBS;
+        spots.push({ x: (c.x + at.x) / 2, y: (c.y + at.y) / 2 });
+        return scalePoly(p, Math.sqrt(1 - BREAK_CRUMBS), c);
+    });
+    const made = [];
+    const chunks = big.length > 0 ? piecesOf(b, big, lines, rand, BREAK_STYLES.charcoal) : [];
+    const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: hot, strength: 1, core: meta.core };
+    chunks.forEach((p, i) => {
+        attachRough(p, [big[i]], [], BREAK_STYLES.charcoal, rand, true); // (crumbled all round)
+        const pm = p.customMeta;
+        pm.brokeAt = state.stepCounter;
+        pm.shrunk = meta.shrunk;
+        // They fly apart from the break, as they were moving
+        const dx = p.position.x - at.x;
+        const dy = p.position.y - at.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const kick = 0.4 + physicsRandom() * 0.8;
+        Body.setVelocity(p, { x: p.velocity.x + (dx / d) * kick, y: p.velocity.y + (dy / d) * kick });
+        if (meta.burning) kindle(p, burn); // (fresh air in the break: it flares)
+        else pm.burning = false;
+        made.push(p);
+    });
+    if (crumbs > 0) gritFrom(b, spots, crumbs, at, hot, made);
+    consumeBodies([b], true);
+    if (made.length > 0) worldAdd(made);
+    const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
+    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90));
+    playFxNote(hot >= mat.ignite ? 'E3' : 'B3', 0.3, 70);
+    return chunks;
 }
 
 // Coal crumbles in steps as it burns: into smaller glowing pieces, which burn on as it would have. Returns true

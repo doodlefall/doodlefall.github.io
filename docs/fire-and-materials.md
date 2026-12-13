@@ -255,6 +255,18 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   no lump took goes; every drop kind has a name and emoji; the shape tool draws paper down to 4 px; the last flame
   of a fire dies down after a cleared canvas or another level instead of burning on. Left: spent tar lying hot in a
   burning pile still stays until the cap of 120; strokes can't be thinner than 6 px.
+- [x] **Stage 6b: char crumbles** (done 2026-12-13, `burning.js` charBlow and crumbleChar, cinders in `fuels.js`):
+  charred wood (a third burnt through and more) and charcoal break when hit, by a blow of 60 energy for a 12 px
+  piece charred a third through, falling with the square of what is left unburnt to charcoal's 6; it judges the
+  blow by how fast the piece was moving going into the hit, so one lying on a pile takes all of what lands on it.
+  A break gives up to 5 chunks (cubes, as charcoal breaks), each crumbling a fifth of itself away, and the crumbs
+  become cinders: a new drop of fuel (made burning, about 7 s in the open, more in a heap, then a grain of ash;
+  water or sand makes one ash at once), drawn as glowing grit (the fourth layer of the third picture on the
+  graphics card). Burning pieces throw a burst of sparks; chunks are kindled at full strength (they flare). Blasts
+  crumble char too. Embers too small to make, with none nearby to take their fuel, are cinders now instead of ash.
+  Next ideas, from the plan of 2026-12-13: embers that crumble further as they burn, corners that burn first and
+  drop chips, breaks along the drawn char cracks, quenching that cracks hot coal, paper that breaks into
+  burning flakes, and ghost logs of ash that fall apart at a touch.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
   Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune
