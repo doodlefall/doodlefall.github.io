@@ -21,7 +21,7 @@ import { burstSparks, consumeBodies } from '../toys/common.js';
 import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
-    ageAsh, beginRemainsTick, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
+    ageAsh, beginRemainsTick, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
     releaseBurntJoints, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
@@ -1842,6 +1842,7 @@ export function stepMaterials() {
             // What the fire does to it: it shrinks, coal crumbles, charred wood under a load snaps
             const slot = slotOf(b);
             if (crumble(b, meta, mat)) return;
+            if (meta.ashRide > 0 && meta.material === 'paper') liftScrap(b, meta, plumeHere, tickNow);
             if (mat.spits) spit(b, meta);
             if (slot !== undefined && loadAt[slot] > 0 && snapUnderLoad(b, meta, mat, loadAt[slot], { x: loadXAt[slot], y: loadYAt[slot] }, takeAway)) return;
             shrinkBurning(b, meta, mat, tickNow, takeAway);

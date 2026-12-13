@@ -280,8 +280,11 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   doused while 0.6 hot or more cracks as it goes out, the outside shrinking round the hot inside: coal into 2-4
   pieces (fractureBody), an ember into chunks and ash (crumbleChar), kicked apart gently, soaked as it was. Not
   charred wood: in the douse scene its small wet pieces dried and lit again, so the fire was harder to put out.
-  Next ideas, from the plan of 2026-12-13: paper that breaks into
-  burning flakes, and ghost logs of ash that fall apart at a touch.
+  Paper tears into burning scraps (done 2026-12-13, `burning.js` tearPaper, liftScrap): a sheet of 250 px² or more
+  (not a stroke: that is a fuse) tears into about 3 scraps at half its burn, thrown up a little, with air drag 0.05;
+  for 4 s each rides the plume (the ash's rideAir) with up to 3 times its weight, so over a campfire they rise about
+  40 px as they burn away.
+  Next idea, from the plan of 2026-12-13: ghost logs of ash that fall apart at a touch.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
   Ice, Volcano Run, Cut the Rope). Each must still be solvable: `levelcheck.js` before and after, then re-tune

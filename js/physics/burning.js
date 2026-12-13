@@ -297,6 +297,13 @@ export function ageAsh(b, meta, plume, tick) {
             return;
         }
     }
+    rideAir(b, meta, plume, tick, ASH_LIFT, ASH_RIDE);
+}
+
+// Something light rides the plume while meta.ashRide (seconds) lasts: pushed up by up to `most` times its weight,
+// less as the ride runs out (over its last `full` seconds), out from the plume's middle and at random; after it, falling, it flutters. Ash
+// (ageAsh) and burning scraps of paper (liftScrap)
+function rideAir(b, meta, plume, tick, most, full) {
     const g = engine.gravity;
     const gl = Math.hypot(g.x, g.y);
     if (!(gl > 0)) return;
@@ -311,7 +318,7 @@ export function ageAsh(b, meta, plume, tick) {
     let lift = 0;
     let side = 0;
     if (up > 0) {
-        lift = ASH_LIFT * up * Math.min(1, ride / ASH_RIDE);
+        lift = most * up * Math.min(1, ride / full);
         // Out, away from the plume's middle (either way right above it), and at random
         const away = meta.lean > 0 ? -1 : meta.lean < 0 ? 1 : b.id % 2 ? 1 : -1;
         side = ASH_SPREAD * (1 - up) * away + (physicsRandom() - 0.5) * 2 * ASH_FLUTTER;
@@ -666,8 +673,50 @@ function crumbleEmber(b, meta) {
 
 // Coal crumbles in steps as it burns: into smaller glowing pieces, which burn on as it would have. Returns true
 // when b broke (it is out of the world then).
+// ---- Paper falls apart as it burns ----------------------------------------------------------------------------
+// A burning sheet curls and splits: the char is too weak to hold it, so halfway through its burn a sheet tears into
+// a few burning scraps, which the hot air takes up a little, fluttering (more air drag) as they burn away. A stroke
+// of paper is a fuse and stays whole.
+const PAPER_TEARS_AT = 0.5; // share of its burn left when a sheet tears
+const PAPER_TEAR_AREA = 250; // px²: a smaller scrap burns away whole
+const PAPER_SCRAPS = 3; // pieces, about
+const PAPER_LIFT = 1.2; // px a step the scraps are thrown up, at most
+const PAPER_DRAG = 0.05; // a scrap's air drag (a sheet's is 0.01): it flutters
+const PAPER_RIDE = 4; // seconds a scrap rides the hot air (ash's ASH_RIDE is 7)...
+const PAPER_FLOATS = 3; // ...pushed up by up to this many times its weight in a full plume: it rises over the fire
+
+// A burning scrap of paper rides the plume (materials.js, each tick, for each burning scrap)
+export function liftScrap(b, meta, plume, tick) {
+    if (meta.ashRide > 0) rideAir(b, meta, plume, tick, PAPER_FLOATS, PAPER_RIDE);
+}
+
+function tearPaper(b, meta) {
+    if (b.isStatic || meta.isStroke || meta.crumbled || b.area < PAPER_TEAR_AREA || !(meta.burnTotal > 0)) return false;
+    if (meta.burnLeft > PAPER_TEARS_AT * meta.burnTotal) return false;
+    meta.crumbled = 1;
+    if (roomForRemains() < PAPER_SCRAPS) return false;
+    const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: 1, core: meta.core };
+    const pieces = fractureBody(b, b.position, { x: 0, y: 1 }, { quiet: true, count: PAPER_SCRAPS });
+    if (pieces.length === 0) return false;
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y) || 1;
+    pieces.forEach(p => {
+        const pm = p.customMeta;
+        pm.crumbled = 1;
+        pm.shrunk = meta.shrunk;
+        p.frictionAir = PAPER_DRAG;
+        pm.ashRide = PAPER_RIDE;
+        const lift = PAPER_LIFT * (0.3 + 0.7 * physicsRandom());
+        const side = (physicsRandom() - 0.5) * PAPER_LIFT;
+        Body.setVelocity(p, { x: p.velocity.x - (g.x / gl) * lift + (g.y / gl) * side, y: p.velocity.y - (g.y / gl) * lift - (g.x / gl) * side });
+        kindle(p, burn); // (the tear lets the air in: it flares)
+    });
+    return true;
+}
+
 export function crumble(b, meta, mat) {
     if (meta.material === 'charcoal') return crumbleEmber(b, meta);
+    if (meta.material === 'paper') return tearPaper(b, meta);
     if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA) return false;
     const step = meta.crumbled || 0;
     if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;
