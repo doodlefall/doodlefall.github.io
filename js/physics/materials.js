@@ -893,11 +893,37 @@ export function popBalloon(b) {
 // Glass cracks out from where it was hit into shards, ice into chunks (physics/fracture.js); pieces too
 // small to break again are shards, and shards of glass pop balloons
 const SHARD_SIZE = 24;
+const QUENCH_CRACKS = 0.6; // heat above which a fire doused all at once cracks coal or char (about 600 °C)
+const QUENCH_LEAST = 160; // px²: a smaller piece cools through at once and does not crack (two chunks of 80)
+const QUENCH_KICK = 0.6; // how hard the pieces jump apart (a crack lets go of the stress)
 
 export function shatter(b, from = null) {
     const meta = b.customMeta;
     if (!alive(b) || meta.shard) return;
     const at = from || b.position;
+    if (meta.quenched) {
+        // Doused red hot (touchWater): it cracks apart with a hiss, gently, into pieces that stay warm
+        meta.quenched = false;
+        steam(at.x, at.y, 6);
+        const wet = meta.wet || 0; // (the pieces are as soaked as it was: they don't light again at once)
+        if (charBlow(b) > 0) {
+            crumbleChar(b, at, { count: Math.max(2, Math.round(b.area / 260)), kick: QUENCH_KICK }).forEach(p => {
+                p.customMeta.wet = wet;
+            });
+        } else {
+            const heat = meta.heat || 0;
+            fractureBody(b, at, { x: 0, y: 1 }, { count: Math.max(2, Math.min(4, Math.round(b.area / 400))) }).forEach(p => {
+                p.customMeta.wet = wet;
+                const dx = p.position.x - b.position.x;
+                const dy = p.position.y - b.position.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const kick = QUENCH_KICK * (0.6 + physicsRandom() * 0.8);
+                p.customMeta.heat = heat;
+                Body.setVelocity(p, { x: p.velocity.x + (dx / d) * kick, y: p.velocity.y + (dy / d) * kick });
+            });
+        }
+        return;
+    }
     if (charBlow(b) > 0) {
         // Charred wood and charcoal crumble (burning.js), throwing sparks if they were burning
         const hot = meta.burning;
@@ -1191,7 +1217,17 @@ function touchWater(b, meta, mat, water) {
         meta.wet = (meta.wet || 0) + 1 / dropsToDouse(b);
         steam(water.position.x, water.position.y, 2);
         consumeBodies([water], false);
-        if (meta.wet >= 1) extinguish(b, mat);
+        if (meta.wet >= 1) {
+            // Doused glowing hot all at once, coal and embers crack: the outside shrinks round the hot inside. (Not
+            // charred wood: its wood holds it together, and small wet pieces would only dry and light again.)
+            const cracks = (meta.heat || 0) >= QUENCH_CRACKS && !b.isStatic && b.area >= QUENCH_LEAST &&
+                (meta.material === 'coal' || (meta.material === 'charcoal' && charBlow(b) > 0));
+            extinguish(b, mat);
+            if (cracks) {
+                meta.quenched = true;
+                state.pendingShatter.set(b, { x: water.position.x, y: water.position.y });
+            }
+        }
         return;
     }
     if (meta.fuse > 0 && mat.fuse) {

@@ -400,7 +400,8 @@ Glowing embers crumble as they burn down, twice, into smaller embers and cinders
 a fire settles into a bed of glowing grit; an ember that falls 300 px or so breaks where it lands. A burning block
 loses its top corner first, as fire takes a corner from two sides: the corner cracks off as cinders and the block
 is left with a rough, rounded edge. Charred wood breaks along its char cracks: into blocks along the grain and
-across it, staggered like brickwork, where charcoal crumbles into lumps.
+across it, staggered like brickwork, where charcoal crumbles into lumps. Water thrown on red-hot coal or embers
+cracks them with a hiss: the pieces jump apart and stay soaked.
 
 Oil and gunpowder are on the liquid brush. Oil floats and is slippery; a fire runs across a slick and burns on the
 water. Water landing on burning oil spits it up, and sand soaks in and smothers it. Gunpowder pours like sand and burns

@@ -276,7 +276,11 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   Breaks follow the char cracks (done 2026-12-13, `fracture.js` checks, style `char`): charred wood breaks into
   blocks, cut along the grain into up to 3 bands and across each band at staggered checks, a little askew, as
   `render/char.js` draws its alligator char; a pattern that makes more chunks than asked crumbles the smallest.
-  Next ideas, from the plan of 2026-12-13: quenching that cracks hot coal, paper that breaks into
+  Quench cracking (done 2026-12-13, `materials.js` touchWater and shatter): a coal or ember of 160 px² or more
+  doused while 0.6 hot or more cracks as it goes out, the outside shrinking round the hot inside: coal into 2-4
+  pieces (fractureBody), an ember into chunks and ash (crumbleChar), kicked apart gently, soaked as it was. Not
+  charred wood: in the douse scene its small wet pieces dried and lit again, so the fire was harder to put out.
+  Next ideas, from the plan of 2026-12-13: paper that breaks into
   burning flakes, and ghost logs of ash that fall apart at a touch.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,
   Slow Burn, Furnace, Fire Escape, Bucket Brigade, Hot Plate, Powder Keg, Quench, Short Fuse, Cool It, Thin
