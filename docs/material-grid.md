@@ -497,6 +497,25 @@ materials need (melting, eaten, wet) with their own rows. holelab, the levels an
 - fire-and-materials.md has a "Rules as data" section with both tables, and its notes point to the cell model.
 - holelab, the levels and firelab: `[]`.
 
+### Stage 5: plan (2026-12-13)
+
+The rest of the materials move onto cells, one part at a time. Each part: its rows in cell-rules.js (new states as
+needed), its contact rows, checks at 4, 8 and 16 px, holelab and firelab (fire and material scenes may change, for
+the better; motion-only scenes must stay `[]`), its numbers here, a commit. Pushed only when asked.
+
+- **5a: TNT and metal.** TNT lights its fuse when any cell is past its lighting point (meta.hottest), not the mean,
+  so lava on one end sets it off. Metal already glows cell by cell (stage 1). Check that and record it.
+- **5b: wet per cell.** Water wets and cools the cells where it lands (addHeatAt-style, a `wet` array per cell).
+  Wet cells don't light or burn, and dry by heat, surface first. A quench then makes real heat steps, so stage 3's
+  `stress` cracks follow them. Paper's wet strength becomes per cell.
+- **5c: ice.** Ice leaves the WHOLE set. A cell past melting melts, leaves water drops from its place, and is gone, so
+  ice melts where the heat is and the shape follows (reshapeFromCells, without embers).
+- **5d: acid.** Acid eats the cells it lands on (`eaten` per cell, gone at 1, slag from them). It replaces melt, pits
+  and the etch-shape bins for bodies with cells; small bodies keep the current etching.
+- **5e: glass and rubber.** Glass leaves the WHOLE set: cells soften past its soft point and drip molten glass past
+  its melting point. Rubber softens per cell, and its burning cells drip tar.
+- **5f: black-hole heat** goes into the cells nearest the hole, and balloons stay whole.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
