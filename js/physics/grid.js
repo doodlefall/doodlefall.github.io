@@ -10,7 +10,8 @@
 // a point goes through addHeatAt, which keeps the mean in step. meta.hottest is its hottest cell (what lights first).
 //
 // So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3), wet (stage 5b), ice melting
-// (stage 5c) and acid (stage 5d) are per cell (physics/cell-rules.js has the rules for things that char).
+// (stage 5c), acid (stage 5d) and glass melting (stage 5e) are per cell (physics/cell-rules.js has the rules for
+// things that char).
 
 import { cellRulesOf } from './cell-rules.js';
 
@@ -27,7 +28,8 @@ const EVEN = 0.004; // a grid whose cells all lie within this of each other is u
 // px: heat put in at a point goes into the cells within this of it (at least the one it is in), whatever their size,
 // so a thing heats and lights the same with small cells or big
 const SPOT = 12;
-const WHOLE = new Set(['glass', 'balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a; ice melts by cells, 5c)
+const WHOLE = new Set(['balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a; ice melts by cells, 5c;
+// glass softens and melts by them, 5e)
 const SMALLEST = 8 * SPOT * SPOT; // px²: smaller things hold no cells (about 34x34)
 
 // For the lab: how often each costly thing happens (builds, points read, heat put in at a point, cells stepped)
@@ -760,6 +762,7 @@ export function meltCells(b, meltsAt, latent) {
                 fuel[c] = 0;
                 state[c] = GONE;
                 g.gone++;
+                (g.eaten || (g.eaten = new Uint8Array(g.cols * g.rows)))[c] = 1; // (melted: no embers or ash)
                 melted.push(c);
             }
         }
@@ -771,6 +774,63 @@ export function meltCells(b, meltsAt, latent) {
     b.customMeta.heat = g.mean;
     b.customMeta.hottest = hot;
     return melted;
+}
+
+// Glass (stage 5e): its cells open to the air and past meltsAt melt inward at px a second, at full speed `full`
+// above it, so a thing melts from its surface in, as fast at any cell size; what melts through is gone (marked as
+// eaten: no embers or ash). Returns how many cells went (0 if b holds no cells).
+export function meltSurface(b, meltsAt, full, px, dt) {
+    const g = b._grid;
+    if (!g) return 0;
+    const { heat, fuel, state, idx, n } = g;
+    const was = g.gone;
+    const step = (px * dt) / g.cell;
+    const open0 = [];
+    for (let q = 0; q < n; q++) {
+        const c = idx[q];
+        if (state[c] !== GONE && heat[c] > meltsAt && open(g, c)) open0.push(c);
+    }
+    const { cols, rows, cell, x0, y0, mask, box } = g;
+    for (const c of open0) {
+        if (!g.burnt) g.burnt = true; // (its cells' fuel and state now matter: kept, and saved for Rewind)
+        // (a cell at the edge holds only as much of it as it covers: an 8 px pane in 16 px cells melts through in the
+        // time 8 px takes, the way it is open)
+        let ext = 1;
+        if (box) {
+            const i = c % cols;
+            const j = (c - i) / cols;
+            const gap = o => !mask[o] || state[o] === GONE;
+            const ex = i === 0 || i === cols - 1 || gap(c - 1) || gap(c + 1);
+            const ey = j === 0 || j === rows - 1 || gap(c - cols) || gap(c + cols);
+            const lx = x0 + i * cell, ly = y0 + j * cell;
+            if (ex) ext = Math.min(ext, (Math.min(lx + cell, box[2]) - Math.max(lx, box[0])) / cell);
+            if (ey) ext = Math.min(ext, (Math.min(ly + cell, box[3]) - Math.max(ly, box[1])) / cell);
+            ext = Math.max(0.1, ext);
+        }
+        fuel[c] -= (step / ext) * Math.min(1, (heat[c] - meltsAt) / full);
+        if (fuel[c] <= 0) {
+            fuel[c] = 0;
+            state[c] = GONE;
+            g.gone++;
+            (g.eaten || (g.eaten = new Uint8Array(g.cols * g.rows)))[c] = 1;
+        }
+    }
+    return g.gone - was;
+}
+
+// The mean heat of b's cells open to the air (its surface: what touches things): its own heat if it holds no cells
+export function surfaceHeat(b) {
+    const g = b._grid;
+    if (!g) return b.customMeta.heat || 0;
+    let sum = 0, k = 0;
+    for (let q = 0; q < g.n; q++) {
+        const c = g.idx[q];
+        if (g.state[c] !== GONE && open(g, c)) {
+            sum += g.heat[c];
+            k++;
+        }
+    }
+    return k > 0 ? sum / k : g.mean;
 }
 
 // share of the whole of b melted (ice under lava or acid) or eaten (acid, stage 5d) at (x, y): out of the cells

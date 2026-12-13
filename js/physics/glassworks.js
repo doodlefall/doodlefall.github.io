@@ -9,6 +9,8 @@
 //   into the lava. Hotter than its melting point (0.85) it melts from its surface in, about a px a second from each
 //   side from 1,000 °C (fixed glass keeps its shape: things rest on it), so a thin pane is gone in seconds and a thick block takes several times as long. It shrinks as it
 //   goes and gives off drops by the area it lost; when little is left of it, it goes and leaves its last drops.
+//   Glass that holds cells (material grid stage 5e) is soft by its surface and melts only where its cells are hot,
+//   from the outside in, and is remade from the cells left (meltByCells).
 // - Molten glass glows orange-yellow, is thick (it drags and doesn't bounce) and is lighter than lava, so it
 //   floats on a pool of it. Each drop has a heat: lava keeps it molten, drops lying together share their heat and keep
 //   each other hot (a layer on a lava pool stays molten, a puddle on stone for about 20 s); on its own, or on
@@ -27,12 +29,13 @@ import { Bodies, Body, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { bodyTime } from './body-utils.js';
-import { scaleBody } from './burning.js';
+import { eatenDue, reshapeFromCells, scaleBody } from './burning.js';
 import { makeFluidDrop } from './fluids.js';
 import { BREAK_STYLES, attachRough, centroidOf, polyArea } from './fracture.js';
 import { emitGas } from './gas.js';
 import { DT, thicknessOf } from './heat.js';
-import { MATERIALS, applyMaterial, steam } from './materials.js';
+import { MATERIALS, applyMaterial, steam, takeAway } from './materials.js';
+import { meltSpots, meltSurface, surfaceHeat } from './grid.js';
 import { physicsRandom } from './random.js';
 
 export const MOLTEN_GLASS = 'moltenGlass';
@@ -339,8 +342,13 @@ function hull(points) {
 export function meltGlass(b, meta, mat) {
     // Fixed glass (a wall, the ground: other things rest on it) and a car's parts keep their shape, and their bounce
     if (b.isStatic || meta.terrain || meta.carWheel || meta.carLook) return;
-    const heat = meta.heat || 0;
+    // (one that holds cells is soft by its surface, what touches things, and melts by its cells: stage 5e)
+    const heat = b._grid ? surfaceHeat(b) : meta.heat || 0;
     soften(b, meta, mat, heat >= mat.softens || (!!meta.soft && heat >= mat.softens - SOFT_EASES));
+    if (b._grid) {
+        if (roomForDrops()) meltByCells(b, meta, mat);
+        return;
+    }
     if (heat < mat.meltsAt || !roomForDrops()) return;
     // It melts inward from its surface: a share of its width by how thick it was (heat.js keeps that)
     const speed = Math.min(1, (heat - mat.meltsAt) / MELT_FULL);
@@ -361,6 +369,37 @@ export function meltGlass(b, meta, mat) {
         meta.meltDue -= 1;
         giveOff(b, heat);
     }
+}
+
+// Glass that holds cells melts from its surface in, where it is hot (grid.js meltSurface), as fast as a whole body
+// does at that heat. Once 150 px² of it is gone it is made again from the cells left (burning.js reshapeFromCells),
+// and drops of molten glass come from where the cells were, a drop for each DROP_AREA of them.
+function meltByCells(b, meta, mat) {
+    const g = b._grid;
+    meltSurface(b, mat.meltsAt, MELT_FULL, MELT_SPEED * bodyTime(b), DT);
+    if (!eatenDue(b)) return;
+    if (g.gone >= g.n) {
+        meltAway(b, meta);
+        return;
+    }
+    const heat = Math.max(meta.hottest || 0, mat.meltsAt);
+    const due = (meta.meltDue || 0) + (g.gone * g.cell * g.cell) / DROP_AREA;
+    const spots = meltSpots(b, DROP_R, DROP_AREA);
+    const vel = { x: b.velocity.x, y: b.velocity.y };
+    const pieces = reshapeFromCells(b, meta, mat, takeAway);
+    if (!pieces) return;
+    for (const p of pieces) p.customMeta.meltDue = 0;
+    // (the drops spread over where the cells were; with more spots than drops, every so many)
+    let count = Math.floor(due);
+    const keep = due - count;
+    const every = spots.length / Math.max(1, count);
+    for (let k = 0; k < count && spots.length > 0 && roomForDrops(); k++) {
+        const at = spots[Math.min(spots.length - 1, Math.floor(k * every + physicsRandom() * every))];
+        const drop = moltenDrop(at.x, at.y, DROP_R, Math.max(heat, SETS + JOINS));
+        Body.setVelocity(drop, vel);
+        worldAdd(drop);
+    }
+    if (pieces.length > 0) pieces.reduce((a, p) => (p.area > a.area ? p : a)).customMeta.meltDue = keep;
 }
 
 // Soft glass doesn't bounce and grips; hard again, it is as its material is

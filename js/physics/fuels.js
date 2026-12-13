@@ -34,6 +34,7 @@ import { leaveAsh, setCinderMaker, setMelter } from './burning.js';
 import { centroidOf } from './fracture.js';
 import { makeFluidDrop } from './fluids.js';
 import { addDrag, addForce } from './forces.js';
+import { surfaceHeat } from './grid.js';
 import { DT, boxGap, lastFireCells, upward } from './heat.js';
 import { MATERIALS, flameOn, heatBody, setFuelHooks } from './materials.js';
 import { bandHitsAny } from './queries.js';
@@ -1034,7 +1035,7 @@ function makeLump(list) {
 // From SOFT_FROM to SOFT_TO it loses its bounce and grips more; cooling, it gets them back (what the body had:
 // a material's, or what the Select tool gave it)
 function soften(b, meta) {
-    const heat = meta.heat || 0;
+    const heat = surfaceHeat(b); // (one that holds cells: by its surface, what touches things: stage 5e)
     const soft = Math.max(0, Math.min(1, (heat - SOFT_FROM) / (SOFT_TO - SOFT_FROM)));
     const was = meta.soft || 0;
     if (Math.abs(soft - was) < SOFT_STEP && !(soft === 0 && was > 0) && !(soft === 1 && was < 1)) return;

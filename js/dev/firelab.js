@@ -697,6 +697,17 @@ export const SCENES = {
             return { events: [{ at: 0, what: 'the block falls into the pool', run() {} }], watch: { block } };
         }
     },
+    'glass-end': {
+        about: 'a glass block (160x40) on the floor, 30 lava drops let fall on its left end at 1 s: that end softens and '
+            + 'melts into molten glass, the rest stays (material grid stage 5e)',
+        build() {
+            const block = box(500, FLOOR - 20.5, 160, 40, 'glass');
+            return {
+                events: [{ at: 1, what: '30 lava drops let go 20 px above its left end', run: () => drops(424, FLOOR - 70, 30, 'lava', 6) }],
+                watch: { block }
+            };
+        }
+    },
     'molten-stone': {
         about: 'a fixed stone slab (400x24) on the floor; 120 drops of molten glass poured onto it from 1 s to 3 s: they set into beads',
         build(rand) {

@@ -1294,8 +1294,8 @@ function touchWater(b, meta, mat, water) {
     const grid = gridable(b);
     const here = grid ? heatAtPoint(b, water.position.x, water.position.y) : heat;
     if (mat.shock && heat >= mat.shock) quenchShock(b, meta, water); // (hot stone cracks: solids.js)
-    if (mat.brittle && heat >= 0.7) {
-        state.pendingShatter.set(b, water.position); // hot glass cracks when water hits it
+    if (mat.brittle && here >= 0.7) {
+        state.pendingShatter.set(b, water.position); // hot glass cracks when water hits it (where it hits: stage 5e)
     } else if (here > BOILS) {
         // A big hot thing takes more water to cool than a small one. The crust of a lava pool has the
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.

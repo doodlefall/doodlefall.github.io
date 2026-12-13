@@ -605,6 +605,23 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   `gas-pop` (a little less hydrogen: the flash is the same) and the six `etch-*` scenes (one bite a pass: hydrogen
   up in some, down in others). holelab and the levels unchanged. Fire baseline retaken.
 
+### Stage 5e, part 1: glass by its cells, rubber soft by its surface (2026-12-13)
+
+- Glass left the WHOLE set (only balloons are in it now). A glass body that holds cells is soft by the heat of its
+  cells open to the air (`surfaceHeat`: what touches things), and melts from those cells in, where they are past its
+  melting point, at the speed the whole-body model used per side (1.2 px a second at 1,000 °C, `meltSurface`). A cell
+  at its edge melts by as much glass as it covers, so an 8 px pane in 16 px cells takes the time 8 px takes. Once
+  150 px² is gone the body is remade from its cells and molten drops come from where they were, a drop for each 55
+  px². Hot glass cracks in water by the heat where the drop lands. Glass too small for cells melts as before.
+- Glass melts much more slowly than before: only its hot side melts, and glass carries heat in slowly. A 160x8 pane
+  dropped into the lava pool goes in 20–30 s (was 4 s), a 60x60 block has two thirds left after 60 s (was gone in
+  12 s). New firelab scene `glass-end` (30 lava drops on one end of a 160x40 block): that end melts, a quarter of the
+  block in 40 s; the whole block was gone in 20 s before.
+- Rubber is soft by its surface heat too (fuels.js soften), so a tyre over a fire loses its bounce before its middle
+  is warm. Rubber still burns as a whole body (it lets its cells go when it catches): tar from its burning cells
+  needs it to burn in cells first, part 2.
+- Changed: firelab `pane-lava`, `block-lava`; holelab and the levels unchanged. Fire baseline retaken.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
