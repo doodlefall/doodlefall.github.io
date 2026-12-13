@@ -438,6 +438,30 @@ posts, a 60x60 stone on it, a fire under it).
 Against stage 2: 46 of the firelab scenes are the same. The rest have wood that now breaks in cells (more cinders in
 campfire and shelf) or are run-to-run noise. holelab and the levels are unchanged.
 
+### Stage 4: plan (2026-12-13)
+
+Stage 4 moves reactions into data, a piece at a time. Each part must leave holelab and firelab exactly as they were
+(`[]`), so the move itself changes nothing. Changes to what happens come after, as rules.
+
+- **4a: contact rules.** The if-chain in `touchPair` becomes a table, `CONTACT_RULES` in materials.js: one row per
+  pair of kinds that do something when they touch, with the function that does it. A kind is a drop's kind (lava,
+  water, acid, sand, ash, moltenGlass, ...), `solid` for a body of a material, or `thing` for one without. Drops of
+  fuel keep their own rules in fuels.js. Two drops with no row go to glassFluids, as before.
+- **4b: simple rules as data.** Rows whose effect is only a change to a field get no function, just
+  `{ field, add | set | max }`: ash smothering, sand covering, water wetting. The functions stay for what isn't simple:
+  heat flow, quenching, lava's heat, fire.
+- **4c: cell rules.** Each material's per-cell behaviour becomes rows of when/does over cell fields: wood chars and
+  burns, charcoal glows to ash, and later stage 5's ice, glass, acid and wet. The burn code in grid.js reads its rates
+  from those rows.
+- **4d: delete** what the rows replace, and document the table in fire-and-materials.md.
+
+### Stage 4a: contact rules (2026-12-13)
+
+Built as planned. `touchPair` looks up the pair's kinds in a map made from `CONTACT_RULES` on first use, both ways
+round, and calls the row's function with the two in the order the row names them. A drop never carries a material,
+so a body's kind is its drop kind, else `solid` or `thing`. Every case of the old chain maps to the same call.
+holelab, the levels and firelab: `[]`.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:

@@ -1558,52 +1558,75 @@ function touchSand(grain, meta) {
 }
 
 // Two things touching in a tick of stepMaterials: heat passes, lava and water work on what they lie on
+// ---- Contact rules (material grid, stage 4) ----------------------------------------------------------------------
+// What happens where two things touch, by what each is: a drop's kind (lava, water, acid, sand, ash, moltenGlass,
+// ...), 'solid' for a body of a material, 'thing' for one without. One rule a pair of kinds, either way round: rule(x,
+// y) gets the two in the order the rule names them. Drops of fuel (oil, tar, gunpowder, cinders) have their own
+// rules in fuels.js. Two drops with no rule here go to glassFluids (molten glass, and sand in lava).
+const CONTACT_RULES = [
+    ['lava', 'lava', (x, y) => {
+        // Drops of lava keep each other hot, and are one body of lava (coolLava)
+        x.customMeta.near = (x.customMeta.near || 0) + 1;
+        y.customMeta.near = (y.customMeta.near || 0) + 1;
+        joinLava(x, y);
+    }],
+    ['lava', 'water', quench],
+    ['lava', 'acid', acidQuench],
+    ['lava', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
+    ['moltenGlass', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop, moltenTouches(drop, body), MOLTEN_TAKES)],
+    ['water', 'solid', (drop, body) => touchWater(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
+    ['sand', 'solid', (drop, body) => touchSand(drop, body.customMeta)],
+    ['ash', 'solid', (drop, body) => {
+        body.customMeta.smother = (body.customMeta.smother || 0) + ASH_SMOTHERS;
+    }],
+    ['solid', 'solid', touchSolids],
+    ['solid', 'thing', touchSolids]
+];
+let contactRule = null; // "kindA|kindB" -> (a, b) => ..., both ways round (made on first use)
+
+function contactKind(meta) {
+    return meta.fluidKind || (meta.material ? 'solid' : 'thing');
+}
+
+function contactRules() {
+    contactRule = new Map();
+    for (const [x, y, rule] of CONTACT_RULES) {
+        contactRule.set(x + '|' + y, rule);
+        if (x !== y) contactRule.set(y + '|' + x, (a, b) => rule(b, a));
+    }
+    return contactRule;
+}
+
 function touchPair(a, b, contact) {
     if (contact.sensor) return;
     touching = contact;
     const ma = a.customMeta;
     const mb = b.customMeta;
     if (!ma || !mb || ma.consumed || mb.consumed) return;
-    const matA = ma.material ? MATERIALS[ma.material] : null;
-    const matB = mb.material ? MATERIALS[mb.material] : null;
-    const fa = ma.fluidKind;
-    const fb = mb.fluidKind;
     if (fuel && (ma.fuel || mb.fuel)) {
         fuel.touch(a, b, contact); // a drop of oil, tar or gunpowder (fuels.js)
         return;
     }
-    if (!matA && !matB) {
-        if (fa === 'lava' && fb === 'lava') {
-            // Drops of lava keep each other hot, and are one body of lava (coolLava)
-            ma.near = (ma.near || 0) + 1;
-            mb.near = (mb.near || 0) + 1;
-            joinLava(a, b);
-        } else if (fa === 'lava' && fb === 'water') quench(a, b);
-        else if (fa === 'water' && fb === 'lava') quench(b, a);
-        else if (fa === 'lava' && fb === 'acid') acidQuench(a, b);
-        else if (fa === 'acid' && fb === 'lava') acidQuench(b, a);
-        else if (fa || fb) glassFluids(a, b, fa, fb); // molten glass, and sand in lava
-        return;
-    }
-    if (fa === 'lava' && matB) touchLava(b, mb, matB, a);
-    else if (fb === 'lava' && matA) touchLava(a, ma, matA, b);
-    else if (fa === 'moltenGlass' && matB) touchLava(b, mb, matB, a, moltenTouches(a, b), MOLTEN_TAKES);
-    else if (fb === 'moltenGlass' && matA) touchLava(a, ma, matA, b, moltenTouches(b, a), MOLTEN_TAKES);
-    else if (fa === 'water' && matB) touchWater(b, mb, matB, a);
-    else if (fb === 'water' && matA) touchWater(a, ma, matA, b);
-    else if (fa === 'sand' && matB) touchSand(a, mb);
-    else if (fb === 'sand' && matA) touchSand(b, ma);
-    else if (fa === 'ash' && matB) mb.smother = (mb.smother || 0) + ASH_SMOTHERS;
-    else if (fb === 'ash' && matA) ma.smother = (ma.smother || 0) + ASH_SMOTHERS;
-    else if (!fa && !fb) {
-        const length = touchLength(a, b);
-        const sa = slotOf(a);
-        const sb = slotOf(b);
-        if (sa === undefined || sb === undefined) return;
-        if (matA) cover(a, sa, b, length);
-        if (matB) cover(b, sb, a, length);
-        if (matA && matB) touchFire(a, ma, matA, b, mb, matB, length, sa, sb);
-    }
+    const ka = contactKind(ma);
+    const kb = contactKind(mb);
+    const rule = (contactRule || contactRules()).get(ka + '|' + kb);
+    if (rule) rule(a, b);
+    else if (!ma.material && !mb.material && (ma.fluidKind || mb.fluidKind)) glassFluids(a, b, ma.fluidKind, mb.fluidKind);
+}
+
+// Two bodies touching, at least one of a material: what lies on what, and (both of a material) heat and fire
+function touchSolids(a, b) {
+    const ma = a.customMeta;
+    const mb = b.customMeta;
+    const matA = ma.material ? MATERIALS[ma.material] : null;
+    const matB = mb.material ? MATERIALS[mb.material] : null;
+    const length = touchLength(a, b);
+    const sa = slotOf(a);
+    const sb = slotOf(b);
+    if (sa === undefined || sb === undefined) return;
+    if (matA) cover(a, sa, b, length);
+    if (matB) cover(b, sb, a, length);
+    if (matA && matB) touchFire(a, ma, matA, b, mb, matB, length, sa, sb);
 }
 
 // Two things of a material touching (or two fixed ones next to each other: findStaticLinks): heat passes, and a
