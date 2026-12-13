@@ -500,17 +500,6 @@ export function resetGrids() {
     active.clear();
 }
 
-// For drawing: calls fn(x, y, size, heat) for every cell of b in its own frame
-export function eachCell(b, fn) {
-    const g = gridOf(b);
-    if (!g) return false;
-    for (let q = 0; q < g.n; q++) {
-        const c = g.idx[q];
-        fn(g.x0 + (c % g.cols) * g.cell, g.y0 + Math.floor(c / g.cols) * g.cell, g.cell, g.heat[c], g.surf[c]);
-    }
-    return true;
-}
-
 export function gridShape(b) {
     const g = gridOf(b);
     return g ? { cols: g.cols, rows: g.rows, x0: g.x0, y0: g.y0, cell: g.cell, mask: g.mask, heat: g.heat, state: g.state, fuel: g.fuel, burnt: g.burnt } : null;

@@ -100,6 +100,39 @@ The changes that make the biggest difference, in `materials.js`:
   and turn into a little grey ash (grains like sand, which settle and fade). Coal crumbles in steps as it
   burns. Rubber leaves a black blob.
 
+- **In cells.** A piece big enough to hold cells (`js/physics/grid.js`, over about 1,150 px²) does all of this cell by
+  cell instead (`docs/material-grid.md`, stages 2 and 3): only its cells open to the air burn, it burns in from its
+  outline, burnt-out cells smoulder and fall away as embers and ash, the body is remade from the cells left (and
+  falls apart where they part), and it breaks, snaps under a load and lets go of ropes where its cells are charred.
+
+## Rules as data
+
+Reactions are moving from code branches into tables (`docs/material-grid.md`, stage 4).
+
+**Contact rules** (`CONTACT_RULES` in `js/physics/materials.js`): what happens where two things touch, by what each
+is. A kind is a drop's kind, `solid` (a body of a material) or `thing` (a body without one). A row is a function, or
+data: a change to fields of one of the two (`{ to, add, set, max, also }`).
+
+| touching | rule |
+|---|---|
+| lava, lava | the drops keep each other hot and join into one body of lava |
+| lava, water | the water boils away and the lava hardens |
+| lava, acid | the acid flashes off as steam with a puff of fumes, and the lava hardens |
+| lava or molten glass, solid | heats it where it touches (touchLava) |
+| water, solid | cools, wets, quenches and boils (touchWater) |
+| sand, solid | smother +1; on a thing hotter than lava the grain melts |
+| ash, solid | smother +0.5 |
+| solid, solid or thing | what lies on what (cover); between two solids heat flows and fire spreads (touchFire) |
+
+Drops of fuel (oil, tar, gunpowder, cinders) have their own rules in `fuels.js`. Two drops with no row go to
+glassFluids (molten glass, and sand in lava).
+
+**Cell rules** (`js/physics/cell-rules.js`): how the cells of a material behave, by the state a cell is in. For
+things that char (wood, coal, charcoal): an unlit cell catches from a burning or smouldering neighbour once past its
+lighting point, or alone 0.5 past it; a burning cell lasts burnTime x its size x 2 and heats the cells round it
+(40 px/s up, 12 along, 4 down); a spent cell smoulders 4 s at 0.8 of the fire's heat and holds 0.05 of fresh wood; a
+heat step weakens a cell 1 + 4 times. Stage 5 adds the states other materials need: melting, eaten, wet.
+
 ## Smoke, steam, embers and sound
 
 - Smoke rises against gravity and spreads: black from rubber, grey from wood, white from wet wood, little from
@@ -288,7 +321,9 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   Body resolution: being replaced by the material grid (`docs/material-grid.md`). Since its stage 1 (2026-12-13,
   `grid.js`) a body heats where it is touched and lights there, so the skin now only sets how much heat a thick
   piece holds while it burns; a piece that heats unevenly cooks by the 24 px spot that is hottest, not by its
-  thickness. The big block now catches after about 2.6 s. Burning, char and splitting per cell come in its stage 2.
+  thickness. The big block now catches after about 2.6 s. Since its stages 2 to 4, wood, coal and charcoal big
+  enough to hold cells burn, char, fall apart and break cell by cell (see "Burning changes the body" and "Rules as
+  data"); small pieces keep the whole-body model described here.
   The Embers & Ash preset (`scene/material-presets.js`) shows the burning features together. Water cracking coal is
   not in it: a tray of water tipped onto a coal bed boiled dry through its stone first, and water poured on a bed lit
   by lava mostly boils off the hot stone the lava leaves on top.

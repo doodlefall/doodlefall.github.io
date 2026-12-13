@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 to 3 done (see Progress).
+Status: design agreed 2026-12-13 (answers below); stages 0 to 4 done (see Progress).
 
 ## Why
 
@@ -487,6 +487,15 @@ A material without an entry takes the charring one. grid.js reads them in burnCe
 weakestCut. The rows hold numbers, not when/does conditions: the behaviour of each state (catch, burn, smoulder, fall
 away) stays code in grid.js. That is the same for every material that chars, and stage 5 adds the states other
 materials need (melting, eaten, wet) with their own rows. holelab, the levels and firelab: `[]`.
+
+### Stage 4d: cleanup (2026-12-13)
+
+- Deleted `eachCell` (grid.js), which `eachCellState` replaced. A search for functions and constants nothing uses
+  found nothing else: the whole-body paths stages 2 and 3 skip for bodies with cells (shrinkBurning, chipCorner,
+  frontCut, ghost logs, crumble thresholds, the char-crack pattern) still run for small bodies. `cellSize`,
+  `setCellSize` and `setCellOverlay` stay as console helpers (README "Measuring speed").
+- fire-and-materials.md has a "Rules as data" section with both tables, and its notes point to the cell model.
+- holelab, the levels and firelab: `[]`.
 
 ## Answers (2026-12-13)
 
