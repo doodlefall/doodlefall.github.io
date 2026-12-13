@@ -599,6 +599,18 @@ export function lightCells(b, x, y, fuelLeft = 1) {
 // (against gravity, a unit vector; none in zero gravity). Returns { burning, smoulder (cells), fuel (share left of all
 // of it), area (px² burning) }, or null if b holds no cells.
 const sum = { burning: 0, smoulder: 0, fuel: 0, area: 0 };
+// Each cell burns and smoulders at its own pace, PACE_LEAST to PACE_LEAST + PACE_SPREAD times the rest (by where it is
+// in its layout, so a piece remade from a body keeps its cells' paces), so cells lit together don't all burn out and
+// fall away together: a surface wears away unevenly, a few cells at a time
+const PACE_LEAST = 0.55;
+const PACE_SPREAD = 0.9;
+function paceOf(c, salt) {
+    let s = Math.imul(c + 1, 2654435761) ^ salt;
+    s ^= s >>> 15;
+    s = Math.imul(s, 2246822519);
+    s ^= s >>> 13;
+    return PACE_LEAST + PACE_SPREAD * ((s >>> 0) / 4294967296);
+}
 export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
     const g = gridOf(b);
     if (!g) return null;
@@ -637,7 +649,7 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
         if (state[c] === SPENT) {
             if (wet && wet[c] > blocks) continue; // (put out: wet char doesn't smoulder)
             heat[c] = Math.max(heat[c], fireHeat * smoulderHeat);
-            fuel[c] -= fall; // (below 0: how far it has smouldered away)
+            fuel[c] -= fall * paceOf(c, 0x5bd1e995); // (below 0: how far it has smouldered away)
             if (fuel[c] <= -1) {
                 state[c] = GONE;
                 g.gone++;
@@ -649,7 +661,7 @@ export function burnCells(b, fireHeat, ignite, burnTime, rate, dt, up) {
             state[c] = UNLIT; // (closed in: no air; or put out by water)
             continue;
         }
-        fuel[c] -= spend;
+        fuel[c] -= spend * paceOf(c, 0x27d4eb2f);
         heat[c] = Math.max(heat[c], fireHeat);
         if (fuel[c] <= 0) {
             fuel[c] = 0;

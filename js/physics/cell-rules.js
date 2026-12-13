@@ -19,7 +19,7 @@
 const CHARS = {
     unlit: { catchesAlone: 0.5 },
     burning: { eat: 2, lick: { up: 40, side: 12, down: 4 } },
-    spent: { seconds: 4, heat: 0.8, holds: 0.05 },
+    spent: { seconds: 2, heat: 0.8, holds: 0.05 },
     stress: 4,
     wet: { drop: 1, cools: 0.2, blocks: 0.15, drying: 0.045, heat: 0.45, fireDries: 3 }
 };

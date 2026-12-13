@@ -6,6 +6,7 @@ import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
 import { drawBurnLook } from './burn-look.js';
+import { cellOutline } from './cell-outline.js';
 import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
 import { drawCellGlow } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
@@ -386,12 +387,15 @@ function drawSolid(b, meta, mat, fade) {
     const name = meta.material;
     // Where acid has eaten into it, its outline is bitten in (etch-look.js): the fill, the clip and the edge.
     // That outline is in its own frame.
-    const etched = meta.pits && !lowGraphics() ? etchedOutline(b, meta) : null;
+    // One remade from its cells (burnt, physics/burning.js) has a rough outline round them (cell-outline.js), also in
+    // its own frame.
+    const etched = lowGraphics() ? null : meta.pits ? etchedOutline(b, meta) : meta.cellShape ? cellOutline(b) : null;
+    const rule = meta.pits ? 'nonzero' : 'evenodd';
     if (!etched) tracePolygons(b);
     const see = name === 'glass' || name === 'ice';
     ctx.globalAlpha = fade * (name === 'glass' ? 0.16 : name === 'ice' ? 0.55 : 0.94);
     ctx.fillStyle = meta.color;
-    if (etched) inFrame(b, () => ctx.fill(etched));
+    if (etched) inFrame(b, () => ctx.fill(etched, rule));
     else ctx.fill();
     ctx.globalAlpha = fade;
     if (lowGraphics() && meta.pits) {
@@ -404,14 +408,21 @@ function drawSolid(b, meta, mat, fade) {
         if (!etched) ctx.clip();
         ctx.translate(b.position.x, b.position.y);
         ctx.rotate(b.angle);
-        if (etched) ctx.clip(etched);
+        if (etched) ctx.clip(etched, rule);
         const e = localExtent(b);
         const rand = bodyRng(b.id);
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
         if (painter) painter(e, rand, meta, b);
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
         // Char: darker, with cracks that glow while it burns
-        drawCharSolid(b, meta, e, charOf(meta, b));
+        // (wood burning in its cells has its own char, cracks and glow, burn-look.js: only acid's blackening here; coal's
+        // fissures are drawn here)
+        if (name === 'wood' && burnsInCells(b) && !lowGraphics()) {
+            if (meta.blackened > 0) {
+                ctx.fillStyle = `rgba(22,15,11,${(0.72 * meta.blackened).toFixed(3)})`;
+                ctx.fillRect(e.minX, e.minY, e.w, e.h);
+            }
+        } else drawCharSolid(b, meta, e, charOf(meta, b));
         if (meta.wet > 0.05 && !meta.burning) {
             ctx.fillStyle = wetShade(meta);
             ctx.fillRect(e.minX, e.minY, e.w, e.h);

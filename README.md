@@ -392,8 +392,9 @@ it lies and lights it there within a few seconds, and heat creeps along a metal 
 heated evenly holds no cells at all, so this costs nothing until something is hot. Wood, coal and charcoal also
 burn cell by cell: only the cells open to the air burn, the fire spreads to the cells next to them, and burnt-out cells
 smoulder and fall away, so a big block burns in from its outline and the body is remade from the cells it has left
-(pieces that come apart fall apart). Its char checks into black blocks with embers glowing orange in the cracks, and
-the wood browns ahead of the fire. Such a piece also breaks by its cells: a knock, a load or a dousing breaks it
+(pieces that come apart fall apart). Its char checks into black blocks with embers glowing orange in the cracks, the
+wood browns ahead of the fire, and what is left has a rough, burnt edge; the char falls off a few cells at a time as
+flakes. Such a piece also breaks by its cells: a knock, a load or a dousing breaks it
 along the weakest way across, which is where it is charred, and a rope tied to it lets go when the wood under the knot
 has charred. Water puts such a fire out where it lands: a few drops on one end of a burning log put that part out,
 and the fire creeps back over it as the wet wood dries; water over all of it puts it out. A TNT block goes off as soon

@@ -1227,13 +1227,13 @@ export function pointAlong(b, span, s) {
 // charcoal embers (as much as the whole-body model left at the end: shrinksTo x EMBER_SHARE of it), the rest, and bits
 // of a few cells, as ash. A thing burning in its cells leaves no ghost and doesn't crumble by thresholds: its embers
 // are the char that fell off it.
-const RESHAPE_SHARE = 0.03; // of its cells gone, it is made again...
-const RESHAPE_LEAST = 3; // ...or at least this many
+const RESHAPE_PX = 500; // px² of its cells gone, it is made again (a few cells at a time, at any cell size: a big thing
+// waiting for a share of its cells would lose a whole layer at once)
 const CRUMB = 3; // cells: a bit this small falls off with what burnt away
 
 export function reshapeDue(b) {
     const g = b._grid;
-    return !!g && g.gone >= Math.max(RESHAPE_LEAST, g.n * RESHAPE_SHARE);
+    return !!g && g.gone > 0 && (g.gone >= g.n || g.gone * g.cell * g.cell >= RESHAPE_PX);
 }
 
 // One eaten by acid or melting (stage 5d): remade once that many px² of its cells are gone, the same at any cell
@@ -1273,6 +1273,7 @@ export function reshapeFromCells(b, meta, mat, consume) {
         madeLike(piece, b);
         carryMotion(b, piece);
         const pm = piece.customMeta;
+        pm.cellShape = true; // (drawn with a rough outline round its cells: render/cell-outline.js)
         if (b.isStatic) pm.cutFrom = meta.cutFrom || b.id; // (pieces of a fixed thing come and go with Rewind)
         let lit = false;
         for (const c of bit.cells) if (g.state[c] === BURNING || (g.state[c] === SPENT && meta.burning)) lit = true; // (smouldering counts)
@@ -1303,8 +1304,8 @@ export function reshapeFromCells(b, meta, mat, consume) {
 }
 
 // Wood's char that fell off b (these cells) as glowing charcoal embers: it owes shrinksTo x EMBER_SHARE of their area
-// as charcoal (charDue), and each EMBER_SIZE of that falls as one rough ember just outside where the char was, the
-// biggest bits of it first. The rest it owes goes on with what is left of it, or, when nothing is, as one last
+// as charcoal (charDue), and each EMBER_SIZE of that, about (half to one and a half of it), falls as one flake of char
+// lying flat just outside where the char was, somewhere on a bit of it, the biggest bits first. The rest it owes goes on with what is left of it, or, when nothing is, as one last
 // smaller ember. Embers are the same size at any cell size. Returns the area they take (the rest is ash).
 const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function embersFromCells(b, meta, mat, cells, cell2, last) {
@@ -1321,17 +1322,17 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
     const rand = rng(b.id * 3.71 + state.stepCounter);
     let made = 0;
     for (let i = 0; chunks.length > 0; i++) {
-        const size = meta.charDue >= EMBER_SIZE ? EMBER_SIZE : last && meta.charDue >= EMBER_MIN ? meta.charDue : 0;
+        // (sizes vary, half to one and a half times EMBER_SIZE, so they don't fall as a row of like cubes)
+        const want = EMBER_SIZE * (0.5 + rand());
+        const size = meta.charDue >= want ? want : last && meta.charDue >= EMBER_MIN ? meta.charDue : 0;
         if (size === 0 || roomForRemains() <= 0) break;
-        // (the middle of a bit of char, moved out of what is left of b: towards the air round those cells, which is
+        // (somewhere on a bit of char, moved out of what is left of b: towards the air round those cells, which is
         // where none of b's cells stay)
         const chunk = chunks[i % chunks.length];
-        let lx = 0, ly = 0, nx = 0, ny = 0;
+        let nx = 0, ny = 0;
         for (const c of chunk.cells) {
             const ci = c % g.cols;
             const cj = Math.floor(c / g.cols);
-            lx += g.x0 + (ci + 0.5) * g.cell;
-            ly += g.y0 + (cj + 0.5) * g.cell;
             for (const [di, dj] of SIDES) {
                 const oi = ci + di, oj = cj + dj;
                 const o = oj * g.cols + oi;
@@ -1341,24 +1342,44 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
                 }
             }
         }
-        lx /= chunk.cells.length;
-        ly /= chunk.cells.length;
+        const at = chunk.cells[Math.floor(rand() * chunk.cells.length)];
+        let lx = g.x0 + ((at % g.cols) + rand()) * g.cell;
+        let ly = g.y0 + (Math.floor(at / g.cols) + rand()) * g.cell;
         let d = Math.hypot(nx, ny);
         if (d < 1e-6) {
             nx = lx;
             ny = ly;
             d = Math.hypot(nx, ny);
         }
-        const side = Math.sqrt(size);
-        const out = Math.max(0, side / 2 - g.cell / 2) + (i >= chunks.length ? side : 0);
         if (d > 1e-6) {
-            lx += (nx / d) * out;
-            ly += (ny / d) * out;
+            nx /= d;
+            ny /= d;
+        } else {
+            nx = 0;
+            ny = -1;
         }
+        // A flake of char: flat along the side it came off, its corners uneven (six round an oval, as long as 1.5 to
+        // 2.3 times its thickness), turned a little
+        const aspect = 1.5 + 0.8 * rand();
+        const ab = size / 2.598; // (a hexagon round an oval of half-axes a, b takes 2.598 ab)
+        const a = Math.sqrt(ab * aspect);
+        const thick = Math.sqrt(ab / aspect);
+        const out = Math.max(0, thick - g.cell / 2) + 0.5 + (i >= chunks.length ? 2 * thick : 0);
+        lx += nx * out;
+        ly += ny * out;
+        const turn = Math.atan2(nx, -ny) + (rand() - 0.5) * 0.5; // (along the side: across the way out)
+        const ct = Math.cos(b.angle + turn);
+        const st = Math.sin(b.angle + turn);
         const cx = b.position.x + lx * ca - ly * sa;
         const cy = b.position.y + lx * sa + ly * ca;
-        const h = side / 2;
-        const poly = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => ({ x: cx + x * ca - y * sa, y: cy + x * sa + y * ca }));
+        const poly = [];
+        for (let k = 0; k < 6; k++) {
+            const t = ((k + 0.3 * (rand() - 0.5)) / 6) * Math.PI * 2;
+            const r = 0.85 + 0.25 * rand();
+            const x = Math.cos(t) * a * r;
+            const y = Math.sin(t) * thick * r;
+            poly.push({ x: cx + x * ct - y * st, y: cy + x * st + y * ct });
+        }
         const ember = bodyFromPolys([poly], b);
         ember.customMeta = { color: MATERIALS.charcoal.color, derived: true, wasConsumed: true, remains: 'charcoal' };
         applyMaterial(ember, 'charcoal');

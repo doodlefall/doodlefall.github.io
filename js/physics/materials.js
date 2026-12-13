@@ -86,7 +86,7 @@ export const MATERIALS = {
         ignite: 0.3, // lights at about 300 °C
         cook: 2.4, // a 14 px stick lights in about a second in a strong fire, a log in about ten
         tinder: 3, // a hot spark lights a twig, a few a stick; a log hardly notices them
-        burnTime: 1.2, // a 12 px plank burns about 15 s in the open, a 30 px log about 40
+        burnTime: 0.6, // a 12 px plank burns about 8 s in the open, a 30 px log about 20 (faster for the game: 2026-12-13)
         burnHeat: 1, // a wood fire burns at about 1,000 °C
         selfThick: 22, // sticks and planks burn on their own; a log needs others beside it
         shrinksTo: 0.7, // its flames burn off its gases and its char cracks away: it is smaller by the end of them
@@ -358,9 +358,15 @@ function dropsToDouse(b) {
     return Math.max(2, Math.min(14, b.area / 500));
 }
 
-// Grains of sand that have to lie on a burning body at once to smother it
+// Grains of sand that have to lie on a burning body at once to smother it. One burning in its cells burns only along
+// its edge: it takes enough to cover the edge that burns, a grain to SMOTHER_PX of it (a big block whose top burns isn't
+// put out by the ash of its own fire falling on it)
+const SMOTHER_PX = 6;
 function grainsToSmother(b) {
-    return Math.max(4, Math.min(30, b.area / 250));
+    const least = Math.max(4, Math.min(30, b.area / 250));
+    const g = b._grid;
+    const fire = b.customMeta.fireStrength > 0 ? b.customMeta.fireSize / b.customMeta.fireStrength : 0; // (px² burning)
+    return g && g.burnt && fire > 0 ? Math.max(least, fire / g.cell / SMOTHER_PX) : least;
 }
 
 // Give a body a material: how it moves, how it looks and how it reacts
@@ -1999,7 +2005,9 @@ export function stepMaterials() {
             const meta = b.customMeta;
             const mat = materialOf(b);
             if (!alive(b) || !mat) {
-                if (!inTick(b) && !(meta && meta.consumed)) return; // (made this tick)
+                // (made this tick: in the world, but not in this tick's list yet. Not an erased one: it is out of the
+                // world, and goes out of the list, or its fire would be drawn where it was for ever)
+                if (!inTick(b) && !(meta && meta.consumed) && Composite.allBodies(world).includes(b)) return;
                 burning.delete(b);
                 return;
             }

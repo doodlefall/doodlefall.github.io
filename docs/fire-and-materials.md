@@ -136,7 +136,9 @@ glassFluids (molten glass, and sand in lava).
 **Cell rules** (`js/physics/cell-rules.js`): how the cells of a material behave, by the state a cell is in. For
 things that char (wood, coal, charcoal): an unlit cell catches from a burning or smouldering neighbour once past its
 lighting point, or alone 0.5 past it; a burning cell lasts burnTime x its size x 2 and heats the cells round it
-(40 px/s up, 12 along, 4 down); a spent cell smoulders 4 s at 0.8 of the fire's heat and holds 0.05 of fresh wood; a
+(40 px/s up, 12 along, 4 down); a spent cell smoulders 2 s at 0.8 of the fire's heat and holds 0.05 of fresh wood
+(each cell burns and smoulders at its own pace, 0.55 to 1.45 times these, so a surface wears away unevenly; a piece
+remade from its cells is drawn with a rough edge round them, render/cell-outline.js); a
 heat step weakens a cell 1 + 4 times. A drop of water soaks the cells within 12 px of where it lands and cools them;
 a cell wetter than 0.15 doesn't catch, burn or smoulder, and dries 0.045 a second in the air, faster when hot, and as
 if eaten at 3 px a second by a fire beside it. Stage 5 adds the states other materials need: melting, eaten.

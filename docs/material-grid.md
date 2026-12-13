@@ -123,10 +123,31 @@ that cell burns, melts or is eaten away, the joint lets go.
   char checked into blocks (longer along the grain), its faces glowing red and its cracks orange, flickering out of
   step; burnt out, only the cracks glow, pulsing as they cool. Coal and charcoal glow in patches under a film of ash
   (their own fissures come from char.js). Each frame works out one value a cell for the cells a piece takes up, and
-  the graphics card stretches them over the body and cuts them by a crack picture made once per layout of cells, at
-  2.5 px a texel whatever the cell size (pieces remade from a body keep its cracks). The big block draws in about the
-  time it did (0.98 ms a frame at 8 px, 0.74 at 16, 1.7 at 4). A body of several parts (one remade from its cells) is
+  the graphics card stretches them over the body and cuts them by crack pictures: tiles that repeat (8 by 10 blocks),
+  made once per zoom at about a pixel of the screen a texel, with hairline cracks inside the blocks, anchored to the
+  corner of the cells (pieces remade from a body keep its cracks). Wood burning in its cells doesn't also get the
+  whole-body char's crack pattern (it glowed over the unburnt wood as a red brick pattern). A body of several parts is
   outlined round its outside only, not along the seams between its parts.
+- **Rough outline** (render/cell-outline.js, 2026-12-13): a piece remade from its cells (`cellShape`) is drawn, filled,
+  clipped and outlined by a rough edge round its cells instead of its rectangles: traced through the middles of the
+  cells' sides (marching squares), its corners cut once, then broken into 2 px steps pushed in (up to about half a cell)
+  and out by noise fixed to the layout of cells, plus crumbs of about a px. Cells burnt away (GONE) leave it at once,
+  before it is remade. Its shape in the world is still the rectangles. Low graphics keeps the rectangles.
+- **Falling away unevenly** (2026-12-13): a big block lost its burnt outline a whole row at once, and its char fell as
+  a row of like squares. Now each cell burns and smoulders at its own pace (0.55 to 1.45 times the rest, fixed by where
+  it is in its layout, grid.js `paceOf`), it is remade every 500 px² of cells gone rather than 3% of them, and its char
+  falls as flakes of different sizes (half to one and a half times EMBER_SIZE), lying flat along the side they came off,
+  from somewhere on the char rather than its middle. Wood also burns twice as fast (burnTime 0.6, was 1.2) and smoulders
+  2 s, not 4: a 30 px log is down to half in about 24 s (was 34), the big block's char first falls at 13 s (was 37).
+  The big block's first 30 s step in 0.52-0.56 ms (0.75 before); remaking every 250 px² instead made it 1.06.
+- **Its own ash put it out** (2026-12-13): a thing was smothered by 30 grains of sand (60 of ash) wherever they lay,
+  so the big block's fire, burning faster, went out under its own ash at 40 s and lit again over and over. One burning
+  in its cells now takes a grain for each 6 px of the edge that burns (materials.js `grainsToSmother`).
+- **Erased while burning** (2026-12-13): a thing erased (or undone, or cleared) while it burned stayed on the fire
+  list, its glow drawn where it was for ever: the fires' tick took it for one made that tick. Now only one still in
+  the world is let be, and the fire drawing (render/fire.js) leaves out what is no longer in the world, so it goes at
+  once, even while the world is paused.
+- Note: the big block (firelab `bigwood`) is 832 x 448 px, so the 4096-cell cap gives it 16 px cells at 8 and 4.
 
 ## Saving, Rewind, Retry
 
@@ -325,14 +346,15 @@ thick logs that burn without shrinking.
 Built as planned, with these differences:
 - **Which things burn in cells:** only those that char (wood, coal, charcoal: heat.js `chars`). Rubber, paper and tar
   keep the whole-body fire: rubber melts as it burns (fuels.js), and paper is too thin to hold cells.
-- **Smouldering:** a spent cell smoulders for 4 s at 0.8 of the fire's heat before it is gone. It still passes the
+- **Smouldering:** a spent cell smoulders for 2 s (4 s until 2026-12-13) at 0.8 of the fire's heat before it is gone. It still passes the
   fire on and still counts as alight, so a thing whose burning cells have all gone out at once doesn't die down while
   its char is still hot.
 - **Catching:** a cell past its lighting point catches from a burning or smouldering neighbour. A cell 0.5 past its
   lighting point catches by itself (lava on another part of the same thing).
 - **The outline** is the cells left as rectangles (runs along each row, merged downward; at most 48, the smallest
   dropped), not a traced outline. It is rough at the cell size, which is what was asked for.
-- **When it is remade:** once 3% of its cells are gone, or at least 3. Bits of fewer than 3 cells fall as ash. A piece
+- **When it is remade:** once 500 px² of its cells are gone (or all of them), at any cell size. Until 2026-12-13 it
+  was 3% of its cells, which on a big block was a whole row: the row went at once. Bits of fewer than 3 cells fall as ash. A piece
   that holds burning or smouldering cells is lit, and the rest are not.
 - **Rebuild:** the new body is built unturned about the old middle and then turned, so its cells line up with the old
   ones. The cells are handed over in `adoptCells`. Joints go over to the piece they sit in (`swapIn`).
@@ -488,7 +510,7 @@ per material, by the state a cell is in:
 | unlit | `catchesAlone`: past its lighting point by this, a cell catches without a fire beside it | 0.5 |
 | burning | `eat`: a cell lasts burnTime x its size x this | 2 |
 | burning | `lick`: px a second the flames' heat reaches the cells up, along and down | 40, 12, 4 |
-| spent | `seconds` it smoulders, `heat` (share of the fire's), `holds` (strength as char) | 4 s, 0.8, 0.05 |
+| spent | `seconds` it smoulders, `heat` (share of the fire's), `holds` (strength as char) | 2 s, 0.8, 0.05 |
 | | `stress`: how much a heat step weakens a cell (quench) | 4 |
 
 A material without an entry takes the charring one. grid.js reads them in burnCells, cellStrength, strengthAt and

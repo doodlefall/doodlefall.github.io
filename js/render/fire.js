@@ -10,7 +10,7 @@
 // This only reads the world (the burning bodies, their heat and fireStrength, and gravity): it never changes
 // it, and its randomness is its own, so drawing can't shift anything the physics draws from Math.random.
 import { ctx } from '../core/canvas.js';
-import { Composite, world } from '../core/engine.js';
+import { Composite, world, worldVersion } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
@@ -783,11 +783,25 @@ function sizeOfFire(b, meta) {
     return meta.fireSize !== undefined ? Math.max(0, meta.fireSize) : (b.area || 0) * strengthOf(meta);
 }
 
+// The bodies in the world, as a set, made again when something is put in or taken out: a thing erased while it burns
+// is still on the fire list until the next tick of the fires, which doesn't come while the world is paused
+let inWorld = null;
+let inWorldAt = -1;
+function worldSet() {
+    const v = worldVersion();
+    if (v !== inWorldAt) {
+        inWorld = new Set(Composite.allBodies(world));
+        inWorldAt = v;
+    }
+    return inWorld;
+}
+
 function gather() {
     lit.length = 0;
+    const here = worldSet();
     for (const b of burningBodies()) {
         const meta = b.customMeta;
-        if (meta && !meta.consumed) lit.push(b);
+        if (meta && !meta.consumed && here.has(b)) lit.push(b);
     }
     for (const b of burningDrops()) if (!b.customMeta.consumed) lit.push(b); // (drops of fuel: small flames)
     return lit.length;
