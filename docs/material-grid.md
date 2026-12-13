@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0 and 1 done (see Progress).
+Status: design agreed 2026-12-13 (answers below); stages 0 and 1 done, stage 2 parts a and b done (see Progress).
 
 ## Why
 
@@ -279,6 +279,89 @@ same):
 - **The skin is not removed yet.** It still sets how much heat a thick piece holds while it burns.
 - **New baselines** were taken in `dev/lab/` (holelab `simbaseline.json`, firelab `firebaseline.json`, which now has
   `bigwood`).
+
+### Stage 2: plan (2026-12-13)
+
+Stage 2 lands in three parts, each with its checks. They are committed but not pushed one by one: 2a alone leaves
+thick logs that burn without shrinking.
+
+**2a: cells burn.**
+- A body that holds cells and lights keeps its cells. Only the cells where it lit burn.
+- Each cell has its own fuel (1 fresh, 0 spent). A burning cell spends it in `burnTime x cell` seconds: the fire eats
+  in about 1 px every `burnTime` seconds, as the whole-body model has it, at any cell size.
+- A cell burns only while it is open to the air: at the outline, or next to a spent cell.
+- Fire spreads cell to cell. A cell next to a burning one catches once it is past its lighting point. Flames lick
+  upward, so the cell above a burning one heats fast and the one below slowly.
+- Spent cells are char. The body is burning while any cell burns.
+- Fire size and burn left: the body's `fireSize` is its burning cells' area times its strength, and `burnLeft` is its
+  fuel left.
+- Drawing: flames rise only from burning cells (render/fire.js lays those cells, not the outline), and char darkens
+  only spent cells.
+- The body's shape doesn't change yet.
+
+**2b: the shape follows the cells.**
+- Cells that are spent and have smouldered out are gone.
+- The outline is rebuilt from the cells left: traced, simplified and made into convex parts, then reshaped in place
+  as bodyFromPolys does. Rough, as asked.
+- Parts that come apart become separate bodies, each with its slice of the grid and joints on its part.
+- burn-back, shrinkBurning, chipCorner and frontCut/`cutFrom` go, for bodies that hold cells.
+
+**2c: what is left.**
+- Spent cells leave charcoal embers when they are gone (the bodies left at the end are those), cinders, and ash by
+  the area burnt.
+- The ghost flag, crumble thresholds and `selfThick`/FEED_AREA go.
+- Small bodies (no cells) keep today's whole-body model.
+
+### Stage 2, parts a and b: built (2026-12-13)
+
+Built as planned, with these differences:
+- **Which things burn in cells:** only those that char (wood, coal, charcoal: heat.js `chars`). Rubber, paper and tar
+  keep the whole-body fire: rubber melts as it burns (fuels.js), and paper is too thin to hold cells.
+- **Smouldering:** a spent cell smoulders for 4 s at 0.8 of the fire's heat before it is gone. It still passes the
+  fire on and still counts as alight, so a thing whose burning cells have all gone out at once doesn't die down while
+  its char is still hot.
+- **Catching:** a cell past its lighting point catches from a burning or smouldering neighbour. A cell 0.5 past its
+  lighting point catches by itself (lava on another part of the same thing).
+- **The outline** is the cells left as rectangles (runs along each row, merged downward; at most 48, the smallest
+  dropped), not a traced outline. It is rough at the cell size, which is what was asked for.
+- **When it is remade:** once 3% of its cells are gone, or at least 3. Bits of fewer than 3 cells fall as ash. A piece
+  that holds burning or smouldering cells is lit, and the rest are not.
+- **Rebuild:** the new body is built unturned about the old middle and then turned, so its cells line up with the old
+  ones. The cells are handed over in `adoptCells`. Joints go over to the piece they sit in (`swapIn`).
+- **The flame raster:** render/fire.js lays a cell-burning body's burning cells as fire and its other cells as solid,
+  so flames don't pass through the inside.
+- **Snapshots:** fuel and state go into Rewind snapshots with the heat, for bodies touched by fire. Rewind is exact,
+  across a rebuild too.
+
+The plan's 2b items "remove shrinkBurning, chipCorner, frontCut" stand: they are skipped for bodies that hold cells.
+
+How fast wood burns away, as the time until 75%, 50%, 25% and 10% of the wood's area is gone (lone log: one 29 px log
+lit by lava; stack: three logs):
+
+| scene | 4 px | 8 px | 16 px | grids off |
+|---|---|---|---|---|
+| lone log | 22, 34, 46, 67 s | 31, 33, 52, 52 s | 50, 50, 50, 50 s | goes out at 37 s, 86% left |
+| stack | 38, 51, 63 s; 18% left at 70 s | 45, 48, 64, 70 s | 60, 61, 64, 65 s | |
+
+- At 4 and 8 px, half the wood is gone at the same time. At 16 px a 29 px log is only two cells thick, so all its
+  cells are on the outline and it burns as one, like the whole-body model.
+- The big block (bigwood, 16 px cells) burns from its outline inwards: 30,000 px² gone from 45 s to 75 s, against
+  none at all before.
+- firelab's `gone` time is when the first body is replaced: since 2b that is the first rebuild, not burning away.
+  Measure the material's area over time instead.
+
+Against stage 1, with the same scenes (dev/lab/old):
+- The stack's logs light at 11, 16 and 20 s (were 11, 16 and 19 s), and they are replaced at 40, 44 and 45 s (were
+  39, 43 and 42 s).
+- The lone log, plank-front, stroke-front, fixed-plank and fixed-floor now burn through. They used to go out.
+- Less charcoal is left (stack: 6 pieces at most, against 26), because the embers come from the last small piece.
+  Part 2c makes them from the cells.
+- Same as before: bridge, size-store, paper-candle; anything without wood or coal.
+- Speed: within noise, except campfire 0.11 to 0.13 ms and tower 0.15 to 0.17 ms a step, and pile-lava 2.52 to
+  2.61 ms a step.
+
+Checks: holelab: only bonfire, acidLab (its wooden shelf burns) and embers differ; levels `[]`. New baselines saved
+(holelab, firelab).
 
 ## Answers (2026-12-13)
 

@@ -5,6 +5,7 @@ import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
+import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
 import { drawCellGlow } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
@@ -84,8 +85,27 @@ function hotCell(heat) {
 
 // Its heat drawn cell by cell when it holds cells, in its own frame (clipped to it); false: draw it as a whole
 function cellHeat(b, meta, name) {
-    if (!b._grid || meta.burning) return false;
+    if (!b._grid) return false;
+    if (burnsInCells(b)) return drawCellGlow(b, fireCell);
+    if (meta.burning) return false;
     return drawCellGlow(b, name === 'metal' ? metalCell : hotCell);
+}
+
+// A cell of a thing burning in its cells: burning, a bright glow; burnt out, charcoal, glowing red while hot
+const CHAR_RGB = [28, 25, 23];
+function fireCell(heat, state) {
+    if (state === BURNING) {
+        const c = heatRGB(Math.max(heat, 0.9));
+        c.push(0.55);
+        return c;
+    }
+    if (state === GONE) return [20, 18, 17, 0.95]; // (burnt away: its shape loses it at the next remake)
+    if (state === SPENT) {
+        const glow = Math.max(0, Math.min(1, (heat - 0.3) / 0.6));
+        return [Math.round(CHAR_RGB[0] + (200 - CHAR_RGB[0]) * glow), Math.round(CHAR_RGB[1] + (50 - CHAR_RGB[1]) * glow), Math.round(CHAR_RGB[2] + (20 - CHAR_RGB[2]) * glow), 0.92];
+    }
+    // (unlit: its heat's glow)
+    return heat > 0.3 ? hotCell(heat) : null;
 }
 
 // The glow a hot thing gives off around it: metal from cherry red up, brighter the hotter (added light)
@@ -233,7 +253,8 @@ function traceStroke(meta) {
 }
 
 // How far a wooden or rubber thing has burnt: 0 fresh, 1 about to fall to ash
-function charOf(meta) {
+function charOf(meta, b) {
+    if (b && burnsInCells(b)) return meta.blackened || 0; // (its char is drawn cell by cell: cellHeat)
     const burnt = meta.burnTotal ? 1 - Math.max(0, meta.burnLeft) / meta.burnTotal : 0;
     return meta.blackened > burnt ? meta.blackened : burnt; // (acid blackens wood: physics/acid.js)
 }
@@ -318,11 +339,11 @@ function drawStroke(b, meta, mat, fade) {
     if (b.isStatic && !see) line(1.5, 'rgba(0,0,0,0.4)', [4, 6]);
     ctx.setLineDash([]);
     // Char: darker, with cracks that glow while it burns
-    drawCharStroke(b, meta, charOf(meta), () => traceStroke(meta));
+    drawCharStroke(b, meta, charOf(meta, b), () => traceStroke(meta));
     traceStroke(meta);
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
-    if (b._grid && !meta.burning) {
+    if (b._grid && (!meta.burning || burnsInCells(b))) {
         // (cell by cell: clipped to its parts, which lie in the world's frame)
         ctx.save();
         ctx.rotate(-b.angle);
@@ -383,7 +404,7 @@ function drawSolid(b, meta, mat, fade) {
         if (painter) painter(e, rand, meta, b);
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
         // Char: darker, with cracks that glow while it burns
-        drawCharSolid(b, meta, e, charOf(meta));
+        drawCharSolid(b, meta, e, charOf(meta, b));
         if (meta.wet > 0.05 && !meta.burning) {
             ctx.fillStyle = wetShade(meta);
             ctx.fillRect(e.minX, e.minY, e.w, e.h);

@@ -14,6 +14,7 @@ import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
+import { BURNING, GONE, burnsInCells, eachCellState } from '../physics/grid.js';
 import { burningBodies, burningDrops } from '../physics/materials.js';
 
 // How each material burns in the picture: flame (how tall), ember (how much it glows inside), soot (darker,
@@ -293,6 +294,27 @@ function layBody(b) {
     const bb = b.bounds;
     if (bb.max.x < RX0 * C || bb.min.x > RX1 * C || bb.max.y < RY0 * C || bb.min.y > RY1 * C) return;
     const meta = b.customMeta;
+    if (burnsInCells(b)) {
+        // (its cells that burn as fire, the rest as solid: physics/grid.js)
+        const cos = Math.cos(b.angle);
+        const sin = Math.sin(b.angle);
+        const px = b.position.x;
+        const py = b.position.y;
+        const was = mode;
+        eachCellState(b, (x, y, s, st) => {
+            if (st === GONE) return;
+            mode = st === BURNING ? was : 0;
+            const cx = [x, x + s, x + s, x];
+            const cy = [y, y, y + s, y + s];
+            for (let k = 0; k < 4; k++) {
+                xs[k] = px + cx[k] * cos - cy[k] * sin;
+                ys[k] = py + cx[k] * sin + cy[k] * cos;
+            }
+            fillOutline(4);
+        });
+        mode = was;
+        return;
+    }
     if (meta && meta.rough) {
         const cos = Math.cos(b.angle);
         const sin = Math.sin(b.angle);

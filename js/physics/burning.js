@@ -26,6 +26,7 @@ import { addKick } from './forces.js';
 import {
     BREAK_STYLES, attachRough, breakDebris, breakPattern, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, piecesOf, polyArea, rng
 } from './fracture.js';
+import { BURNING, SPENT, adoptCells, cellPieces, fuelOf, gridOf, gridable, goneCells } from './grid.js';
 import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
@@ -1198,4 +1199,72 @@ export function snapUnderLoad(b, meta, mat, load, at, consume) {
 export function pointAlong(b, span, s) {
     const off = s - (b.position.x * span.axis.x + b.position.y * span.axis.y);
     return { x: b.position.x + span.axis.x * off, y: b.position.y + span.axis.y * off };
+}
+
+// ---- The shape follows its cells (material grid, stage 2b) -------------------------------------------------------
+// A thing burning in its cells (grid.js) loses the cells that have burnt away. Once enough have, it is made again
+// from the cells it has left: rectangles of them as its parts, a piece for each bit no longer joined to the rest,
+// each taking its own cells (their heat, fuel and fire). Bits of a few cells fall as ash.
+const RESHAPE_SHARE = 0.03; // of its cells gone, it is made again...
+const RESHAPE_LEAST = 3; // ...or at least this many
+const CRUMB = 3; // cells: a bit this small falls as ash
+
+export function reshapeDue(b) {
+    const g = b._grid;
+    return !!g && g.gone >= Math.max(RESHAPE_LEAST, g.n * RESHAPE_SHARE);
+}
+
+// Returns true when b was made again (it is out of the world then)
+export function reshapeFromCells(b, meta, mat, consume) {
+    const g = gridOf(b);
+    const bits = cellPieces(b);
+    if (!g || !bits) return false;
+    const cell2 = g.cell * g.cell;
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+    const pieces = [];
+    let lost = goneCells(b) * cell2;
+    for (const bit of bits) {
+        if (bit.cells.length < CRUMB || bit.rects.length === 0) {
+            lost += bit.cells.length * cell2;
+            continue;
+        }
+        // (built unturned about b's middle, then turned as b is)
+        const polys = bit.rects.map(([x0, y0, x1, y1]) => [
+            { x: b.position.x + x0, y: b.position.y + y0 }, { x: b.position.x + x1, y: b.position.y + y0 },
+            { x: b.position.x + x1, y: b.position.y + y1 }, { x: b.position.x + x0, y: b.position.y + y1 }
+        ]);
+        const piece = bodyFromPolys(polys, b);
+        const dx = piece.position.x - b.position.x;
+        const dy = piece.position.y - b.position.y;
+        Body.setAngle(piece, b.angle);
+        Body.setPosition(piece, { x: b.position.x + dx * ca - dy * sa, y: b.position.y + dx * sa + dy * ca });
+        madeLike(piece, b);
+        carryMotion(b, piece);
+        const pm = piece.customMeta;
+        let lit = false;
+        for (const c of bit.cells) if (g.state[c] === BURNING || g.state[c] === SPENT) lit = true; // (smouldering counts)
+        const share = fuelOf(b, bit.cells);
+        pm.burning = false;
+        pm.fireStrength = 0;
+        pm.fireSize = 0;
+        if (lit) {
+            const total = meta.burnTotal > 0 ? meta.burnTotal : mat.burnTime * thicknessOf(piece);
+            kindle(piece, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnLeft: Math.max(1e-3, share * total), burnTotal: total });
+        }
+        if (gridable(piece)) adoptCells(piece, b, bit.cells, dx, dy);
+        pieces.push(piece);
+    }
+    if (pieces.length === 0) {
+        oweAsh(b, meta, mat, b.area, true);
+        consume([b]);
+        return true;
+    }
+    // (the ash it owes falls a little at a time, as while it shrinks: what is still owed goes on with its biggest piece)
+    oweAsh(b, meta, mat, lost, false);
+    const heir = pieces.reduce((a, p) => (p.area > a.area ? p : a));
+    heir.customMeta.ashDue = meta.ashDue || 0;
+    for (const p of pieces) if (p !== heir) p.customMeta.ashDue = 0;
+    swapIn(b, pieces, [], false, consume);
+    return true;
 }

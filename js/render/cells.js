@@ -34,15 +34,17 @@ export function drawCellGlow(b, colorOf) {
     for (let c = 0; c < cols * rows; c++) {
         // (a cell outside the outline takes the heat of a neighbour inside it, so the edge doesn't fade to nothing)
         let h = mask[c] ? heat[c] : -1;
+        let near = c;
         if (h < 0) {
             const i = c % cols;
-            if (i > 0 && mask[c - 1]) h = heat[c - 1];
-            else if (i < cols - 1 && mask[c + 1]) h = heat[c + 1];
-            else if (c >= cols && mask[c - cols]) h = heat[c - cols];
-            else if (c + cols < mask.length && mask[c + cols]) h = heat[c + cols];
+            if (i > 0 && mask[c - 1]) near = c - 1;
+            else if (i < cols - 1 && mask[c + 1]) near = c + 1;
+            else if (c >= cols && mask[c - cols]) near = c - cols;
+            else if (c + cols < mask.length && mask[c + cols]) near = c + cols;
             else continue;
+            h = heat[near];
         }
-        const col = colorOf(h);
+        const col = g.burnt ? colorOf(h, g.state[mask[c] ? c : near], g.fuel[mask[c] ? c : near]) : colorOf(h);
         if (!col) continue;
         const o = c * 4;
         d[o] = col[0];

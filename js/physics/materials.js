@@ -22,13 +22,13 @@ import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
     ageAsh, beginRemainsTick, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
-    releaseBurntJoints, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
+    releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
-import { addHeatAt, evenOut, gridCount, gridOf, hotPatch, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
+import { addHeatAt, burnCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -434,9 +434,12 @@ function cookShare(b, mat) {
 function ignite(b, mat, at = null) {
     if (burning.has(b)) return;
     const meta = b.customMeta;
-    // (its fire is one fire: its cells burn as one, for now. Lit where it was hot, it is as hot inside as it was there)
+    // A thing that holds cells and chars (wood, coal, charcoal) burns where it lit, and from there (grid.js); else its
+    // fire is one fire (rubber melts as it burns: fuels.js). Lit where it
+    // was hot, it is as hot inside as it was there.
     const peak = b._grid ? meta.hottest || 0 : 0;
-    evenOut(b);
+    const inCells = !!mat.burnTime && chars(b) && lightCells(b, at ? at.x : NaN, at ? at.y : NaN);
+    if (!inCells) evenOut(b);
     burning.add(b);
     meta.burning = true;
     if (!meta.burnLeft) {
@@ -451,12 +454,12 @@ function ignite(b, mat, at = null) {
     // It starts as strongly as the air around it allows (the fires step eases it from there)
     if (!(meta.fireStrength > 0)) meta.fireStrength = 0.5;
     meta.fireSize = b.area * meta.fireStrength;
-    meta.heat = Math.max(meta.heat || 0, mat.burnHeat * SMOULDER_HEAT);
+    if (!inCells) meta.heat = Math.max(meta.heat || 0, mat.burnHeat * SMOULDER_HEAT);
     wakeBody(b);
     // A note when a fire starts from nothing; what it spreads to after that is the crackle's (fire-sound.js)
     if (burning.size === 1) playFxNote('D3', 0.25, 80);
     if (mat.wetStrength) playBurst('whoosh'); // (paper catches with a whoosh)
-    if (at && meta.burnLeft === meta.burnTotal) frontCut(b, meta, mat, at, takeAway);
+    if (at && meta.burnLeft === meta.burnTotal && !inCells) frontCut(b, meta, mat, at, takeAway);
 }
 
 // A piece made by burning (an ember, a crumb of coal, a piece of a long thing cut at its fire) burning from the
@@ -509,7 +512,7 @@ function dieDown(b, mat) {
     meta.fireStrength = 0;
     meta.fireSize = 0;
     meta.cook = 0.5 * cookShare(b, mat);
-    meta.heat = meta.core || mat.ignite;
+    if (!b._grid) meta.heat = meta.core || mat.ignite;
     emitGas('smoke', b.position.x, b.bounds.min.y, 2);
 }
 
@@ -1401,7 +1404,7 @@ function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
     const cold = aHot ? b : a;
     const fire = burning.has(hot);
     if (hot.customMeta.terrain && !fire) return;
-    if (burning.has(cold)) return; // a fire holds its own heat
+    if (burning.has(cold) && !cold._grid) return; // a fire holds its own heat (one that burns in cells takes it where it doesn't burn)
     const sh = heatStoreOf(hot, aHot ? matA : matB);
     const sc = heatStoreOf(cold, aHot ? matB : matA);
     // A fire's flames lick what touches it: they pass heat better than wood itself does. They rise: what lies under a
@@ -1486,6 +1489,12 @@ function findStaticLinks(all) {
 
 // Which way hot air rises this tick (heat.js upward(): null with no gravity)
 let upNow = null;
+const upVec = { x: 0, y: -1 };
+function upDir() {
+    upVec.x = upNow.vertical ? 0 : upNow.up;
+    upVec.y = upNow.vertical ? upNow.up : 0;
+    return upVec;
+}
 
 // Does a lie under b, the way gravity pulls (its middle more than 2 px lower)? Never with no gravity.
 function under(a, b) {
@@ -1814,8 +1823,22 @@ function burnFire(b, meta, mat) {
     const target = air * (LONE_FIRE + (1 - LONE_FIRE) * Math.min(1, Math.sqrt(around / BIG_FIRE)));
     const strength = meta.fireStrength > 0 ? meta.fireStrength + (target - meta.fireStrength) * AIR_EASES : target;
     meta.fireStrength = strength;
+    const fireHeat = mat.burnHeat * (SMOULDER_HEAT + (1 - SMOULDER_HEAT) * strength);
+    // Burning in its cells (grid.js): only where they burn; it goes out when none does
+    if (gridable(b) && mat.burnTime && chars(b)) {
+        const rate = bodyTime(b) * (SLOW_BURN + (1 - SLOW_BURN) * strength);
+        const up = upNow ? upDir() : null;
+        let r = burnCells(b, fireHeat, mat.ignite, mat.burnTime, rate, DT, up);
+        if (!r && lightCells(b, NaN, NaN, meta.burnTotal > 0 ? Math.max(0, meta.burnLeft) / meta.burnTotal : 1)) r = burnCells(b, fireHeat, mat.ignite, mat.burnTime, rate, DT, up);
+        if (r) {
+            meta.fireSize = r.area * strength;
+            meta.burnLeft = (meta.burnTotal || 1) * r.fuel;
+            if (!(meta.burnTotal > 0)) meta.burnTotal = 1;
+            return r.burning > 0 || r.smoulder > 0; // (smouldering cells can light the ones next to them yet)
+        }
+    }
     meta.fireSize = b.area * strength;
-    meta.heat = mat.burnHeat * (SMOULDER_HEAT + (1 - SMOULDER_HEAT) * strength);
+    meta.heat = fireHeat;
     // (slower where a hole slows time: toys/holes/time.js)
     const time = DT * bodyTime(b);
     meta.burnLeft -= time * (SLOW_BURN + (1 - SLOW_BURN) * strength);
@@ -1904,7 +1927,10 @@ export function stepMaterials() {
             if (meta.ashRide > 0 && meta.material === 'paper') liftScrap(b, meta, plumeHere, tickNow);
             if (mat.spits) spit(b, meta);
             if (slot !== undefined && loadAt[slot] > 0 && snapUnderLoad(b, meta, mat, loadAt[slot], { x: loadXAt[slot], y: loadYAt[slot] }, takeAway)) return;
-            shrinkBurning(b, meta, mat, tickNow, takeAway);
+            // (one that burns in its cells takes the shape of the cells it has left: burning.js reshapeFromCells)
+            if (b._grid) {
+                if (reshapeDue(b)) reshapeFromCells(b, meta, mat, takeAway);
+            } else shrinkBurning(b, meta, mat, tickNow, takeAway);
         });
         done.forEach(b => {
             burning.delete(b);
@@ -1949,7 +1975,7 @@ export function stepMaterials() {
         const soaked = meta.wet > WET_BLOCKS;
         // A long thing with a fire next to it is cut there: the piece at the fire heats up as a small thing would
         // (burning.js frontCut)
-        if (srcHeatAt[i] >= mat.ignite && heat < mat.ignite && mat.burnTime && !soaked && !burning.has(b)
+        if (srcHeatAt[i] >= mat.ignite && heat < mat.ignite && mat.burnTime && !soaked && !burning.has(b) && !gridable(b)
             && frontCut(b, meta, mat, { x: srcXAt[i], y: srcYAt[i] }, takeAway, false)) continue;
         if (mat.pops && heat >= mat.pops) state.pendingPop.add(b);
         else if (mat.fuse && heat >= mat.ignite) {
@@ -1982,7 +2008,7 @@ export function stepMaterials() {
         if (mat.meltsAt) meltGlass(b, meta, mat); // glass softens and melts (glassworks.js)
         // Out to the air, by the open surface it has for the heat it holds (the buried still lose some: deep in a
         // pile, only that, as the pile around keeps the heat in)
-        if (!burning.has(b) && meta.heat > 0) {
+        if ((!burning.has(b) || b._grid) && meta.heat > 0) {
             const surface = surfaceOf(b);
             const open = meta.depth >= 2 ? BURIED_COOLS : Math.max(BURIED_COOLS, 1 - coverAt[i] / surface);
             scaleHeat(b, 1 - Math.min(0.5, (AIR_COOLS * surface * open * DT) / heatStoreOf(b, mat)));

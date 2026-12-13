@@ -100,7 +100,7 @@ export function heatStoreOf(b, mat) {
     // A thick thing burning holds its fire's heat in its skin. Not yet lit, it holds heat all through: its cells
     // (grid.js) keep the heat where it went in.
     let area = b.area;
-    if (area > 2 * THICK_FROM * THICK_FROM && chars(b) && !b.circleRadius && b.customMeta.burning) {
+    if (area > 2 * THICK_FROM * THICK_FROM && chars(b) && !b.circleRadius && b.customMeta.burning && !b._grid) {
         const t = thicknessOf(b, false);
         if (t > THICK_FROM) area = Math.min(area, 2 * (area / t + t) * SKIN);
     }

@@ -389,12 +389,15 @@ fast against it, while a big hot stone stays hot for a long time.
 Heat goes in where it touches. Every body is a grid of small cells (`js/physics/grid.js`, design in
 `docs/material-grid.md`), and a body heated in one spot gets hot there first: lava on a big block glows where
 it lies and lights it there within a few seconds, and heat creeps along a metal bar from its hot end. A body
-heated evenly holds no cells at all, so this costs nothing until something is hot.
+heated evenly holds no cells at all, so this costs nothing until something is hot. Wood, coal and charcoal also
+burn cell by cell: only the cells open to the air burn, the fire spreads to the cells next to them, and burnt-out cells
+smoulder and fall away, so a big block burns in from its outline and the body is remade from the cells it has left
+(pieces that come apart fall apart).
 
 Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
 thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,
-so a pile burns from its surface in. A thick log on its own goes out, while a stack keeps going. As things
-burn they shrink, so a burning pile sinks. Charred wood under a load snaps along its grain, and a rope or
+so a pile burns from its surface in. A thick log on its own burns slowly from its outline in, while a stack burns
+hard. As things burn they shrink, so a burning pile sinks. Charred wood under a load snaps along its grain, and a rope or
 joint on a part burnt half through lets go, so a burning bridge comes down. A long plank burns from where it
 was lit, and the burning end breaks off as the fire moves along; a fixed plank does the same a piece at a time,
 the pieces staying fixed (terrain never burns). Burning rubber seals what it lies on, so wood under it gets
