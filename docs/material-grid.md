@@ -617,6 +617,7 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   dropped into the lava pool goes in 20–30 s (was 4 s), a 60x60 block has two thirds left after 60 s (was gone in
   12 s). New firelab scene `glass-end` (30 lava drops on one end of a 160x40 block): that end melts, a quarter of the
   block in 40 s; the whole block was gone in 20 s before.
+  Kept slow on purpose (the user, 2026-12-13): it is the more real of the two.
 - Rubber is soft by its surface heat too (fuels.js soften), so a tyre over a fire loses its bounce before its middle
   is warm. Rubber still burns as a whole body (it lets its cells go when it catches): tar from its burning cells
   needs it to burn in cells first, part 2.
