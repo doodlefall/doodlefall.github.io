@@ -9,8 +9,8 @@
 // change to meta.heat made as a whole (meta.heat = ...) is spread over all the cells (syncGrid); heat that goes in at
 // a point goes through addHeatAt, which keeps the mean in step. meta.hottest is its hottest cell (what lights first).
 //
-// So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3), wet (stage 5b) and ice melting
-// (stage 5c) are per cell (physics/cell-rules.js has the rules for things that char). Acid per cell comes in stage 5d.
+// So far heat (stage 1), fire, char and the shape (stage 2), strength (stage 3), wet (stage 5b), ice melting
+// (stage 5c) and acid (stage 5d) are per cell (physics/cell-rules.js has the rules for things that char).
 
 import { cellRulesOf } from './cell-rules.js';
 
@@ -458,7 +458,7 @@ export function gridSnapshot() {
     const out = [];
     for (const b of active) {
         const g = gridOf(b);
-        if (g) out.push(b, g, g.heat.slice(), g.burnt ? g.fuel.slice() : null, g.burnt ? g.state.slice() : null, g.wet ? g.wet.slice() : null);
+        if (g) out.push(b, g, g.heat.slice(), g.burnt ? g.fuel.slice() : null, g.burnt ? g.state.slice() : null, g.wet ? g.wet.slice() : null, g.eaten ? g.eaten.slice() : null, g.owed || 0);
     }
     return out;
 }
@@ -467,12 +467,14 @@ export function restoreGridSnapshot(snap) {
     for (const b of active) b._grid = null;
     active.clear();
     if (!snap) return;
-    for (let i = 0; i < snap.length; i += 6) {
+    for (let i = 0; i < snap.length; i += 8) {
         const b = snap[i];
         const g = snap[i + 1];
         if (g.gen !== gen || Math.abs(g.area - b.area) > 1e-6 * g.area) continue;
         g.heat = snap[i + 2].slice();
         g.wet = snap[i + 5] ? snap[i + 5].slice() : null;
+        g.eaten = snap[i + 6] ? snap[i + 6].slice() : null;
+        g.owed = snap[i + 7];
         g.burnt = !!snap[i + 3];
         if (g.burnt) {
             g.fuel = snap[i + 3].slice();
@@ -482,7 +484,9 @@ export function restoreGridSnapshot(snap) {
             g.state.fill(UNLIT);
         }
         let sum = 0, hot = 0;
+        g.gone = 0; // (the cells gone then, not yet made away: counted again)
         for (let q = 0; q < g.n; q++) {
+            if (g.state[g.idx[q]] === GONE) g.gone++;
             const v = g.heat[g.idx[q]];
             sum += v;
             if (v > hot) hot = v;
@@ -769,7 +773,9 @@ export function meltCells(b, meltsAt, latent) {
     return melted;
 }
 
-// share of the whole of b melted at (x, y): out of the cells within SPOT of it. False if b holds no cells.
+// share of the whole of b melted (ice under lava or acid) or eaten (acid, stage 5d) at (x, y): out of the cells
+// within SPOT of it, and a cell with nothing left is gone. They are marked eaten (g.eaten), so a rebuild leaves no
+// embers or ash for them (burning.js). False if b holds no cells.
 export function meltAt(b, x, y, share) {
     let g = gridOf(b);
     if (!g) {
@@ -780,17 +786,31 @@ export function meltAt(b, x, y, share) {
         active.add(b);
     }
     g.burnt = true;
-    // (in cells of ice: what one can't take, melted through, goes to the next ones in, as the drop sinks in)
-    let left = share * g.n;
-    for (let reach = SPOT; left > 1e-9 && reach <= 8 * SPOT; reach *= 2) {
-        const near = spotCells(g, b, x, y, reach).filter(c => g.fuel[c] > 0);
-        for (let k = 0; k < near.length && left > 1e-9; k++) {
+    if (!g.eaten) g.eaten = new Uint8Array(g.cols * g.rows); // (it is eaten by its cells now: acid.js flushAcid)
+    // (eaten is owed (g.owed) by b as a whole, and taken in whole cells, the one nearest the drop first, then the next
+    // nearest, as soon as more than half of one is owed: what shows stays within half a cell of what was eaten, at any
+    // cell size, however many drops bite it in how many places. Ice part melted by heat (meltCells) counts as part.)
+    let owed = (g.owed || 0) + share * g.n;
+    const p = toLocal(b, x, y);
+    const far = c => {
+        const dx = g.x0 + ((c % g.cols) + 0.5) * g.cell - p.x;
+        const dy = g.y0 + (Math.floor(c / g.cols) + 0.5) * g.cell - p.y;
+        return dx * dx + dy * dy;
+    };
+    for (let reach = SPOT; reach <= 8 * SPOT; reach *= 2) {
+        const near = spotCells(g, b, x, y, reach).filter(c => g.fuel[c] > 0).sort((u, v) => far(u) - far(v));
+        let k = 0;
+        for (; k < near.length && owed >= g.fuel[near[k]] / 2; k++) {
             const c = near[k];
-            const take = Math.min(g.fuel[c], left / (near.length - k));
-            g.fuel[c] -= take;
-            left -= take;
+            owed -= g.fuel[c];
+            g.fuel[c] = 0;
+            g.state[c] = GONE;
+            g.gone++;
+            g.eaten[c] = 1;
         }
+        if (k < near.length || g.gone >= g.n) break;
     }
+    g.owed = owed; // (below 0 when more was taken than eaten: the next bites pay it back)
     return true;
 }
 
@@ -1065,7 +1085,9 @@ export function adoptCells(piece, from, cells, dx, dy) {
         gen, area: piece.area, cell: g.cell, cols, rows, x0: g.x0 - dx, y0: g.y0 - dy, mask, surf,
         box: g.box ? [g.box[0] - dx, g.box[1] - dy, g.box[2] - dx, g.box[3] - dy] : null,
         skin: Int32Array.from(list.filter(c => surf[c])), idx: Int32Array.from(list), n: list.length, heat, mean: sum / list.length, hot,
-        spare: new Float32Array(cols * rows), fuel, state, wet, burnt: g.burnt, gone: 0
+        spare: new Float32Array(cols * rows), fuel, state, wet, burnt: g.burnt, gone: 0,
+        // (a piece of something acid ate is still one: acid.js remakes it from its cells, not by shrinking it)
+        eaten: g.eaten ? new Uint8Array(cols * rows) : null, owed: g.owed && list.length > 0 ? g.owed * list.length / g.n : 0
     };
     piece._grid = ng;
     piece._cells = ng;

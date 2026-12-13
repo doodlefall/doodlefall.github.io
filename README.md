@@ -444,7 +444,8 @@ things never light. A small fire throws none, so a big fire can jump a small gap
 
 Smoke and steam are gas: they rise, gather under ceilings and in upturned cups, and drift out from under an edge
 (in zero gravity they only spread). Steam turns back into water drops on cold things, so a cold ceiling over boiling
-water drips. What acid eats fizzes, gives off fumes and shrinks, and leaves slag, grey-green grains that stay; acid
+water drips. What acid eats fizzes, gives off fumes and is eaten away where the acid touches it (a pit, a notch, a
+gate cut in two; small things shrink), and leaves slag, grey-green grains that stay; acid
 on metal gives off hydrogen instead, which pops with a flash when it meets fire or anything hotter than 500 °C.
 Metal is etched where the acid lies rather than shrunk: it is bitten into and stained there, its wet side wears
 thin, bubbles stream off it with a hiss, and where it is eaten through the acid runs out. Etched metal grips more

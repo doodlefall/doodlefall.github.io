@@ -581,6 +581,50 @@ export const SCENES = {
             return { events: [{ at: 1, what: 'heatBody(the log, 1.5)', run: () => light(log) }], watch: { ice, log } };
         }
     },
+    'acid-wood': {
+        about: 'a block of wood (160x60) on the floor, 24 acid drops let fall on its left end at 1 s: acid eats that end '
+            + 'away, cell by cell (material grid stage 5d), and the rest stays as it was',
+        build() {
+            const block = box(500, FLOOR - 30.5, 160, 60, 'wood');
+            return {
+                events: [{ at: 1, what: '24 acid drops let go 20 px above its left end', run: () => drops(428, FLOOR - 80, 24, 'acid', 6) }],
+                watch: { block }
+            };
+        }
+    },
+    'acid-through': {
+        about: 'a block of wood (40x40) on the floor, 64 acid drops poured on it at 1 s: acid eats it through, cell by '
+            + 'cell, and it leaves slag',
+        build() {
+            const block = box(500, FLOOR - 20.5, 40, 40, 'wood');
+            return {
+                events: [{ at: 1, what: '64 acid drops let go 30 px above it', run: () => drops(470, FLOOR - 80, 64, 'acid', 8) }],
+                watch: { block }
+            };
+        }
+    },
+    'acid-gate': {
+        about: 'a fixed wooden plank (240x24) 100 px over the floor, 30 acid drops let fall on its middle at 1 s: acid eats '
+            + 'down through it in cells, and the fixed pieces either side stay where they are',
+        build() {
+            const plank = box(500, FLOOR - 112, 240, 24, 'wood', true);
+            return {
+                events: [{ at: 1, what: '30 acid drops let go 30 px above its middle', run: () => drops(488, FLOOR - 160, 30, 'acid', 4) }],
+                watch: { plank }
+            };
+        }
+    },
+    'acid-stroke': {
+        about: 'a drawn stroke with no material (200 px, 16 thick) on the floor, 30 acid drops let fall on its right end at '
+            + '1 s: acid eats that end away in cells',
+        build() {
+            const line = stroke([[400, FLOOR - 9], [600, FLOOR - 9]], 16);
+            return {
+                events: [{ at: 1, what: '30 acid drops let go 30 px above its right end', run: () => drops(560, FLOOR - 60, 30, 'acid', 8) }],
+                watch: { line }
+            };
+        }
+    },
     'cell-snap': {
         about: 'a thick wooden beam (300x34, burns in cells) on two fixed stone posts 260 apart, a 60x60 stone block on its '
             + 'middle, a 4x3 wood fire under its middle: it chars from below and snaps under the stone (stage 3)',

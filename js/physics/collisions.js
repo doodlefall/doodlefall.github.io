@@ -13,6 +13,21 @@ export function initCollisions() {
     onImpact(hit);
 }
 
+// A drop splashes a thing once a step, however many of its parts it lands on (a thing remade from its cells is made
+// of many: material grid stage 5d)
+const splashed = new Set();
+let splashStep = -1;
+function splashedYet(drop, victim) {
+    if (state.stepCounter !== splashStep) {
+        splashed.clear();
+        splashStep = state.stepCounter;
+    }
+    const key = drop.id + '/' + victim.id;
+    if (splashed.has(key)) return true;
+    splashed.add(key);
+    return false;
+}
+
 function hit(a, b, impact) {
     const metaA = a.customMeta;
     const metaB = b.customMeta;
@@ -22,7 +37,8 @@ function hit(a, b, impact) {
     const corrosiveB = !!(metaB && metaB.fluidKind && FLUID_TYPES[metaB.fluidKind] && FLUID_TYPES[metaB.fluidKind].corrosion);
     if (corrosiveA !== corrosiveB) {
         const drop = corrosiveA ? a : b;
-        corrode(corrosiveA ? b : a, drop, impact.point, splashOf(drop, impact.approach));
+        const victim = corrosiveA ? b : a;
+        if (!splashedYet(drop, victim)) corrode(victim, drop, impact.point, splashOf(drop, impact.approach));
     }
     // Water thins acid
     if (metaA && metaB && metaA.fluidKind && metaB.fluidKind && metaA.fluidKind !== metaB.fluidKind) {

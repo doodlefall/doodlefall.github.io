@@ -1,7 +1,8 @@
 // What acid does to what it eats (docs/fire-and-materials.md, stage 4). fluids.js decides how fast a thing is
 // eaten (corrode: its melt goes from 0 to 1); here, as it goes, the thing
 //   - fizzes and gives off fumes (pale, harmless, gone in seconds: physics/gas.js), or hydrogen from metal,
-//   - shrinks, down to a fifth of its area, before the last of it goes (fixed things keep their size),
+//   - is eaten away where the acid is, in its cells (physics/grid.js meltAt, material grid stage 5d), and remade from
+//     those left; a thing too small for cells shrinks, down to a fifth of its area, before the last of it goes,
 //   - and leaves slag: grey-green grains (fluids.js FLUID_TYPES.slag) that settle like sand and stay, a grain for
 //     every SLAG_GRAIN px² eaten, by its material. Wood blackens first, as it does in strong acid. Metal leaves
 //     little: most of it goes into the acid as metal salts (which is why the drop is murkier: render/liquid-looks.js),
@@ -13,7 +14,9 @@
 // up and how strong it is.
 import { Body, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { scaleBody } from './burning.js';
+import { eatenDue, reshapeFromCells, scaleBody } from './burning.js';
+import { gridable, meltAt } from './grid.js';
+import { MATERIALS, takeAway } from './materials.js';
 import { makeFluidDrop } from './fluids.js';
 import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
 import { baseArea, etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
@@ -70,6 +73,7 @@ export function wholeAreaOf(b) {
     const meta = b.customMeta;
     const base = etches(b) ? baseArea(b) : 0;
     if (base > 0) return base;
+    if (meta.wholeArea > 0) return meta.wholeArea; // (one acid eats by its cells: how big it was at the first bite)
     const shrunk = meta.shrunk || 1;
     return b.area / (shrunk * shrunk);
 }
@@ -167,8 +171,19 @@ export function acidBite(b, share, at, drop) {
     if (kind.blackens) meta.blackened = Math.min(1, (meta.blackened || 0) + share * BLACKENS);
     meta.slagDue = (meta.slagDue || 0) + (area * kind.slag) / SLAG_GRAIN;
     if (kind.etches && etches(b)) etchAt(b, at, drop.position, area);
+    // (a thing with cells is eaten where the acid is, cell by cell: material grid stage 5d. Metal keeps its pits.)
+    else if (cellEaten(b, meta)) {
+        if (!(meta.wholeArea > 0)) meta.wholeArea = wholeAreaOf(b);
+        meltAt(b, at.x, at.y, (share * meta.wholeArea) / b.area); // (its cells are what is left of it)
+    }
     bitten.set(b, { x: at.x, y: at.y });
     fizz(at, 2); // (a few bubbles rising off it)
+}
+
+// What acid eats cell by cell (material grid stage 5d): what holds cells (not the ground) but a car's parts, jelly
+// and the golden ball; fixed pieces too (a wooden gate)
+function cellEaten(b, meta) {
+    return !meta.carWheel && !meta.carLook && !meta.isJellyNode && !meta.isHero && (!!b._grid || gridable(b));
 }
 
 // Fixed things (walls, the ground), a car's parts, jelly and the golden ball keep their size
@@ -236,10 +251,19 @@ export function flushAcid() {
             const d = Math.hypot(dx, dy) || 1;
             makeSlag(at.x + (dx / d) * SLAG_R + (physicsRandom() - 0.5) * 4, at.y + (dy / d) * SLAG_R + (physicsRandom() - 0.5) * 4, fresh);
         }
-        // Worn away where it is wet (etch-shape.js), or else smaller all over, by how much is eaten
+        // Worn away where it is wet (etch-shape.js), or in its cells (remade from those left), or else smaller all
+        // over, by how much is eaten
         if (etches(b) && etchShape(b)) return;
+        if (b._grid && b._grid.eaten) {
+            if (eatenDue(b)) {
+                if (b._grid.gone >= b._grid.n) state.pendingDissolve.add(b); // (eaten through: acidGone)
+                else reshapeFromCells(b, meta, MATERIALS[meta.material] || {}, takeAway);
+            }
+            return;
+        }
         if (!shrinkable(b, meta) || shrinks >= SHRINKS_AT_ONCE) return;
-        const now = meta.shrunk || 1;
+        // (a piece of one eaten by its cells, too small to hold cells, goes on shrinking from the size it is)
+        const now = meta.wholeArea > 0 ? Math.sqrt(b.area / meta.wholeArea) : meta.shrunk || 1;
         const want = Math.sqrt(1 - (1 - SHRINKS_TO) * Math.min(1, meta.melt || 0));
         if (want > now * (1 - SHRINK_STEP)) return;
         scaleBody(b, want / now);

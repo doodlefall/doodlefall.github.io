@@ -1236,6 +1236,14 @@ export function reshapeDue(b) {
     return !!g && g.gone >= Math.max(RESHAPE_LEAST, g.n * RESHAPE_SHARE);
 }
 
+// One eaten by acid or melting (stage 5d): remade once that many px² of its cells are gone, the same at any cell
+// size, so a pit shows as soon at 16 px as at 4 (a 16 px cell is more: one is enough)
+const EATEN_LEAST = 150;
+export function eatenDue(b) {
+    const g = b._grid;
+    return !!g && g.gone > 0 && (g.gone >= g.n || g.gone * g.cell * g.cell >= EATEN_LEAST);
+}
+
 // Returns the pieces when b was made again (it is out of the world then: none when nothing was left), else false
 export function reshapeFromCells(b, meta, mat, consume) {
     const g = gridOf(b);
@@ -1245,7 +1253,8 @@ export function reshapeFromCells(b, meta, mat, consume) {
     const ca = Math.cos(b.angle);
     const sa = Math.sin(b.angle);
     const pieces = [];
-    const off = bits.gone.slice(); // (the cells that fall off)
+    const off = g.eaten ? bits.gone.filter(c => !g.eaten[c]) : bits.gone.slice(); // (the cells that fall off: not
+    // those acid ate, or ice that melted)
     for (const bit of bits) {
         if (bit.cells.length < CRUMB || bit.rects.length === 0) {
             for (const c of bit.cells) off.push(c);
@@ -1264,6 +1273,7 @@ export function reshapeFromCells(b, meta, mat, consume) {
         madeLike(piece, b);
         carryMotion(b, piece);
         const pm = piece.customMeta;
+        if (b.isStatic) pm.cutFrom = meta.cutFrom || b.id; // (pieces of a fixed thing come and go with Rewind)
         let lit = false;
         for (const c of bit.cells) if (g.state[c] === BURNING || (g.state[c] === SPENT && meta.burning)) lit = true; // (smouldering counts)
         const share = fuelOf(b, bit.cells);

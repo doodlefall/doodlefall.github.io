@@ -186,7 +186,8 @@ Lava, then: a drop has a heat store and pays for what it warms, so a splash take
 pool makes it glow; puddles set in 15–30 s, pools of 30 drops or more stay molten; acid quenches lava and molten
 glass as water does, with fumes.
 
-Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), shrinks as it goes, and leaves slag. How fast, by
+Acid, then: what it eats fizzes, gives off fumes (or hydrogen, from metal), is eaten away where the acid is (in its
+cells, docs/material-grid.md stage 5d; a thing too small for cells shrinks), and leaves slag. How fast, by
 material: paper fastest, then ice (into water), then balloons (they pop), wood and TNT (black at a tenth eaten), then
 metal (etched where it lies, fizzing hydrogen, and using the acid up fastest); coal, charcoal and rubber barely; glass
 and stone not at all. A drop

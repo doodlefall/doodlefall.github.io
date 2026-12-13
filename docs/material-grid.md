@@ -576,6 +576,35 @@ scene pours water on a fire burning in cells; fire baseline retaken with `cell-d
   more pieces burn at once, as they no longer shrink at their first rebuild: tower 99 against 37, cell-shelf 48 against
   18; a step about 20% slower in those, frames the same), holelab `fireAndIce` and `shredder`. Baselines retaken.
 
+### Stage 5d: acid eats cells (2026-12-13)
+
+- What holds cells is eaten where the acid is (`meltAt`, as lava melts ice): each bite takes its share of the whole,
+  from the cell nearest the drop out. What is eaten is owed by the body as a whole (grid `owed`) and taken in whole
+  cells once more than half of one is owed, so what shows stays within half a cell of what was eaten, at any cell
+  size and however many drops bite in how many places. (Eating each cell down to nothing, every drop left a cell part
+  eaten that looked whole: at 16 px half of what was eaten didn't show.) Eaten cells are marked (`eaten`) and leave
+  no embers or ash at a rebuild; acid ice melts the same way now (stage 5c had it whole).
+- The body is remade from its cells (acid.js flushAcid) once 150 px² of them are gone (`eatenDue`: one cell at
+  16 px), not shrunk all over. A piece too small for cells shrinks the old way, from the size it is. Eaten through,
+  it dissolves as before (acidGone: the last fumes and slag). Fixed pieces too: acid now cuts a wooden gate in two,
+  and the pieces either side stay fixed. Acid's pace is still by the size the thing was at its first bite
+  (`wholeArea`), not by what is left of it. Metal keeps etch.js (its pits and worn shape already go spot by spot);
+  the ground, a car's parts, jelly and the golden ball keep their size.
+- A remade body is many rectangles, and a drop touching two of them bit twice. A drop now bites a thing once a soak
+  pass (fluids.js soakStep) and splashes it once a step (collisions.js), however many of its parts it touches.
+- Rewind: a grid's gone cells are counted again on restore (they weren't: a rewound grid could be remade at once),
+  and the pieces a rebuild cuts a fixed thing into are marked `cutFrom`, so Rewind takes them away again (a fire's
+  rebuilds of fixed things had the same fault).
+- New firelab scenes `acid-wood` (24 drops on one end of a 160x60 block: about 1,300 px² gone, 77–86% of what
+  was eaten, at 4, 8 and 16 px; the rest is cells past the block's edge and the last few, not yet remade),
+  `acid-through` (64 drops on a 40x40 block), `acid-gate` (30 drops on a fixed plank: cut in two at all three
+  sizes) and `acid-stroke` (30 drops on one end of a drawn stroke with no material: that end goes, and the acid
+  that runs off it onto the floor stops eating; before, the whole stroke shrank and went in 10 s). Lava on ice
+  (`ice-lava`) melts 600–860 px², the same at the three sizes (5c: 1,100–1,800).
+- Changed: firelab `acid`, `ice-lava`, `gas-acid` (its ice melts only where the acid is: 9 water drops, were 42),
+  `gas-pop` (a little less hydrogen: the flash is the same) and the six `etch-*` scenes (one bite a pass: hydrogen
+  up in some, down in others). holelab and the levels unchanged. Fire baseline retaken.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:

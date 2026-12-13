@@ -120,7 +120,7 @@ export function corrode(victim, drop, at, share = 1) {
         meta.melt = (meta.melt || 0) + bite;
     } else if (mat && mat.melts) {
         // Ice it melts into water, as salt does (materials.js), and the water then thins the acid
-        acidMeltsIce(victim, bite);
+        acidMeltsIce(victim, bite, at);
         spendAcid(drop, victim, bite * whole);
     } else {
         // Acid fizzes, gives off fumes, shrinks what it eats and leaves slag as it goes, and is used up by what it
@@ -148,7 +148,19 @@ const SOAK = 0.12; // of a splash, each pass, for every drop lying against a thi
 // few seconds. (Lava too, on things with no material; a material it heats instead.)
 export function soakStep() {
     if (state.stepCounter % SOAK_EVERY !== 0 || !state.gravityEnabled || !anyCorrosive()) return;
+    soaked.clear();
     eachContact(soakPair);
+}
+
+// The drops that have bitten each thing this pass: a drop bites a thing once a pass, however many of its parts it
+// touches (a thing remade from its cells is made of many: material grid stage 5d)
+const soaked = new Map();
+function soakedYet(drop, b) {
+    let by = soaked.get(b);
+    if (!by) soaked.set(b, (by = new Set()));
+    if (by.has(drop)) return true;
+    by.add(drop);
+    return false;
 }
 
 // Is there a drop of acid or lava in the world? Without one a pass does nothing (soakPair: only those eat, and
@@ -174,7 +186,9 @@ function soakPair(a, b, contact) {
     if (!ka && !kb) return;
     const drop = ka ? a : b;
     if (!FLUID_TYPES[ka || kb].corrosion || drop.customMeta.consumed) return;
-    corrode(ka ? b : a, drop, contact.point, SOAK);
+    const victim = ka ? b : a;
+    if (soakedYet(drop, victim.parent || victim)) return;
+    corrode(victim, drop, contact.point, SOAK);
 }
 
 // ---- Acid in water ---------------------------------------------------

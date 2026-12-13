@@ -22,7 +22,7 @@ import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
     ageAsh, beginRemainsTick, breakInCells, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
-    releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
+    eatenDue, releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
@@ -481,8 +481,9 @@ export function kindle(b, { heat = 0, strength = 0.5, core = 0, burnLeft = 0, bu
 }
 
 // Takes bodies burning made away (Rewind brings them back), waking what lay on them. A fixed one may have been cut
-// into fixed pieces (burning.js frontCut): which fixed things touch is looked at again next tick.
-function takeAway(list) {
+// into fixed pieces (burning.js frontCut), or acid eaten one (acid.js): which fixed things touch is looked at again
+// next tick.
+export function takeAway(list) {
     for (let i = 0; i < list.length; i++) if (list[i].isStatic) staticStale = true;
     consumeBodies(list, true);
 }
@@ -862,8 +863,10 @@ function coolLava(b, meta, slot) {
 
 // Acid melts ice, as salt does (fluids.js corrode): share of it melted just now. It goes to water as heat melts it,
 // in the step below (meltIce).
-export function acidMeltsIce(b, share) {
+export function acidMeltsIce(b, share, at) {
     const meta = b.customMeta;
+    melting.add(b);
+    if (at && meltAt(b, at.x, at.y, share)) return; // (ice with cells melts where the acid is: stage 5c)
     meta.iceMelt = (meta.iceMelt || 0) + share;
     melting.add(b);
 }
@@ -2076,7 +2079,7 @@ export function stepMaterials() {
             // Ice with cells melts by them (stage 5c): its shape follows what is left, and the water goes where the
             // cells were (not before: drops made inside it, or squeezed beside it, would shove it away)
             if (meta.iceMelt >= 1) meltIce(b); // (acid melts it as a whole)
-            else if (b._grid.gone >= b._grid.n || reshapeDue(b)) {
+            else if (eatenDue(b)) {
                 const area = b._grid.gone * b._grid.cell * b._grid.cell;
                 const spots = meltSpots(b, 4.2, WATER_PER_AREA);
                 const vel = { x: b.velocity.x, y: b.velocity.y };
