@@ -462,6 +462,14 @@ round, and calls the row's function with the two in the order the row names them
 so a body's kind is its drop kind, else `solid` or `thing`. Every case of the old chain maps to the same call.
 holelab, the levels and firelab: `[]`.
 
+### Stage 4b: simple rules as data (2026-12-13)
+
+A row's rule may be data instead of a function: `{ to: 0 or 1, add, set, max, also }`, a change to fields of one of
+the two, then an optional function. `ruleOf` turns it into a function when the map is made. Ash and sand are data now
+(smother +0.5 and +1), with sand's melting on a thing hotter than lava as its `also`, and `touchSand` is gone. Water's
+wetting stays inside `touchWater`: it is bound up with quenching, steam and soaking, and moves with wet per cell in
+stage 5. holelab, the levels and firelab: `[]`.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:

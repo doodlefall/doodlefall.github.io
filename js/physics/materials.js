@@ -1550,19 +1550,13 @@ function touchLength(a, b) {
     return TOUCH_SHARE * Math.min(sideOf(a), sideOf(b));
 }
 
-// A grain of sand lying on a thing this tick: it helps smother its fire, and on something hotter than lava it melts
-// (glassworks.js)
-function touchSand(grain, meta) {
-    meta.smother = (meta.smother || 0) + 1;
-    if (meta.heat > 1) heatSand(grain, meta.heat);
-}
-
-// Two things touching in a tick of stepMaterials: heat passes, lava and water work on what they lie on
 // ---- Contact rules (material grid, stage 4) ----------------------------------------------------------------------
 // What happens where two things touch, by what each is: a drop's kind (lava, water, acid, sand, ash, moltenGlass,
 // ...), 'solid' for a body of a material, 'thing' for one without. One rule a pair of kinds, either way round: rule(x,
-// y) gets the two in the order the rule names them. Drops of fuel (oil, tar, gunpowder, cinders) have their own
-// rules in fuels.js. Two drops with no rule here go to glassFluids (molten glass, and sand in lava).
+// y) gets the two in the order the rule names them. A rule is a function, or data for a change to fields of one of
+// the two: { to: 0 or 1 (which), add: { field: amount }, set: { field: value }, max: { field: value }, also: a
+// function after }. Drops of fuel (oil, tar, gunpowder, cinders) have their own rules in fuels.js. Two drops with no
+// rule here go to glassFluids (molten glass, and sand in lava).
 const CONTACT_RULES = [
     ['lava', 'lava', (x, y) => {
         // Drops of lava keep each other hot, and are one body of lava (coolLava)
@@ -1575,10 +1569,12 @@ const CONTACT_RULES = [
     ['lava', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
     ['moltenGlass', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop, moltenTouches(drop, body), MOLTEN_TAKES)],
     ['water', 'solid', (drop, body) => touchWater(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
-    ['sand', 'solid', (drop, body) => touchSand(drop, body.customMeta)],
-    ['ash', 'solid', (drop, body) => {
-        body.customMeta.smother = (body.customMeta.smother || 0) + ASH_SMOTHERS;
-    }],
+    // (sand and ash heaped on a thing smother its fire: grainsToSmother; sand on a thing hotter than lava melts:
+    // glassworks.js)
+    ['sand', 'solid', { to: 1, add: { smother: 1 }, also: (grain, body) => {
+        if (body.customMeta.heat > 1) heatSand(grain, body.customMeta.heat);
+    } }],
+    ['ash', 'solid', { to: 1, add: { smother: ASH_SMOTHERS } }],
     ['solid', 'solid', touchSolids],
     ['solid', 'thing', touchSolids]
 ];
@@ -1588,15 +1584,33 @@ function contactKind(meta) {
     return meta.fluidKind || (meta.material ? 'solid' : 'thing');
 }
 
+// A rule given as data, as a function
+function ruleOf(spec) {
+    if (typeof spec === 'function') return spec;
+    const add = spec.add ? Object.entries(spec.add) : [];
+    const set = spec.set ? Object.entries(spec.set) : [];
+    const max = spec.max ? Object.entries(spec.max) : [];
+    const also = spec.also || null;
+    return (x, y) => {
+        const m = (spec.to === 0 ? x : y).customMeta;
+        for (const [k, v] of add) m[k] = (m[k] || 0) + v;
+        for (const [k, v] of set) m[k] = v;
+        for (const [k, v] of max) if (!(m[k] >= v)) m[k] = v;
+        if (also) also(x, y);
+    };
+}
+
 function contactRules() {
     contactRule = new Map();
-    for (const [x, y, rule] of CONTACT_RULES) {
+    for (const [x, y, spec] of CONTACT_RULES) {
+        const rule = ruleOf(spec);
         contactRule.set(x + '|' + y, rule);
         if (x !== y) contactRule.set(y + '|' + x, (a, b) => rule(b, a));
     }
     return contactRule;
 }
 
+// Two things touching in a tick of stepMaterials: the rule for their kinds
 function touchPair(a, b, contact) {
     if (contact.sensor) return;
     touching = contact;
