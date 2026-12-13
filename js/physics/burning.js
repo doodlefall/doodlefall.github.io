@@ -439,7 +439,8 @@ export function burnOut(b, mat) {
 const CHAR_FROM = 0.3; // wood is brittle once it is charred this far through (as snapUnderLoad)...
 const CHAR_BLOW = 60; // ...when a blow of this energy breaks a piece 12 px thick (glass: 37); charred further, by
 // ((1 - char) / (1 - CHAR_FROM))², less...
-const CHARCOAL_BLOW = 6; // ...down to charcoal's, which is all char
+const CHARCOAL_BLOW = 2.5; // ...down to charcoal's, which is all char: a glowing ember breaks when it lands from a
+// fall of about 170 px or more (air drag holds it to about 7 px a step however far it falls)
 const CHAR_PANE = 12; // px: the thickness those are for (a thicker piece takes more, up to 4 times: as glass)
 const BROKE_RESTS = 20; // steps a piece just broken off takes no more breaks: its pieces fly apart against each other
 const CHUNK = 260; // px²: it breaks into chunks about this big...
@@ -451,10 +452,11 @@ const GRIT_SHARE = 0.6; // of what crumbles, this share (by area) is cinders; th
 const CINDER_R = [1.8, 3]; // px: a cinder's size, at least and at most
 const CINDERS_MOST = 10; // one break makes this many cinders at most...
 const EMBER_CINDERS = 3; // ...and an ember there is no room for this many (a burnt-out pile has many)
+const CINDER_KEEPS = 0.5; // cinders of a burning ember burn at least this share of what it had left
 const GRIT_KICK = 1.6; // px a step: cinders fly out from the break at up to this (and up a little)
 
 // Cinders are drops of fuel (fuels.js): it makes them, given here so the two modules don't import each other.
-// (x, y, r, vx, vy, heat) -> a burning cinder not yet in the world, or null when there are as many as there may be
+// (x, y, r, vx, vy, heat, burn) -> a burning cinder not yet in the world (burning at least burn seconds), or null when there are as many as there may be
 let cinderMaker = null;
 export function setCinderMaker(fn) {
     cinderMaker = fn;
@@ -479,8 +481,9 @@ export function charBlow(b) {
 
 // Crumbs of b crumble into cinders: by area `area` in all, from around these points (world), flying out from `at` (or
 // as b moves, if null). hot: b's heat; a cold thing's crumbs are ash only (and dust). out: where the bodies go;
-// most: cinders at most. Returns the area of cinders made.
-function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST) {
+// most: cinders at most; burn: seconds each burns at least (what an ember had left: crumbleChar). Returns the area of
+// cinders made.
+function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST, burn = 0) {
     const grit = area * GRIT_SHARE;
     const n = Math.max(1, Math.min(most, Math.round(grit / (Math.PI * 2.4 * 2.4))));
     const r = Math.max(CINDER_R[0], Math.min(CINDER_R[1], Math.sqrt(grit / n / Math.PI)));
@@ -503,7 +506,7 @@ function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST) {
             vx += (dx / d) * kick - (g.x / gl) * lift;
             vy += (dy / d) * kick - (g.y / gl) * lift;
         }
-        const c = lit ? cinderMaker(x, y, r, vx, vy, hot) : null;
+        const c = lit ? cinderMaker(x, y, r, vx, vy, hot, burn) : null;
         if (c) {
             out.push(c);
             made += c.area;
@@ -513,13 +516,15 @@ function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST) {
 }
 
 // b, charred brittle (charBlow), was hit hard enough at `at`: it crumbles into chunks and cinders. They are put in
-// the world now (this runs after the physics step: materials.js processMaterialEvents). Returns the chunks.
-export function crumbleChar(b, at) {
+// the world now (this runs after the physics step: materials.js processMaterialEvents; or in the materials tick, for
+// an ember crumbling as it burns). count: chunks, if not by its size; kick: how hard they fly apart (1: a hit);
+// quiet: softer, with less dust. Returns the chunks.
+export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } = {}) {
     const meta = b.customMeta;
     const mat = MATERIALS[meta.material];
     const hot = meta.burning ? Math.max(meta.heat || 0, mat.ignite) : meta.heat || 0;
     const rand = rng(b.id * 3.97 + state.stepCounter);
-    const n = Math.min(CHUNKS_MOST, roomForRemains(), Math.round(b.area / CHUNK));
+    const n = Math.min(CHUNKS_MOST, roomForRemains(), count || Math.round(b.area / CHUNK));
     let big = [];
     let lines = [];
     let small = [];
@@ -553,24 +558,45 @@ export function crumbleChar(b, at) {
         const dx = p.position.x - at.x;
         const dy = p.position.y - at.y;
         const d = Math.hypot(dx, dy) || 1;
-        const kick = 0.4 + physicsRandom() * 0.8;
+        const kick = (0.4 + physicsRandom() * 0.8) * push;
         Body.setVelocity(p, { x: p.velocity.x + (dx / d) * kick, y: p.velocity.y + (dy / d) * kick });
         if (meta.burning) kindle(p, burn); // (fresh air in the break: it flares)
         else pm.burning = false;
         made.push(p);
     });
-    if (crumbs > 0) gritFrom(b, spots, crumbs, at, hot, made);
+    // (an ember's cinders glow on with half of what it had left: a bed of embers that crumbles keeps glowing)
+    const lasts = meta.material === 'charcoal' && meta.burning ? meta.burnLeft * CINDER_KEEPS : 0;
+    if (crumbs > 0) gritFrom(b, spots, crumbs, push >= 1 ? at : null, hot, made, CINDERS_MOST, lasts);
     consumeBodies([b], true);
     if (made.length > 0) worldAdd(made);
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
-    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90));
-    playFxNote(hot >= mat.ignite ? 'E3' : 'B3', 0.3, 70);
+    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
+    playFxNote(hot >= mat.ignite ? 'E3' : 'B3', quiet ? 0.12 : 0.3, 70);
     return chunks;
+}
+
+// A glowing ember of charcoal crumbles as it burns down, as coal does: past these shares of its burn it falls apart
+// into two or three smaller embers and some cinders, which flare in the air the break lets in. So a burnt-out fire
+// settles into a bed of glowing grit rather than a few blocks that fade.
+const EMBER_CRUMBLE_AT = [0.65, 0.35];
+const EMBER_CRUMBLE_AREA = 120; // px²: an ember smaller than this burns on as it is (it is nearly cinders already)
+const EMBER_CHUNKS = 2; // chunks it breaks into (with its cinders); one too big for that, by its size
+const EMBER_KICK = 0.25; // they come apart gently, as it settles, not as from a blow
+
+function crumbleEmber(b, meta) {
+    if (b.isStatic || b.area < EMBER_CRUMBLE_AREA || !(meta.burnTotal > 0)) return false;
+    const step = meta.crumbled || 0;
+    if (step >= EMBER_CRUMBLE_AT.length || meta.burnLeft > EMBER_CRUMBLE_AT[step] * meta.burnTotal) return false;
+    meta.crumbled = step + 1; // (its chunks carry this on: they crumble once more at most)
+    const count = Math.max(EMBER_CHUNKS, Math.round(b.area / CHUNK));
+    crumbleChar(b, b.position, { count, kick: EMBER_KICK, quiet: true });
+    return true;
 }
 
 // Coal crumbles in steps as it burns: into smaller glowing pieces, which burn on as it would have. Returns true
 // when b broke (it is out of the world then).
 export function crumble(b, meta, mat) {
+    if (meta.material === 'charcoal') return crumbleEmber(b, meta);
     if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA) return false;
     const step = meta.crumbled || 0;
     if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;

@@ -264,7 +264,12 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   water or sand makes one ash at once), drawn as glowing grit (the fourth layer of the third picture on the
   graphics card). Burning pieces throw a burst of sparks; chunks are kindled at full strength (they flare). Blasts
   crumble char too. Embers too small to make, with none nearby to take their fuel, are cinders now instead of ash.
-  Next ideas, from the plan of 2026-12-13: embers that crumble further as they burn, corners that burn first and
+  Embers crumble as they burn (done 2026-12-13, `burning.js` crumbleEmber): at 65% and 35% of its burn an ember of
+  120 px² or more falls apart gently into 2 chunks (more, if big) and cinders, which flare and glow on with half of
+  what the ember had left (else a crumbling bed burnt out too soon: the fires end within 5 s of before); and charcoal's blow is
+  2.5, so a glowing ember breaks when it lands from about 170 px or more (air drag holds a falling ember to about
+  7 px a step).
+  Next ideas, from the plan of 2026-12-13: corners that burn first and
   drop chips, breaks along the drawn char cracks, quenching that cracks hot coal, paper that breaks into
   burning flakes, and ghost logs of ash that fall apart at a touch.
 - [ ] **Stage 7: levels and hints.** 13 levels have lava and 36 have wood; fire changes how they play (Kindling,

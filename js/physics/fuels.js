@@ -721,9 +721,10 @@ function putOut(b, meta, color) {
 // ---- Cinders ------------------------------------------------------------------------------------------------
 const CINDER_CAP = 120; // cinders in the world at most: past it, what would crumble into them leaves ash (burning.js)
 
-// A burning cinder (burning.js, through setCinderMaker): at (x, y), r px, moving at (vx, vy), at least this hot. Not yet
-// in the world: the caller puts it there. null when there are as many as there may be.
-function makeCinder(x, y, r, vx, vy, heat) {
+// A burning cinder (burning.js, through setCinderMaker): at (x, y), r px, moving at (vx, vy), at least this hot, burning
+// at least `burn` s in the open. Not yet in the world: the caller puts it there. null when there are as many as there
+// may be.
+function makeCinder(x, y, r, vx, vy, heat, burn = 0) {
     if (cindersNow >= CINDER_CAP) return null;
     cindersNow++;
     const fuel = FUELS.cinder;
@@ -732,7 +733,7 @@ function makeCinder(x, y, r, vx, vy, heat) {
     m.derived = true;
     m.wasConsumed = true;
     m.burning = true;
-    m.burnTotal = ((fuel.burnTime * d.area) / DROP_AREA) * (0.7 + 0.6 * physicsRandom());
+    m.burnTotal = Math.max((fuel.burnTime * d.area) / DROP_AREA, burn) * (0.7 + 0.6 * physicsRandom());
     m.burnLeft = m.burnTotal;
     m.fireStrength = 1;
     m.fireSize = d.area * fuel.flames;
