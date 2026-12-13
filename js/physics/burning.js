@@ -594,9 +594,15 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false } 
     let lines = [];
     let small = [];
     if (b.area >= CHUNK_LEAST * 2 && n >= 2) {
-        const res = breakPattern(b, at, { x: 0, y: 1 }, rand, n, BREAK_STYLES.charcoal);
+        // (charred wood checks along its cracks, into blocks; charcoal is crumbly through)
+        const style = meta.material === 'wood' ? BREAK_STYLES.char : BREAK_STYLES.charcoal;
+        const res = breakPattern(b, at, { x: 0, y: 1 }, rand, n, style);
         lines = res.lines;
         for (const p of res.polys) (polyArea(p) >= CHUNK_LEAST ? big : small).push(p);
+        if (big.length > n) { // (a pattern may make more than asked: the smallest crumble)
+            big.sort((p, q) => polyArea(q) - polyArea(p));
+            small.push(...big.splice(n));
+        }
         if (big.length === 1) { // (one chunk is no break: it all crumbles)
             small.push(big[0]);
             big = [];

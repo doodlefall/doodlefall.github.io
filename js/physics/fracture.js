@@ -160,6 +160,49 @@ export function cells(poly, rand, count) {
     return { polys, lines };
 }
 
+// Charred wood: checked into blocks along its cracks (render/char.js draws them so), a crack or two along the grain
+// and checks across it, staggered from band to band like a brick wall. n: blocks, about
+function checks(poly, axis, rand, n) {
+    const ax = axis.x;
+    const ay = axis.y;
+    const nx = -ay;
+    const ny = ax;
+    const across = poly.map(p => p.x * nx + p.y * ny);
+    const lo = Math.min(...across);
+    const hi = Math.max(...across);
+    const along = poly.map(p => p.x * ax + p.y * ay);
+    const s0 = Math.min(...along);
+    const s1 = Math.max(...along);
+    // Bands along the grain: as many as keep blocks from being longer across than along, at most 3
+    const span = hi - lo;
+    const bands = Math.max(1, Math.min(3, n >= 4 ? Math.round(span / Math.max(8, (s1 - s0) / Math.ceil(n / 2))) : 1));
+    const lines = [];
+    let rest = [poly];
+    for (let i = 1; i < bands; i++) {
+        const line = { nx, ny, c: lo + ((i + (rand() - 0.5) * 0.5) / bands) * span };
+        lines.push(line);
+        rest = rest.flatMap(p => split(p, line)).filter(keep);
+    }
+    const per = Math.max(1, Math.round(n / bands));
+    const pieces = [];
+    rest.forEach((band, k) => {
+        const len = (s1 - s0) / per;
+        const shift = k % 2 ? len * (0.35 + rand() * 0.3) : 0; // (staggered)
+        let parts = [band];
+        for (let s = s0 + shift + len * (0.8 + rand() * 0.4); s < s1 - len * 0.3; s += len * (0.8 + rand() * 0.4)) {
+            // A check across, a little askew
+            const tilt = (rand() - 0.5) * 0.25;
+            const c = centroidOf(band);
+            const off = c.x * nx + c.y * ny;
+            const line = lineThrough({ x: ax * s + nx * off, y: ay * s + ny * off }, nx + ax * tilt, ny + ay * tilt);
+            lines.push(line);
+            parts = parts.flatMap(p => split(p, line)).filter(keep);
+        }
+        pieces.push(...parts);
+    });
+    return { polys: pieces, lines };
+}
+
 function grain(poly, axis, rand) {
     // Strips along the grain, a few px wide, each snapped across at a slant
     const ax = axis.x;
@@ -234,6 +277,7 @@ export const BREAK_STYLES = {
     stone: { pattern: 'cells', cell: 19, seg: 5, amp: 3.5, teeth: 0, smooth: true },
     coal: { pattern: 'cells', cell: 14, seg: 4, amp: 3, teeth: 0.1, smooth: true },
     charcoal: { pattern: 'cells', cell: 12, seg: 3, amp: 1.6, teeth: 0.2, smooth: false }, // crumbly, in cubes
+    char: { pattern: 'checks', seg: 3, amp: 1.6, teeth: 0.2, smooth: false }, // charred wood: along its char cracks
     wood: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
     tnt: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
     metal: { pattern: 'tear', tears: 1, seg: 2.5, amp: 1.6, teeth: 0.1, smooth: false },
@@ -293,6 +337,7 @@ export function breakPattern(b, at, pull, rand, count = 0, style = styleOf(b)) {
         let res;
         if (style.pattern === 'radial') res = radial(poly, at, rand, size);
         else if (style.pattern === 'grain') res = grain(poly, longAxis(b), rand);
+        else if (style.pattern === 'checks') res = checks(poly, longAxis(parts.length > 1 ? { parts: [part], vertices: part.vertices } : b), rand, count > 0 ? Math.max(1, Math.round((count * part.area) / b.area)) : 4);
         else if (style.pattern === 'tear') res = tear(poly, pull, rand, style.tears);
         else {
             const n = count > 0
