@@ -30,8 +30,8 @@ import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
-    DT, boxGap, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt, sideOf, surfaceOf,
-    thicknessOf, upward
+    DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
+    sideOf, surfaceOf, thicknessOf, upward
 } from './heat.js';
 import { clearGas, emitGas, smokeFrom } from './gas.js';
 import { gapWithin } from './overlap.js';
@@ -419,9 +419,11 @@ function addHeat(b, amount) {
 }
 
 // What a body has to cook to light: its material's share, more for a thicker body (heat soaks into a thick
-// one: a twig lights at once, a log slowly)
+// one: a twig lights at once, a log slowly), up to a 48 px piece for what chars (heat.js THICK_FROM: a beam lights by
+// its skin, about as soon as a log)
 function cookShare(b, mat) {
-    return (mat.cook * thicknessOf(b)) / BLOCK_THICK;
+    const t = thicknessOf(b);
+    return (mat.cook * (chars(b) ? Math.min(t, THICK_FROM) : t)) / BLOCK_THICK;
 }
 
 // at: where the fire that lit it is (the hottest thing next to it), or null where that isn't known (a torch held

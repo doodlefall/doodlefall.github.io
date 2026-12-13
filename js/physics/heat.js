@@ -24,7 +24,7 @@ const thicknesses = new WeakMap();
 
 // How thick a body is, about: a stroke's own thickness, otherwise its area over its longest span (a 200x12
 // pane: 12, a 40x40 block: 28)
-export function thicknessOf(b) {
+export function thicknessOf(b, keep = true) {
     const meta = b.customMeta;
     if (meta && meta.isStroke && meta.thickness) return meta.thickness;
     if (b.circleRadius) return b.circleRadius * 1.6;
@@ -48,6 +48,7 @@ export function thicknessOf(b) {
         }
         const span = Math.hypot(maxX - minX, maxY - minY);
         thick = span > 0 ? b.area / span : PANE;
+        if (!keep) return thick;
         if (meta) {
             meta.fireThick = thick;
             meta.fireThickOf = b.id;
@@ -79,10 +80,29 @@ export function sideOf(b) {
     return Math.sqrt(b.customMeta && b.customMeta.terrain ? Math.min(b.area, TERRAIN_STORE * BLOCK) : b.area);
 }
 
+// A thick piece of something that chars heats, lights, burns and cools by its skin: wood conducts so little that
+// past a few cm its inside plays no part in how soon its surface gets hot (a beam lights about as soon as a log
+// does). Past THICK_FROM px a piece of these counts as a skin SKIN px deep (heatStoreOf, materials.js cookShare;
+// burning.js burns it back from the surface). Pieces up to THICK_FROM are unchanged.
+export const THICK_FROM = 48;
+const SKIN = THICK_FROM / 2;
+const CHARS = new Set(['wood', 'coal', 'charcoal']);
+export function chars(b) {
+    return !!(b.customMeta && CHARS.has(b.customMeta.material));
+}
+
 // The heat a body holds at heat 1, in 40x40 blocks of wood: its mass times its material's specific heat. No
-// cap but for terrain ground: a big stone takes long to heat and stays hot long after, a pebble cools at once.
+// cap but for terrain ground and thick pieces of what chars (their skin): a big stone takes long to heat and stays
+// hot long after, a pebble cools at once.
 export function heatStoreOf(b, mat) {
-    const store = (b.area / BLOCK) * (mat.density * mat.specificHeat) / WOOD_STORE;
+    // (no piece thinner than its area allows for: area/span <= sqrt(area / 2). Measured without being kept, so
+    // when a body's thickness is first kept stays as it was: what is kept is scaled as it burns, not measured again)
+    let area = b.area;
+    if (area > 2 * THICK_FROM * THICK_FROM && chars(b) && !b.circleRadius) {
+        const t = thicknessOf(b, false);
+        if (t > THICK_FROM) area = Math.min(area, 2 * (area / t + t) * SKIN);
+    }
+    const store = (area / BLOCK) * (mat.density * mat.specificHeat) / WOOD_STORE;
     return b.customMeta && b.customMeta.terrain ? Math.min(TERRAIN_STORE, store) : store;
 }
 

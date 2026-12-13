@@ -273,6 +273,24 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   strength 0.35 or more, one part, 250 px² or more, not a stroke) is due to shrink, 70% of what it loses comes off
   its top corner (a straight cut, found by halving), which falls as up to 2 cinders; the rest goes all round. The
   block is made anew, with rough char edges on the cut.
+  Thick pieces burn back from the surface (2026-12-13, `burning.js` sizeFor, stepFor): a piece more than 48 px thick
+  when it lit (burnTotal over burnTime) loses width in step with its burn, linearly, down to the core a 48 px log ends
+  as (shrinksTo's share of 48 px), and is made smaller every 3 px of it rather than every 10% of its width. An 830x445
+  block lit by lava used to look the same for its first 4 minutes (it was due 7% smaller, under the 10% step); now its
+  top rounds off and it is half as high at 5 minutes. Pieces up to 48 px burn as before.
+  Thick pieces light by their skin (2026-12-13, `heat.js` heatStoreOf, THICK_FROM; `materials.js` cookShare): wood,
+  coal or charcoal more than 48 px thick holds heat as a skin 24 px deep (its outline times 24, when that is less than
+  its area) and cooks to light as a 48 px piece does. The same block lit by lava caught after about 50 s; now after
+  5.5 s (its surface is hot in half a second, then it cooks about 5 s, as a thick log in a strong fire). Its thickness
+  is measured for this without being kept (thicknessOf(b, false)): keeping it earlier than before shifted when
+  thicknesses are first kept, and with them 19 fire lab scenes. Rubber is left out (it melts, not chars), so is
+  every circle.
+  Not done: body resolution. A body has one heat, one burn and one size, so these are stopgaps for what a grid of
+  cells inside each big body would do by itself (heat where the fire touches, burn where air reaches, split where it
+  burns through); see the conversation of 2026-12-13 for the outline.
+  The Embers & Ash preset (`scene/material-presets.js`) shows the burning features together. Water cracking coal is
+  not in it: a tray of water tipped onto a coal bed boiled dry through its stone first, and water poured on a bed lit
+  by lava mostly boils off the hot stone the lava leaves on top.
   Breaks follow the char cracks (done 2026-12-13, `fracture.js` checks, style `char`): charred wood breaks into
   blocks, cut along the grain into up to 3 bands and across each band at staggered checks, a little askew, as
   `render/char.js` draws its alligator char; a pattern that makes more chunks than asked crumbles the smallest.

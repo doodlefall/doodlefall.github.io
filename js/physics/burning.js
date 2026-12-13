@@ -26,7 +26,7 @@ import { addKick } from './forces.js';
 import {
     BREAK_STYLES, attachRough, breakDebris, breakPattern, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, piecesOf, polyArea, rng
 } from './fracture.js';
-import { DT, scaleThickness, thicknessOf } from './heat.js';
+import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
 
@@ -89,10 +89,29 @@ function shrinkable(b, meta) {
 }
 
 // Its width now as a share of its width when it lit: its area goes from all of it down to its material's
-// shrinksTo as it burns
-function sizeFor(meta, mat) {
-    const left = meta.burnTotal > 0 ? Math.max(0, meta.burnLeft) / meta.burnTotal : 1;
-    return Math.sqrt(mat.shrinksTo + (1 - mat.shrinksTo) * Math.min(1, left));
+// shrinksTo as it burns. A thick piece of something that chars (more than heat.js THICK_FROM px when it lit:
+// burnTotal is its burnTime times that) burns back from its surface instead, at the speed a log does, down to a core
+// as thick as such a log ends up: a beam a few hundred px thick is visibly smaller every few seconds, not the same
+// size for minutes. (Rubber melts rather than charring: a tyre shrinks as before.)
+const CORE_FROM = THICK_FROM;
+function burnsBack(b, meta, mat) {
+    return chars(b) && meta.burnTotal > 0 && mat.burnTime > 0 && meta.burnTotal / mat.burnTime > CORE_FROM;
+}
+function sizeFor(b, meta, mat) {
+    const left = meta.burnTotal > 0 ? Math.min(1, Math.max(0, meta.burnLeft) / meta.burnTotal) : 1;
+    const thick = meta.burnTotal > 0 && mat.burnTime > 0 ? meta.burnTotal / mat.burnTime : 0;
+    if (!burnsBack(b, meta, mat)) return Math.sqrt(mat.shrinksTo + (1 - mat.shrinksTo) * left);
+    const end = (Math.sqrt(mat.shrinksTo) * CORE_FROM) / thick;
+    return end + (1 - end) * left;
+}
+
+// The share of its width it must be due to lose before it is made smaller: SHRINK_STEP, but a thick piece every
+// STEP_PX of its thickness, so it burns down steadily rather than in jumps of tens of px
+const STEP_PX = 3;
+function stepFor(b, meta, mat, now) {
+    if (!burnsBack(b, meta, mat)) return SHRINK_STEP;
+    const thick = meta.burnTotal / mat.burnTime;
+    return Math.min(SHRINK_STEP, STEP_PX / (thick * now));
 }
 
 // tick: the materials tick's count, so bodies take their turns; consume: materials.js's way of taking b out (a
@@ -100,8 +119,8 @@ function sizeFor(meta, mat) {
 export function shrinkBurning(b, meta, mat, tick, consume = null) {
     if (!mat.shrinksTo || (tick + b.id) % SHRINK_EVERY !== 0 || !shrinkable(b, meta)) return;
     const now = meta.shrunk || 1;
-    const want = sizeFor(meta, mat);
-    if (want > now * (1 - SHRINK_STEP)) return;
+    const want = sizeFor(b, meta, mat);
+    if (want > now * (1 - stepFor(b, meta, mat, now))) return;
     if (tick !== shrinkTick) {
         shrinkTick = tick;
         shrinksNow = 0;
