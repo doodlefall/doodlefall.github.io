@@ -29,7 +29,7 @@ const WHOLE = new Set(['glass', 'ice', 'tnt', 'balloon']);
 const SMALLEST = 8 * SPOT * SPOT; // px²: smaller things hold no cells (about 34x34)
 
 // For the lab: how often each costly thing happens (builds, points read, heat put in at a point, cells stepped)
-export const gridCount = { builds: 0, points: 0, spots: 0, stepped: 0, dropped: 0 };
+export const gridCount = { builds: 0, points: 0, spots: 0, stepped: 0, dropped: 0, cracks: 0 };
 
 const cells = []; // (reused: the cells a point's heat goes into)
 let gen = 0; // bumped by setCellSize: every grid is made again
@@ -867,4 +867,103 @@ export function fuelOf(b, cells) {
     let f = 0;
     for (const c of cells) f += Math.max(0, g.fuel[c]);
     return f / cells.length;
+}
+
+// ---- Strength (stage 3) -------------------------------------------------------------------------------------------
+// What a cell holds, as a share of fresh: char holds next to nothing, a burning cell as much as its fuel left (char
+// forms as it burns), a cell burnt away nothing. Breaks run along the weakest cells, and a joint holds by its cell.
+const CHAR_HOLDS = 0.05;
+const STRESS = 4; // a heat step of 1 between a cell and its neighbours weakens it 1 + this times (a quench)
+
+export function cellStrength(g, c) {
+    if (!g.mask[c]) return 0;
+    const st = g.state[c];
+    if (st === GONE) return 0;
+    if (st === SPENT) return CHAR_HOLDS;
+    if (!g.burnt) return 1;
+    const f = Math.max(0, Math.min(1, g.fuel[c]));
+    return CHAR_HOLDS + (1 - CHAR_HOLDS) * f;
+}
+
+// What the cell nearest world point (x, y) holds (1 for a thing without cells)
+export function strengthAt(b, x, y) {
+    const g = gridOf(b);
+    if (!g) return 1;
+    return cellStrength(g, cellAt(g, toLocal(b, x, y)));
+}
+
+function heatStep(g, c) {
+    const { cols, mask, heat } = g;
+    const i = c % cols;
+    let most = 0;
+    for (const o of [i > 0 ? c - 1 : -1, i < cols - 1 ? c + 1 : -1, c - cols, c + cols]) {
+        if (o < 0 || o >= mask.length || !mask[o]) continue;
+        const d = Math.abs(heat[o] - heat[c]);
+        if (d > most) most = d;
+    }
+    return most;
+}
+
+// The weakest straight way across b through world point `at`: lines through it (and through points `shifts` cells
+// either side of it along `along`, a world unit vector) at `tries` angles from `angle` (world radians) over `spread`.
+// Each line's cells are those it passes through (8-connected, so that taking them away parts what is either side).
+// Returns { cells, sound (px of fresh wood it amounts to), across (px of b it crosses), angle }, or null.
+// stress: heat steps between cells weaken them too (a quench).
+export function weakestCut(b, at, { angle = 0, spread = Math.PI, tries = 12, shifts = 0, along = null, stress = false } = {}) {
+    const g = gridOf(b);
+    if (!g) return null;
+    syncGrid(b);
+    const { cols, rows, cell, x0, y0, mask } = g;
+    const reach = Math.hypot(cols, rows) * cell;
+    const step = cell / 3;
+    const seen = new Int32Array(cols * rows).fill(-1);
+    let best = null;
+    let mark = 0;
+    for (let k = -shifts; k <= shifts; k++) {
+        const ax = at.x + (along ? along.x * k * cell : 0);
+        const ay = at.y + (along ? along.y * k * cell : 0);
+        const p = toLocal(b, ax, ay);
+        for (let n = 0; n < tries; n++) {
+            const th = angle + (tries > 1 ? (spread * n) / tries - (spread < Math.PI ? spread / 2 : 0) : 0) - b.angle;
+            const dx = Math.cos(th);
+            const dy = Math.sin(th);
+            mark++;
+            const cells = [];
+            let sum = 0, score = 0, t0 = Infinity, t1 = -Infinity;
+            for (let t = -reach; t <= reach; t += step) {
+                const i = Math.floor((p.x + dx * t - x0) / cell);
+                const j = Math.floor((p.y + dy * t - y0) / cell);
+                if (i < 0 || j < 0 || i >= cols || j >= rows) continue;
+                const c = j * cols + i;
+                if (!mask[c] || g.state[c] === GONE) continue;
+                if (t < t0) t0 = t;
+                if (t > t1) t1 = t;
+                if (seen[c] === mark) continue;
+                seen[c] = mark;
+                cells.push(c);
+                const s = cellStrength(g, c);
+                sum += s;
+                score += stress ? s / (1 + STRESS * heatStep(g, c)) : s;
+            }
+            if (cells.length === 0) continue;
+            const across = t1 - t0 + step;
+            const mean = sum / cells.length;
+            const rank = across * (score / cells.length);
+            if (!best || rank < best.rank) best = { cells, sound: across * mean, across, angle: th + b.angle, rank };
+        }
+    }
+    return best;
+}
+
+// These cells of b crack through: they are gone, and b is to be made again from what is left (burning.js)
+export function crackCells(b, cells) {
+    const g = gridOf(b);
+    if (!g) return;
+    for (const c of cells) {
+        if (g.state[c] === GONE) continue;
+        g.state[c] = GONE;
+        g.gone++;
+    }
+    g.burnt = true;
+    gridCount.cracks++;
 }

@@ -21,14 +21,14 @@ import { burstSparks, consumeBodies } from '../toys/common.js';
 import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
-    ageAsh, beginRemainsTick, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
+    ageAsh, beginRemainsTick, breakInCells, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
     releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
-import { addHeatAt, burnCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
+import { addHeatAt, burnCells, burnsInCells, evenOut, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids } from './grid.js';
 import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -917,7 +917,12 @@ export function shatter(b, from = null) {
         meta.quenched = false;
         steam(at.x, at.y, 6);
         const wet = meta.wet || 0; // (the pieces are as soaked as it was: they don't light again at once)
-        if (charBlow(b) > 0) {
+        // (one burning in its cells cracks along its weak and its hot-and-cold cells: burning.js breakInCells)
+        const cracked = burnsInCells(b) && breakInCells(b, at, { kick: QUENCH_KICK, stress: true });
+        if (cracked) cracked.forEach(p => {
+            p.customMeta.wet = wet;
+        });
+        else if (charBlow(b, at) > 0) {
             crumbleChar(b, at, { count: Math.max(2, Math.round(b.area / 260)), kick: QUENCH_KICK }).forEach(p => {
                 p.customMeta.wet = wet;
             });
@@ -935,9 +940,11 @@ export function shatter(b, from = null) {
         }
         return;
     }
-    if (charBlow(b) > 0) {
-        // Charred wood and charcoal crumble (burning.js), throwing sparks if they were burning
+    if (charBlow(b, at) > 0) {
+        // Charred wood and charcoal crumble (burning.js), throwing sparks if they were burning; one burning in its
+        // cells breaks along its weakest cells
         const hot = meta.burning;
+        if (burnsInCells(b) && breakInCells(b, at)) return;
         crumbleChar(b, at);
         if (hot) sparkBurst(at.x, at.y, CHAR_SPARKS);
         return;
@@ -1037,7 +1044,7 @@ export function materialImpact(a, b, speed, at, impact = null) {
             // grain of sand or a cinder carries next to nothing.)
             // It takes all of the blow if it was lying still going in (on a pile, under what fell on it): by the
             // time the hit is reported the blow has pushed it
-            const need = charBlow(self);
+            const need = charBlow(self, at);
             if (need > 0 && !(other.customMeta && other.customMeta.isFluid)) {
                 const was = impact ? (self === a ? impact.speedA : impact.speedB) : Math.hypot(self.velocity.x, self.velocity.y);
                 const blow = !self.isStatic && !other.isStatic && was <= RESTING ? 0.5 * other.mass * speed * speed : energy;
@@ -1080,7 +1087,7 @@ export function blastHits(b, falloff, heat, pt) {
         return;
     }
     if (mat.fuse) lightFuse(b, CHAIN_FUSE);
-    if (falloff > 0.15 && (breakable(b.customMeta, mat) || charBlow(b) > 0)) state.pendingShatter.set(b, pt);
+    if (falloff > 0.15 && (breakable(b.customMeta, mat) || charBlow(b, pt) > 0)) state.pendingShatter.set(b, pt);
     if (mat.pops) state.pendingPop.add(b);
     if (heat > 0 && (mat.ignite || mat.melts)) addHeat(b, heat * falloff);
 }

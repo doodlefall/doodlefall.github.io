@@ -529,6 +529,34 @@ export const SCENES = {
             return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { plank } };
         }
     },
+    'cell-shelf': {
+        about: 'a thick wooden shelf (240x36, burns in cells) hung by two ropes from fixed points, a 4x3 wood fire 20 px '
+            + 'under its left end: the left rope lets go once the wood under it is charred (stage 3: joints hold by their cell)',
+        build() {
+            const y = FLOOR - 100;
+            const plank = box(800, y, 240, 36, 'wood');
+            const ropes = [-1, 1].map(side => {
+                const at = { x: 800 + side * 110, y: y - 150 };
+                return Constraint.create({ pointA: at, bodyB: plank, pointB: { x: side * 110, y: 0 }, length: 150 - 6, stiffness: 0.9, damping: 0.05, customMeta: { jointType: 'chain' } });
+            });
+            worldAdd(ropes);
+            const fire = heap(690, FLOOR, 4, 3, 20, 'wood');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { plank } };
+        }
+    },
+    'cell-snap': {
+        about: 'a thick wooden beam (300x34, burns in cells) on two fixed stone posts 260 apart, a 60x60 stone block on its '
+            + 'middle, a 4x3 wood fire under its middle: it chars from below and snaps under the stone (stage 3)',
+        build() {
+            const top = FLOOR - 120;
+            box(670, FLOOR - 52, 20, 104, 'stone', true);
+            box(930, FLOOR - 52, 20, 104, 'stone', true);
+            const beam = box(800, top - 17 + 16, 300, 34, 'wood');
+            box(800, top - 34 + 16 - 31, 60, 60, 'stone');
+            const fire = heap(800, FLOOR, 4, 3, 20, 'wood');
+            return { events: [{ at: 1, what: 'heatBody(bottom middle wood block, 1.5)', run: () => light(bottomMiddle(fire, 4)) }], watch: { beam } };
+        }
+    },
     relight: {
         about: 'a burnt-out fire: a cold heap of charcoal (8x2 of 14 px); one wooden stick (40x8), lit, dropped on it at 1 s',
         build() {

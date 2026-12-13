@@ -1,6 +1,6 @@
 # Material grid: cells inside every body
 
-Status: design agreed 2026-12-13 (answers below); stages 0, 1 and 2 done (see Progress).
+Status: design agreed 2026-12-13 (answers below); stages 0 to 3 done (see Progress).
 
 ## Why
 
@@ -399,6 +399,44 @@ Against 2a-b (dev/lab/old):
 - The big block drops embers as it burns (17 by 60 s), with ash.
 - Unchanged: bridge, tyre, size-store, paper-candle; the scenes without wood change only by run-to-run noise.
 - Speed: within 0.03 ms a step in every scene.
+
+### Stage 3: strength (2026-12-13)
+
+For bodies burning in cells. Small bodies, and bodies fire hasn't touched, keep today's rules.
+
+- **Cell strength** (grid.js `cellStrength`): fresh 1, char 0.05, a burning cell in between by the fuel it has left
+  (char forms as it burns), gone 0.
+- **The weakest way across** (`weakestCut`): straight lines through a point at several angles, each taking the cells
+  it passes through (8-connected, so taking them away parts the two sides). The line whose cells add up to the least
+  fresh wood wins. It reports `sound` (px of fresh wood the cut amounts to) and `across` (px it crosses). With
+  `stress`, a heat step between a cell and its neighbours weakens it too, for a quench.
+- **Breaking** (burning.js `breakInCells`): the cut's cells crack through (`crackCells`) and the body is remade from
+  what is left (reshapeFromCells), which parts it. The pieces fly apart from the break, with sparks if hot, dust and
+  a sound. The cut's cells go as the burnt-away ones do: char owed and ash.
+- **Impacts:** `charBlow(b, at)` takes the cut through the hit point. The body is brittle when the cut is less than
+  70% fresh wood, as the whole-body char share was (CHAR_FROM). The blow it takes scales with the sound share squared
+  and with how far the cut crosses, by the old formula. `shatter` breaks it along that cut, not the char-crack
+  pattern.
+- **Quenching:** coal or charcoal doused red-hot cracks along its cut with `stress`. Water still cools a body as a
+  whole until stage 5, so there are no heat steps from water yet, and the crack follows the weak cells through the
+  douse point.
+- **Loads** (`snapInCells`): a beam snaps at the weakest cut near the load, within 1.2 rad either way of straight
+  across and up to 2 cells either side. It snaps when the load is more than `4 x SNAP_STRENGTH x sound² / length`,
+  the old rule with the cut's fresh wood as the thickness, and only once the cut is under 70% fresh (SNAP_CHAR).
+  Strokes snap as before.
+- **Joints** hold by the cell under their anchor: they let go when it holds less than half (LETS_GO). Joints whose
+  cell burns away already went when the body was remade (swapIn).
+
+New firelab scenes: `cell-shelf` (a 240x36 shelf on two ropes over a fire) and `cell-snap` (a 300x34 beam on two
+posts, a 60x60 stone on it, a fire under it).
+
+| scene | 4 px | 8 px | 16 px |
+|---|---|---|---|
+| cell-shelf: left rope lets go, then the right | 41.0, 44.8 s | 35.3, 39.0 s | 44.8, 48.8 s |
+| cell-snap: snaps under the stone | 60.8 s | 63.8 s | 73.0 s |
+
+Against stage 2: 46 of the firelab scenes are the same. The rest have wood that now breaks in cells (more cinders in
+campfire and shelf) or are run-to-run noise. holelab and the levels are unchanged.
 
 ## Answers (2026-12-13)
 

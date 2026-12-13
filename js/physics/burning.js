@@ -26,7 +26,7 @@ import { addKick } from './forces.js';
 import {
     BREAK_STYLES, attachRough, breakDebris, breakPattern, cells, centroidOf, clipHalf, fractureBody, longAxis, pieceMeta, piecesOf, polyArea, rng
 } from './fracture.js';
-import { BURNING, SPENT, adoptCells, cellChunks, cellPieces, fuelOf, gridOf, gridable } from './grid.js';
+import { BURNING, SPENT, adoptCells, burnsInCells, cellChunks, cellPieces, crackCells, fuelOf, gridOf, gridable, strengthAt, weakestCut } from './grid.js';
 import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { physicsRandom } from './random.js';
@@ -570,11 +570,22 @@ export function setCinderMaker(fn) {
     cinderMaker = fn;
 }
 
-// The energy of a blow that breaks b (materials.js materialImpact), or 0 if it isn't charred brittle
-export function charBlow(b) {
+// The energy of a blow at `at` (world; its middle if not given) that breaks b (materials.js materialImpact), or 0 if
+// it isn't charred brittle. A thing burning in its cells is as brittle as the weakest way across it through there
+// (grid.js weakestCut): how much fresh wood that cut amounts to, against how far it crosses.
+export function charBlow(b, at = null) {
     const meta = b.customMeta;
     if (!meta || b.isStatic || meta.consumed || meta.terrain || meta.carWheel || meta.carLook || meta.isJellyNode || meta.isHero) return 0;
     if (meta.brokeAt !== undefined && state.stepCounter - meta.brokeAt < BROKE_RESTS && state.stepCounter >= meta.brokeAt) return 0;
+    if (burnsInCells(b)) {
+        const mat = MATERIALS[meta.material];
+        if (!mat || mat.leaves !== 'charcoal') return 0;
+        const cut = weakestCut(b, at || b.position);
+        if (!cut) return 0;
+        const sound = cut.sound / cut.across;
+        if (sound > 1 - CHAR_FROM) return 0;
+        return Math.max(CHARCOAL_BLOW, CHAR_BLOW * (sound / (1 - CHAR_FROM)) ** 2) * Math.max(0.5, Math.min(4, cut.across / CHAR_PANE));
+    }
     let blow;
     if (meta.material === 'charcoal') blow = meta.ghost ? GHOST_BLOW : CHARCOAL_BLOW;
     else {
@@ -782,9 +793,13 @@ const letGo = []; // the joints fire let go, in order, so Rewind can put them ba
 let letGoNow = 0; // ...and how many of them are let go at the moment the world is at: Rewind moves this back and
 // forth over the list; a joint let go after a rewind drops the ones it had moved back over (that future is gone)
 
-function burntThrough(b) {
+// (a joint on a thing burning in its cells holds by the cell under it: it lets go when that cell is charred half
+// through; on another, when the thing is)
+function burntThrough(b, at) {
     const m = b && b.customMeta;
-    return !!m && m.burning && m.burnTotal > 0 && 1 - m.burnLeft / m.burnTotal >= LETS_GO;
+    if (!m) return false;
+    if (burnsInCells(b)) return strengthAt(b, at.x, at.y) < 1 - LETS_GO;
+    return m.burning && m.burnTotal > 0 && 1 - m.burnLeft / m.burnTotal >= LETS_GO;
 }
 
 // Every joint on a part burnt through lets go
@@ -793,7 +808,7 @@ export function releaseBurntJoints() {
     let out = null;
     for (let i = 0; i < joints.length; i++) {
         const c = joints[i];
-        if (burntThrough(c.bodyA) || burntThrough(c.bodyB)) (out || (out = [])).push(c);
+        if ((c.bodyA && burntThrough(c.bodyA, Constraint.pointAWorld(c))) || (c.bodyB && burntThrough(c.bodyB, Constraint.pointBWorld(c)))) (out || (out = [])).push(c);
     }
     if (!out) return;
     worldRemove(out);
@@ -1162,6 +1177,10 @@ export function frontCut(b, meta, mat, at, consume, lit = true) {
 // more than its charred strength. load: the mass lying on it; at: where the heaviest of that lies. Returns true
 // when it snapped (it is out of the world then).
 export function snapUnderLoad(b, meta, mat, load, at, consume) {
+    if (burnsInCells(b)) {
+        const r = snapInCells(b, meta, mat, load, at, consume);
+        if (r !== null) return r;
+    }
     if (meta.ghost) {
         // A ghost log holds up next to nothing: under more than a share of its own weight its ash gives way
         if (!(load > b.mass * GHOST_HOLDS)) return false;
@@ -1217,7 +1236,7 @@ export function reshapeDue(b) {
     return !!g && g.gone >= Math.max(RESHAPE_LEAST, g.n * RESHAPE_SHARE);
 }
 
-// Returns true when b was made again (it is out of the world then)
+// Returns the pieces when b was made again (it is out of the world then: none when nothing was left), else false
 export function reshapeFromCells(b, meta, mat, consume) {
     const g = gridOf(b);
     const bits = cellPieces(b);
@@ -1246,7 +1265,7 @@ export function reshapeFromCells(b, meta, mat, consume) {
         carryMotion(b, piece);
         const pm = piece.customMeta;
         let lit = false;
-        for (const c of bit.cells) if (g.state[c] === BURNING || g.state[c] === SPENT) lit = true; // (smouldering counts)
+        for (const c of bit.cells) if (g.state[c] === BURNING || (g.state[c] === SPENT && meta.burning)) lit = true; // (smouldering counts)
         const share = fuelOf(b, bit.cells);
         pm.burning = false;
         pm.fireStrength = 0;
@@ -1263,14 +1282,14 @@ export function reshapeFromCells(b, meta, mat, consume) {
     oweAsh(b, meta, mat, off.length * cell2 - kept, pieces.length === 0);
     if (pieces.length === 0) {
         consume([b]);
-        return true;
+        return pieces;
     }
     const heir = pieces.reduce((a, p) => (p.area > a.area ? p : a));
     heir.customMeta.ashDue = meta.ashDue || 0;
     heir.customMeta.charDue = meta.charDue || 0;
     for (const p of pieces) if (p !== heir) p.customMeta.ashDue = p.customMeta.charDue = 0;
     swapIn(b, pieces, [], false, consume);
-    return true;
+    return pieces;
 }
 
 // Wood's char that fell off b (these cells) as glowing charcoal embers: it owes shrinksTo x EMBER_SHARE of their area
@@ -1342,4 +1361,59 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
     }
     if (last) meta.charDue = 0;
     return made;
+}
+
+// ---- Breaking along weak cells (material grid, stage 3) ----------------------------------------------------------
+// A thing burning in its cells breaks along the weakest way across it (grid.js weakestCut): the cells on it crack
+// through, and it is made again from what is left (reshapeFromCells), in two or more pieces, which come apart from
+// the break. Char is weak, so it breaks where it is charred, not along a drawn pattern.
+
+// b breaks through `at` (world). kick: how hard the pieces fly apart (1: a hit); stress: along heat steps too (a
+// quench); cut: the way across, if found already; consume: how b leaves the world. Returns the pieces, or null when
+// b doesn't break in its cells.
+export function breakInCells(b, at, { kick: push = 1, quiet = false, stress = false, cut = null, consume = null } = {}) {
+    const meta = b.customMeta;
+    const mat = MATERIALS[meta.material];
+    if (!burnsInCells(b) || !mat) return null;
+    const way = cut || weakestCut(b, at, { stress });
+    if (!way || way.cells.length === 0) return null;
+    const hot = meta.burning || (meta.hottest || meta.heat || 0) >= mat.ignite;
+    crackCells(b, way.cells);
+    const pieces = reshapeFromCells(b, meta, mat, consume || (bs => consumeBodies(bs, true)));
+    if (!pieces) return null;
+    for (const p of pieces) {
+        p.customMeta.brokeAt = state.stepCounter;
+        const dx = p.position.x - at.x;
+        const dy = p.position.y - at.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const k = (0.4 + physicsRandom() * 0.8) * push;
+        Body.setVelocity(p, { x: p.velocity.x + (dx / d) * k, y: p.velocity.y + (dy / d) * k });
+    }
+    if (hot) burstSparks(at.x, at.y, 10, ['#f97316', '#fde047', '#78350f'], 2.5);
+    const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
+    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
+    playFxNote(hot ? 'E3' : 'B3', quiet ? 0.12 : 0.3, 70);
+    return pieces;
+}
+
+// A charred beam burning in its cells, with a load on it, snaps at the weakest way across it near the load, when the
+// load is more than that cross-section holds (as snapUnderLoad, with the fresh wood left in the cut for the beam's
+// thickness). Returns true when it snapped, false when it holds, null when it isn't a beam (snapUnderLoad goes on).
+const SNAP_TURN = 1.2; // radians: the cut may lean this far either way off straight across...
+const SNAP_SHIFT = 2; // ...and lie up to this many cells either side of the load
+function snapInCells(b, meta, mat, load, at, consume) {
+    if (b.isStatic || mat.leaves !== 'charcoal' || !(load > 0)) return false;
+    const thick = thicknessOf(b);
+    const span = spanOf(b, meta, Math.max(SNAP_LEAST, thick * SNAP_ASPECT));
+    if (!span || span.pts) return null; // (a stroke snaps as before)
+    const length = span.hi - span.lo;
+    if (length < SNAP_LEAST || length < SNAP_ASPECT * span.thick) return false;
+    const where = at || b.position;
+    const cut = weakestCut(b, where, {
+        angle: Math.atan2(span.axis.y, span.axis.x) + Math.PI / 2, spread: SNAP_TURN, tries: 5, shifts: SNAP_SHIFT, along: span.axis
+    });
+    if (!cut || cut.sound / cut.across > 1 - SNAP_CHAR) return false;
+    const holds = (4 * SNAP_STRENGTH * cut.sound * cut.sound) / length;
+    if (load + b.mass / 2 <= holds) return false;
+    return !!breakInCells(b, where, { kick: 0.3, quiet: true, cut, consume });
 }

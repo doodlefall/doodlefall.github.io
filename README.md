@@ -392,7 +392,9 @@ it lies and lights it there within a few seconds, and heat creeps along a metal 
 heated evenly holds no cells at all, so this costs nothing until something is hot. Wood, coal and charcoal also
 burn cell by cell: only the cells open to the air burn, the fire spreads to the cells next to them, and burnt-out cells
 smoulder and fall away, so a big block burns in from its outline and the body is remade from the cells it has left
-(pieces that come apart fall apart).
+(pieces that come apart fall apart). Such a piece also breaks by its cells: a knock, a load or a dousing breaks it
+along the weakest way across, which is where it is charred, and a rope tied to it lets go when the wood under the knot
+has charred.
 
 Fire takes time and air. A thing has to stay hot for a while before it lights: a thin stick in a second, a
 thick log in about ten, coal in half a minute. A fire burns hard in the open and smoulders where it is buried,
