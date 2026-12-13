@@ -1265,13 +1265,19 @@ function touchWater(b, meta, mat, water) {
         return;
     }
     const heat = meta.heat || 0;
+    // A thing with cells cools where the drop lands (stage 5b): a quench leaves a cold patch on a hot thing, and its
+    // cells crack along the step (grid.js weakestCut's stress)
+    const grid = gridable(b);
+    const here = grid ? heatAtPoint(b, water.position.x, water.position.y) : heat;
     if (mat.shock && heat >= mat.shock) quenchShock(b, meta, water); // (hot stone cracks: solids.js)
     if (mat.brittle && heat >= 0.7) {
         state.pendingShatter.set(b, water.position); // hot glass cracks when water hits it
-    } else if (heat > BOILS) {
+    } else if (here > BOILS) {
         // A big hot thing takes more water to cool than a small one. The crust of a lava pool has the
         // lava's heat behind it: every drop boils off it, so no pond forms on it while it is hot.
-        meta.heat = Math.max(0, heat - (meta.crust ? CRUST_COOLS : (0.15 * (mat.quench || 1)) / Math.max(1, heatStoreOf(b, mat))));
+        const cools = Math.min(heat, meta.crust ? CRUST_COOLS : (0.15 * (mat.quench || 1)) / Math.max(1, heatStoreOf(b, mat)));
+        if (grid) addHeatAt(b, water.position.x, water.position.y, -cools);
+        else meta.heat = heat - cools;
         // (the drop boils off in a few touches: a wisp each, and its steam as it goes)
         const gone = meta.crust || physicsRandom() < 0.3;
         steam(water.position.x, water.position.y, gone ? 2 : 0.4);

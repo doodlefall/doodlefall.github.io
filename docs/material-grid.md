@@ -525,6 +525,15 @@ the better; motion-only scenes must stay `[]`), its numbers here, a commit. Push
 - Metal already glows cell by cell since stage 1 (it holds cells, and cells.js draws each cell's heat); nothing to do.
 - holelab and the levels: `[]`. firelab: `paper-fuse` changed as above; baseline retaken (72 scenes).
 
+### Stage 5b, part 1: water cools where it lands (2026-12-13)
+
+A drop on a hot thing with cells boils off by the heat where it lands (heatAtPoint) and takes its heat from the
+cells there (addHeatAt), not from the whole thing evenly. So a quench leaves a cold patch on a hot thing, and stage
+3's `stress` breaks follow the step. Changed: `stone-quench` (still cracks at 3 s, 4 pieces; 4 px: 5), `pan` and
+`oil-water` (a little more water boils off the spot it keeps hitting: 35 drops left, was 42), holelab's
+`fireAndIce` and `shredder` presets. The same at 4, 8 and 16 px within a piece or a few drops. Baselines retaken.
+Wet per cell (part 2) is not done yet.
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
