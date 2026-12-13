@@ -27,7 +27,7 @@ const EVEN = 0.004; // a grid whose cells all lie within this of each other is u
 // px: heat put in at a point goes into the cells within this of it (at least the one it is in), whatever their size,
 // so a thing heats and lights the same with small cells or big
 const SPOT = 12;
-const WHOLE = new Set(['glass', 'ice', 'tnt', 'balloon']);
+const WHOLE = new Set(['glass', 'ice', 'balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a)
 const SMALLEST = 8 * SPOT * SPOT; // px²: smaller things hold no cells (about 34x34)
 
 // For the lab: how often each costly thing happens (builds, points read, heat put in at a point, cells stepped)

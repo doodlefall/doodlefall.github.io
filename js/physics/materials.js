@@ -2025,7 +2025,8 @@ export function stepMaterials() {
         if (srcHeatAt[i] >= mat.ignite && heat < mat.ignite && mat.burnTime && !soaked && !burning.has(b) && !gridable(b)
             && frontCut(b, meta, mat, { x: srcXAt[i], y: srcYAt[i] }, takeAway, false)) continue;
         if (mat.pops && heat >= mat.pops) state.pendingPop.add(b);
-        else if (mat.fuse && heat >= mat.ignite) {
+        else if (mat.fuse && Math.max(heat, meta.hottest || 0) >= mat.ignite) {
+            // (a fuse lights where it is hot: lava on one end sets it off, stage 5a)
             if (!soaked) lightFuse(b, mat.fuse);
         } else if (mat.ignite && !mat.fuse && !burning.has(b)) {
             // Lighting takes time: above its lighting point a thing cooks, and lights once it has its share. It

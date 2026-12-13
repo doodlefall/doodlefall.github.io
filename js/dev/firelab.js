@@ -864,6 +864,17 @@ export const SCENES = {
             };
         }
     },
+    'tnt-end': {
+        about: 'a long bar of TNT (200x40) on the floor, 6 lava drops let fall on its left end: it goes off from the '
+            + 'hot end (material grid stage 5a), not once its mean heat is up',
+        build() {
+            const bar = box(700, FLOOR - 20.5, 200, 40, 'tnt');
+            return {
+                events: [{ at: 1, what: '6 lava drops let go 25 px above its left end', run: () => drops(612, FLOOR - 65, 6, 'lava', 3, 4.76) }],
+                watch: { bar }
+            };
+        }
+    },
     'paper-candle': {
         about: 'a drawn paper sheet (180 px, 4 thick) on two stone posts, 10 px over a candle-sized fire (a 10x30 wooden '
             + 'stick standing, lit)',

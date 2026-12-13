@@ -516,6 +516,15 @@ the better; motion-only scenes must stay `[]`), its numbers here, a commit. Push
   its melting point. Rubber softens per cell, and its burning cells drip tar.
 - **5f: black-hole heat** goes into the cells nearest the hole, and balloons stay whole.
 
+### Stage 5a: TNT and metal (2026-12-13)
+
+- TNT left the WHOLE set, so a block of it (36x36 and up) holds cells, and its fuse lights once its hottest cell is
+  past its lighting point instead of its mean. In `paper-fuse` (a paper fuse burning up to a crate of TNT) the crate
+  goes off at 7 s instead of 8: the end the fuse burns against heats first. Lava touching TNT lit it at once before
+  and still does: the new `tnt-end` scene (lava on one end of a 200x40 bar) goes off at 3 s at 4, 8 and 16 px.
+- Metal already glows cell by cell since stage 1 (it holds cells, and cells.js draws each cell's heat); nothing to do.
+- holelab and the levels: `[]`. firelab: `paper-fuse` changed as above; baseline retaken (72 scenes).
+
 ## Answers (2026-12-13)
 
 1. **Cell size:** start at 8 px, but make it a setting (`setCellSize`), and test every stage at 4, 8 and 16 px:
