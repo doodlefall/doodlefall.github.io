@@ -7,8 +7,8 @@ import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
 import { drawBurnLook } from './burn-look.js';
 import { cellOutline } from './cell-outline.js';
-import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
-import { drawCellGlow, drawEatenDark } from './cells.js';
+import { BURNING, COAT_SHARE, GONE, SPENT, burnsInCells } from '../physics/grid.js';
+import { drawCellGlow, drawEatenDark, drawStripped } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
@@ -100,6 +100,7 @@ function cellHeat(b, meta, name) {
 const CHAR_LOOK = new Set(['wood', 'paper', 'coal', 'charcoal', 'rubber']);
 const ACID_DARK = [22, 15, 11]; // acid blackens wood and paper where it eats them (drawEatenDark)...
 const ACID_DARK_REACH = 14; // ...fading out this many px in from the bite
+const TNT_BARE = [232, 214, 128]; // TNT itself, pale yellow, where acid has eaten its wrapper (physics/grid.js stripAt)
 
 // A cell of a thing burning in its cells: burning, a bright glow; burnt out, charcoal, glowing red while hot
 const CHAR_RGB = [28, 25, 23];
@@ -444,6 +445,11 @@ function drawSolid(b, meta, mat, fade) {
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
         if (painter) painter(e, rand, meta, b);
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
+        if (name === 'tnt' && meta.melt > 0 && !drawStripped(b, TNT_BARE, 0.92)) {
+            // (a small one, without cells: its wrapper goes all over, by how much of it is eaten)
+            ctx.fillStyle = `rgba(${TNT_BARE.join(',')},${(0.92 * Math.min(1, meta.melt / COAT_SHARE)).toFixed(3)})`;
+            ctx.fillRect(e.minX, e.minY, e.w, e.h);
+        }
         // Char: darker, with cracks that glow while it burns
         // (wood, paper, coal and rubber burning in their cells have their own char, cracks and glow, burn-look.js: only acid's
         // blackening here)

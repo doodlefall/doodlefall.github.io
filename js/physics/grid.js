@@ -875,6 +875,47 @@ export function burningCellsAlong(b, dx, dy) {
 // share of the whole of b melted (ice under lava or acid) or eaten (acid, stage 5d) at (x, y): out of the cells
 // within SPOT of it, and a cell with nothing left is gone. They are marked eaten (g.eaten), so a rebuild leaves no
 // embers or ash for them (burning.js). False if b holds no cells.
+// TNT's coating (its paper wrapper): acid eats that and stops at the TNT inside, which stands up to acid (it is made
+// in it). Its shape stays (a wrapper is thin): acid strips its surface cells, the nearest first (marked 2 in g.eaten,
+// and counted in g.stripped), and fluids.js corrode asks coatNear before it bites. A small one, without cells, has
+// COAT_SHARE of it for coating. The bare TNT is drawn pale yellow (render/materials.js).
+const COATED = new Set(['tnt']);
+export const COAT_SHARE = 0.15;
+export const STRIPPED = 2;
+export const acidCoated = b => !!b.customMeta && COATED.has(b.customMeta.material);
+
+// Is there coating left within two spots of world point (x, y) for acid to eat? (yes before acid has reached it: all
+// its surface is)
+export function coatNear(b, x, y) {
+    const g = gridOf(b);
+    if (!g || !g.eaten) return true;
+    const near = spotCells(g, b, x, y, 2 * SPOT);
+    for (let k = 0; k < near.length; k++) if (g.surf[near[k]] && g.eaten[near[k]] !== STRIPPED) return true;
+    return false;
+}
+
+function stripAt(g, b, x, y, share) {
+    let owed = (g.owed || 0) + share * g.n;
+    const p = toLocal(b, x, y);
+    const far = c => {
+        const dx = g.x0 + ((c % g.cols) + 0.5) * g.cell - p.x;
+        const dy = g.y0 + (Math.floor(c / g.cols) + 0.5) * g.cell - p.y;
+        return dx * dx + dy * dy;
+    };
+    for (let reach = SPOT; reach <= 4 * SPOT; reach *= 2) {
+        const near = spotCells(g, b, x, y, reach).filter(c => g.surf[c] && g.eaten[c] !== STRIPPED).sort((u, v) => far(u) - far(v));
+        let k = 0;
+        for (; k < near.length && owed >= 0.5; k++) {
+            owed -= 1;
+            g.eaten[near[k]] = STRIPPED;
+            g.stripped = (g.stripped || 0) + 1;
+        }
+        if (k < near.length || owed < 0.5) break;
+    }
+    g.owed = Math.min(owed, 1);
+    return true;
+}
+
 export function meltAt(b, x, y, share) {
     let g = gridOf(b);
     if (!g) {
@@ -886,6 +927,7 @@ export function meltAt(b, x, y, share) {
     }
     g.burnt = true;
     if (!g.eaten) g.eaten = new Uint8Array(g.cols * g.rows); // (it is eaten by its cells now: acid.js flushAcid)
+    if (acidCoated(b)) return stripAt(g, b, x, y, share);
     // (eaten is owed (g.owed) by b as a whole, and taken in whole cells, the one nearest the drop first, then the next
     // nearest, as soon as more than half of one is owed: what shows stays within half a cell of what was eaten, at any
     // cell size, however many drops bite it in how many places. Ice part melted by heat (meltCells) counts as part.)

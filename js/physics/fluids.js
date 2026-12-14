@@ -6,6 +6,7 @@ import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
 import { acidBite, acidGone, acidMeetsAsh, shareSpent, spendAcid, thinAcid, wholeAreaOf } from './acid.js';
+import { COAT_SHARE, acidCoated, coatNear, gridable } from './grid.js';
 import { acidMeltsIce, materialOf } from './materials.js';
 import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -124,9 +125,16 @@ export function corrode(victim, drop, at, share = 1) {
         spendAcid(drop, victim, bite * whole);
     } else {
         // Acid fizzes, gives off fumes, shrinks what it eats and leaves slag as it goes, and is used up by what it
-        // eats (physics/acid.js). A balloon pops once it is eaten a little.
+        // eats (physics/acid.js). A balloon pops once it is eaten a little. Of TNT it eats only the coating
+        // (grid.js coatNear).
         const before = meta.melt || 0;
-        meta.melt = before + bite;
+        let eats = bite;
+        if (acidCoated(victim)) {
+            const cells = victim._grid || gridable(victim);
+            if (cells ? !coatNear(victim, pt.x, pt.y) : before >= COAT_SHARE) return;
+            if (!cells) eats = Math.min(bite, COAT_SHARE - before);
+        }
+        meta.melt = before + eats;
         acidBite(victim, Math.min(1, meta.melt) - Math.min(1, before), pt, drop);
         if (mat && mat.pops && meta.melt >= BALLOON_POPS) state.pendingPop.add(victim);
     }

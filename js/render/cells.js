@@ -3,7 +3,7 @@
 // squares blend into each other. F3 shows every grid's cells.
 
 import { ctx } from '../core/canvas.js';
-import { activeGrids, gridShape, gridStats } from '../physics/grid.js';
+import { STRIPPED, activeGrids, gridShape, gridStats } from '../physics/grid.js';
 
 let pic = null; // the one picture every body's cells are put into in turn
 let picCtx = null;
@@ -159,6 +159,55 @@ function eatenPicture(g, rgb, most, reach) {
             px[o + 1] = rgb[1];
             px[o + 2] = rgb[2];
             px[o + 3] = Math.round(most * k * k * 255);
+        }
+    }
+    pc.putImageData(img, 0, 0);
+    return pic;
+}
+
+// Paints the cells acid has stripped of their coating (TNT's wrapper: grid.js stripAt) rgb at alpha most, in b's own
+// frame (clipped to its outline). Returns false when it has no cells (paint it as a whole). Made again only when more
+// are stripped.
+const stripMade = new WeakMap(); // body -> { count, cell, pic }
+export function drawStripped(b, rgb, most) {
+    const g = b._grid;
+    if (!g || !g.eaten) return false;
+    let o = stripMade.get(b);
+    if (!o || o.count !== (g.stripped || 0) || o.cell !== g.cell || o.eaten !== g.eaten) {
+        o = { count: g.stripped || 0, cell: g.cell, eaten: g.eaten, pic: strippedPicture(g, rgb, most) };
+        stripMade.set(b, o);
+    }
+    if (!o.pic) return true;
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(o.pic, g.x0 - PAD * g.cell, g.y0 - PAD * g.cell, o.pic.width * g.cell, o.pic.height * g.cell);
+    ctx.imageSmoothingEnabled = smooth;
+    return true;
+}
+
+function strippedPicture(g, rgb, most) {
+    const { cols, rows, eaten } = g;
+    let any = false;
+    for (let c = 0; c < cols * rows && !any; c++) any = eaten[c] === STRIPPED;
+    if (!any) return null;
+    const w = cols + PAD * 2;
+    const h = rows + PAD * 2;
+    const pic = document.createElement('canvas');
+    pic.width = w;
+    pic.height = h;
+    const pc = pic.getContext('2d');
+    const img = pc.createImageData(w, h);
+    const px = img.data;
+    for (let j = 0; j < h; j++) {
+        const jj = Math.min(rows - 1, Math.max(0, j - PAD));
+        for (let i = 0; i < w; i++) {
+            const ii = Math.min(cols - 1, Math.max(0, i - PAD));
+            if (eaten[jj * cols + ii] !== STRIPPED) continue;
+            const o = (j * w + i) * 4;
+            px[o] = rgb[0];
+            px[o + 1] = rgb[1];
+            px[o + 2] = rgb[2];
+            px[o + 3] = Math.round(most * 255);
         }
     }
     pc.putImageData(img, 0, 0);

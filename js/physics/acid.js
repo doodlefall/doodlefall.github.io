@@ -9,7 +9,8 @@
 //     and the hydrogen coming off it lifts the slag near it and tumbles it aside, so it never seals the metal.
 // A drop of acid is used up by what it eats: it goes once it has eaten its share (EATS: eats). Water thins it by
 // steps and ash uses it up (fluids.js mixFluids). Gunpowder it eats grain by grain, and strong acid sets it off
-// (fuels.js acidOnPowder). Stone and glass it doesn't touch (their acid is 0); ice it melts
+// (fuels.js acidOnPowder). Of TNT it eats only the wrapper (grid.js coatNear). Stone and glass it doesn't touch (their
+// acid is 0); ice it melts
 // into water (fluids.js). Rewind and Retry put back how far each thing was eaten, and how much of each drop is used
 // up and how strong it is.
 import { Body, worldAdd } from '../core/engine.js';
