@@ -27,7 +27,7 @@ const LEVEL_TOOL_DEFAULTS = {
     brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', ...PLAIN_HOLE_SETTINGS,
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
-    gravityDir: 'down'
+    magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true, gravityDir: 'down'
 };
 let sandboxToolSettings = null;
 

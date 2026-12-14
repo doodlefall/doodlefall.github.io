@@ -623,9 +623,9 @@ on the way down.
 
 ## Challenges
 
-Play (on the main menu) has one hundred puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in twenty packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
-total, then 8 more for each pack after that, up to 148 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+Play (on the main menu) has one hundred and five puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in twenty-one packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
+total, then 8 more for each pack after that, up to 156 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
@@ -658,6 +658,11 @@ The next ten packs each build on one more part of the game:
 - **Singularity**: what black holes have learnt since Event Horizon. Feed one until its jet burns a trapdoor,
   cut two beams with the hole gun without overfeeding it, starve a hole that keeps eating its own water, slow a
   fuse with a hole that slows time, and ride a hole along its rail without letting it eat a drop.
+- **Workshop**: the workshop tools. Snap a swinging tray's rods with the laser at the right moment, torch a
+  metal drawbridge out of a magnet's grip, weld loose planks into a bridge before Go, blow lava and drips about
+  with a fan to light a gunpowder fuse, and hang a magnet from a turning boom to lift a bucket out of a spiked pit.
+  In a level the laser, drill and hammer work only on the player's own pieces (the laser still snaps the level's
+  ropes and rods); the blowtorch, welder, magnet and fan act on the level's things too. The blowtorch costs no piece.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 

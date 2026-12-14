@@ -1,0 +1,37 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "cold-weld",
+    "title": "Cold Weld",
+    "hint": "Nothing moves until Go, so weld while it is still. A beam long enough to lie on both ledges holds itself up. The gate is ice.",
+    "difficulty": 5,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["welder","blowtorch"],
+    "toolSettings": {"brushSize":12},
+    "gravityDir": "down",
+    "goal": {"x":1262,"y":500,"w":102,"h":72},
+    "pickups": [{"x":750,"y":400}]
+  },
+  "bodies": [
+    {"x":391.2,"y":355.7,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-141.2285,"y":-25.65105},{"x":78.77154,"y":16.34895},{"x":140.7715,"y":16.34895}]}},
+    {"x":455,"y":331,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.02,"group":0,"circleRadius":null,"frictionStatic":0.02,"slop":0.08,"meta":{"color":"#a5f3fc","isStroke":true,"thickness":16,"localPoints":[{"x":0,"y":-31},{"x":0,"y":31}],"material":"ice"}},
+    {"x":285,"y":312,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}},
+    {"x":515,"y":555,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":0,"y":-175},{"x":0,"y":175}]}},
+    {"x":985,"y":555,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":0,"y":-175},{"x":0,"y":175}]}},
+    {"x":750,"y":736,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-235,"y":0},{"x":235,"y":0}]}},
+    {"x":750,"y":722,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-220,"y":0},{"x":220,"y":0}],"hazard":true}},
+    {"x":1104,"y":390.5,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-135.9656,"y":-18.52334},{"x":-73.9656,"y":-18.52334},{"x":136.0344,"y":29.47666}]}},
+    {"x":1319.2,"y":522.1,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-64.16589,"y":-72.09251},{"x":-64.16589,"y":57.90749},{"x":50.83411,"y":57.90749},{"x":50.83411,"y":-122.0925}]}},
+    {"x":583,"y":390.5,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.08,"density":0.00088,"meta":{"color":"#b45309","isStroke":true,"thickness":14,"localPoints":[{"x":-83,"y":-33.5},{"x":83,"y":33.5}],"material":"wood"}},
+    {"x":750,"y":428,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"density":0.0066,"meta":{"color":"#94a3b8","isStroke":true,"thickness":14,"localPoints":[{"x":-77,"y":5.684342e-14},{"x":77,"y":5.684342e-14}],"material":"metal"}},
+    {"x":917,"y":390.5,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.08,"density":0.00088,"meta":{"color":"#b45309","isStroke":true,"thickness":14,"localPoints":[{"x":-83,"y":33.5},{"x":83,"y":-33.5}],"material":"wood"}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

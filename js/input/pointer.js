@@ -250,8 +250,9 @@ function handlePointerDown(e) {
         return;
     }
 
-    // Everything below creates something: in challenge mode that costs a piece
-    if (!challengeAllowsTool(tool) || !challengeAllowsNewPiece()) return;
+    // Everything below creates something: in challenge mode that costs a piece. The blowtorch makes nothing
+    // and costs none, so it still works once the pieces are spent
+    if (!challengeAllowsTool(tool) || (tool !== 'blowtorch' && !challengeAllowsNewPiece())) return;
     if (state.challenge) {
         state.challengeStroke = { histLen: state.actionHistory.length, id: nextChallengeStrokeId() };
     }

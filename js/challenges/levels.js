@@ -102,6 +102,11 @@ import cleanCut from '../../levels/clean-cut.json' with { type: 'json' };
 import roundAndRound from '../../levels/round-and-round.json' with { type: 'json' };
 import slowBurn from '../../levels/slow-burn.json' with { type: 'json' };
 import nightFerry from '../../levels/night-ferry.json' with { type: 'json' };
+import swingShift from '../../levels/swing-shift.json' with { type: 'json' };
+import curiePoint from '../../levels/curie-point.json' with { type: 'json' };
+import coldWeld from '../../levels/cold-weld.json' with { type: 'json' };
+import tailwind from '../../levels/tailwind.json' with { type: 'json' };
+import scrapCrane from '../../levels/scrap-crane.json' with { type: 'json' };
 
 export * from './kit.js';
 
@@ -117,7 +122,7 @@ export const LEVEL_FILES = [
     retroRocket, upsideDown, drift, ceilingRun, orbit, flipFlop, firstNote, staircase, xylophone, drumRoll, doReMi,
     overTheHills, duneBuggy, blackIce, bridgeOut, tunnelVision, stuntPark, rampBuilder, portalDrive, volcanoRun,
     demolitionDerby, bucketLine, rube, fireEscape, spaceStation, theWorks, dinnerBell, cleanCut, roundAndRound,
-    slowBurn, nightFerry
+    slowBurn, nightFerry, swingShift, curiePoint, coldWeld, tailwind, scrapCrane
 ];
 
 // Each level's settings: id (keys the saved progress), title, hint, difficulty (1-5), pieces, par, tools,
