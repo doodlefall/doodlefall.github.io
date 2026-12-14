@@ -214,6 +214,11 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
     bridge over a lava river, then dunes. Turn gravity on and drive with A / D (S brakes). It is the same
     every time.
 
+  The Big blocks in lava presets pour a layer of lava over one big block (800 x 420) of each material, to see how
+  it takes the heat: wood, paper, coal, rubber and charcoal burn in from where the lava lies, metal heats red, stone
+  only warms, glass melts at the top, ice melts into a bowl, TNT goes off and a balloon pops. They are big, so they
+  are left out of the fingerprinted scenes (heavy).
+
   The Black holes presets show the holes' behaviours (see Black hole behaviours):
   - **Hole Shredder**: a hopper of mixed blocks feeds a growing black hole. It fires jets as it gorges, and one
     burns down a wooden wall, while everything it eats pours out of a white hole as splinters, shards and drops.

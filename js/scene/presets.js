@@ -40,6 +40,24 @@ export const PRESET_GROUPS = [
         ]
     },
     {
+        // (heavy: big, and many drops of lava; out of the fingerprinted scenes)
+        title: 'Big blocks in lava',
+        heavy: true,
+        presets: [
+            ['bigWood', 'Big Wood'],
+            ['bigPaper', 'Big Paper'],
+            ['bigCoal', 'Big Coal'],
+            ['bigRubber', 'Big Rubber'],
+            ['bigCharcoal', 'Big Charcoal'],
+            ['bigMetal', 'Big Metal'],
+            ['bigStone', 'Big Stone'],
+            ['bigGlass', 'Big Glass'],
+            ['bigIce', 'Big Ice'],
+            ['bigTNT', 'Big TNT'],
+            ['bigBalloon', 'Big Balloon']
+        ]
+    },
+    {
         title: 'Black holes',
         presets: [
             ['shredder', 'Hole Shredder'],

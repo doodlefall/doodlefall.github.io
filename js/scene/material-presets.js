@@ -293,6 +293,70 @@ function buildEmbers() {
     return { bodies };
 }
 
+// A big block of one material with a layer of lava poured over its top (the scene the material grid's big-block fixes
+// were made against: docs/material-grid.md): how each material takes the heat, burns, melts or goes off
+export const BIG_BLOCK_PRESETS = {
+    bigWood: {
+        toast: 'Loaded Big Wood in Lava — Turn On Gravity: it burns in from where the lava lies, its char falling away as glowing embers!',
+        build: () => buildBigBlock('wood')
+    },
+    bigPaper: {
+        toast: 'Loaded Big Paper in Lava — Turn On Gravity: it burns in fast behind a bright front and flakes away into ash!',
+        build: () => buildBigBlock('paper')
+    },
+    bigCoal: {
+        toast: 'Loaded Big Coal in Lava — Turn On Gravity: it catches slowly, glows under ash and drops burning lumps!',
+        build: () => buildBigBlock('coal')
+    },
+    bigRubber: {
+        toast: 'Loaded Big Rubber in Lava — Turn On Gravity: it softens, burns black and blistered and drips burning tar!',
+        build: () => buildBigBlock('rubber')
+    },
+    bigCharcoal: {
+        toast: 'Loaded Big Charcoal in Lava — Turn On Gravity: it glows hot all round under a film of ash!',
+        build: () => buildBigBlock('charcoal')
+    },
+    bigMetal: {
+        toast: 'Loaded Big Metal in Lava — Turn On Gravity: it heats red under the lava, the heat spreading down!',
+        build: () => buildBigBlock('metal')
+    },
+    bigStone: {
+        toast: 'Loaded Big Stone in Lava — Turn On Gravity: it only warms!',
+        build: () => buildBigBlock('stone')
+    },
+    bigGlass: {
+        toast: 'Loaded Big Glass in Lava — Turn On Gravity: its top melts and drips!',
+        build: () => buildBigBlock('glass')
+    },
+    bigIce: {
+        toast: 'Loaded Big Ice in Lava — Turn On Gravity: the lava melts a bowl into it and turns to stone!',
+        build: () => buildBigBlock('ice')
+    },
+    bigTNT: {
+        toast: 'Loaded Big TNT in Lava — Turn On Gravity: it goes off!',
+        build: () => buildBigBlock('tnt')
+    },
+    bigBalloon: {
+        toast: 'Loaded Big Balloon in Lava — Turn On Gravity: it pops!',
+        build: () => buildBigBlock('balloon')
+    },
+};
+
+const BIG_GROUND = 271; // the top of the ground plank
+const BIG_W = 800;
+const BIG_H = 420;
+function buildBigBlock(material) {
+    const K = kit(P);
+    const top = BIG_GROUND - BIG_H;
+    return {
+        bodies: [
+            K.plank([[-560, 280], [560, 280]], 'stone', true, 18),
+            K.block(0, BIG_GROUND - BIG_H / 2, BIG_W, BIG_H, material),
+            ...K.pool(-BIG_W / 2 + 40, top - 40, BIG_W / 2 - 140, top - 4, 'lava')
+        ]
+    };
+}
+
 // The black hole showcases: holes with the newer behaviours (toys/holes/), each doing its thing at once
 export const HOLE_PRESETS = {
     // A hopper of mixed blocks feeds a growing black hole. Feeding fast, it fires jets sideways: one burns
@@ -370,7 +434,7 @@ export const HOLE_PRESETS = {
 
 // Build a material preset into the world: returns the bodies and constraints, and places its black holes
 export function buildMaterialPreset(name) {
-    const preset = MATERIAL_PRESETS[name] || HOLE_PRESETS[name];
+    const preset = MATERIAL_PRESETS[name] || HOLE_PRESETS[name] || BIG_BLOCK_PRESETS[name];
     if (!preset) return null;
     const { bodies, wells = [] } = preset.build();
     wells.forEach(w => {
