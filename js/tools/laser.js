@@ -5,23 +5,21 @@
 // heat goes into the cells along them (physics/grid.js), short of what would light the thing. A balloon pops.
 // One cut is one undo step; Rewind takes the pieces back as it does any cut piece (derived, wasConsumed).
 import { playHiss, playSlideNote } from '../audio/audio.js';
-import { isLockedInChallenge } from '../challenges/challenge.js';
-import { Composite, Constraint, world, worldAdd, worldRemove } from '../core/engine.js';
+import { Composite, Constraint, world, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { breakDebris, clipHalf, polyArea } from '../physics/fracture.js';
 import { addHeatAt } from '../physics/grid.js';
 import { MATERIALS, popBalloon } from '../physics/materials.js';
-import { burstSparks, consumeBodies } from '../toys/common.js';
-import { noteFixedSwap } from '../toys/holes/ground.js';
-import { carryMotion, groupTouching, reattach, solidFromPolys, strokePiece, worldStrokePoints } from '../toys/wells.js';
+import { burstSparks } from '../toys/common.js';
+import { groupTouching, solidFromPolys, strokePiece, worldStrokePoints } from '../toys/wells.js';
+import { distToSegment, newRecord, pushRecord, retire, swapBody, toLocal, workable } from './swap.js';
 
 const MIN_BEAM = 10; // px: a shorter drag fires nothing
 const KERF = 1; // px: the beam takes this much off each side of the line, so the pieces don't touch
 const MIN_PART = 2; // px²: a cut part smaller than this goes up in smoke
 const MIN_PIECE = 8; // px²: so does a piece
 const MIN_RUN = 3; // px: and a piece of a stroke shorter than this
-const LEAST_AREA = 20; // px²: smaller things (crumbs, ash) aren't cut
 const HEAT_GAP = 8; // px between the spots heated along a cut edge
 const COLD_HEAT = 0.65; // how hot the edge of a thing that doesn't burn gets (about 650 °C: metal glows dull red)
 const SHORT_OF_LIGHTING = 0.8; // a thing that burns: this share of its lighting point, so it scorches but doesn't light
@@ -76,15 +74,6 @@ function chordOf(poly, beam) {
         t1 = Math.max(t1, t);
     }
     return below && above && t0 <= t1 ? [t0, t1] : null;
-}
-
-// Can the beam cut b? Not liquid, jelly, rope beads (the beam cuts the rope between them instead), the golden ball,
-// terrain, cars, note blocks, spikes, a level's own pieces, or crumbs.
-function cuttable(b) {
-    const m = b.customMeta;
-    if (!m || m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero) return false;
-    if (m.terrain || m.scenery || m.car || m.carLook || m.note || m.hazard || b.isSensor) return false;
-    return !isLockedInChallenge(b) && b.area >= LEAST_AREA;
 }
 
 function boundsMeet(b, beam) {
@@ -212,22 +201,6 @@ function cutStroke(b, beam) {
 }
 
 // ---- The cut edges: hot, and glowing for a moment ------------------------------------------------------------------
-function toLocal(body, p) {
-    const dx = p.x - body.position.x;
-    const dy = p.y - body.position.y;
-    const cos = Math.cos(-body.angle);
-    const sin = Math.sin(-body.angle);
-    return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
-}
-
-function distToSegment(p, a, b) {
-    const ex = b.x - a.x;
-    const ey = b.y - a.y;
-    const l2 = ex * ex + ey * ey;
-    const k = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0;
-    return Math.hypot(p.x - a.x - ex * k, p.y - a.y - ey * k);
-}
-
 // The edges that are piece's own: those that lie along its outline (a stroke: within its half-thickness)
 function edgesOf(piece, edges) {
     const meta = piece.customMeta;
@@ -245,7 +218,8 @@ function edgesOf(piece, edges) {
     });
 }
 
-function scorch(piece, edges) {
+// Heat a piece's cut edges (the drill's rim too: tools/drill.js)
+export function scorch(piece, edges) {
     const meta = piece.customMeta;
     const mat = meta.material && MATERIALS[meta.material];
     if (!mat) return;
@@ -258,18 +232,12 @@ function scorch(piece, edges) {
     }
 }
 
+// Let these edges of piece (in the world) glow white-hot and cool (render/laser.js)
+export function glowEdges(piece, edges) {
+    glowing.set(piece, { edges: edges.map(([q, r]) => { const s = toLocal(piece, q); const e = toLocal(piece, r); return [s.x, s.y, e.x, e.y]; }), life: 1 });
+}
+
 // ---- Firing --------------------------------------------------------------------------------------------------------
-// What one firing changed, for its undo step: bodies, joints and rockets it made, and those it took away. A piece
-// cut again by a kaleidoscope copy of the beam is only made and gone again, so it is in neither.
-function newRecord() {
-    return { made: new Set(), gone: [], madeJoints: new Set(), lostJoints: [], madeRockets: new Set(), lostRockets: [] };
-}
-
-function retire(set, list, x) {
-    if (set.has(x)) set.delete(x);
-    else list.push(x);
-}
-
 // The ropes, rods and springs the beam crosses snap (not a jelly's own springs, nor a car's axles)
 function cutJoints(beam, rec, hits) {
     const beads = new Set(state.jellyGroups.flatMap(g => g.nodes));
@@ -291,52 +259,6 @@ function cutJoints(beam, rec, hits) {
     }
 }
 
-// A rocket on b goes on the piece its mount is on
-function moveRockets(b, pieces, rec) {
-    for (const t of state.thrusters.filter(r => r.body === b)) {
-        retire(rec.madeRockets, rec.lostRockets, t);
-        const cos = Math.cos(b.angle);
-        const sin = Math.sin(b.angle);
-        const at = { x: b.position.x + t.localPos.x * cos - t.localPos.y * sin, y: b.position.y + t.localPos.x * sin + t.localPos.y * cos };
-        const dir = { x: t.localDir.x * cos - t.localDir.y * sin, y: t.localDir.x * sin + t.localDir.y * cos };
-        let best = null;
-        let bestDist = 6;
-        for (const piece of pieces) {
-            const parts = piece.parts.length > 1 ? piece.parts.slice(1) : [piece];
-            for (const part of parts) {
-                const v = part.vertices;
-                for (let i = 0; i < v.length; i++) {
-                    const d = distToSegment(at, v[i], v[(i + 1) % v.length]);
-                    if (d < bestDist || insideConvex(v, at)) {
-                        bestDist = insideConvex(v, at) ? 0 : d;
-                        best = piece;
-                    }
-                }
-            }
-        }
-        if (!best) continue;
-        const local = toLocal(best, at);
-        const c2 = Math.cos(-best.angle);
-        const s2 = Math.sin(-best.angle);
-        const moved = { ...t, body: best, localPos: local, localDir: { x: dir.x * c2 - dir.y * s2, y: dir.x * s2 + dir.y * c2 } };
-        rec.madeRockets.add(moved);
-        state.thrusters.push(moved);
-    }
-}
-
-function insideConvex(v, p) {
-    let sign = 0;
-    for (let i = 0; i < v.length; i++) {
-        const a = v[i];
-        const b = v[(i + 1) % v.length];
-        const s = Math.sign(cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y));
-        if (s === 0) continue;
-        if (sign === 0) sign = s;
-        else if (s !== sign) return false;
-    }
-    return true;
-}
-
 function cutBody(b, beam, rec, hits) {
     const meta = b.customMeta;
     if (meta.material === 'balloon') {
@@ -350,26 +272,12 @@ function cutBody(b, beam, rec, hits) {
     const res = meta.isStroke && meta.localPoints && meta.localPoints.length >= 2 ? cutStroke(b, beam) : cutParts(b, beam);
     if (!res) return;
     const { pieces, edges } = res;
+    swapBody(b, pieces, rec);
     pieces.forEach(p => {
-        if (!b.isStatic) carryMotion(b, p);
-        // Rewinding to before the cut takes them away again (and a level's Retry)
-        p.customMeta = { ...p.customMeta, color: meta.color, wasConsumed: true, derived: true };
-    });
-    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
-    const moved = joints.map(c => reattach(c, [b], pieces)).filter(Boolean);
-    joints.forEach(c => retire(rec.madeJoints, rec.lostJoints, c));
-    moved.forEach(c => rec.madeJoints.add(c));
-    moveRockets(b, pieces, rec);
-    consumeBodies([b], true);
-    retire(rec.made, rec.gone, b);
-    if (pieces.length > 0) worldAdd([...pieces, ...moved]);
-    if (b.isStatic) noteFixedSwap([b], pieces, moved); // (Rewind puts the wall back whole: holes/ground.js)
-    pieces.forEach(p => {
-        rec.made.add(p);
         const own = edgesOf(p, edges);
         if (own.length === 0) return;
         scorch(p, own);
-        glowing.set(p, { edges: own.map(([q, r]) => { const s = toLocal(p, q); const e = toLocal(p, r); return [s.x, s.y, e.x, e.y]; }), life: 1 });
+        glowEdges(p, own);
     });
     // Sparks and the material's own dust where the beam went in and out
     const name = meta.material || 'plain';
@@ -397,20 +305,13 @@ export function fireLaser(segments) {
         const hits = [];
         cutJoints(beam, rec, hits);
         for (const body of Composite.allBodies(world)) {
-            if (cuttable(body) && boundsMeet(body, beam)) cutBody(body, beam, rec, hits);
+            if (workable(body) && boundsMeet(body, beam)) cutBody(body, beam, rec, hits);
         }
         beams.push({ a: { ...a }, b: { ...b }, life: BEAM_LIFE, hits });
     }
     if (!fired) return 0;
     playSlideNote('E6', 0.22, 0.16, 0.45, 1);
-    const changed = rec.made.size + rec.gone.length + rec.lostJoints.length;
-    if (changed === 0) return 0;
+    if (!pushRecord(rec)) return 0;
     playHiss();
-    state.actionHistory.push({
-        bodies: [...rec.made],
-        constraints: [...rec.madeJoints],
-        thrusters: [...rec.madeRockets],
-        deleted: { bodies: rec.gone, constraints: rec.lostJoints, jellyGroups: [], thrusters: rec.lostRockets }
-    });
     return rec.gone.length + rec.lostJoints.length;
 }

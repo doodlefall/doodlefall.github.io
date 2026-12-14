@@ -26,6 +26,10 @@ import {
 import { drawHolesOver } from './render/holes.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawLaser } from './render/laser.js';
+import { drawWorkshop } from './render/workshop.js';
+import { torchStep } from './tools/blowtorch.js';
+import { applyFans } from './toys/fans.js';
+import { applyMagnets } from './toys/magnets.js';
 import { drawInteractivePreviews, drawParticles } from './render/overlays.js';
 import { resolutionFrame } from './render/resolution.js';
 import { drawSelection } from './tools/select.js';
@@ -60,6 +64,9 @@ export function physicsStep() {
     holesBeforeStep(all);
     applyGravityWells(all);
     applyBalloonLift(all);
+    applyMagnets(all);
+    applyFans(all);
+    torchStep();
     stepMotorsThrustersAndBreakables();
     stepSoftBodies();
     Engine.update(engine, FIXED_DT);
@@ -166,6 +173,7 @@ export function renderLoop(now) {
     drawConstraintsAndThrusters();
     drawParticles();
     drawLaser();
+    drawWorkshop();
     drawHolesOver();
     drawInteractivePreviews();
     drawSelection();

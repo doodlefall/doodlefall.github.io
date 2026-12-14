@@ -40,6 +40,12 @@ const TOOL_CHOICES = {
     blackhole: ['Black hole', 'circle-dot'],
     holegun: ['Hole gun', 'crosshair'],
     laser: ['Laser', 'scissors-line-dashed'],
+    blowtorch: ['Blowtorch', 'flame-kindling'],
+    hammer: ['Hammer', 'hammer'],
+    drill: ['Drill', 'drill'],
+    welder: ['Welder', 'zap'],
+    magnet: ['Magnet', 'magnet'],
+    fan: ['Fan', 'fan'],
     portal: ['Portals', 'aperture'],
     note: ['Note block', 'music'],
     car: ['Car', 'car']

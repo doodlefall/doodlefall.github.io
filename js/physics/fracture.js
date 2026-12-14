@@ -471,7 +471,7 @@ const DEBRIS = {
     paper: [['#f3ecd8', 8, 'bit'], ['#d6d3d1', 4, 'bit']],
     plain: [['#ffffff', 6, 'spark'], [null, 10, 'bit']]
 };
-const BREAK_NOTES = {
+export const BREAK_NOTES = { // (the hammer plays them too: tools/hammer.js)
     glass: ['E6', 'B5'], ice: ['F5', 'C6'], stone: ['G2', 'D3'], coal: ['C3', 'G3'], charcoal: ['E3', 'B3'], wood: ['D3', 'A3'],
     tnt: ['D3', 'A3'], metal: ['A4', 'E5'], rubber: ['G3', 'C4'], balloon: ['A5', 'E6'], paper: ['E4', 'B4'], plain: ['C4', 'G4']
 };

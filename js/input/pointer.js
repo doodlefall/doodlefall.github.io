@@ -19,7 +19,12 @@ import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
+import { drillAt, drillRadius } from '../tools/drill.js';
+import { hammerAt } from '../tools/hammer.js';
 import { fireLaser } from '../tools/laser.js';
+import { weldAlong } from '../tools/welder.js';
+import { makeFan } from '../toys/fans.js';
+import { makeMagnet } from '../toys/magnets.js';
 import { selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
@@ -267,6 +272,37 @@ function handlePointerDown(e) {
         state.laserStart = pt; // it fires on release (tools/laser.js)
         return;
     }
+    if (tool === 'blowtorch') {
+        state.torchAt = mirrorsOf(pt); // it heats while held (tools/blowtorch.js)
+        return;
+    }
+    if (tool === 'hammer') {
+        hammerAt(mirrorsOf(pt));
+        autoSaveScene();
+        return;
+    }
+    if (tool === 'drill') {
+        drillAt(mirrorsOf(pt), drillRadius(state.brushSize));
+        autoSaveScene();
+        return;
+    }
+    if (tool === 'welder') {
+        state.weldStart = pt;
+        return;
+    }
+    if (tool === 'magnet') {
+        const repel = state.shiftHeld || e.shiftKey;
+        addDrawn(mirrorsOf(pt).map((p, i) => {
+            const magnet = makeMagnet(p, repel, mirrorAngle(i));
+            return magnet && { bodies: [magnet], constraints: [] };
+        }).filter(Boolean));
+        autoSaveScene();
+        return;
+    }
+    if (tool === 'fan') {
+        state.fanStart = pt;
+        return;
+    }
     if (tool === 'portal') {
         handlePortalClick(pt);
         return;
@@ -418,6 +454,7 @@ function handlePointerMove(e) {
     const pt = getCanvasCoords(e);
     state.pointerPos = pt;
     state.pointerInCanvas = e.target === canvas;
+    if (state.torchAt) state.torchAt = mirrorsOf(pt); // (the flame follows the pointer)
 
     if (state.grabbedToy) {
         const toy = state.grabbedToy;
@@ -543,6 +580,32 @@ function handlePointerUpInner(e) {
 
     if (state.gunStart) {
         gunPointerUp(pt);
+        return;
+    }
+
+    if (state.torchAt) {
+        state.torchAt = null;
+        return;
+    }
+
+    if (state.weldStart) {
+        const ends = mirrorsOf(pt);
+        weldAlong(mirrorsOf(state.weldStart).map((a, i) => [a, ends[i]]));
+        state.weldStart = null;
+        autoSaveScene();
+        return;
+    }
+
+    if (state.fanStart) {
+        // It blows the way of the drag (a click: to the right)
+        const from = state.fanStart;
+        state.fanStart = null;
+        const angle = Math.hypot(pt.x - from.x, pt.y - from.y) >= 10 ? Math.atan2(pt.y - from.y, pt.x - from.x) : 0;
+        addDrawn(mirrorsOf(from).map((p, i) => {
+            const fan = makeFan(p, angle + mirrorAngle(i));
+            return fan && { bodies: [fan], constraints: [] };
+        }).filter(Boolean));
+        autoSaveScene();
         return;
     }
 

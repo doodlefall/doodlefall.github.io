@@ -276,6 +276,20 @@ export function initUiBindings() {
     document.getElementById('thrusterAutoToggle').addEventListener('change', e => {
         state.thrusterAuto = e.target.checked;
     });
+    document.getElementById('magnetStrengthSlider').addEventListener('input', e => {
+        state.magnetStrength = parseFloat(e.target.value);
+        document.getElementById('magnetStrengthVal').textContent = `${state.magnetStrength.toFixed(1)}x`;
+    });
+    document.getElementById('magnetFixedToggle').addEventListener('change', e => {
+        state.magnetFixed = e.target.checked;
+    });
+    document.getElementById('fanPowerSlider').addEventListener('input', e => {
+        state.fanPower = parseFloat(e.target.value);
+        document.getElementById('fanPowerVal').textContent = `${state.fanPower.toFixed(1)}x`;
+    });
+    document.getElementById('fanFixedToggle').addEventListener('change', e => {
+        state.fanFixed = e.target.checked;
+    });
     document.getElementById('chainAnchorToggle').addEventListener('change', e => {
         state.chainAnchor = e.target.checked;
     });

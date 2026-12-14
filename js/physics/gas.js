@@ -155,6 +155,53 @@ export function smokeFrom(burning, up) {
 }
 
 // ---- Each tick -------------------------------------------------------------------------------------------
+// Wind (toys/fans.js): in the cone from (x, y) along (dx, dy), reach px long, a share of each cell's gas moves one
+// cell downwind (to the nearest of its eight neighbours that way), less the further out. Moves are worked out from
+// the gas as it is, then made, so nothing goes more than a cell a call.
+const blown = [];
+export function blowGas(x, y, dx, dy, reach, strength) {
+    if (bx1 < bx0) return;
+    const sx = Math.abs(dx) > 0.38 ? Math.sign(dx) : 0;
+    const sy = Math.abs(dy) > 0.38 ? Math.sign(dy) : 0;
+    if (!sx && !sy) return;
+    const share = Math.min(0.5, 0.35 * strength);
+    const ex = x + dx * reach;
+    const ey = y + dy * reach;
+    const pad = 20 + reach * 0.3;
+    const cx0 = Math.max(bx0, Math.floor((Math.min(x, ex) - pad) / CELL));
+    const cx1 = Math.min(bx1, Math.floor((Math.max(x, ex) + pad) / CELL));
+    const cy0 = Math.max(by0, Math.floor((Math.min(y, ey) - pad) / CELL));
+    const cy1 = Math.min(by1, Math.floor((Math.max(y, ey) + pad) / CELL));
+    blown.length = 0;
+    for (let cy = cy0; cy <= cy1; cy++) {
+        const ty = cy + sy;
+        if (ty < 0 || ty >= GH) continue;
+        for (let cx = cx0; cx <= cx1; cx++) {
+            const tx = cx + sx;
+            if (tx < 0 || tx >= GW) continue;
+            const rx = (cx + 0.5) * CELL - x;
+            const ry = (cy + 0.5) * CELL - y;
+            const along = rx * dx + ry * dy;
+            if (along < 0 || along > reach || Math.abs(rx * dy - ry * dx) > 20 + along * 0.3) continue;
+            const i = cy * GW + cx;
+            const j = ty * GW + tx;
+            const k0 = share * (1 - along / reach);
+            for (let k = 0; k < K; k++) {
+                const v = g[k * N + i];
+                if (v > EMPTY) blown.push(k * N + i, k * N + j, v * k0);
+            }
+            if (tx < bx0) bx0 = tx;
+            if (tx > bx1) bx1 = tx;
+            if (ty < by0) by0 = ty;
+            if (ty > by1) by1 = ty;
+        }
+    }
+    for (let n = 0; n < blown.length; n += 3) {
+        g[blown[n]] -= blown[n + 2];
+        g[blown[n + 1]] += blown[n + 2];
+    }
+}
+
 export function stepGas() {
     if (state.stepCounter % TICK !== 0 || !state.gravityEnabled || bx1 < bx0) return;
     const t0 = performance.now();

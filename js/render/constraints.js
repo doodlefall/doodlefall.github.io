@@ -16,7 +16,25 @@ export function drawConstraintsAndThrusters() {
         const color = meta.breakStress ? '#fb7185' : (meta.color || '#cbd5e1');
 
         ctx.save();
-        if (meta.jointType === 'pin') {
+        if (meta.jointType === 'weld') {
+            // A bead of a weld (tools/welder.js): grey metal, white-hot while fresh and cooling through orange
+            const glow = meta.glow || 0;
+            ctx.beginPath();
+            ctx.arc(pA.x, pA.y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#6b7280';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#d1d5db';
+            ctx.stroke();
+            if (glow > 0) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.beginPath();
+                ctx.arc(pA.x, pA.y, 4.5 + 5 * glow, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${(15 + 40 * glow).toFixed(0)}, 100%, ${(50 + 40 * glow).toFixed(0)}%, ${(0.75 * glow).toFixed(2)})`;
+                ctx.fill();
+                meta.glow = glow > 0.01 ? glow - 0.012 : 0;
+            }
+        } else if (meta.jointType === 'pin') {
             // Draw pivot / motorized axle hub
             ctx.beginPath();
             ctx.arc(pA.x, pA.y, meta.motorEnabled ? 8 : 6, 0, Math.PI * 2);

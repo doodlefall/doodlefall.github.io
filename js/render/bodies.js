@@ -14,6 +14,7 @@ import { drawGas } from './gas.js';
 import { drawSparks } from './sparks.js';
 import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
+import { drawFan, drawMagnet } from './workshop.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -217,6 +218,8 @@ function drawRigidBody(b, meta) {
     // Eaten by acid it fades, but metal doesn't: it is bitten into where the acid is (render/etch-look.js) and
     // worn away there (physics/etch-shape.js)
     const meltFade = meta.melt && !etches(b) ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
+    if (meta.magnet) return drawMagnet(b, meta);
+    if (meta.fan) return drawFan(b, meta);
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     // Earth, Sand and Asphalt ground: render/terrain.js draws their grass, ripples and road markings

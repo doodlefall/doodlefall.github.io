@@ -64,8 +64,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
-  car types, building, driving), terrain (`js/tools/terrain.js`) and the laser cutter (`js/tools/laser.js`, drawn by
-  `js/render/laser.js`).
+  car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
+  `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
+  `js/render/workshop.js`). Magnets and fans are bodies with their own pull and wind: `js/toys/magnets.js`,
+  `js/toys/fans.js`.
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -285,6 +287,23 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   blocks, spikes, the golden ball and a level's own pieces alone. The cut is clean and straight (a drawn line is
   cut into shorter lines with flat ends); the fresh edges glow and are hot, short of lighting what burns, and a
   balloon pops. Joints and rockets stay on the piece they were on. One cut is one undo step.
+- **Blowtorch**: hold it on something to heat the spot under the flame (Brush Size sets the flame). The heat goes
+  into the cells there, so the rest is the material's own doing: metal glows and gives way under a load, glass
+  softens and melts, wood and paper char and catch, ice melts, a balloon pops, TNT's fuse lights. It heats while
+  the world runs.
+- **Hammer**: click something to hit it. It breaks its material's way (glass cracks out from the blow, wood
+  splinters, stone and ice crumble) and the pieces fly a little. Metal rings and is knocked, rubber bounces off, a
+  balloon pops, something fixed only thuds. One blow is one undo step.
+- **Drill**: click to bore a round hole as big as the brush through whatever is there, fixed walls too: a ring, a
+  notch, a cup, a funnel. A drawn line is cut through there. The rim is round, glows and is hot.
+- **Welder**: drag across the place where two things meet. A seam of three beads (pins) holds them as one, and they
+  stop colliding with each other; the beads glow as they cool. The eraser takes beads off as joints.
+- **Magnet**: click to place one; Shift-click for one that pushes. It pulls metal only, harder the nearer, and not
+  metal glowing past its Curie point (about 770 °C). Its panel sets the strength and whether it is fixed; a loose
+  one is pulled back as hard, so on a rope or a car it picks scrap up.
+- **Fan**: drag to place one blowing the way of the drag. The wind pushes things by their size, not their weight,
+  so paper, balloons, drops and sand fly; it blows smoke and steam along, and a loose fan is pushed back, so one on
+  a car or a raft drives it. Its panel sets the power and whether it is fixed.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made

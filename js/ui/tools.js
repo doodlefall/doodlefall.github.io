@@ -91,6 +91,36 @@ export const TOOL_META = {
         desc: 'Drag a line and let go: the beam cuts whatever it goes all the way through in two, with clean hot edges, and snaps the ropes, rods and springs it crosses.',
         cursor: 'crosshair'
     },
+    blowtorch: {
+        title: 'Blowtorch',
+        desc: 'Hold it on something to heat it where the flame is: metal glows and sags, glass melts, wood and paper catch, ice melts, TNT lights. Brush Size sets the flame. Things heat while the world runs.',
+        cursor: 'crosshair'
+    },
+    hammer: {
+        title: 'Hammer',
+        desc: 'Click something to hit it: glass shatters, wood splinters, stone and ice crumble. Metal rings, rubber bounces off, balloons pop.',
+        cursor: 'crosshair'
+    },
+    drill: {
+        title: 'Drill',
+        desc: 'Click to bore a round hole, as big as the brush, through whatever is there: make rings, notches, cups and funnels.',
+        cursor: 'crosshair'
+    },
+    welder: {
+        title: 'Welder',
+        desc: 'Drag across the place where two things meet to weld them together there.',
+        cursor: 'crosshair'
+    },
+    magnet: {
+        title: 'Magnet',
+        desc: 'Click to place a magnet that pulls metal, and only metal (Shift-click: one that pushes). A loose one on a rope or a car picks up scrap. Red-hot metal isn’t pulled.',
+        cursor: 'crosshair'
+    },
+    fan: {
+        title: 'Fan',
+        desc: 'Drag to place a fan blowing the way you drag. Light things fly, smoke and steam drift, and a loose fan drives what it is on.',
+        cursor: 'crosshair'
+    },
     portal: {
         title: 'Portal Pair',
         desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
@@ -170,6 +200,8 @@ export function selectTool(toolName) {
     togglePanel('blackholeOptions', toolName === 'blackhole');
     togglePanel('holeGunOptions', toolName === 'holegun');
     togglePanel('portalOptions', toolName === 'portal');
+    togglePanel('magnetOptions', toolName === 'magnet');
+    togglePanel('fanOptions', toolName === 'fan');
     togglePanel('noteOptions', toolName === 'note');
     togglePanel('selectOptions', toolName === 'select');
 }

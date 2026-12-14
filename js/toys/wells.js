@@ -453,7 +453,7 @@ export function worldStrokePoints(b) {
 }
 
 // A drawn stroke is cut where it meets the core, so the pieces left still look like strokes
-function strokeLeftovers(b, well, radius) {
+export function strokeLeftovers(b, well, radius) {
     const pts = worldStrokePoints(b);
     const t = b.customMeta.thickness || 10;
     const reach = radius + t / 2;

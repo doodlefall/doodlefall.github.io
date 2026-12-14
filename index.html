@@ -224,6 +224,30 @@
             <i data-lucide="scissors-line-dashed" class="w-5 h-5"></i>
         </button>
 
+        <button data-tool="blowtorch" data-overflow="6.3" data-label="Blowtorch" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Blowtorch (Hold on something to heat it)">
+            <i data-lucide="flame-kindling" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="hammer" data-overflow="6.2" data-label="Hammer" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Hammer (Click to hit and break things)">
+            <i data-lucide="hammer" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="drill" data-overflow="6.1" data-label="Drill" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Drill (Click to bore a hole)">
+            <i data-lucide="drill" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="welder" data-overflow="6.05" data-label="Welder" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Welder (Drag across where two things meet)">
+            <i data-lucide="zap" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="magnet" data-overflow="5.9" data-label="Magnet" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Magnet (Click to place; Shift-click pushes)">
+            <i data-lucide="magnet" class="w-5 h-5"></i>
+        </button>
+
+        <button data-tool="fan" data-overflow="5.8" data-label="Fan" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Fan (Drag to place, blowing the way you drag)">
+            <i data-lucide="fan" class="w-5 h-5"></i>
+        </button>
+
         <button data-tool="portal" data-overflow="2" data-label="Portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
             <i data-lucide="aperture" class="w-5 h-5"></i>
         </button>
@@ -495,6 +519,38 @@
                 </div>
                 <input id="gunPowerSlider" type="range" min="0.4" max="3" step="0.1" value="1.0">
                 <p class="text-[10px] text-zinc-400 leading-snug">Drag to aim and let go to shoot. The shot eats what it flies through and is gone in a moment.</p>
+            </div>
+
+            <!-- Magnet Sub-options -->
+            <div id="magnetOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Magnet</label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Strength</span>
+                    <span id="magnetStrengthVal" class="text-xs font-mono-code text-rose-300">1.0x</span>
+                </div>
+                <input id="magnetStrengthSlider" type="range" min="0.3" max="3" step="0.1" value="1.0">
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Fixed in place</span>
+                    <input id="magnetFixedToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-rose-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Pulls metal only. Shift-click places one that pushes. Turn Fixed off to hang one on a rope or put it on a car.</p>
+            </div>
+
+            <!-- Fan Sub-options -->
+            <div id="fanOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Fan</label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Power</span>
+                    <span id="fanPowerVal" class="text-xs font-mono-code text-sky-300">1.0x</span>
+                </div>
+                <input id="fanPowerSlider" type="range" min="0.3" max="3" step="0.1" value="1.0">
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Fixed in place</span>
+                    <input id="fanFixedToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-sky-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Drag the way it should blow. A loose fan is pushed back: put one on a car or a raft to drive it.</p>
             </div>
 
             <!-- Portal Sub-options -->

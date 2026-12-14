@@ -26,7 +26,7 @@ export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
 // What a level may allow the player (grab and eraser are always free)
 export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
-    'holegun', 'laser', 'portal', 'note', 'car'
+    'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'fan', 'portal', 'note', 'car'
 ];
 export const MAX_PICKUPS = 3;
 export const MAX_PIECES = 10;
