@@ -104,6 +104,7 @@ export function initUiBindings() {
     document.getElementById('optionsBtn').addEventListener('click', () => goTo('options'));
     document.getElementById('menuBtn').addEventListener('click', () => goTo('pause'));
     document.getElementById('levelPauseBtn').addEventListener('click', () => goTo('pause'));
+    document.getElementById('levelRestartBtn').addEventListener('click', restartChallenge);
     document.getElementById('levelGoBtn').addEventListener('click', () => setGravityState(!state.gravityEnabled));
 
     // Save JSON

@@ -173,7 +173,7 @@ body[data-mode="test"] #kaleidoscopeBtn,
 body[data-mode="custom"] #kaleidoscopeBtn {
     display: none !important;
 }
-/* ...and the corner's Go and Pause buttons, only there */
+/* ...and the corner's Go, Restart and Pause buttons, only there */
 .level-only {
     display: none;
 }

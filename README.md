@@ -673,7 +673,7 @@ The next ten packs each build on one more part of the game:
   drive a jelly raft over lava with a loose fan, carry fire across a canal on an oil slick, bore a tunnel with a
   ground-eating hole without breaching a pocket of lava, and weld a magnet to a car to fetch a bucket.
 
-A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
+A level shows nothing but the tools it allows, plus Go (gravity), Restart and Pause in the top-right corner.
 
 Each level gives up to three stars:
 
