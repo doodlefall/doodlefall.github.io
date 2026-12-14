@@ -25,7 +25,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
-  (`motors.js`). `geometry.js` holds sums on outlines. `transform.js` moves, turns and scales bodies in place for the
+  (`motors.js`). `geometry.js` holds sums on outlines. `transform.js` moves, turns, scales and mirrors bodies in place for the
   Select tool, with their world pins, joints, rockets and the holes riding on them.
 - `js/audio/`: `audio.js` holds the Tone.js sounds (chimes, the bomb, the acid hiss, the holes' drone); `fire-sound.js`
   is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and

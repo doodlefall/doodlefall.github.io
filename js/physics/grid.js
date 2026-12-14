@@ -194,6 +194,15 @@ function layout(b) {
         fuel: new Float32Array(cols * rows), state: new Uint8Array(cols * rows), wet: null, burnt: false, gone: 0 };
 }
 
+// Makes b's grid uniform again: it keeps its mean heat (the Select tool's mirror, physics/transform.js, whose cells
+// would lie the wrong way round)
+export function dropGrid(b) {
+    if (!b._grid) return;
+    b._grid = null;
+    active.delete(b);
+    if (b.customMeta) b.customMeta.hottest = b.customMeta.heat || 0;
+}
+
 // b's grid if it holds cells (null while uniform). A grid made at another shape or cell size is dropped: the body
 // keeps its mean heat, uniform.
 export function gridOf(b) {

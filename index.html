@@ -614,6 +614,12 @@
                     <input id="selectAngle" type="number" step="1" min="-180" max="180" class="w-14 px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-xs font-mono-code text-sky-200 text-right disabled:opacity-40" aria-label="Angle of the selected object, in degrees" title="The object's angle, in degrees">
                     <span class="text-xs text-zinc-400">°</span>
                 </div>
+                <!-- Mirroring the selection (js/tools/select.js mirrorSelection) -->
+                <div id="selectFlip" class="hidden items-center gap-1.5">
+                    <span class="text-xs text-zinc-300 mr-auto">Mirror</span>
+                    <button id="selectFlipHBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="Mirror left to right (F)">⇋ Left–right</button>
+                    <button id="selectFlipVBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="Mirror top to bottom (Shift+F)">⇵ Up–down</button>
+                </div>
                 <!-- Scaling the selection (js/tools/select.js scaleSelection); the frame's corners do it too -->
                 <div id="selectSize" class="hidden items-center gap-1.5">
                     <span class="text-xs text-zinc-300 mr-auto">Size</span>

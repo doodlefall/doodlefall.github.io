@@ -11,7 +11,7 @@ import { removeBodies } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import {
     beginEdit, beginHoleEdit, clearSelection, editable, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
-    scaleSelection, selectedHole, selection, setHoleField, turnSelection
+    mirrorSelection, scaleSelection, selectedHole, selection, setHoleField, turnSelection
 } from '../tools/select.js';
 import { bellyOf, spitOut } from '../toys/holes/belly.js';
 import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
@@ -173,6 +173,7 @@ function refresh() {
     show($('selectActions'), !none);
     show($('selectTurn'), all.length > 0);
     show($('selectSize'), all.length > 0);
+    show($('selectFlip'), all.length > 0);
     $('selectScale').value = '100';
     const angle = $('selectAngle');
     angle.disabled = all.length !== 1;
@@ -305,6 +306,8 @@ export function initSelectPanel() {
         turnSelection(turn);
         e.target.blur();
     });
+    $('selectFlipHBtn').addEventListener('click', () => mirrorSelection(false));
+    $('selectFlipVBtn').addEventListener('click', () => mirrorSelection(true));
     $('selectShrinkBtn').addEventListener('click', () => scaleSelection(1 / 1.1));
     $('selectGrowBtn').addEventListener('click', () => scaleSelection(1.1));
     $('selectScale').addEventListener('change', e => {

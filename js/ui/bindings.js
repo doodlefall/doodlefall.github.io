@@ -23,7 +23,7 @@ import { initCarPanel } from './car-panel.js';
 import { initHolePanel } from './hole-panel.js';
 import { initTerrainPanel } from './terrain-panel.js';
 import { deleteSelection, initSelectPanel, selectAll } from './select-panel.js';
-import { turnSelection } from '../tools/select.js';
+import { mirrorSelection, turnSelection } from '../tools/select.js';
 import { selectTool, setKaleidoscope } from './tools.js';
 import { anyCar, flashHeadlights } from '../tools/car.js';
 import { copySelection, cutSelection, duplicateSelection, hasClipboard, pasteClipboard } from '../tools/clipboard.js';
@@ -438,6 +438,11 @@ export function initUiBindings() {
                 e.preventDefault();
                 const step = e.shiftKey ? 90 : 15;
                 turnSelection(e.key.toLowerCase() === 'q' ? -step : step);
+            }
+            // F mirrors the selection left to right, Shift+F top to bottom
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                mirrorSelection(e.shiftKey);
             }
             // The clipboard: Ctrl+C copies, Ctrl+X cuts, Ctrl+D duplicates
             const ctrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.repeat;

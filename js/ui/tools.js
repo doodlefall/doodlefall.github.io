@@ -63,7 +63,7 @@ export const TOOL_META = {
     },
     select: {
         title: 'Select',
-        desc: 'Click an object or a black hole to change it. Shift-click adds or drops an object; drag across empty space to box-select many. Drag what is selected to move it (Alt-drag moves a copy), the round handle above it to turn it (Q and E turn 15°) and a corner to scale it; Delete removes it, Ctrl+A selects all, Ctrl+C, X, V and D copy, cut, paste and duplicate.',
+        desc: 'Click an object or a black hole to change it. Shift-click adds or drops an object; drag across empty space to box-select many. Drag what is selected to move it (Alt-drag moves a copy), the round handle above it to turn it (Q and E turn 15°) a corner to scale it (F mirrors it); Delete removes it, Ctrl+A selects all, Ctrl+C, X, V and D copy, cut, paste and duplicate.',
         cursor: 'default'
     },
     grab: {

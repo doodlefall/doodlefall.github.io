@@ -13,7 +13,9 @@ import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 import { rejoinFire, resetMaterialState } from '../physics/materials.js';
 import { rejoinGrid } from '../physics/grid.js';
-import { redoEdits, redoHoleEdit, redoPose, redoScale, undoEdits, undoHoleEdit, undoPose, undoScale } from '../tools/select.js';
+import {
+    redoEdits, redoHoleEdit, redoMirror, redoPose, redoScale, undoEdits, undoHoleEdit, undoMirror, undoPose, undoScale
+} from '../tools/select.js';
 
 // Returns the joints that went with the removed bodies
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
@@ -72,7 +74,8 @@ export function undoLastAction() {
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
         if (entry.edits) undoEdits(entry);
         if (entry.pose) undoPose(entry); // the Select tool moved or turned things...
-        if (entry.scale) undoScale(entry); // ...or scaled them
+        if (entry.scale) undoScale(entry); // ...or scaled them...
+        if (entry.mirror) undoMirror(entry); // ...or mirrored them
         if (entry.attractors) entry.attractors.forEach(w => removeWell(w, 'undone'));
         if (entry.holeEdit) undoHoleEdit(entry); // the Select tool changed or moved a hole...
         if (entry.holeDeleted) restoreWell(entry.holeDeleted); // ...or deleted it
@@ -140,6 +143,7 @@ export function redoLastAction() {
     if (entry.edits) redoEdits(entry);
     if (entry.pose) redoPose(entry);
     if (entry.scale) redoScale(entry);
+    if (entry.mirror) redoMirror(entry);
     (entry.attractors || []).forEach(restoreWell);
     if (entry.holeEdit) redoHoleEdit(entry);
     if (entry.holeDeleted) removeWell(entry.holeDeleted, 'erased');

@@ -3,9 +3,11 @@
 A plan, 2026-12-14, accepted the same day with two additions: a visual rotation UI (stage 2) and resizing (stage
 3, which pushes mirror to stage 4). Nothing here is built yet, except the pour/spray undo fix noted under Stage 0.
 
-**Where it stands:** stages 0 to 3 are built: moves are undo steps, `serializeParts` / `addParts`, the clipboard
-(`js/tools/clipboard.js`), turning with the frame's handle, Q/E and the panel, and scaling with the frame's corners
-and the panel's Size (`js/tools/select-frame.js`, `js/physics/transform.js`). Stage 4, mirror, is next.
+**Where it stands:** all five stages are built: moves are undo steps, `serializeParts` / `addParts`, the clipboard
+(`js/tools/clipboard.js`), turning with the frame's handle, Q/E and the panel, scaling with the frame's corners and
+the panel's Size (`js/tools/select-frame.js`), and mirroring with F, Shift+F and the panel (`js/physics/transform.js`
+does the moving, turning, scaling and flipping). Mirroring makes a body's cell grid even again (it keeps its mean heat
+and its fire as a whole), and acid's record of a worn outline is made again from the flipped one.
 
 ## What the Select tool does today
 

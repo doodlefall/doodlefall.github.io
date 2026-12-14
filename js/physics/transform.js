@@ -1,4 +1,4 @@
-// Moving, turning and scaling bodies in place, as the Select tool does (docs/select-editing.md): with the joints pinned from
+// Moving, turning, scaling and mirroring bodies in place, as the Select tool does (docs/select-editing.md): with the joints pinned from
 // them to a point in the world, and the holes riding on them. A body keeps everything about its shape in its own
 // frame (outline, rough edges, pits, char, cells), so moving or turning it carries all of that along.
 //
@@ -9,6 +9,9 @@ import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { realizeWaitingJoints, turnJointEnds } from './box2d/joints.js';
 import { scaleBody } from './burning.js';
+import { dropGrid } from './grid.js';
+import { normalizeJellyPerimeter } from './jelly.js';
+import { setShape } from './etch-shape.js';
 
 // The joints from one of these bodies to a point in the world, with the name of their world end
 function worldPinsOf(set) {
@@ -184,4 +187,91 @@ export function scaleLimits(bodies, frameW, frameH, worldW, worldH) {
     }
     const most = Math.min(worldW / Math.max(1, frameW), worldH / Math.max(1, frameH));
     return { least: Math.min(least, 1), most: Math.max(most, 1) };
+}
+
+// ---- Mirroring -----------------------------------------------------------------------------------------------
+// Flipping about the upright line x = px: a body's place goes to 2px - x, its angle to -angle, and everything it keeps
+// in its own frame has its x negated (with outlines put back in their winding order). Top to bottom is that and a half
+// turn about the same point.
+
+const flipPoint = p => p && { ...p, x: -p.x };
+const flipPoly = poly => poly.map(flipPoint).reverse();
+
+// What a body keeps in its own frame, flipped
+function flipOwnFrame(b) {
+    const meta = b.customMeta || {};
+    if (meta.localPoints) meta.localPoints = meta.localPoints.map(flipPoint);
+    if (meta.rough) meta.rough = meta.rough.map(flipPoly);
+    if (meta.pits) meta.pits.forEach(pit => { pit.x = -pit.x; if (pit.nx !== undefined) pit.nx = -pit.nx; });
+    delete meta.etchShape; // (acid's record of the outline: made again from the flipped one when next needed)
+    const look = meta.carLook;
+    if (look) {
+        look.facing = -(look.facing || 1);
+        if (look.windows) look.windows = look.windows.map(flipPoly);
+        if (look.cage) look.cage = flipPoly(look.cage);
+        ['light', 'exhaust', 'antenna'].forEach(key => { if (look[key]) look[key] = flipPoint(look[key]); });
+    }
+    if (meta.drive === 'auto' && typeof meta.motorSpeed === 'number') meta.motorSpeed = -meta.motorSpeed; // (a car that drives itself turns round)
+    dropGrid(b); // (its cells: even again, keeping its heat)
+}
+
+// A part's outline flipped about x = px, in the world
+const flippedVertices = (part, px) => part.vertices.map(v => ({ x: 2 * px - v.x, y: v.y })).reverse();
+
+function flipBody(b, px) {
+    const at = { x: 2 * px - b.position.x, y: b.position.y };
+    const angle = -b.angle;
+    if (b.circleRadius || (b.customMeta && b.customMeta.isFluid)) {
+        // Round: the same shape, turned the other way
+        Body.setPosition(b, at);
+        Body.setAngle(b, angle);
+    } else if (b.parts.length > 1) {
+        // Several parts (a car's body, a crate): made again of its parts flipped, about the middle of their mass
+        b.angle = angle;
+        b.anglePrev = angle;
+        setShape(b, b.parts.slice(1).map(part => flippedVertices(part, px)));
+        settle(b);
+    } else {
+        b.angle = angle;
+        b.anglePrev = angle;
+        Body.setVertices(b, flippedVertices(b, px));
+        Body.setPosition(b, at);
+    }
+    flipOwnFrame(b);
+    settle(b);
+}
+
+export function mirrorBodies(bodies, pivot, vertical = false) {
+    if (bodies.length === 0) return;
+    const set = new Set(bodies);
+    const px = pivot.x;
+    // Joint ends: a spot on a flipped body is flipped (its Box2D joint is made again with the body), a point in the
+    // world is flipped about the line
+    for (const c of Composite.allConstraints(world)) {
+        if (c.bodyA && set.has(c.bodyA)) c.pointA = flipPoint(c.pointA);
+        else if (!c.bodyA && c.bodyB && set.has(c.bodyB)) c.pointA = { x: 2 * px - c.pointA.x, y: c.pointA.y };
+        if (c.bodyB && set.has(c.bodyB)) c.pointB = flipPoint(c.pointB);
+        else if (!c.bodyB && c.bodyA && set.has(c.bodyA)) c.pointB = { x: 2 * px - c.pointB.x, y: c.pointB.y };
+    }
+    for (const b of bodies) flipBody(b, px);
+    // A joint whose Box2D joint outlived the flip (on a round body, which is only turned) is made again at its new spots
+    for (const c of Composite.allConstraints(world)) {
+        if (!c._b2 || !((c.bodyA && set.has(c.bodyA)) || (c.bodyB && set.has(c.bodyB)))) continue;
+        worldRemove(c);
+        worldAdd(c);
+    }
+    for (const t of state.thrusters) {
+        if (!set.has(t.body)) continue;
+        t.localPos = flipPoint(t.localPos);
+        t.localDir = flipPoint(t.localDir);
+    }
+    for (const jg of state.jellyGroups) if (jg.nodes.some(n => set.has(n))) normalizeJellyPerimeter(jg.perimeter);
+    for (const w of holesOn(set)) {
+        w.anchorX = -(w.anchorX || 0);
+        if (w.jetAngle !== undefined) w.jetAngle = ((180 - w.jetAngle) % 360 + 540) % 360 - 180;
+        followBody(w);
+    }
+    realizeWaitingJoints(Composite.allConstraints(world));
+    turnJointEnds();
+    if (vertical) turnBodies(bodies, pivot, Math.PI);
 }

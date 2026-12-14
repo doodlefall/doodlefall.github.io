@@ -734,8 +734,9 @@ function onSurface(st, pits, flat = FLAT) {
 
 // Makes b of these convex polygons (world points), its position the middle of their mass, moving as that point
 // of it moved, its density and fixedness as they were, and builds its Box2D body again. Always a body of parts
-// (one part too), as Matter makes them: b itself holds the outline round them all.
-function setShape(b, polys) {
+// (one part too), as Matter makes them: b itself holds the outline round them all. (Also the Select tool's mirror:
+// physics/transform.js.)
+export function setShape(b, polys) {
     const keep = { friction: b.friction, frictionStatic: b.frictionStatic, restitution: b.restitution };
     const fixed = b.isStatic;
     const at = { x: b.position.x, y: b.position.y };

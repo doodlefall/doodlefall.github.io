@@ -9,7 +9,7 @@ import { state } from '../core/state.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { pointInBody } from '../physics/queries.js';
 import { WORLD } from '../core/view.js';
-import { moveBodies, poseOf, putPose, samePose, scaleBodies, scaleLimits, turnBodies } from '../physics/transform.js';
+import { mirrorBodies, moveBodies, poseOf, putPose, samePose, scaleBodies, scaleLimits, turnBodies } from '../physics/transform.js';
 import {
     beginScale, beginTurn, dragScale, dragTurn, drawFrame, frameOf, handleUnder, onScaleHandle, onTurnHandle, showHandleCursor
 } from './select-frame.js';
@@ -421,6 +421,33 @@ export function selectPointerUp() {
 export function selectHover(pt) {
     const sel = state.activeTool === 'select' && !state.selectDrag ? selection() : [];
     showHandleCursor(sel.length > 0 ? handleUnder(frameOf(sel), pt) : null);
+}
+
+// Mirrors the selection left to right (vertical: top to bottom) about its pivot, as one undo step: F and Shift+F, and
+// the panel's buttons. A flip undoes itself, so Undo flips again and puts the pose back as it was.
+export function mirrorSelection(vertical = false) {
+    const sel = selection();
+    if (sel.length === 0) return;
+    const pivot = frameOf(sel).pivot;
+    const before = poseOf(sel);
+    mirrorBodies(sel, pivot, vertical);
+    state.actionHistory.push({ bodies: [], constraints: [], mirror: { bodies: [...sel], pivot, vertical, before, after: poseOf(sel) } });
+    autoSaveScene();
+    announce();
+}
+
+export function undoMirror(entry) {
+    const { bodies, pivot, vertical, before } = entry.mirror;
+    mirrorBodies(bodies, pivot, vertical);
+    putPose(before);
+    announce();
+}
+
+export function redoMirror(entry) {
+    const { bodies, pivot, vertical, after } = entry.mirror;
+    mirrorBodies(bodies, pivot, vertical);
+    putPose(after);
+    announce();
 }
 
 // Scales the selection by k about its pivot (within what it may be scaled by), as one undo step: the panel's size
