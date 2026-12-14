@@ -221,8 +221,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   it takes the heat: wood, paper, coal, rubber and charcoal burn in from where the lava lies, metal heats red, stone
   only warms, glass melts at the top, ice melts into a bowl, TNT goes off and a balloon pops. They are big, so they
   are left out of the fingerprinted scenes (heavy). The Big blocks in acid presets are the same with acid: it eats
-  wood and paper where it lies (they blacken round the bite), eats only TNT's wrapper, etches metal, barely bites
-  coal, charcoal and rubber, melts ice and leaves stone and glass alone.
+  wood, paper and TNT where it lies (wood and paper blacken round the bite), etches metal, barely bites coal, charcoal
+  and rubber, melts ice and leaves stone and glass alone.
 
   The Black holes presets show the holes' behaviours (see Black hole behaviours):
   - **Hole Shredder**: a hopper of mixed blocks feeds a growing black hole. It fires jets as it gorges, and one
@@ -505,7 +505,7 @@ salts, and most of the metal goes into it, so little slag is left.
 | 🟣 Rubber | very bouncy, grippy | catches at once and burns hot and fast with black smoke, leaving a black lump; a fixed rubber platform is a trampoline; acid barely touches it |
 | 🪨 Stone | heavy | never burns, and holds heat long; hot (over 350 °C), water cracks it into pieces |
 | 📜 Paper | very light | a spark lights it (about 230 °C); burns in seconds with tall flames into ash flakes, so a stroke of it is a fuse; wet, it won't light and tears under its own weight; acid eats it quickly |
-| 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things; acid eats only its wrapper, baring the pale yellow TNT, and never sets it off (TNT is made in acid) |
+| 🧨 TNT | like wood | heat lights a fuse, a hard knock or a nearby blast sets it off; water puts the fuse out; the blast lights, breaks and pops things |
 | 🎈 Balloon | floats up | lifts what it is tied to; pops on spikes, glass shards, heat, blasts and acid |
 
 How hard a hit is goes by its energy, half the mass times the speed squared: a heavy block breaks a pane at a

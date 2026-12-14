@@ -378,7 +378,7 @@ export const BIG_BLOCK_PRESETS = {
         build: () => buildBigBlock('ice', 'acid')
     },
     acidTNT: {
-        toast: 'Loaded Big TNT in Acid — Turn On Gravity: acid eats only its wrapper, baring the TNT, and never sets it off!',
+        toast: 'Loaded Big TNT in Acid — Turn On Gravity: it is eaten away without going off!',
         build: () => buildBigBlock('tnt', 'acid')
     },
     acidBalloon: {

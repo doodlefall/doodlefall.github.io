@@ -188,10 +188,6 @@ that cell burns, melts or is eaten away, the joint lets go.
   the eaten cells, which a piece remade from its cells now keeps the marks of: grid.js adoptCells). Coal, charcoal and
   rubber resist acid (it barely bites them), metal is etched, ice melts, stone and glass are untouched, TNT is eaten
   without going off, a balloon pops. Presets for both tests: Big blocks in lava, Big blocks in acid.
-- **Acid eats only TNT's wrapper** (2026-12-14): TNT stands up to acid (it is made in it), so acid now eats its
-  paper wrapper and stops. Its shape stays (the wrapper is thin): acid marks its surface cells stripped (g.eaten 2,
-  grid.js stripAt), the nearest first, and doesn't bite where none is left near it (coatNear); a small one without
-  cells has 15% of it for wrapper (COAT_SHARE). The bare TNT is drawn pale yellow (render/cells.js drawStripped).
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
 
