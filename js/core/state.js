@@ -97,6 +97,7 @@ export const state = {
     wellTraits: { grows: true, reacts: true, whirls: true }, // the behaviours the next hole gets (toys/holes/core.js)
     wellPlacing: null, // the hole the tool has just placed, while the pointer is still down
     gunPower: 1.0, // the hole gun (toys/holes/gun.js)
+    laserStart: null, // where the laser cutter was pressed, while aiming (tools/laser.js)
     gunStart: null, // where the hole gun was pressed, while aiming
     notePitch: 'auto',
     noteStart: null,

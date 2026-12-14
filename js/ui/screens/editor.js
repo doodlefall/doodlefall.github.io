@@ -39,6 +39,7 @@ const TOOL_CHOICES = {
     bomb: ['Bomb', 'bomb'],
     blackhole: ['Black hole', 'circle-dot'],
     holegun: ['Hole gun', 'crosshair'],
+    laser: ['Laser', 'scissors-line-dashed'],
     portal: ['Portals', 'aperture'],
     note: ['Note block', 'music'],
     car: ['Car', 'car']

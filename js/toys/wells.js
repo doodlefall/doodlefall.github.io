@@ -341,8 +341,8 @@ function cutAway(polys, well, half, nx, ny) {
     return { kept, removed, sides };
 }
 
-// Group touching pieces: each group is one solid body
-function groupTouching(polys) {
+// Group touching pieces: each group is one solid body (the laser cutter's too: tools/laser.js)
+export function groupTouching(polys) {
     const parent = polys.map((_, i) => i);
     const root = i => (parent[i] === i ? i : (parent[i] = root(parent[i])));
     for (let i = 0; i < polys.length; i++) {
@@ -360,7 +360,7 @@ function groupTouching(polys) {
 }
 
 // A leftover keeps moving the way that part of the body was moving, spin included
-function carryMotion(from, to) {
+export function carryMotion(from, to) {
     const w = from.angularVelocity;
     Body.setVelocity(to, {
         x: from.velocity.x - w * (to.position.y - from.position.y),
@@ -369,7 +369,7 @@ function carryMotion(from, to) {
     Body.setAngularVelocity(to, w);
 }
 
-function solidFromPolys(polys, b) {
+export function solidFromPolys(polys, b) {
     const opts = {
         friction: b.friction,
         frictionStatic: b.frictionStatic,
@@ -446,7 +446,7 @@ function fixedMeal(b, area) {
     return meal;
 }
 
-function worldStrokePoints(b) {
+export function worldStrokePoints(b) {
     const cos = Math.cos(b.angle);
     const sin = Math.sin(b.angle);
     return b.customMeta.localPoints.map(p => ({ x: b.position.x + p.x * cos - p.y * sin, y: b.position.y + p.x * sin + p.y * cos }));
@@ -495,7 +495,7 @@ function strokeLeftovers(b, well, radius) {
 
 // A stroke made of part of stroke b (r: its points, in the world), of the same thickness, colour and
 // material. fromStart, toEnd: does it run from b's own start, or to its own end? Its other ends are torn.
-function strokePiece(b, r, fromStart, toEnd) {
+export function strokePiece(b, r, fromStart, toEnd) {
     const t = b.customMeta.thickness || 10;
     const wasFrayed = b.customMeta.frayed || [false, false];
     const stroke = createStrokeRigidBody(r, t, b.customMeta.color, b.isStatic);
@@ -524,7 +524,7 @@ function strokePiece(b, r, fromStart, toEnd) {
 
 // Where on its new pieces a joint that held the body is now attached (null if that spot was eaten).
 // gone: the bodies the pieces take the place of
-function reattach(c, gone, pieces) {
+export function reattach(c, gone, pieces) {
     const opts = { length: c.length, stiffness: c.stiffness, damping: c.damping, customMeta: c.customMeta };
     for (const end of ['A', 'B']) {
         const body = c['body' + end];

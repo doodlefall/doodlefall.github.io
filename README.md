@@ -64,7 +64,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
-  car types, building, driving) and terrain (`js/tools/terrain.js`).
+  car types, building, driving), terrain (`js/tools/terrain.js`) and the laser cutter (`js/tools/laser.js`, drawn by
+  `js/render/laser.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -278,6 +279,12 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   as itself through crates, blocks, lines, jelly, sand and water, then fizzles out. Power makes the shot bigger
   and lets it fly further, and the aim line shows how far it will go. Fixed things and a level's golden ball are
   safe from it. Up to six shots fly at once; in a level each shot costs a piece.
+- **Laser cutter**: press, drag a line and let go. The beam cuts everything it goes all the way through in two
+  along the line, fixed walls and platforms too (their pieces stay fixed), and snaps the ropes, rods and springs it
+  crosses. Something it only reaches part way into stays whole, and it leaves jelly, liquid, terrain, cars, note
+  blocks, spikes, the golden ball and a level's own pieces alone. The cut is clean and straight (a drawn line is
+  cut into shorter lines with flat ends); the fresh edges glow and are hot, short of lighting what burns, and a
+  balloon pops. Joints and rockets stay on the piece they were on. One cut is one undo step.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made

@@ -19,6 +19,7 @@ import { eraseAtPoint } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
+import { fireLaser } from '../tools/laser.js';
 import { selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
@@ -260,6 +261,10 @@ function handlePointerDown(e) {
     }
     if (tool === 'holegun') {
         gunPointerDown(pt);
+        return;
+    }
+    if (tool === 'laser') {
+        state.laserStart = pt; // it fires on release (tools/laser.js)
         return;
     }
     if (tool === 'portal') {
@@ -538,6 +543,14 @@ function handlePointerUpInner(e) {
 
     if (state.gunStart) {
         gunPointerUp(pt);
+        return;
+    }
+
+    if (state.laserStart) {
+        const ends = mirrorsOf(pt);
+        fireLaser(mirrorsOf(state.laserStart).map((a, i) => [a, ends[i]]));
+        state.laserStart = null;
+        autoSaveScene();
         return;
     }
 

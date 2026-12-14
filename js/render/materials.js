@@ -197,8 +197,8 @@ export function drawCrackFlash(b, meta) {
     meta.crackFlash = flash - 0.045;
 }
 
-// The ends of a stroke a black hole bit through are torn: jagged instead of round (the stroke itself is
-// drawn with flat ends, so the round ends are drawn here too). Call in the stroke's own frame.
+// The ends of a stroke a black hole bit through are torn: jagged instead of round, and those the laser cut ('cut')
+// flat (the stroke itself is drawn with flat ends, so the round ends are drawn here too). Call in the stroke's own frame.
 export function drawStrokeEnds(meta, color) {
     const pts = meta.localPoints;
     const t = meta.thickness;
@@ -208,6 +208,7 @@ export function drawStrokeEnds(meta, color) {
     ];
     ctx.fillStyle = color;
     for (const [end, prev, torn, salt] of ends) {
+        if (torn === 'cut') continue; // (cut by the laser: flat, as the stroke is drawn)
         if (!torn) {
             ctx.beginPath();
             ctx.arc(end.x, end.y, t / 2, 0, TAU);

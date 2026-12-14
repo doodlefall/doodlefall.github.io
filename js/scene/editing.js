@@ -178,6 +178,8 @@ function removeDeleted(deleted) {
 }
 
 function restoreDeleted(deleted) {
+    // (what the laser cut was taken out as consumed: tools/laser.js)
+    deleted.bodies.forEach(b => { if (b.customMeta) b.customMeta.consumed = false; });
     worldAdd(deleted.bodies);
     deleted.bodies.forEach(recordPoseSnapshot);
     const present = new Set(Composite.allBodies(world));

@@ -25,6 +25,7 @@ import {
 } from './render/effects.js';
 import { drawHolesOver } from './render/holes.js';
 import { drawSoftBodyJellies } from './render/jellies.js';
+import { drawLaser } from './render/laser.js';
 import { drawInteractivePreviews, drawParticles } from './render/overlays.js';
 import { resolutionFrame } from './render/resolution.js';
 import { drawSelection } from './tools/select.js';
@@ -164,6 +165,7 @@ export function renderLoop(now) {
     drawEditorOverlay();
     drawConstraintsAndThrusters();
     drawParticles();
+    drawLaser();
     drawHolesOver();
     drawInteractivePreviews();
     drawSelection();

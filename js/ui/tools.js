@@ -86,6 +86,11 @@ export const TOOL_META = {
         desc: 'Drag to aim and let go to shoot a tiny black hole that eats a tunnel through whatever it crosses.',
         cursor: 'crosshair'
     },
+    laser: {
+        title: 'Laser Cutter',
+        desc: 'Drag a line and let go: the beam cuts whatever it goes all the way through in two, with clean hot edges, and snaps the ropes, rods and springs it crosses.',
+        cursor: 'crosshair'
+    },
     portal: {
         title: 'Portal Pair',
         desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
