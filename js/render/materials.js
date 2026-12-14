@@ -416,8 +416,8 @@ function drawSolid(b, meta, mat, fade) {
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
         // Char: darker, with cracks that glow while it burns
         // (wood, paper, coal and rubber burning in their cells have their own char, cracks and glow, burn-look.js: only acid's
-        // blackening here; charcoal's fissures are drawn here)
-        if (CHAR_LOOK.has(name) && name !== 'charcoal' && burnsInCells(b) && !lowGraphics()) {
+        // blackening here)
+        if (CHAR_LOOK.has(name) && burnsInCells(b) && !lowGraphics()) {
             if (meta.blackened > 0) {
                 ctx.fillStyle = `rgba(22,15,11,${(0.72 * meta.blackened).toFixed(3)})`;
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);

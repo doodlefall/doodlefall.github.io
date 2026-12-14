@@ -5,8 +5,8 @@
 // stays black. A block of paper scorches tan and brown ahead of its fire and chars to a grey-black film in thin flakes
 // along its sheets, its burning front glowing bright orange. Coal checks into angular lumps that grey under ash as they
 // burn down, glowing orange-red in their cracks. Rubber darkens as it softens, then burns black and blistered, molten
-// orange between its bubbles. Charcoal doesn't check (it has its own fissures, render/char.js): it glows in patches
-// under a pale film of ash.
+// orange between its bubbles. Charcoal checks into small blocks under a pale film of ash,
+// glowing hot all over and brightest in its cracks.
 // Drawn in the body's own frame, clipped to it (render/materials.js cellHeat). Each frame only one value a cell is
 // worked out (how brown, how charred, how bright its faces and its cracks glow, and their colour), into pictures one
 // pixel a cell, which the graphics card stretches smoothly over the body and cuts by the crack pattern: a picture of
@@ -31,7 +31,7 @@ const CRACK = [6, 4, 4]; // the colour of the cracks
 //   face: its blocks' colour; scorch: how it browns as it heats (none: it doesn't), and scorchMost: how far
 //   hot: the most its glow goes to on glowRGB's scale (coal: orange-red, never yellow); crackShow: how strongly its
 //   cracks glow while it burns (1 if not given)
-//   ash: the colour of the ash it greys under as it burns down (up to ashShow), its cracks glowing through (coal)
+//   ash: the colour of the ash it greys under as it burns down (up to ashShow), its glow showing dimmed through it
 //   faceGlow: how strongly its blocks' faces glow while it burns; front: it glows only where it has just caught, dimming
 //   to black as its fuel goes, so its fire is a bright line ahead of black char (paper)
 const LOOKS = {
@@ -39,10 +39,11 @@ const LOOKS = {
     // (thin flakes along its sheets, grey-black: burnt paper keeps a sheen; it scorches tan to brown)
     paper: { layers: { along: 240, across: 60, sheets: 20, width: 0.7, show: 0.85, block: 30, crack: 1, crackShow: 0.7 }, face: [32, 31, 32], scorch: [104, 60, 24], scorchMost: 0.85, faceGlow: 0.25, front: true },
     // (angular lumps, black, greying under ash as they burn down, glowing red-orange in their cracks)
-    coal: { block: 9, grain: 1, crack: 1.6, fine: 0.7, fineShow: 0.4, face: [26, 25, 26], faceGlow: 0.3, hot: 0.68, ash: [118, 112, 106], ashShow: 0.7 },
+    coal: { block: 9, grain: 1, crack: 1.6, fine: 0.7, fineShow: 0.4, face: [26, 25, 26], faceGlow: 0.3, hot: 0.68, ash: [118, 112, 106], ashShow: 0.5 },
     // (it darkens as it softens, then burns black and blistered, molten orange between its bubbles)
     rubber: { block: 8, grain: 1, crack: 1.4, fine: 0.8, fineShow: 0.3, face: [22, 13, 16], scorch: [70, 14, 34], scorchMost: 0.7, faceGlow: 0.1, hot: 0.62, crackShow: 0.6 },
-    charcoal: { face: [62, 58, 56], faceGlow: 0.5 } // (a film of ash: no blocks)
+    // (cubes, as charcoal cracks, under a pale film of ash, glowing hot all over and brightest in the cracks)
+    charcoal: { block: 7, grain: 1, crack: 1.3, fine: 0.6, fineShow: 0.35, face: [44, 42, 44], faceGlow: 0.45, hot: 0.8, ash: [138, 132, 126], ashShow: 0.4 }
 };
 const lookOf = name => LOOKS[name] || LOOKS.charcoal;
 
@@ -324,7 +325,7 @@ export function drawBurnLook(b, name, time) {
     const op = ctx.globalCompositeOperation;
     ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < 4; i++) if (any[i]) pics[i].getContext('2d').putImageData(imgs[i], 0, 0);
-    // Wood browning: as it is, under the char (coal's ash: over it, under its glow)
+    // Wood browning: as it is, under the char (coal's ash: over it all, below)
     if (any[0] && !look.ash) ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
     // The char, the glow of its faces and the glow of its cracks: each its cells' values stretched smoothly to texels,
     // cut by the tiles of the blocks, which start at the corner of its cells (a piece remade from them keeps their cracks)
@@ -343,12 +344,13 @@ export function drawBurnLook(b, name, time) {
         ctx.drawImage(wp, 0, 0, ow, oh, x, y, ow * px, oh * px);
     };
     if (any[1]) layer(1, k.charPat, 'source-in', false);
+    if (any[2]) layer(2, k.facePat, 'destination-in', true);
+    if (any[3]) layer(3, k.crackPat, 'destination-in', true);
+    // (coal's and charcoal's ash: a film over it all, the glow showing dimmed through it)
     if (any[0] && look.ash) {
         ctx.globalCompositeOperation = 'source-over';
         ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
     }
-    if (any[2]) layer(2, k.facePat, 'destination-in', true);
-    if (any[3]) layer(3, k.crackPat, 'destination-in', true);
     ctx.globalCompositeOperation = op;
     ctx.imageSmoothingEnabled = smooth;
     return true;

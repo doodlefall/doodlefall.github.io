@@ -169,6 +169,13 @@ that cell burns, melts or is eaten away, the joint lets go.
   (cell-rules.js GLOWS, eat 0.6, was 2), and what burns off falls as small lumps of burning coal (burning.js
   embersFromCells, half the size of wood's char flakes, rounder, turned any way) as well as ash; a heap of coal in
   cells glows for less long than it did.
+- **The other materials in that scene** (2026-12-14): metal and stone only heat (fine), TNT goes off and a balloon
+  pops. Glass and ice melting under the lava were drawn with the burnt, crumbly edge all round: what melts (glass,
+  ice) now gets a smooth one (cell-outline.js SMOOTH: pushed out to its cells' outer sides, rounded, a gentle wave).
+  A big charcoal block had the whole-body fissures and a flat glowing rim: it now checks into small blocks under a
+  pale film of ash, glowing hot (LOOKS.charcoal; its embers too). Coal's and charcoal's ash is drawn over their glow,
+  which shows dimmed through it (under it, grey plus orange came out gold). Charcoal still burns as slowly as it did
+  (a big block hardly shrinks in a minute): embers rely on it.
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
 

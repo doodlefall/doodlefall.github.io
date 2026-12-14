@@ -4,7 +4,8 @@
 // sides, cutting their corners), rounded off a little, broken into short steps and pushed in and out by noise fixed to
 // where it is in the layout of cells: a piece remade from a body keeps the body's layout, so its edge keeps its shape
 // where its cells didn't change. Mostly bitten in (char crumbles away), a little out. In the body's own frame, as a
-// Path2D (render/materials.js fills, clips and outlines with it as with acid's bitten outline).
+// Path2D (render/materials.js fills, clips and outlines with it as with acid's bitten outline). What melts away (glass,
+// ice) is drawn smooth instead: its edge round its cells' outer sides, its corners rounded, a gentle wave.
 import { GONE } from '../physics/grid.js';
 
 const STEP_PX = 2; // px: the rough edge's steps, crumbly to JAG px in and out...
@@ -13,6 +14,9 @@ const BITE = 0.55; // cells: ...bitten in up to this...
 const BULGE = 0.12; // ...and out up to this
 const WIDE = 1.1; // the bites' noise: this many a cell, wide...
 const NARROW = 3.5; // ...and narrow, a third as deep
+const SMOOTH = new Set(['glass', 'ice']); // (they melt: no bites or crumbs)
+const SMOOTH_OUT = 0.45; // cells: a smooth edge is pushed out this far, to about its cells' outer sides...
+const SMOOTH_WAVE = 0.08; // ...and waves in and out this much
 
 function hash2(x, y) {
     let s = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
@@ -97,7 +101,7 @@ function cutCorners(loop) {
     return out;
 }
 
-function roughPath(g) {
+function roughPath(g, smooth) {
     const { loops, inside } = loopsOf(g);
     const path = new Path2D();
     const cell = g.cell;
@@ -130,10 +134,14 @@ function roughPath(g) {
                 const t = k / steps;
                 const x = a.x + ex * t;
                 const y = a.y + ey * t;
-                const n = 0.7 * noiseAt(x, y, WIDE, 0) + 0.3 * noiseAt(x, y, NARROW, 17);
-                let d = n < 0.3 ? -BULGE * (1 - n / 0.3) : BITE * Math.pow((n - 0.3) / 0.5, 1.3); // (in: positive)
-                // (crumbs: fixed to where the step is on the lattice, a px-sized grid, so they hold still)
-                d += ((hash2(Math.round(x * cell), Math.round(y * cell) + 911) - 0.35) * JAG) / cell;
+                let d;
+                if (smooth) d = -SMOOTH_OUT + SMOOTH_WAVE * (noiseAt(x, y, WIDE, 0) - 0.5) * 2;
+                else {
+                    const n = 0.7 * noiseAt(x, y, WIDE, 0) + 0.3 * noiseAt(x, y, NARROW, 17);
+                    d = n < 0.3 ? -BULGE * (1 - n / 0.3) : BITE * Math.pow((n - 0.3) / 0.5, 1.3); // (in: positive)
+                    // (crumbs: fixed to where the step is on the lattice, a px-sized grid, so they hold still)
+                    d += ((hash2(Math.round(x * cell), Math.round(y * cell) + 911) - 0.35) * JAG) / cell;
+                }
                 const px = ox + (x + nx * d) * cell;
                 const py = oy + (y + ny * d) * cell;
                 if (first) {
@@ -154,7 +162,7 @@ export function cellOutline(b) {
     if (!g) return null;
     const o = made.get(b);
     if (o && o.mask === g.mask && o.gone === g.gone && o.cell === g.cell) return o.path;
-    const path = roughPath(g);
+    const path = roughPath(g, SMOOTH.has(b.customMeta && b.customMeta.material));
     made.set(b, { mask: g.mask, gone: g.gone, cell: g.cell, path });
     return path;
 }
