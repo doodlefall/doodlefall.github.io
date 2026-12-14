@@ -155,7 +155,11 @@ export function renderLoop(now) {
     const drawStart = perf.on ? performance.now() : 0;
     // The bars, the backdrop and the terrain come from a kept picture when they haven't changed (a shaking
     // screen draws them itself)
-    const shaking = shakeX !== 0 || shakeY !== 0;
+    // A big blast's zoom punch (physics/blast.js): the view leans in on it for a few frames
+    const punch = state.zoomPunch;
+    const punching = !!punch && punch.amt > 0.002;
+    if (punch && !punching) state.zoomPunch = null;
+    const shaking = shakeX !== 0 || shakeY !== 0 || punching;
     const kept = !shaking && drawKeptBackdrop();
     if (!kept) drawLetterbox();
     ctx.save();
@@ -164,7 +168,15 @@ export function renderLoop(now) {
     ctx.beginPath();
     ctx.rect(0, 0, WORLD.w, WORLD.h);
     ctx.clip();
+    ctx.save();
     ctx.translate(shakeX, shakeY);
+    if (punching) {
+        const z = 1 + punch.amt;
+        ctx.translate(punch.x, punch.y);
+        ctx.scale(z, z);
+        ctx.translate(-punch.x, -punch.y);
+        punch.amt *= 0.82;
+    }
     if (!kept) {
         drawBackgroundGrid();
         drawTerrain();
@@ -185,7 +197,7 @@ export function renderLoop(now) {
     drawInteractivePreviews();
     drawSelection();
     drawShockwaves();
-    ctx.translate(-shakeX, -shakeY);
+    ctx.restore(); // (the shake and the punch)
     if (state.timePaused) {
         // Cool tint while time is stopped
         ctx.fillStyle = 'rgba(56,189,248,0.06)';

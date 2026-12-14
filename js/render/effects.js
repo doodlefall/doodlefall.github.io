@@ -1,11 +1,12 @@
-// Drawing gravity wells, portals, the challenge goal and bomb shockwaves.
-import { ctx } from '../core/canvas.js';
+// Drawing gravity wells, portals, the challenge goal and blasts (rings, shimmer, streaks, scorches, cracks).
+import { canvas, ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { dragRect } from '../editor/level.js';
 import { SPIKE_THICKNESS } from '../challenges/levels.js';
 import { TAU } from '../toys/common.js';
 import { drawHolesUnder } from './holes.js';
-import { cracked, scorches } from '../physics/blast.js';
+import { cracked, scorches, streaks } from '../physics/blast.js';
+import { lowGraphics } from '../core/settings.js';
 
 export function drawWellsAndPortals() {
     const t = performance.now() / 1000;
@@ -274,7 +275,97 @@ function drawCracks() {
     }
 }
 
+// The air bends just behind a blast's front: the band of the picture there is drawn again pushed a little
+// outwards, wobbling, so what is behind the front shimmers as it passes. It works on the finished picture, like
+// render/holes-lens.js, but on the 2D canvas: copied out (only ever drawn from, never read back) and put back,
+// scaled about the blast, clipped to the band. Off on low graphics; at most SHIMMERS fronts a frame
+const SHIMMERS = 3;
+let shimmerOn = true; // dev: setShimmer(false) leaves the picture as it is, to compare
+export function setShimmer(to) {
+    shimmerOn = !!to;
+}
+let shimmerCut = null;
+let shimmerCtx = null;
+function drawShimmer() {
+    let done = 0;
+    const m = ctx.getTransform();
+    const k = m.a;
+    const t = performance.now() / 1000;
+    for (const s of state.shockwaves) {
+        if (done >= SHIMMERS) break;
+        if (s.r === undefined || !(s.r > 4) || s.r >= s.maxR * 0.98) continue; // (a blast's front, still running)
+        const cube = Math.max(0.3, s.maxR / 320);
+        const R = s.r * k;
+        const band = Math.min(s.r * 0.6, 30 * cube) * k;
+        const cx = m.a * s.x + m.e;
+        const cy = m.d * s.y + m.f;
+        const x0 = Math.max(0, Math.floor(cx - R));
+        const y0 = Math.max(0, Math.floor(cy - R));
+        const w = Math.min(canvas.width, Math.ceil(cx + R)) - x0;
+        const h = Math.min(canvas.height, Math.ceil(cy + R)) - y0;
+        if (w < 4 || h < 4) continue;
+        if (!shimmerCut) {
+            shimmerCut = document.createElement('canvas');
+            shimmerCtx = shimmerCut.getContext('2d');
+        }
+        if (shimmerCut.width < w || shimmerCut.height < h) {
+            shimmerCut.width = Math.max(shimmerCut.width, w);
+            shimmerCut.height = Math.max(shimmerCut.height, h);
+        }
+        shimmerCtx.clearRect(0, 0, w, h);
+        shimmerCtx.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+        // Fades as the front runs out; pushed out by a few px, wobbling
+        const fade = 1 - s.r / s.maxR;
+        const push = (4 + 7 * cube) * k * fade * (0.7 + 0.3 * Math.sin(t * 47 + s.x));
+        const sc = 1 + push / Math.max(R, 1);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, TAU);
+        ctx.arc(cx, cy, Math.max(0, R - band), 0, TAU, true);
+        ctx.clip();
+        ctx.drawImage(shimmerCut, 0, 0, w, h, cx + (x0 - cx) * sc, cy + (y0 - cy) * sc, w * sc, h * sc);
+        ctx.restore();
+        done++;
+    }
+}
+
+// Glowing streaks behind pieces a blast sent flying fast (physics/blast.js streaks), fading over their time
+function drawStreaks() {
+    const now = performance.now();
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const b of streaks) {
+        const meta = b.customMeta;
+        const left = meta && !meta.consumed ? (meta.streakUntil - now) / 380 : 0;
+        if (left <= 0) {
+            streaks.delete(b);
+            continue;
+        }
+        const vx = b.velocity.x;
+        const vy = b.velocity.y;
+        const speed = Math.hypot(vx, vy);
+        if (speed < 2) continue;
+        const len = Math.min(90, speed * 3);
+        const tx = b.position.x - (vx / speed) * len;
+        const ty = b.position.y - (vy / speed) * len;
+        const g = ctx.createLinearGradient(b.position.x, b.position.y, tx, ty);
+        g.addColorStop(0, `rgba(255,236,190,${0.85 * left})`);
+        g.addColorStop(0.35, `rgba(251,146,60,${0.55 * left})`);
+        g.addColorStop(1, 'rgba(239,68,68,0)');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = Math.max(1.5, Math.min(7, Math.sqrt(b.area || 100) / 4));
+        ctx.beginPath();
+        ctx.moveTo(b.position.x, b.position.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 export function drawShockwaves() {
+    if (shimmerOn && !lowGraphics() && state.shockwaves.length > 0) drawShimmer();
+    if (streaks.size > 0) drawStreaks();
     if (scorches.length > 0) drawScorches();
     if (cracked.size > 0) drawCracks();
     // A big blast's flash over the whole view (physics/blast.js)

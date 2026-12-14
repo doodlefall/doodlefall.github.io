@@ -385,11 +385,26 @@ against the targets:
   floor is blast-proof too.
 - **Docs**: TNT's hint, the README (Blasts under Materials, the Bomb, the presets, the lab) and
   `docs/fire-and-materials.md`.
-- **Not done**: the bending air (a WebGL refraction band) and the camera's zoom punch, left out to keep this stage
-  small; hot streaks are the sparks. The campaign's TNT levels were not replayed by hand. Level pieces are
+- **Not done** in stage 6 (done after it, below): the bending air, the camera's zoom punch and hot streaks. The
+  campaign's TNT levels were not replayed by hand. Level pieces are
   blast-proof in a challenge (`levelLocked`), so a blast can't break a level, but pushes are stronger since stage
   1: Powder Keg, Short Fuse, Demolition, Demolition Derby, The Works, Stunt Park, Tailwind, Drift, Grease Fire and
   Slow Burn want a play-through. Without input only Short Fuse and Slow Burn move differently.
 - **Baselines retaken** (`dev/lab/simbaseline.json`, `levelbaseline.json`, `firebaseline.json`; the ones before the
   blast work kept as `*-before-blast.json`) after `check()` listed only the blast scenes: `preset:demolition`,
   `play:98`, `level:36`, `level:98`, and firelab's `gas-pop`, `paper-fuse`, `tnt-end` and `powder-box`.
+
+### After stage 6: bending air, zoom punch, hot streaks (2026-12-14)
+
+- **The air bends** just behind a running front (`render/effects.js drawShimmer`): the band there (30 px scaled,
+  at most 0.6 of the front's radius) is copied from the finished picture and drawn back scaled about the blast,
+  pushed out by up to (4 + 7·cbrt(E)) px, fading as the front runs out and wobbling. Plain 2D canvas rather than a
+  WebGL pass like `holes-lens.js`: the canvas is only drawn from, never read back. At most 3 fronts a frame; off on
+  low graphics; `setShimmer(false)` turns it off to compare. Checked: a rubber piece in the band is drawn 2 to 3 px
+  further out with it on. A frame with a blast running took 8.5 ms to draw (Demolition Yard, 36 streaks).
+- **Zoom punch**: a big blast (E >= 0.9) leans the view in on itself, 0.02 + 0.02·cbrt(E) (at most 0.06), easing
+  off by 0.82 a frame (`loop.js`, inside the world transform with the shake; the kept backdrop is redrawn while it
+  lasts). Pointing isn't moved with it: it lasts a few frames.
+- **Hot streaks**: anything a running wave has struck that moves faster than 9 px a step gets a glowing streak
+  behind it, up to 90 px, white to orange to nothing, for 380 ms (`blast.js streaks`, `effects.js drawStreaks`).
+- Drawn only: `holelab.check()` and `checkLevels()` stay `[]`; `firelab.check()` likewise.

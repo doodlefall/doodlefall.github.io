@@ -77,6 +77,8 @@ function gravitas(pt, E, cube) {
     if (E >= BIG) {
         state.hitStop = Math.max(state.hitStop || 0, Math.min(5, 2 + Math.round(cube * 1.5)));
         state.blastFlash = Math.min(1, Math.max(state.blastFlash || 0, 0.35 + 0.25 * cube));
+        const amt = Math.min(0.06, 0.02 + 0.02 * cube);
+        if (!state.zoomPunch || state.zoomPunch.amt < amt) state.zoomPunch = { x: pt.x, y: pt.y, amt };
     }
     const g = engine.gravity;
     const gl = Math.hypot(g.x, g.y);
@@ -646,7 +648,27 @@ export function stepBlasts() {
     blastTimes.waves += t1 - t0;
     blastTimes.rays += inRays;
     snapJoints(struck);
+    heatStreaks();
     boom.forEach(detonate);
+}
+
+// Pieces a wave sends flying fast get a short glowing streak behind them for a moment (drawn only: render/
+// effects.js drawStreaks)
+const STREAK_SPEED = 9; // px a step
+const STREAK_MS = 380;
+export const streaks = new Set();
+function heatStreaks() {
+    const until = performance.now() + STREAK_MS;
+    for (const w of waves) {
+        if (w.t > w.steps) continue;
+        for (const b of w.hit) {
+            const meta = b.customMeta;
+            if (b.isStatic || !meta || meta.consumed || streaks.has(b)) continue;
+            if (Math.hypot(b.velocity.x, b.velocity.y) < STREAK_SPEED) continue;
+            meta.streakUntil = until;
+            streaks.add(b);
+        }
+    }
 }
 
 // ---- Rewind and Clear ---------------------------------------------------------------------------------------
@@ -663,5 +685,7 @@ export function restoreBlasts(snap) {
 export function clearBlasts() {
     waves = [];
     cracked.clear();
+    streaks.clear();
+    state.zoomPunch = null;
     scorches.length = 0;
 }
