@@ -15,7 +15,7 @@ import { MATERIALS, MATERIAL_TOOLS, applyMaterial } from '../physics/materials.j
 import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
 import { bodiesTouch, centreTaken, coversPoint, insideJelly, jellyEnclosesScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
-import { eraseAtPoint } from '../scene/editing.js';
+import { eraseAtPoint, joinActionsSince } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { buildCar, carPlacement } from '../tools/car.js';
 import { finalizeJointCreation } from '../tools/joints.js';
@@ -345,9 +345,11 @@ function handlePointerDown(e) {
         state.currentPoints = [pt];
     } else if (tool === 'fluid') {
         state.currentPoints = [pt];
+        state.dragHistoryFrom = state.actionHistory.length; // the whole pour is one undo step
         mirrorsOf(pt).forEach(p => spawnFluidParticles(p.x, p.y));
     } else if (tool === 'spray') {
         state.currentPoints = [pt];
+        state.dragHistoryFrom = state.actionHistory.length; // the whole spray is one undo step
         spawnSprayItems(pt);
     } else if (tool === 'wall') {
         state.wallStart = pt;
@@ -547,6 +549,10 @@ function handlePointerMove(e) {
 
 function handlePointerUp(e) {
     handlePointerUpInner(e);
+    if (state.dragHistoryFrom !== null) {
+        joinActionsSince(state.dragHistoryFrom);
+        state.dragHistoryFrom = null;
+    }
     finishChallengeStroke();
 }
 

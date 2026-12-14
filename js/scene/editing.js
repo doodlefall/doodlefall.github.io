@@ -84,6 +84,26 @@ export function undoLastAction() {
     showToast('Nothing left to undo');
 }
 
+// What one drag of the pointer added (a pour of liquid, a spray of shapes) as one undo step: the entries pushed
+// since the history was `from` long are joined into one. Only plain additions are joined; with anything else
+// among them the history is left as it is.
+const ADDED_KEYS = new Set(['bodies', 'constraints', 'jellyGroup', 'jellyGroups', 'thruster', 'thrusters']);
+
+export function joinActionsSince(from) {
+    const h = state.actionHistory;
+    if (from < 0 || h.length - from < 2) return;
+    const parts = h.slice(from);
+    if (!parts.every(e => Object.keys(e).every(k => ADDED_KEYS.has(k)))) return;
+    const joined = { bodies: [], constraints: [], jellyGroups: [], thrusters: [] };
+    for (const e of parts) {
+        joined.bodies.push(...(e.bodies || []));
+        joined.constraints.push(...(e.constraints || []));
+        joined.jellyGroups.push(...(e.jellyGroups || []), ...(e.jellyGroup ? [e.jellyGroup] : []));
+        joined.thrusters.push(...(e.thrusters || []), ...(e.thruster ? [e.thruster] : []));
+    }
+    h.splice(from, parts.length, joined);
+}
+
 export function redoLastAction() {
     dropStaleRedo();
     const rec = state.redoStack.pop();

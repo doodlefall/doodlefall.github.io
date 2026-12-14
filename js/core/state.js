@@ -81,6 +81,7 @@ export const state = {
     // History & Entity registries
     actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }
     redoStack: [], // undone actions, newest last
+    dragHistoryFrom: null, // how long actionHistory was when a pour or spray began: its drag is one undo step
     initialSnapshots: new Map(), // body.id -> { x, y, angle }
     jellyGroups: [], // { nodes: [...], perimeter: [...], nodeRadius, color }
     thrusters: [], // { body, localPos, localDir, power, autoFire, color }
