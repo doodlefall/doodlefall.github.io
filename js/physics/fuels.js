@@ -16,7 +16,8 @@
 //   it). It burns with sooty flames, spreads a rubber fire downward as it drips, and sets into a black lump as it
 //   cools; a drop no lump took is gone a while after it has cooled.
 // - Gunpowder pours like sand. It needs no air: a lit grain lights the grains near it by its hot gas, more of them
-//   the more burn around it, so a trail burns along as a fuse, a heap goes up in a flash, and a heap packed into a
+//   the more burn around it, so a trail burns along as a fuse, spitting sparks; a heap erupts (its grains are thrown
+//   as they light: erupt) and goes up in a flash that heats and shoves what is beside it; and a heap packed into a
 //   closed space goes off with a bang (toys/bomb.js), by how much went up at once and how closed in it was. Wet, it
 //   won't light. Acid eats it grain by grain, fizzing, and strong acid heats what it eats: a grain lights after a
 //   second or so in it, a chemical fuse (acidOnPowder).
@@ -24,7 +25,7 @@
 //   over a fire drips onto it, and what is left of it at the end melts into tar too. One that holds cells softens by
 //   its surface and drips from under its burning cells (material grid stage 5e).
 // Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
-import { playFxNote, playHiss } from '../audio/audio.js';
+import { playBoom, playBurst, playFxNote, playHiss } from '../audio/audio.js';
 import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { blast } from '../toys/bomb.js';
@@ -148,6 +149,14 @@ const CROWD_FROM = 24;
 const RUSH = 1;
 const SPARKS_PER_TICK = 0.35; // sparks a burning grain throws, on average, a tick
 
+// A heap going up throws its grains. A grain lit in the rush (more than CROWD_FROM grains burning around it) is
+// thrown up and out from the middle of its burst as it lights, the harder the bigger the rush, so a lit heap erupts
+// in a fountain of burning grains that light what they land on. A trail never rushes: it burns along where it lies.
+const ERUPT_UP = 1.5; // px a step up, for a rush just past CROWD_FROM...
+const ERUPT_MORE = 5.5; // ...and up to this much more by how big the rush is (ERUPT_FULL), and a random share of it
+const ERUPT_OUT = 2.5; // px a step outward from the burst's middle, at most
+const ERUPT_FULL = 24; // grains past CROWD_FROM that make a full rush
+
 // Acid on gunpowder: the saltpetre dissolves, fizzing (acid.js acidOnGrain), and strong acid heats the grain as it
 // eats it, so a grain that lies in it lights in about a second and the powder around goes up from it: a chemical fuse.
 // Acid thinned by water only eats it.
@@ -165,6 +174,9 @@ const BURST_LONGEST = 30; // ticks (a second)
 const FLASH_GRAINS = 20; // grains that make a flash: a whoosh, a burst of light, a pulse of heat around
 const FLASH_HEAT = 0.02; // heat a grain's flash gives what is beside it (by its own heat store: heatBody)...
 const FLASH_REACH = 30; // ...within this many px of the burst, plus 3 px for each grain
+const WHOOMPH = 5; // px a step the flash's gas pushes a light thing beside it (less further off, and a heavy one
+// less), for WHOOMPH_FULL grains or more; up and away from the burst
+const WHOOMPH_FULL = 200;
 const BANG_GRAINS = 12; // grains that, closed in, make a bang
 const RUSH_GRAINS = 10; // a flash or a bang needs this many grains of the burst to have lit within...
 const RUSH_TICKS = 6; // ...this many ticks (a trail lights a grain or so in that time: it fizzes)
@@ -447,7 +459,11 @@ function step(all, tick, upNow) {
     if (tick % SET_EVERY === 0) setTar(n);
     lit.clear();
     for (let i = 0; i < n; i++) if (drops[i].customMeta.burning && !drops[i].customMeta.consumed) lit.add(drops[i]);
-    if (powderLit > 0) playHiss();
+    if (powderLit > 0) {
+        playHiss();
+        // (and crackles, the more the more of it burns: drawn only, so Math.random)
+        if (Math.random() < Math.min(0.6, 0.15 + powderLit * 0.02)) playBurst('pop');
+    }
     flushFresh();
 }
 
@@ -620,7 +636,7 @@ function stepDrop(b, i, tick) {
             if (crowdAt[i] > CROWD_FROM) cook += RUSH * (crowdAt[i] - CROWD_FROM) ** 2 * time;
         }
         meta.cook = cook;
-        if (cook >= fuel.cook) lightDrop(b, meta, fuel, tick);
+        if (cook >= fuel.cook) lightDrop(b, meta, fuel, tick, crowdAt[i]);
         if (meta.fluidKind === 'tar' && !meta.burning) coolTar(b, meta, heat, time);
     }
     meta.hot = 0;
@@ -644,8 +660,9 @@ function coolTar(b, meta, heat, time) {
     if (meta.cool >= TAR_GOES) consumeBodies([b], false);
 }
 
-// Lights a drop of fuel: it burns as long as its kind does, by its size
-function lightDrop(b, meta, fuel, tick) {
+// Lights a drop of fuel: it burns as long as its kind does, by its size. crowd: the grains of powder burning around
+// it (a grain lit in a rush is thrown: erupt)
+function lightDrop(b, meta, fuel, tick, crowd = 0) {
     meta.burning = true;
     meta.set = false;
     meta.cook = 0;
@@ -657,8 +674,32 @@ function lightDrop(b, meta, fuel, tick) {
     meta.fireSize = b.area * meta.fireStrength * (fuel.flames || 1);
     meta.heat = Math.max(meta.heat || 0, fuel.burnHeat * SMOULDER_HEAT);
     wakeBody(b);
-    if (meta.fluidKind === 'powder') joinBurst(b, tick);
-    else playFxNote('D3', 0.2, 120);
+    if (meta.fluidKind === 'powder') {
+        const burst = joinBurst(b, tick);
+        if (crowd > CROWD_FROM) erupt(b, burst, crowd);
+    } else playFxNote('D3', 0.2, 120);
+}
+
+// A grain lit in a rush is thrown up and out of its burst (ERUPT_UP)
+function erupt(b, burst, crowd) {
+    const rush = Math.min(1, (crowd - CROWD_FROM) / ERUPT_FULL);
+    let ox = b.position.x - burst.sx / burst.n;
+    let oy = b.position.y - burst.sy / burst.n;
+    const d = Math.hypot(ox, oy);
+    if (d > 1) {
+        ox /= d;
+        oy /= d;
+    } else {
+        const a = physicsRandom() * Math.PI * 2;
+        ox = Math.cos(a);
+        oy = Math.sin(a);
+    }
+    const u = up;
+    const ux = u ? (u.vertical ? 0 : u.up) : 0;
+    const uy = u ? (u.vertical ? u.up : 0) : 0;
+    const lift = u ? ERUPT_UP + ERUPT_MORE * rush * (0.4 + 0.6 * physicsRandom()) : 0;
+    const out = ERUPT_OUT * (u ? 0.3 + 0.7 * rush : 1) * (0.3 + 0.7 * physicsRandom());
+    Body.setVelocity(b, { x: b.velocity.x + ux * lift + ox * out, y: b.velocity.y + uy * lift + oy * out });
 }
 
 function burnDrop(b, meta, fuel, i) {
@@ -685,6 +726,7 @@ function burnDrop(b, meta, fuel, i) {
     if (meta.fluidKind === 'powder') {
         powderLit++;
         if (physicsRandom() < SPARKS_PER_TICK) sparkOff(b);
+        if (b.speed > 2) sparkTrail(b);
     }
     if (meta.burnLeft > 0) return;
     // Used up. Tar leaves what it was (spent: it lights no more), which cools and sets.
@@ -764,18 +806,35 @@ function puffAt(x, y, count, color) {
     }
 }
 
-// The hiss of sparks off burning powder (drawn only)
+// The spitting of sparks off burning powder (drawn only): a spray of them, some streaking high and falling back
+const SPIT_COLORS = ['#fde68a', '#ffffff', '#fef3c7', '#fdba74'];
 function sparkOff(b) {
     if (state.particles.length >= 450) return;
     const u = up;
     const ux = u ? (u.vertical ? 0 : u.up) : 0;
     const uy = u ? (u.vertical ? u.up : 0) : -1;
-    const a = (Math.random() - 0.5) * 2.4;
-    const speed = 1.5 + Math.random() * 3;
+    const fall = u && u.vertical ? -u.up * 0.12 : 0; // (particles fall only up and down the screen)
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) {
+        const a = (Math.random() - 0.5) * 2.8;
+        const streak = Math.random() < 0.4;
+        const speed = streak ? 3 + Math.random() * 4 : 1.5 + Math.random() * 3;
+        state.particles.push({
+            x: b.position.x, y: b.position.y,
+            vx: (ux * Math.cos(a) - uy * Math.sin(a)) * speed, vy: (uy * Math.cos(a) + ux * Math.sin(a)) * speed,
+            life: streak ? 0.6 + Math.random() * 0.4 : 0.35 + Math.random() * 0.35, decay: streak ? 0.045 : 0.035,
+            ga: streak ? fall : 0, streak, size: streak ? 1.2 : 1.8,
+            color: SPIT_COLORS[Math.floor(Math.random() * SPIT_COLORS.length)]
+        });
+    }
+}
+
+// A burning grain flying through the air leaves a short trail of sparks behind it (drawn only)
+function sparkTrail(b) {
+    if (state.particles.length >= 500) return;
     state.particles.push({
-        x: b.position.x, y: b.position.y,
-        vx: (ux * Math.cos(a) - uy * Math.sin(a)) * speed, vy: (uy * Math.cos(a) + ux * Math.sin(a)) * speed,
-        life: 0.35 + Math.random() * 0.35, color: Math.random() < 0.5 ? '#fde68a' : '#ffffff'
+        x: b.position.x, y: b.position.y, vx: b.velocity.x * 0.2 + (Math.random() - 0.5) * 0.6, vy: b.velocity.y * 0.2 + (Math.random() - 0.5) * 0.6,
+        life: 0.5 + Math.random() * 0.3, decay: 0.05, size: 2.2, color: Math.random() < 0.5 ? '#fb923c' : '#fde047'
     });
 }
 
@@ -829,7 +888,7 @@ function joinBurst(b, tick) {
         }
     }
     if (!best) {
-        best = { sx: 0, sy: 0, n: 0, start: tick, last: tick, grains: [], recent: [], fast: 0 };
+        best = { sx: 0, sy: 0, n: 0, start: tick, last: tick, grains: [], at: [], recent: [], fast: 0 };
         bursts.push(best);
     }
     best.sx += x;
@@ -837,9 +896,11 @@ function joinBurst(b, tick) {
     best.n++;
     best.last = tick;
     best.grains.push(b);
+    best.at.push(x, y); // (where it lit: the burst's size is measured from these, as its grains fly)
     best.recent.push(tick);
     while (tick - best.recent[0] > RUSH_TICKS) best.recent.shift();
     best.fast = Math.max(best.fast, best.recent.length);
+    return best;
 }
 
 function endBursts(tick) {
@@ -857,7 +918,7 @@ function goOff(burst) {
     const x = burst.sx / burst.n;
     const y = burst.sy / burst.n;
     let size = 0;
-    for (const g of burst.grains) size = Math.max(size, Math.hypot(g.position.x - x, g.position.y - y));
+    for (let k = 0; k < burst.at.length; k += 2) size = Math.max(size, Math.hypot(burst.at[k] - x, burst.at[k + 1] - y));
     const closed = closedIn(x, y, size + RAY_ROOM);
     if (burst.n >= BANG_GRAINS && closed >= CLOSED) {
         const full = Math.min(1, burst.n / BANG_FULL);
@@ -869,16 +930,56 @@ function goOff(burst) {
         return;
     }
     if (burst.n < FLASH_GRAINS) return;
-    // A flash: a whoosh, light, and a pulse of heat on what is beside it
-    burstSparks(x, y, Math.min(40, 10 + burst.n / 4), ['#fef9c3', '#fde047', '#fb923c', '#ffffff'], 4);
-    playFxNote('A1', 0.5, 60);
+    // A flash: a whoomph, a fireball, a pulse of heat on what is beside it and a push of hot gas
     const reach = FLASH_REACH + size + 3 * Math.sqrt(burst.n);
+    const big = Math.min(1, burst.n / WHOOMPH_FULL);
+    fireball(x, y, size, burst.n, reach);
+    if (burst.n >= 60) playBoom(0);
+    else playFxNote('A1', 0.5, 60);
+    playBurst('whoosh');
+    const u = up;
+    const ux = u ? (u.vertical ? 0 : u.up) : 0;
+    const uy = u ? (u.vertical ? u.up : 0) : 0;
     const near = [];
     eachBodyNear(x, y, reach, near);
     for (const b of near) {
-        const d = Math.max(0, Math.hypot(b.position.x - x, b.position.y - y) - Math.sqrt(b.area) / 2);
-        if (d < reach) heatBody(b, FLASH_HEAT * burst.n * (1 - d / reach) / Math.max(1, Math.sqrt(b.area) / 20));
+        const dx = b.position.x - x;
+        const dy = b.position.y - y;
+        const dist = Math.hypot(dx, dy);
+        const d = Math.max(0, dist - Math.sqrt(b.area) / 2);
+        if (d >= reach) continue;
+        const near1 = 1 - d / reach;
+        heatBody(b, FLASH_HEAT * burst.n * near1 / Math.max(1, Math.sqrt(b.area) / 20));
+        if (b.isStatic) continue;
+        const kick = (WHOOMPH * big * near1) / Math.pow(Math.max(0.5, b.mass), 0.25);
+        const nx = dist > 0.001 ? dx / dist : 0;
+        const ny = dist > 0.001 ? dy / dist : 0;
+        wakeBody(b);
+        Body.setVelocity(b, { x: b.velocity.x + (nx + ux * 0.6) * kick, y: b.velocity.y + (ny + uy * 0.6) * kick });
     }
+}
+
+// What a flash looks like (drawn only): a ball of fire rolling up, a ring of light and sparks, the view shudders
+function fireball(x, y, size, n, reach) {
+    const u = up;
+    const ux = u ? (u.vertical ? 0 : u.up) : 0;
+    const uy = u ? (u.vertical ? u.up : 0) : -1;
+    burstSparks(x, y, Math.min(50, 14 + n / 4), ['#fef9c3', '#fde047', '#fb923c', '#ffffff'], 5);
+    const balls = Math.min(28, 8 + n / 8);
+    const colors = ['#fff7ed', '#fef08a', '#fde047', '#fb923c', '#f97316', '#ea580c'];
+    for (let i = 0; i < balls && state.particles.length < 600; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * Math.max(6, size * 0.7);
+        const rise = 0.6 + Math.random() * 1.6;
+        state.particles.push({
+            x: x + Math.cos(a) * r, y: y + Math.sin(a) * r,
+            vx: ux * rise + Math.cos(a) * Math.random() * 1.2, vy: uy * rise + Math.sin(a) * Math.random() * 1.2,
+            ga: 0, life: 1, decay: 0.028 + Math.random() * 0.025, grow: true,
+            size: 4 + Math.random() * 4 + Math.sqrt(n) * 0.45, color: colors[Math.floor(Math.random() * colors.length)]
+        });
+    }
+    state.shockwaves.push({ x, y, maxR: reach * 1.2, life: 1 });
+    state.shake = Math.min(18, Math.max(state.shake || 0, 2 + 6 * Math.min(1, n / WHOOMPH_FULL)));
 }
 
 // The bodies of a material whose bounds come within reach of (x, y)

@@ -48,7 +48,7 @@ export const FLUID_HINTS = {
     lava: 'Thick and heavy. Melts what it touches and sets wood alight. A splash cools to stone in the open, a pool stays molten; water or acid turns it to stone at once.',
     ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
     oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
-    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap goes up in a flash; packed in a closed box it bangs. Acid fizzes on it and sets it off. Wet, it won\'t light.'
+    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap erupts in a fountain of burning grains and a fireball; packed in a closed box it bangs. Acid fizzes on it and sets it off. Wet, it won\'t light.'
 };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.
