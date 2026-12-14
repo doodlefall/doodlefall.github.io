@@ -148,6 +148,34 @@ export function gapWithin(a, b, reach) {
     return best <= reach ? best : Infinity;
 }
 
+// Where two bodies within reach of each other meet, about: the middle of where the boxes of their nearest two parts
+// overlap (each grown by reach). For two fixed things that pass heat (materials.js findStaticLinks), which the physics
+// engine makes no contact for: a beam's end against a post meets it at the end, not at the beam's middle.
+export function meetingPoint(a, b, reach) {
+    let best = Infinity;
+    let p0 = null;
+    let q0 = null;
+    for (const p of convexParts(a)) {
+        for (const q of convexParts(b)) {
+            const pb = p.bounds;
+            const qb = q.bounds;
+            if (pb.min.x > qb.max.x + reach || pb.max.x < qb.min.x - reach || pb.min.y > qb.max.y + reach || pb.max.y < qb.min.y - reach) continue;
+            const gap = partGap(p, q);
+            if (gap < best) {
+                best = gap;
+                p0 = pb;
+                q0 = qb;
+            }
+        }
+    }
+    if (!p0) return null;
+    const x0 = Math.max(p0.min.x, q0.min.x - reach);
+    const x1 = Math.min(p0.max.x, q0.max.x + reach);
+    const y0 = Math.max(p0.min.y, q0.min.y - reach);
+    const y1 = Math.min(p0.max.y, q0.max.y + reach);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+
 // Even-odd ray test: works for the concave outlines of stretched jellies too
 function pointInPolygon(pt, poly) {
     let inside = false;

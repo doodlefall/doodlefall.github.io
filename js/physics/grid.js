@@ -19,8 +19,8 @@ import { cellRulesOf } from './cell-rules.js';
 // MAX_CELLS takes cells twice as big, and again, so a huge block costs no more than a big one.
 let CELL = 8;
 let MAX_CELLS = 4096;
-// Cells inside a body even out by its material's conduct: conduct x DIFFUSE px² a second (wood 0.04: a hot spot
-// spreads about 30 px in 10 s; metal 0.5: a hot end warms a 300 px bar in about a minute and a half)
+// Cells inside a body even out by its material's spreads (or conduct): that x DIFFUSE px² a second (wood 0.04: a hot
+// spot spreads about 30 px in 10 s; metal 3: a hot end warms a 300 px bar in about 15 s)
 const DIFFUSE = 2000;
 const MOST_K = 0.24; // the most one pass may even out neighbours (above 0.25 the sums go unstable): more passes then
 const MOST_PASSES = 12;
@@ -178,6 +178,34 @@ function layout(b) {
     let n = fill(0);
     if (n < 2) n = fill(cell * 0.71);
     if (n < 2) return null;
+    // A bent stroke's parts leave the outside of each bend uncovered, and a cell's middle can fall there: the cells
+    // either side of the bend then meet only at a corner, and heat, which passes between cells side by side, can't
+    // get round it (a tray's bottom, sides and top were four strips). Where two cells meet only at a corner, the
+    // nearer of the two cells beside both joins them.
+    if (!r) {
+        const away = (i, j) => {
+            const x = x0 + (i + 0.5) * cell;
+            const y = y0 + (j + 0.5) * cell;
+            let best = Infinity;
+            for (const poly of polys) best = Math.min(best, outside(poly, x, y));
+            return best;
+        };
+        for (let j = 0; j < rows - 1; j++) {
+            for (let i = 0; i < cols - 1; i++) {
+                const a = j * cols + i;
+                const b = a + 1;
+                const c = a + cols;
+                const d = c + 1;
+                let join = -1;
+                if (mask[a] && mask[d] && !mask[b] && !mask[c]) join = away(i + 1, j) <= away(i, j + 1) ? b : c;
+                else if (mask[b] && mask[c] && !mask[a] && !mask[d]) join = away(i, j) <= away(i + 1, j + 1) ? a : d;
+                if (join >= 0) {
+                    mask[join] = 1;
+                    n++;
+                }
+            }
+        }
+    }
     const idx = new Int32Array(n);
     const surf = new Uint8Array(cols * rows);
     let k = 0;

@@ -71,7 +71,10 @@ The changes that make the biggest difference, in `materials.js`:
    - Across gaps: radiant heat grows with the fire's size and strength, so a big blaze lights things a body
      length away and a match doesn't. Dark things (coal, rubber) take it up faster.
    - Through contact: in proportion to how much of two bodies touch, not once per contact, and with a cap, so a
-     packed pile no longer catches all at once.
+     packed pile no longer catches all at once. As fast as the hotter side brings the heat up (its conduct): a
+     poor conductor touching a better one that is hotter gets nearly as hot where they touch, as it can't carry
+     the heat away inside (red-hot metal lights wood, 2026-12-14). Fixed pieces, which the physics engine makes no
+     contacts for, pass it where they meet (`overlap.js` meetingPoint), not as a whole.
    - Out to the air: big and heavy things (stone) cool slowly, small ones fast.
 5. **Size matters.** Bigger things hold more, give more and take longer, as real ones do:
    - A fire gives heat by how much is burning: a heap of logs gives many times what a twig does, and its

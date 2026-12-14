@@ -35,13 +35,15 @@ import {
     sideOf, surfaceOf, thicknessOf, upward
 } from './heat.js';
 import { clearGas, emitGas, smokeFrom } from './gas.js';
-import { gapWithin } from './overlap.js';
+import { gapWithin, meetingPoint } from './overlap.js';
 import { physicsRandom } from './random.js';
 import { clearSolids, quenchShock, solidTick, stepSolids, wetBlow } from './solids.js';
 import { clearSparks, sparkBurst, spit, stepSparks } from './sparks.js';
 
 // density, friction and restitution set how a material moves; the rest how it reacts:
 //   conduct: how fast heat passes through it           specificHeat: heat it holds by mass (J/g·K, real)
+//   spreads: how fast heat spreads inside it, from cell to cell (grid.js), where that differs from conduct
+//   airCools: how much of the usual heat it gives off to the air (bare metal less: it glows dimly for its heat)
 //   absorbs: how much of a fire's radiant heat it takes up: about its emissivity, dark things highest
 //   ignite: its lighting point (heat 1 is about 1,000 °C)
 //   cook: heat x seconds above its lighting point a 40x40 block has to gather to light (more for a thicker
@@ -120,6 +122,9 @@ export const MATERIALS = {
         hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid etches it where it lies: it pits, wears thin and gives way, fizzing hydrogen that burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
         conduct: 0.5, specificHeat: 0.5,
+        // Heat runs along it 75 times as fast as along wood (steel's real ratio is about 100), and it loses half as
+        // much to the air: a beam from a hot tray carries the heat 400 px to a wooden post and lights it in about 20 s
+        spreads: 3, airCools: 0.5,
         absorbs: 0.6, // bare metal reflects some of it
         weakens: true, // half as strong at about 600 °C, a tenth at 800 (solids.js)
         yields: 90, // a 300x12 beam holds 173 cold (21 stone blocks of 40 px), 81 at 600 °C, 19 at 800
@@ -1381,7 +1386,7 @@ function dry(b, meta) {
 }
 
 // Heat passes from the hotter body to the colder through where they touch: by how much touches (length, px)
-// and as fast as the worse conductor of the two allows. Each gives or takes it by its heat store: a small hot
+// and as fast as the hotter one brings it there (conduct). Each gives or takes it by its heat store: a small hot
 // thing barely warms a big cold one, and cools fast against it. What a body takes a second is capped
 // (CONTACT_CAP): a piece in a packed pile warms no faster for touching more fires. Terrain ground takes heat
 // (wooden ground burns, snow melts) but doesn't pass it on: a whole stretch of ground is one body, so lava in a
@@ -1506,7 +1511,11 @@ function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
     const sc = heatStoreOf(cold, aHot ? matB : matA);
     // A fire's flames lick what touches it: they pass heat better than wood itself does. They rise: what lies under a
     // fire gets far less of its heat than what is beside or above it (a fire eats down into a heap slowly)
-    let through = CONTACT_HEAT * Math.min(matA.conduct, matB.conduct);
+    // Heat crosses as fast as the hot side brings it up to where they touch. From a worse conductor into a better
+    // one, that is as fast as the worse lets it. From a better into a worse, the worse can't carry it away inside,
+    // so its surface there gets nearly as hot as the other (and keeps that heat there, in its cells: grid.js):
+    // red-hot metal chars and lights wood.
+    let through = CONTACT_HEAT * (aHot ? matA : matB).conduct;
     if (fire) through = Math.max(through, FLAME_HEAT * hot.customMeta.fireStrength);
     // Never past the heat the two would settle at
     const q = Math.abs(ha - hb) * Math.min(through * length * DT, (sh * sc) / (sh + sc)) * (fire && under(cold, hot) ? FLAME_DOWN : 1);
@@ -1526,7 +1535,7 @@ function conduct(a, ma, matA, b, mb, matB, length, sa, sb) {
 
 const conductOfBody = b => {
     const mat = MATERIALS[b.customMeta.material];
-    return mat ? mat.conduct : 0;
+    return mat ? mat.spreads || mat.conduct : 0;
 };
 
 function applyFlows(all) {
@@ -1578,7 +1587,10 @@ function findStaticLinks(all) {
     const links = [];
     for (let i = 0; i < fixed.length; i++) {
         for (let j = i + 1; j < fixed.length; j++) {
-            if (gapWithin(fixed[i], fixed[j], LINK_GAP) <= LINK_GAP) links.push([fixed[i], fixed[j]]);
+            if (gapWithin(fixed[i], fixed[j], LINK_GAP) <= LINK_GAP) {
+                // (with where they meet, as a contact would have it: conduct reads each one's heat there)
+                links.push([fixed[i], fixed[j], { point: meetingPoint(fixed[i], fixed[j], LINK_GAP) }]);
+            }
         }
     }
     return links;
@@ -2017,8 +2029,9 @@ export function stepMaterials() {
         staticLinks = findStaticLinks(all);
         staticStale = false;
     }
-    for (const [a, b] of staticLinks) {
+    for (const [a, b, meet] of staticLinks) {
         if (!alive(a) || !alive(b)) continue;
+        touching = meet;
         const length = touchLength(a, b);
         const sa = slotOf(a);
         const sb = slotOf(b);
@@ -2172,7 +2185,7 @@ export function stepMaterials() {
         if ((!burning.has(b) || b._grid) && meta.heat > 0) {
             const surface = surfaceOf(b);
             const open = meta.depth >= 2 ? BURIED_COOLS : Math.max(BURIED_COOLS, 1 - coverAt[i] / surface);
-            scaleHeat(b, 1 - Math.min(0.5, (AIR_COOLS * surface * open * DT) / heatStoreOf(b, mat)));
+            scaleHeat(b, 1 - Math.min(0.5, (AIR_COOLS * (mat.airCools || 1) * surface * open * DT) / heatStoreOf(b, mat)));
         }
     }
 

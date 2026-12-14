@@ -430,7 +430,11 @@ fast against it, while a big hot stone stays hot for a long time.
 
 Heat goes in where it touches. Every body is a grid of small cells (`js/physics/grid.js`, design in
 `docs/material-grid.md`), and a body heated in one spot gets hot there first: lava on a big block glows where
-it lies and lights it there within a few seconds, and heat creeps along a metal bar from its hot end. A body
+it lies and lights it there within a few seconds, and heat runs along a metal bar from its hot end (metal loses
+half as much heat to the air as other things, so a beam from a pot of lava carries it a few hundred px). Where a
+hotter thing touches a poorer conductor, the touching spot gets nearly as hot as the hotter side, as the poorer one
+can't carry the heat away: red-hot metal lights wood it touches. Fixed pieces pass heat where they meet, as moving
+ones do where they touch, and a bent stroke carries heat round its bends. A body
 heated evenly holds no cells at all, so this costs nothing until something is hot. Wood, coal and charcoal also
 burn cell by cell: only the cells open to the air burn, the fire spreads to the cells next to them, and burnt-out cells
 smoulder and fall away, so a big block burns in from its outline and the body is remade from the cells it has left

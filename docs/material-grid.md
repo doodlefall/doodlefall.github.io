@@ -319,7 +319,12 @@ Built: `js/physics/grid.js` (the grids), `js/render/cells.js` (drawing them, and
 | 8 px | 1.0, 0.57, 0.34, 0.22, 0.18 | 1.0, 0.66, 0.50, 0.44, 0.41 |
 | 16 px | 1.0, 0.56, 0.33, 0.21, 0.18 | 0.94, 0.65, 0.49, 0.42, 0.40 |
 
-(Measured before surface cooling went in.)
+(Measured before surface cooling went in. Surface cooling then held a metal bar's heat to about 150 px from its hot
+end, and a beam could no longer carry a lava tray's heat to a wooden post: Hot Plate. Since 2026-12-14 metal spreads
+heat inside it at 3 (`spreads`, six times its contact conduct) and loses half as much to the air (`airCools`), and
+cells that meet only at a corner are joined (`layout`): a bent stroke's outer bends left no cell, so a tray's bottom,
+sides and top were four strips that heat couldn't cross. A 420 px beam from Hot Plate's tray now lights the post in
+about 22 s.)
 
 **Cost, from the same state with grids off and then on** (best of 4 runs of 30 steps):
 
