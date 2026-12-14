@@ -10,12 +10,16 @@
 // (sympathetically, wet or not); further out it lights the fuse of dry TNT.
 // Solid things shelter what is behind them, and a charge closed in blows out of its open side (stage 2: Shelter).
 // What the wave overpowers breaks its material's way, cracks, or is blown to dust, and joints let go (stage 3:
-// Ripping apart).
+// Ripping apart). A charge by the ground digs a crater and scorches it, and the front kicks up dust along the
+// ground as it runs (stage 4: The ground).
 // Waves in flight are kept in Rewind's snapshots; the ring render/effects.js draws is the front.
 import { playBoom } from '../audio/audio.js';
-import { Body, Composite, REALISTIC_DENSITY, engine, world, worldRemove } from '../core/engine.js';
+import { Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
+import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { digGround, isGround } from '../terrain/dig.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
+import { noteFixedSwap } from '../toys/holes/ground.js';
 import { wakeBody } from './body-utils.js';
 import { charBlow } from './burning.js';
 import { breakDebris, fractureBody } from './fracture.js';
@@ -52,7 +56,8 @@ export function startBlast(pt, E, { half = 0, heat = 0 } = {}) {
     state.shockwaves.push(ring);
     waves.push({
         x: pt.x, y: pt.y, E, cube, reach, steps: Math.max(LEAST_STEPS, Math.round(STEPS * cube)), t: 0, half, heat,
-        hit: new Set(), ring, base: new Float32Array(BINS).fill(1), shade: new Array(BINS).fill(null), channelled: 1
+        hit: new Set(), ring, base: new Float32Array(BINS).fill(1), shade: new Array(BINS).fill(null), channelled: 1,
+        grounded: false, ground: []
     });
     state.shake = Math.min(22, Math.max(state.shake, 6 + 8 * cube));
     burstSparks(pt.x, pt.y, Math.min(80, Math.round(36 * cube)), ['#fb923c', '#fde047', '#f43f5e'], 3 + 4 * cube);
@@ -250,6 +255,7 @@ function channel(w, all) {
         if (n.d > r) continue;
         raysOf(b, w.x, w.y, n.d);
         for (const k of rays) closed[k] = 1;
+        if (b.isStatic) w.grounded = true;
     }
     let shut = 0;
     for (let k = 0; k < BINS; k++) shut += closed[k];
@@ -409,6 +415,68 @@ function snapJoints(struck) {
     worldRemove(gone);
 }
 
+// ---- The ground (stage 4) -------------------------------------------------------------------------------------
+// A charge within CLOSE_IN of the ground (terrain) digs a crater out of it, CRATER of its fireball across (terrain/
+// dig.js, as a black hole's bite: Rewind and Retry put the ground back), throwing earth. A charge by anything fixed
+// leaves a scorch mark (drawn only: render/effects.js), fading over SCORCH_SECONDS. Where the front runs along fixed
+// ground it struck, it kicks up a skirt of dust that rolls out with it (drawn only).
+const CRATER = 0.6;
+const SCORCH_SECONDS = 20;
+const EARTH = ['#78716c', '#57534e', '#a8a29e'];
+export const scorches = []; // { x, y, r, born (s) }
+
+function crater(w, all) {
+    const r = CLOSE_IN * w.cube + w.half;
+    for (const b of all) {
+        const meta = b.customMeta;
+        if (!b.isStatic || !meta || meta.consumed || !isGround(b)) continue;
+        const bb = b.bounds;
+        if (bb.min.x > w.x + r || bb.max.x < w.x - r || bb.min.y > w.y + r || bb.max.y < w.y - r) continue;
+        if (nearestOf(b, w.x, w.y).d > r) continue;
+        const dug = digGround(b, w.x, w.y, CRATER * (Z0 * w.cube + w.half));
+        if (!dug || dug.orphan) continue;
+        consumeBodies(dug.gone, false);
+        if (dug.pieces.length > 0) worldAdd(dug.pieces);
+        noteFixedSwap(dug.gone, dug.pieces, []);
+        const n = Math.min(40, Math.round(dug.area / 60)) * (lowGraphics() ? 0.35 : 1);
+        for (let i = 0; i < n; i++) {
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+            const v = 2 + Math.random() * 5 * w.cube;
+            state.particles.push({
+                x: w.x + (Math.random() - 0.5) * r, y: w.y + (Math.random() - 0.5) * r * 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+                life: 1, color: EARTH[i % EARTH.length], size: 1.5 + Math.random() * 2.5, decay: 0.012
+            });
+        }
+        return; // (one dig takes the bite out of all the strokes along that earth)
+    }
+}
+
+function scorch(w) {
+    if (scorches.length >= 24) scorches.shift();
+    scorches.push({ x: w.x, y: w.y, r: (Z0 * w.cube + w.half) * 1.1, born: performance.now() / 1000, seconds: SCORCH_SECONDS });
+}
+
+// Dust where the front meets the ground it struck, on either side, rolling outwards
+function skirt(w, to) {
+    if (w.ground.length === 0) return;
+    const per = lowGraphics() ? 1 : 3;
+    for (const g of w.ground) {
+        if (g.customMeta.consumed) continue;
+        for (const side of [-1, 1]) {
+            const px = w.x + side * to;
+            const n = nearestOf(g, px, w.y);
+            if (Math.abs(n.x - px) > 24 || n.d > 140 * w.cube) continue;
+            for (let i = 0; i < per; i++) {
+                state.particles.push({
+                    x: n.x + (Math.random() - 0.5) * 10, y: n.y - Math.random() * 6,
+                    vx: side * (1 + Math.random() * 2.5), vy: -0.3 - Math.random() * 1.2,
+                    life: 1, color: 'rgba(168,162,158,0.45)', size: 3 + Math.random() * 3 * w.cube, decay: 0.014, grow: true
+                });
+            }
+        }
+    }
+}
+
 // ---- Each step --------------------------------------------------------------------------------------------
 export const blastTimes = { waves: 0, rays: 0, breaks: 0 }; // ms in all, for js/dev/blastlab.js
 // Moves every wave's front on and hits what it reaches this step, nearest first (before the physics step: loop.js)
@@ -423,7 +491,13 @@ export function stepBlasts() {
     const boom = [];
     waves = [];
     for (const w of going) {
-        if (w.t === 0) channel(w, all);
+        if (w.t === 0) {
+            channel(w, all);
+            if (w.grounded) {
+                crater(w, all);
+                scorch(w);
+            }
+        }
         const from = w.t === 0 ? -1 : w.reach * Math.pow(w.t / w.steps, 0.4);
         w.t++;
         const to = w.reach * Math.pow(w.t / w.steps, 0.4);
@@ -479,7 +553,9 @@ export function stepBlasts() {
             const broke = !b.customMeta.consumed && rip(w, b, f, at, nx, ny, contact);
             block(w, broke || state.pendingShatter.has(b) || state.pendingPop.has(b) ? stops / 2 : stops);
             if (!b.isStatic) struck.add(b);
+            else if (w.ground.length < 4 && (isGround(b) || b.customMeta.isArenaBound)) w.ground.push(b);
         }
+        skirt(w, to);
         if (w.t < w.steps) waves.push(w);
     }
     // What the wave broke breaks now, where it struck, and its pieces fly as it was pushed
@@ -493,7 +569,7 @@ export function stepBlasts() {
 }
 
 // ---- Rewind and Clear ---------------------------------------------------------------------------------------
-const copyWave = (w, hit) => ({ ...w, hit, base: w.base.slice(), shade: w.shade.map(sh => sh && sh.slice()) });
+const copyWave = (w, hit) => ({ ...w, hit, base: w.base.slice(), shade: w.shade.map(sh => sh && sh.slice()), ground: w.ground.slice() });
 
 export function blastSnapshot() {
     return waves.length === 0 ? null : waves.map(w => copyWave(w, [...w.hit]));
@@ -505,4 +581,5 @@ export function restoreBlasts(snap) {
 
 export function clearBlasts() {
     waves = [];
+    scorches.length = 0;
 }

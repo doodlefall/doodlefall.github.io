@@ -5,6 +5,7 @@ import { dragRect } from '../editor/level.js';
 import { SPIKE_THICKNESS } from '../challenges/levels.js';
 import { TAU } from '../toys/common.js';
 import { drawHolesUnder } from './holes.js';
+import { scorches } from '../physics/blast.js';
 
 export function drawWellsAndPortals() {
     const t = performance.now() / 1000;
@@ -204,7 +205,29 @@ export function drawEditorOverlay() {
     ctx.restore();
 }
 
+// Scorch marks where blasts went off by the ground (physics/blast.js), fading by the clock
+function drawScorches() {
+    const now = performance.now() / 1000;
+    let keep = 0;
+    for (let i = 0; i < scorches.length; i++) {
+        const s = scorches[i];
+        const left = 1 - (now - s.born) / s.seconds;
+        if (left <= 0) continue;
+        scorches[keep++] = s;
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r);
+        g.addColorStop(0, `rgba(12,10,9,${0.55 * left})`);
+        g.addColorStop(0.6, `rgba(28,25,23,${0.3 * left})`);
+        g.addColorStop(1, 'rgba(28,25,23,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, TAU);
+        ctx.fill();
+    }
+    scorches.length = keep;
+}
+
 export function drawShockwaves() {
+    if (scorches.length > 0) drawScorches();
     const list = state.shockwaves;
     let keep = 0;
     for (let i = 0; i < list.length; i++) {

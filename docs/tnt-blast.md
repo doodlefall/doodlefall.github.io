@@ -1,6 +1,6 @@
 # TNT: a blast wave that rips things apart
 
-Status: stages 0 to 3 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
+Status: stages 0 to 4 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
 `js/dev/blastlab.js` (stage 0); Progress, at the end, has what each stage measured.
 
 ## Where it stands
@@ -324,4 +324,20 @@ against the targets:
 - `holelab.check()`: still only `preset:demolition` and `play:98`.
 - Rewind: a joint the wave snapped between two bodies that both stay in the world doesn't come back on Rewind (it
   comes back only with a body that was taken away). Left as it is, as with the laser's cuts.
+- `firelab.check()`: still only its four blast scenes.
+
+### Stage 4: the ground (2026-12-14)
+
+- **Crater**: a charge within 15 px (scaled) of terrain digs a bite 0.6 of its fireball across (`terrain/dig.js
+  digGround`), swapped in as a black hole's bite is (`noteFixedSwap`, so Rewind and Retry put the ground back), and
+  throws earth. The arena floor and fixed shapes are not dug (they aren't terrain).
+- **Scorch**: a charge by anything fixed leaves a dark mark (`blast.js scorches`, drawn by `render/effects.js` with the
+  rings), fading over 20 s by the clock; at most 24, cleared by Clear. It is drawn over what lies there for now (with
+  the rings, after the bodies), not only on the ground.
+- **Dust skirt**: where the front meets fixed ground it struck (terrain or the arena floor), puffs on both sides roll
+  outwards with it (a third as many on low graphics).
+- Checked by hand: one block on flat grass bit a notch out of it (3 ground strokes became 5), left the scorch and
+  threw 56 bits of earth and dust.
+- `holelab.check()`: `preset:demolition`, `play:98`; `checkLevels()` (run for the first time since stage 1):
+  `level:36` (Short Fuse: lava lights its TNT) and `level:98` (Slow Burn). All blasts.
 - `firelab.check()`: still only its four blast scenes.
