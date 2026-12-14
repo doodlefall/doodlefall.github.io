@@ -25,6 +25,7 @@ import { fireLaser } from '../tools/laser.js';
 import { weldAlong } from '../tools/welder.js';
 import { makeFan } from '../toys/fans.js';
 import { makeMagnet } from '../toys/magnets.js';
+import { duplicateInPlace } from '../tools/clipboard.js';
 import { selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
@@ -237,7 +238,7 @@ function handlePointerDown(e) {
     }
 
     if (tool === 'select') {
-        selectPointerDown(pt, state.shiftHeld || e.shiftKey);
+        selectPointerDown(pt, state.shiftHeld || e.shiftKey, e.altKey ? duplicateInPlace : null);
         return;
     }
 

@@ -25,7 +25,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
   things hit (`contacts.js`), pushes (`forces.js`), hit tests (`queries.js`), a body's last step and its clock
   and the body held by the pointer (`body-utils.js`), turning wheels and how far a joint is pulled
-  (`motors.js`). `geometry.js` holds sums on outlines.
+  (`motors.js`). `geometry.js` holds sums on outlines. `transform.js` moves and turns bodies in place for the
+  Select tool, with their world pins and the holes riding on them.
 - `js/audio/`: `audio.js` holds the Tone.js sounds (chimes, the bomb, the acid hiss, the holes' drone); `fire-sound.js`
   is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and
   the sizzle of water on heat, measured from the burning bodies 8 times a second and scheduled ahead on the audio
@@ -63,7 +64,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   everything went back into the game's bodies, `contacts.js` turns Box2D's events into the game's contacts and
   impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
-- `js/input/`, `js/tools/`: pointer handling per tool, and creating joints, thrusters and cars (`js/tools/car.js`:
+- `js/input/`, `js/tools/`: pointer handling per tool, the Select tool (`select.js`) and its clipboard
+  (`clipboard.js`: copy, cut, paste, duplicate; `docs/select-editing.md`), and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
   `js/render/workshop.js`). Magnets and fans are bodies with their own pull and wind: `js/toys/magnets.js`,

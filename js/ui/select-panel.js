@@ -17,6 +17,7 @@ import { bellyOf, spitOut } from '../toys/holes/belly.js';
 import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
 import { makeHoleControls } from './hole-panel.js';
 import { showToast } from './toast.js';
+import { copySelection, cutSelection, duplicateSelection, hasClipboard, pasteClipboard } from '../tools/clipboard.js';
 
 const CHIP_ON = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
 const CHIP_OFF = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
@@ -170,6 +171,10 @@ function refresh() {
     show($('selectProps'), sel.length > 0);
     show($('selectHole'), !!hole);
     show($('selectActions'), !none);
+    $('selectCopyBtn').disabled = none;
+    $('selectCutBtn').disabled = none;
+    $('selectDuplicateBtn').disabled = none || !!state.challenge;
+    $('selectPasteBtn').disabled = !hasClipboard() || !!state.challenge;
     watchHole(!!hole);
     if (hole) {
         refreshHole();
@@ -277,6 +282,10 @@ export function initSelectPanel() {
         refreshHole();
     });
 
+    $('selectCopyBtn').addEventListener('click', copySelection);
+    $('selectCutBtn').addEventListener('click', cutSelection);
+    $('selectPasteBtn').addEventListener('click', pasteClipboard);
+    $('selectDuplicateBtn').addEventListener('click', duplicateSelection);
     $('selectDeselectBtn').addEventListener('click', () => clearSelection());
     $('selectDeleteBtn').addEventListener('click', deleteSelection);
     window.addEventListener('gravity-sketch:selection', refresh);

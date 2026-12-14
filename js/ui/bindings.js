@@ -25,6 +25,7 @@ import { initTerrainPanel } from './terrain-panel.js';
 import { deleteSelection, initSelectPanel, selectAll } from './select-panel.js';
 import { selectTool, setKaleidoscope } from './tools.js';
 import { anyCar, flashHeadlights } from '../tools/car.js';
+import { copySelection, cutSelection, duplicateSelection, hasClipboard, pasteClipboard } from '../tools/clipboard.js';
 
 // Phones, and short windows: the panels fold up and move out of the way (css/styles.css matches this)
 const SMALL_SCREEN = '(max-height: 520px), (max-width: 640px)';
@@ -431,6 +432,27 @@ export function initUiBindings() {
                 e.preventDefault();
                 selectAll();
             }
+            // The clipboard: Ctrl+C copies, Ctrl+X cuts, Ctrl+D duplicates
+            const ctrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.repeat;
+            if (ctrl && e.key.toLowerCase() === 'c') {
+                e.preventDefault();
+                copySelection();
+            }
+            if (ctrl && e.key.toLowerCase() === 'x') {
+                e.preventDefault();
+                cutSelection();
+            }
+            if (ctrl && e.key.toLowerCase() === 'd') {
+                e.preventDefault();
+                duplicateSelection();
+            }
+        }
+        // Ctrl+V pastes, from any tool: it switches to Select, which the pasted things are selected in
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'v'
+            && !typingInField() && hasClipboard() && document.querySelector('[data-tool="select"]')) {
+            e.preventDefault();
+            if (state.activeTool !== 'select' && !state.challenge) selectTool('select');
+            pasteClipboard();
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();

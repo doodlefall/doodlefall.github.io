@@ -282,7 +282,9 @@ function dragHole(well, dx, dy) {
 
 // ---- The pointer ----------------------------------------------------------------------------------
 
-export function selectPointerDown(pt, shift) {
+// duplicate: Alt-drag's (tools/clipboard.js duplicateInPlace): copies the selection where it is and selects the
+// copies, for the drag to carry away
+export function selectPointerDown(pt, shift, duplicate = null) {
     // Shift-click builds up a selection of objects: a hole is left out of that
     const adding = shift && selection().length > 0;
     const hit = bodyAt(pt);
@@ -305,6 +307,12 @@ export function selectPointerDown(pt, shift) {
         if (picked) return;
     } else if (!sel.includes(hit)) {
         setSelection(group);
+    }
+    // Alt-drag carries a copy away and leaves the original. The copy is one undo step, and moving it is part of
+    // that step: undoing takes it away wherever it went.
+    if (duplicate && !shift && duplicate()) {
+        state.selectDrag = { mode: 'move', last: pt, moved: false, narrowTo: null, fresh: true };
+        return;
     }
     // A plain click (no drag) on one of several selected objects selects just that one
     state.selectDrag = { mode: 'move', last: pt, moved: false, narrowTo: shift ? null : group };
@@ -348,7 +356,8 @@ export function selectPointerUp() {
     }
     if (drag.mode === 'move') {
         if (!drag.moved && drag.narrowTo && selection().length > drag.narrowTo.length) setSelection(drag.narrowTo);
-        if (drag.moved) keepPoseChange(drag.before, selection());
+        if (drag.moved && drag.fresh) autoSaveScene();
+        else if (drag.moved) keepPoseChange(drag.before, selection());
         return;
     }
     const x0 = Math.min(drag.start.x, drag.end.x);
