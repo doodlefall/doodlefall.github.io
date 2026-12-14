@@ -8,8 +8,11 @@ import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { pointInBody } from '../physics/queries.js';
-import { moveBodies, poseOf, putPose, samePose, turnBodies } from '../physics/transform.js';
-import { beginTurn, dragTurn, drawFrame, frameOf, onTurnHandle, showTurnCursor } from './select-frame.js';
+import { WORLD } from '../core/view.js';
+import { moveBodies, poseOf, putPose, samePose, scaleBodies, scaleLimits, turnBodies } from '../physics/transform.js';
+import {
+    beginScale, beginTurn, dragScale, dragTurn, drawFrame, frameOf, handleUnder, onScaleHandle, onTurnHandle, showHandleCursor
+} from './select-frame.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
@@ -283,10 +286,11 @@ function dragHole(well, dx, dy) {
 
 // ---- The pointer ----------------------------------------------------------------------------------
 
-// duplicate: Alt-drag's (tools/clipboard.js duplicateInPlace): copies the selection where it is and selects the
-// copies, for the drag to carry away
-export function selectPointerDown(pt, shift, duplicate = null) {
-    // The frame's turn handle comes before anything under it (Shift on it snaps the turn)
+// alt: Alt held. duplicate: Alt-drag's (tools/clipboard.js duplicateInPlace): copies the selection where it is and
+// selects the copies, for the drag to carry away.
+export function selectPointerDown(pt, shift, alt = false, duplicate = null) {
+    // The frame's handles come before anything under them (Shift on them snaps; Alt on a corner scales about the
+    // frame's middle)
     const current = selection();
     if (current.length > 0) {
         const frame = frameOf(current);
@@ -294,7 +298,13 @@ export function selectPointerDown(pt, shift, duplicate = null) {
             state.selectDrag = beginTurn(current, frame, pt, poseOf(current));
             return;
         }
+        const corner = onScaleHandle(frame, pt);
+        if (corner) {
+            state.selectDrag = beginScale(current, frame, corner, alt, poseOf(current));
+            return;
+        }
     }
+    if (!alt) duplicate = null;
     // Shift-click builds up a selection of objects: a hole is left out of that
     const adding = shift && selection().length > 0;
     const hit = bodyAt(pt);
@@ -335,6 +345,10 @@ export function selectPointerMove(pt) {
         dragTurn(drag, selection(), pt, state.shiftHeld);
         return;
     }
+    if (drag.mode === 'scale') {
+        dragScale(drag, selection(), pt, state.shiftHeld);
+        return;
+    }
     if (drag.mode === 'box') {
         drag.end = pt;
         return;
@@ -364,6 +378,11 @@ export function selectPointerUp() {
     if (!drag) return;
     if (drag.mode === 'turn') {
         keepPoseChange(drag.before, selection()); // the whole turn is one undo step
+        announce();
+        return;
+    }
+    if (drag.mode === 'scale') {
+        keepScaleChange(selection(), drag.anchor, drag.scaled, drag.before); // ...and so is a scaling
         announce();
         return;
     }
@@ -398,10 +417,49 @@ export function selectPointerUp() {
     setSelection(withGroups([...prev, ...inBox.filter(b => !prev.includes(b))]));
 }
 
-// The pointer over the world with nothing pressed: the turn cursor over the frame's turn handle
+// The pointer over the world with nothing pressed: a handle's cursor over the frame's handles
 export function selectHover(pt) {
     const sel = state.activeTool === 'select' && !state.selectDrag ? selection() : [];
-    showTurnCursor(sel.length > 0 && onTurnHandle(frameOf(sel), pt));
+    showHandleCursor(sel.length > 0 ? handleUnder(frameOf(sel), pt) : null);
+}
+
+// Scales the selection by k about its pivot (within what it may be scaled by), as one undo step: the panel's size
+export function scaleSelection(k) {
+    const sel = selection();
+    if (sel.length === 0 || !(k > 0) || k === 1) return;
+    const frame = frameOf(sel);
+    const b = sel.reduce((box, o) => ({
+        x0: Math.min(box.x0, o.bounds.min.x), y0: Math.min(box.y0, o.bounds.min.y),
+        x1: Math.max(box.x1, o.bounds.max.x), y1: Math.max(box.y1, o.bounds.max.y)
+    }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+    const { least, most } = scaleLimits(sel, b.x1 - b.x0, b.y1 - b.y0, WORLD.w, WORLD.h);
+    const by = Math.min(most, Math.max(least, k));
+    const before = poseOf(sel);
+    scaleBodies(sel, frame.pivot, by);
+    keepScaleChange(sel, frame.pivot, by, before);
+    announce();
+}
+
+// A scaling of these bodies by k about pivot, as one undo step. Undo scales back and puts the pose back as it was
+// (so rounding can't move anything).
+function keepScaleChange(bodies, pivot, k, before) {
+    if (Math.abs(k - 1) < 1e-9) return;
+    state.actionHistory.push({ bodies: [], constraints: [], scale: { bodies: [...bodies], pivot, k, before, after: poseOf(bodies) } });
+    autoSaveScene();
+}
+
+export function undoScale(entry) {
+    const { bodies, pivot, k, before } = entry.scale;
+    scaleBodies(bodies, pivot, 1 / k);
+    putPose(before);
+    announce();
+}
+
+export function redoScale(entry) {
+    const { bodies, pivot, k, after } = entry.scale;
+    scaleBodies(bodies, pivot, k);
+    putPose(after);
+    announce();
 }
 
 // Turns the selection by `degrees` (clockwise on the screen) about its pivot, as one undo step: Q and E, and the

@@ -238,7 +238,7 @@ function handlePointerDown(e) {
     }
 
     if (tool === 'select') {
-        selectPointerDown(pt, state.shiftHeld || e.shiftKey, e.altKey ? duplicateInPlace : null);
+        selectPointerDown(pt, state.shiftHeld || e.shiftKey, e.altKey, duplicateInPlace);
         return;
     }
 

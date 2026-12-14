@@ -1,4 +1,4 @@
-// Moving and turning bodies in place, as the Select tool does (docs/select-editing.md): with the joints pinned from
+// Moving, turning and scaling bodies in place, as the Select tool does (docs/select-editing.md): with the joints pinned from
 // them to a point in the world, and the holes riding on them. A body keeps everything about its shape in its own
 // frame (outline, rough edges, pits, char, cells), so moving or turning it carries all of that along.
 //
@@ -7,7 +7,8 @@
 import { Body, Composite, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
-import { turnJointEnds } from './box2d/joints.js';
+import { realizeWaitingJoints, turnJointEnds } from './box2d/joints.js';
+import { scaleBody } from './burning.js';
 
 // The joints from one of these bodies to a point in the world, with the name of their world end
 function worldPinsOf(set) {
@@ -119,4 +120,68 @@ export function turnBodies(bodies, pivot, turn) {
         followBody(w);
     }
     turnJointEnds(); // (the joints' ends on the bodies turn with them)
+}
+
+// ---- Scaling -------------------------------------------------------------------------------------------------
+
+const scalePoint = (p, k) => p && { x: p.x * k, y: p.y * k };
+
+// A car's look is drawn from points in its body's own frame (tools/car.js)
+function scaleCarLook(look, k) {
+    if (!look) return;
+    if (look.windows) look.windows = look.windows.map(poly => poly.map(p => scalePoint(p, k)));
+    if (look.cage) look.cage = look.cage.map(p => scalePoint(p, k));
+    ['light', 'exhaust', 'antenna'].forEach(key => { if (look[key]) look[key] = scalePoint(look[key], k); });
+}
+
+// Makes the bodies k times as big about `pivot`, evenly, with what goes with them: each body's own shape
+// (burning.js scaleBody: outline, mass, a stroke's points and thickness, rough edges, pits, the spots its joints hold
+// it at), the length of the joints among them or from one of them to a point in the world (and that point), its
+// rockets and car look, a whole jelly's beads, and the holes riding on it (which keep their own size). A drop of
+// liquid keeps its size: a puddle spreads out or draws together. Density stays, so a bigger thing is heavier.
+export function scaleBodies(bodies, pivot, k) {
+    if (k === 1 || !(k > 0)) return;
+    const set = new Set(bodies);
+    const about = p => ({ x: pivot.x + (p.x - pivot.x) * k, y: pivot.y + (p.y - pivot.y) * k });
+    for (const c of Composite.allConstraints(world)) {
+        if (!c.bodyA && !c.bodyB) continue;
+        if ((!c.bodyA || set.has(c.bodyA)) && (!c.bodyB || set.has(c.bodyB))) c.length *= k;
+    }
+    for (const { c, end } of worldPinsOf(set)) c[end] = about(c[end]);
+    for (const b of bodies) {
+        Body.setPosition(b, about(b.position));
+        const meta = b.customMeta || {};
+        if (!meta.isFluid) {
+            scaleBody(b, k);
+            scaleCarLook(meta.carLook, k);
+        }
+        settle(b);
+    }
+    for (const t of state.thrusters) if (set.has(t.body)) t.localPos = scalePoint(t.localPos, k);
+    for (const jg of state.jellyGroups) {
+        if (!jg.nodes.every(n => set.has(n))) continue;
+        jg.nodeRadius *= k;
+        if (jg.restArea) jg.restArea *= k * k;
+    }
+    for (const w of holesOn(set)) {
+        w.anchorX = (w.anchorX || 0) * k;
+        w.anchorY = (w.anchorY || 0) * k;
+        followBody(w);
+    }
+    realizeWaitingJoints(Composite.allConstraints(world)); // (the joints of a rebuilt body, made again now)
+    turnJointEnds();
+}
+
+// The most and least a selection may be scaled by from where it is: nothing smaller than MIN_SIZE across, and the
+// whole no bigger than the world
+const MIN_SIZE = 6;
+export function scaleLimits(bodies, frameW, frameH, worldW, worldH) {
+    let least = 0;
+    for (const b of bodies) {
+        if (b.customMeta && b.customMeta.isFluid) continue;
+        const size = Math.min(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
+        if (size > 0) least = Math.max(least, MIN_SIZE / size);
+    }
+    const most = Math.min(worldW / Math.max(1, frameW), worldH / Math.max(1, frameH));
+    return { least: Math.min(least, 1), most: Math.max(most, 1) };
 }

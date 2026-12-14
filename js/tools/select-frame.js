@@ -1,19 +1,26 @@
-// The Select tool's frame (docs/select-editing.md, stage 2): one box round the whole selection, turned with a single
-// selected object so it hugs a turned plank, with a round handle on a stem above it that turns the selection.
+// The Select tool's frame (docs/select-editing.md, stages 2 and 3): one box round the whole selection, turned with a
+// single selected object so it hugs a turned plank, with a round handle on a stem above it that turns the selection
+// and a square handle on each corner that scales it.
 // While it turns, the pivot shows as a cross, an arc sweeps from where the drag started, and a label by the pointer
 // reads the turn (and a single object's angle). Shift snaps to 15°; a single object snaps by itself to 0°, 90°, 180°
 // and 270° within 3°.
 //
+// A corner handle scales the selection evenly about the opposite corner (with Alt, about the frame's middle), live,
+// with a label reading the scale and the size; Shift snaps to 10% steps.
+//
 // Sizes here are in screen pixels, turned into world units with the view's scale, so the handles stay the same size
 // whatever the window. Everything takes the selection as an argument: tools/select.js owns it.
 import { canvas, ctx } from '../core/canvas.js';
-import { view } from '../core/view.js';
-import { turnBodies } from '../physics/transform.js';
+import { WORLD, view } from '../core/view.js';
+import { scaleBodies, scaleLimits, turnBodies } from '../physics/transform.js';
 
 const PAD = 6; // px between the objects and the frame
 const STEM = 26; // px from the frame's top edge to the middle of the turn handle
 const KNOB = 7; // px: the turn handle's radius
 const KNOB_REACH = 15; // px: a press this near the handle's middle takes it (a finger's width)
+const CORNER = 4.5; // px: half a corner handle's side
+const CORNER_REACH = 12; // px: a press this near a corner takes its handle
+const SCALE_STEP = 0.1; // Shift: the scale in 10% steps
 const SNAP = Math.PI / 12; // Shift: 15° steps
 const SQUARE = Math.PI / 2;
 const SOFT = (3 * Math.PI) / 180; // a single object comes square within this
@@ -85,6 +92,76 @@ export function onTurnHandle(f, pt) {
     return Math.hypot(pt.x - k.x, pt.y - k.y) <= KNOB_REACH * px();
 }
 
+// The frame's corners, each with the signs of its place along the frame's own axes
+function cornersOf(f) {
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sv]) => ({ su, sv, ...framePoint(f, su * f.hw, sv * f.hh) }));
+}
+
+// The corner whose handle pt is on, or null
+export function onScaleHandle(f, pt) {
+    if (!f) return null;
+    const reach = CORNER_REACH * px();
+    let best = null;
+    let bestD = Infinity;
+    for (const c of cornersOf(f)) {
+        const d = Math.hypot(pt.x - c.x, pt.y - c.y);
+        if (d <= reach && d < bestD) {
+            best = c;
+            bestD = d;
+        }
+    }
+    return best;
+}
+
+// The cursor for a corner: the resize arrow nearest to the way its diagonal runs on the screen
+function cornerCursor(f, c) {
+    const dx = c.x - f.cx;
+    const dy = c.y - f.cy;
+    return dx * dy > 0 ? 'nwse-resize' : 'nesw-resize';
+}
+
+// What the pointer at pt would take: 'turn', a resize cursor's name for a corner, or null
+export function handleUnder(f, pt) {
+    if (!f) return null;
+    if (onTurnHandle(f, pt)) return 'turn';
+    const c = onScaleHandle(f, pt);
+    return c ? cornerCursor(f, c) : null;
+}
+
+// ---- Scaling by a corner ----------------------------------------------------------------------------------
+
+// How big the frame's contents are, without its padding
+function sizeOf(f) {
+    const pad = PAD * px();
+    return { w: Math.max(0, 2 * (f.hw - pad)), h: Math.max(0, 2 * (f.hh - pad)) };
+}
+
+export function beginScale(sel, f, corner, fromMiddle, before) {
+    const anchor = fromMiddle ? { x: f.cx, y: f.cy } : framePoint(f, -corner.su * f.hw, -corner.sv * f.hh);
+    const size = sizeOf(f);
+    return {
+        mode: 'scale', before, anchor,
+        reach: { x: corner.x - anchor.x, y: corner.y - anchor.y }, // the corner from the anchor, at the start
+        scaled: 1,
+        limits: scaleLimits(sel, size.w, size.h, WORLD.w, WORLD.h),
+        size,
+        at: { x: corner.x, y: corner.y }
+    };
+}
+
+export function dragScale(drag, sel, pt, snap) {
+    drag.at = pt;
+    const d = drag.reach;
+    const dd = d.x * d.x + d.y * d.y;
+    if (dd < 1e-9) return;
+    // How far along the corner's diagonal the pointer is, from the anchor
+    let k = ((pt.x - drag.anchor.x) * d.x + (pt.y - drag.anchor.y) * d.y) / dd;
+    if (snap) k = Math.max(SCALE_STEP, Math.round(k / SCALE_STEP) * SCALE_STEP);
+    k = Math.min(drag.limits.most, Math.max(drag.limits.least, k));
+    scaleBodies(sel, drag.anchor, k / drag.scaled);
+    drag.scaled = k;
+}
+
 // ---- Turning by the handle --------------------------------------------------------------------------------
 
 export function beginTurn(sel, f, pt, before) {
@@ -117,15 +194,20 @@ export function dragTurn(drag, sel, pt, snap) {
 
 // ---- The cursor -------------------------------------------------------------------------------------------
 
-let cursorBefore = null; // the tool's own cursor, while the turn cursor stands in for it
+let cursorBefore = null; // the tool's own cursor, while a handle's cursor stands in for it
+let cursorShown = null;
 
-export function showTurnCursor(on) {
-    if (on && cursorBefore === null) {
-        cursorBefore = canvas.style.cursor;
-        canvas.style.cursor = TURN_CURSOR;
-    } else if (!on && cursorBefore !== null) {
-        if (canvas.style.cursor === TURN_CURSOR) canvas.style.cursor = cursorBefore; // (unless a new tool set its own)
+// handle: what handleUnder gave ('turn', a resize cursor) or null for the tool's own cursor
+export function showHandleCursor(handle) {
+    const want = handle === 'turn' ? TURN_CURSOR : handle;
+    if (want) {
+        if (cursorBefore === null) cursorBefore = canvas.style.cursor;
+        canvas.style.cursor = want;
+        cursorShown = canvas.style.cursor;
+    } else if (cursorBefore !== null) {
+        if (canvas.style.cursor === cursorShown) canvas.style.cursor = cursorBefore; // (unless a new tool set its own)
         cursorBefore = null;
+        cursorShown = null;
     }
 }
 
@@ -188,7 +270,33 @@ export function drawFrame(f, drag) {
     ctx.fillStyle = turning ? COLOR : '#f0f9ff';
     ctx.fill();
     ctx.stroke();
+    // The corner handles (not while turning: the frame is turning about them)
+    if (!turning) {
+        ctx.fillStyle = '#f0f9ff';
+        for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            const x = su * shown.hw - CORNER * k;
+            const y = sv * shown.hh - CORNER * k;
+            ctx.fillRect(x, y, 2 * CORNER * k, 2 * CORNER * k);
+            ctx.strokeRect(x, y, 2 * CORNER * k, 2 * CORNER * k);
+        }
+    }
     ctx.restore();
+
+    if (drag && drag.mode === 'scale') {
+        const a = drag.anchor;
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.5 * k;
+        ctx.beginPath();
+        ctx.moveTo(a.x - 6 * k, a.y);
+        ctx.lineTo(a.x + 6 * k, a.y);
+        ctx.moveTo(a.x, a.y - 6 * k);
+        ctx.lineTo(a.x, a.y + 6 * k);
+        ctx.stroke();
+        const s = drag.scaled;
+        const w = Math.round(drag.size.w * s);
+        const h = Math.round(drag.size.h * s);
+        label(`×${s.toFixed(2)} · ${w}×${h} px`, drag.at);
+    }
 
     if (turning) {
         const p = drag.pivot;

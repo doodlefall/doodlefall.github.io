@@ -11,7 +11,7 @@ import { removeBodies } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import {
     beginEdit, beginHoleEdit, clearSelection, editable, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
-    selectedHole, selection, setHoleField, turnSelection
+    scaleSelection, selectedHole, selection, setHoleField, turnSelection
 } from '../tools/select.js';
 import { bellyOf, spitOut } from '../toys/holes/belly.js';
 import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
@@ -172,6 +172,8 @@ function refresh() {
     show($('selectHole'), !!hole);
     show($('selectActions'), !none);
     show($('selectTurn'), all.length > 0);
+    show($('selectSize'), all.length > 0);
+    $('selectScale').value = '100';
     const angle = $('selectAngle');
     angle.disabled = all.length !== 1;
     angle.value = all.length === 1 ? String(shownAngle(all[0].angle)) : '';
@@ -301,6 +303,14 @@ export function initSelectPanel() {
         if (sel.length !== 1 || !Number.isFinite(want)) return refresh();
         const turn = (((want - (sel[0].angle * 180) / Math.PI) % 360) + 540) % 360 - 180; // (the short way round)
         turnSelection(turn);
+        e.target.blur();
+    });
+    $('selectShrinkBtn').addEventListener('click', () => scaleSelection(1 / 1.1));
+    $('selectGrowBtn').addEventListener('click', () => scaleSelection(1.1));
+    $('selectScale').addEventListener('change', e => {
+        const pct = parseFloat(e.target.value);
+        if (Number.isFinite(pct) && pct > 0) scaleSelection(pct / 100);
+        e.target.value = '100';
         e.target.blur();
     });
     $('selectCopyBtn').addEventListener('click', copySelection);

@@ -614,6 +614,14 @@
                     <input id="selectAngle" type="number" step="1" min="-180" max="180" class="w-14 px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-xs font-mono-code text-sky-200 text-right disabled:opacity-40" aria-label="Angle of the selected object, in degrees" title="The object's angle, in degrees">
                     <span class="text-xs text-zinc-400">°</span>
                 </div>
+                <!-- Scaling the selection (js/tools/select.js scaleSelection); the frame's corners do it too -->
+                <div id="selectSize" class="hidden items-center gap-1.5">
+                    <span class="text-xs text-zinc-300 mr-auto">Size</span>
+                    <button id="selectShrinkBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="10% smaller">−</button>
+                    <input id="selectScale" type="number" value="100" min="20" max="500" step="5" class="w-14 px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-xs font-mono-code text-sky-200 text-right" aria-label="Scale the selection to this percentage" title="Type a percentage to scale the selection by (corners on the canvas: drag; Shift snaps to 10%, Alt scales about the middle)">
+                    <span class="text-xs text-zinc-400">%</span>
+                    <button id="selectGrowBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="10% bigger">+</button>
+                </div>
                 <!-- The clipboard (js/tools/clipboard.js): Paste works with nothing selected -->
                 <div id="selectClipboard" class="grid grid-cols-4 gap-1 pt-1">
                     <button id="selectCopyBtn" type="button" class="select-clip py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-white/5" title="Copy (Ctrl+C)">Copy</button>
