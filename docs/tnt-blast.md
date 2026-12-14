@@ -1,6 +1,6 @@
 # TNT: a blast wave that rips things apart
 
-Status: stages 0 and 1 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
+Status: stages 0 to 2 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
 `js/dev/blastlab.js` (stage 0); Progress, at the end, has what each stage measured.
 
 ## Where it stands
@@ -252,3 +252,31 @@ the pieces fly with the push. Measured (`dev/lab/blast-stage1.json`):
 - The pile of 300 with three charges: 1.5 ms a step (1.2 before), 7.4 at worst (2.7), as more of its glass breaks at
   once; stage 3's budget is for that.
 - Rewind into a chain mid-wave brings back the waves in flight, and the rest of the row still goes off.
+
+### Stage 2: shelter and channelling (2026-12-14)
+
+Built as planned, with two changes found by measuring:
+
+- **Shadows go by distance, not only by direction.** Bins alone made a pipe's walls shade the ball lying in front of
+  them, since the walls cover the same directions further out. Each of the 180 rays keeps the shadows cast along it
+  (where they start and how much they stop), and a body is shaded only by what starts nearer along its rays. A
+  shadow fills in behind what cast it, gone 250 px (scaled) on; a body also takes a fifth of what reaches the rays
+  either side (the wave bends round edges). This replaces the blur. Shadows that start within 12 px of each other
+  on a ray merge (a heap casts one), at most 8 to a ray.
+- **What closes a charge in** is what lies within 15 px (scaled) of it and won't give: fixed things and the ground,
+  and stone, metal or rubber at least 4 times the charge's mass. A lighter one, such as a ball in front of it, is
+  what the charge throws, not part of its casing.
+- Sheltered TNT (less than half the wave reaching it) does not go off sympathetically.
+
+Measured (`dev/lab/blast-stage2.json`; the lab's shelter walls are fixed now, or the wave throws the wall into the
+panes and nothing is learnt):
+
+- Behind a fixed stone wall 60 px off, the glass pane 120 px out stands (moved 56 px) while its twin in the open
+  breaks; at 200 px the sheltered pane moves 38 px against 83; at 280 px the shadow has filled in (26 against 31).
+- The ball in the stone pipe leaves at 446 px a second, against 314 with no pipe.
+- A charge on the floor throws 1.8 times as hard (half its rays are closed by the floor).
+- The pile of 300: 2.5 to 3.2 ms a step (1.5 at stage 1), 22 to 29 at worst, but the blast's own code is only
+  12 to 22 ms of the whole 120 steps (`blastTimes`): it is the physics of a pile hit harder by the floor's
+  channelling. Stage 3's budget and stage 6's tuning are for that.
+- `holelab.check()`: still only `preset:demolition` and `play:98`.
+- `firelab.check()`: still only its four blast scenes.

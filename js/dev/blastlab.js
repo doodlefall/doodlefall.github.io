@@ -14,9 +14,10 @@
 //   400 px from its edge (to their near face), each turned to face it, on a golden-angle spiral so none lies behind
 //   another. For each: the step it broke, popped or went off (null: it didn't), how far it moved in a second and its
 //   top speed (px a step), whole.
-// shelter: on the floor, a stone wall 60 px to the right of the charge with glass panes behind it, and the same panes
+// shelter: on the floor, a fixed stone wall 60 px to the right of the charge with glass panes behind it, and the same panes
 //   on the left with nothing in front: what the wall saves.
 // pipe: TNT closed in a fixed stone pipe, open at one end, a stone ball in front of it: how fast the ball leaves.
+//   pipe-none: the same with no pipe. shelter-rubber: shelter with a rubber wall.
 // chain: ten blocks of TNT in a row on the floor, 30 px apart, the first lit: when each goes off.
 // pile: three blocks of TNT in a heap of 300 blocks: ms a physics step after, and the most bodies at once.
 // bomb: the bomb tool on a wooden tower, at the bomb's settings as they are.
@@ -98,7 +99,7 @@ for (const [name, [material, thick, long]] of Object.entries(MAT_SCENES)) {
 SCENES.shelter = () => {
     const x = 800;
     const t = charge(x, FLOOR - TNT / 2);
-    const watch = { wall: box(x + TNT / 2 + 60 + 20, FLOOR - 80, 40, 160, 'stone') };
+    const watch = { wall: box(x + TNT / 2 + 60 + 20, FLOOR - 80, 40, 160, 'stone', true) };
     [120, 200, 280].forEach(d => {
         watch[`behind-${d}`] = box(x + TNT / 2 + d + 6, FLOOR - 40, 12, 80, 'glass');
         watch[`open-${d}`] = box(x - TNT / 2 - d - 6, FLOOR - 40, 12, 80, 'glass');
@@ -114,6 +115,26 @@ SCENES.pipe = () => {
     box(x0 - 15, y, 30, 110, 'stone', true);
     const t = charge(x0 + 20, y);
     return { gravity: false, watch: { ball: ball(x0 + 70, y, 20, 'stone') }, go: () => lightFuseOf(t, 1) };
+};
+
+// The pipe's ball and charge with no pipe: what the pipe adds
+SCENES['pipe-none'] = () => {
+    const y = MID.y;
+    const x0 = 500;
+    const t = charge(x0 + 20, y);
+    return { gravity: false, watch: { ball: ball(x0 + 70, y, 20, 'stone') }, go: () => lightFuseOf(t, 1) };
+};
+
+// shelter with a rubber wall (the blast mat) as thick as the stone one
+SCENES['shelter-rubber'] = () => {
+    const x = 800;
+    const t = charge(x, FLOOR - TNT / 2);
+    const watch = { wall: box(x + TNT / 2 + 60 + 20, FLOOR - 80, 40, 160, 'rubber', true) };
+    [120, 200, 280].forEach(d => {
+        watch[`behind-${d}`] = box(x + TNT / 2 + d + 6, FLOOR - 40, 12, 80, 'glass');
+        watch[`open-${d}`] = box(x - TNT / 2 - d - 6, FLOOR - 40, 12, 80, 'glass');
+    });
+    return { gravity: true, watch, go: () => lightFuseOf(t, 1) };
 };
 
 SCENES.chain = () => {
