@@ -347,3 +347,14 @@ body:not([data-mode="menu"]) .game-ui {
 .rotate-hint-icon {
     animation: rotateHintTurn 2.4s ease-in-out infinite alternate;
 }
+/* The touch magnifier (js/ui/loupe.js): placed by transform, never in the way of a touch */
+.loupe {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 70;
+    border-radius: 9999px;
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}

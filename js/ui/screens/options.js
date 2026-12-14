@@ -106,6 +106,11 @@ function render() {
                     <p class="text-[11px] leading-relaxed text-zinc-500">What the sandbox starts with. The inspector can still change them while you play.</p>
                 `)}
                 ${section('keyboard', 'Controls', `
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs text-zinc-300">Magnifier under your finger</span>
+                        ${toggle('optMagnifier', settings.touch.magnifier)}
+                    </label>
+                    <p class="text-[11px] leading-relaxed text-zinc-500">On a touch screen, a loupe shows the spot under your finger. Tools that act on a tap wait for you to lift it, so you can slide to the exact spot first.</p>
                     <ul class="flex flex-col gap-1.5">
                         ${CONTROLS.map(([keys, what]) => `<li class="flex items-center justify-between gap-3 text-xs">
                             <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-zinc-200 font-mono-code text-[11px] whitespace-nowrap">${keys}</kbd>
@@ -221,6 +226,11 @@ export const optionsScreen = {
             settings.physics.floor = e.target.checked;
             saveSettings();
             applySandboxPhysics();
+        });
+
+        $('optMagnifier').addEventListener('change', e => {
+            settings.touch.magnifier = e.target.checked;
+            saveSettings();
         });
 
         $('optExport').addEventListener('click', exportAllData);

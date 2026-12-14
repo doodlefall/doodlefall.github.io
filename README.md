@@ -104,6 +104,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   doesn't load (see Measuring speed).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts. `overflow.js` moves the buttons a
   bar has no room for into its "more" menu, for the top bar (`topbar.js`) and the toolbar (`toolbar.js`).
+  `loupe.js` is the touch magnifier.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
   `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
   `#playlevel=<code>`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
@@ -270,6 +271,11 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
 ## Phones
 
 Everything works by touch: draw with a finger, and use the Grab tool where a mouse would right-click drag.
+While a finger is on the world, a round magnifier above it (beside it, near the top of the screen) shows the
+spot under it at twice the size, with a crosshair on the exact point, so the finger doesn't hide where a stroke,
+shape or wall ends. The tools that act on a single tap (hammer, drill, magnet, portal, bomb, and the editor's ball
+and star) wait for the finger to lift: press, slide to the exact spot in the magnifier, and let go. A touch the
+browser takes over places nothing. Options can turn the magnifier off (Controls), and taps then act at once.
 Held sideways, the panels move to the edges so the world stays clear: the brush panel starts folded (tap its
 arrow to open it), and the level bar moves to the bottom. Held upright, game screens suggest turning the phone,
 since the world is wide; "Play upright anyway" carries on. The menus work either way.

@@ -99,6 +99,7 @@ export const state = {
     wellPlacing: null, // the hole the tool has just placed, while the pointer is still down
     gunPower: 1.0, // the hole gun (toys/holes/gun.js)
     torchAt: null, // the points the blowtorch's flame is on, while it is held (tools/blowtorch.js)
+    touchAim: null, // the finger aiming a one-tap tool, which acts where it lifts (input/pointer.js, ui/loupe.js)
     weldStart: null, // where the welder's drag began (tools/welder.js)
     fanStart: null, // where a fan is being placed (toys/fans.js)
     magnetStrength: 1,

@@ -39,6 +39,7 @@ import { holesAfterStep, holesBeforeStep } from './toys/holes/core.js';
 import { stepPortals } from './toys/portals.js';
 import { REWIND_EVERY_STEPS, recordRewindSnapshot, stepRewindPlayback, updateRewindUi } from './toys/rewind.js';
 import { applyGravityWells, swallowIntoWells } from './toys/wells.js';
+import { drawLoupe, loupeActive } from './ui/loupe.js';
 
 // Refresh-rate independent fixed-timestep simulation loop
 const FIXED_DT = 1000 / 60;
@@ -185,6 +186,7 @@ export function renderLoop(now) {
         ctx.fillRect(0, 0, WORLD.w, WORLD.h);
     }
     ctx.restore();
+    if (loupeActive()) drawLoupe(); // (copies the frame just drawn)
     if (perf.on) {
         perfAdd('draw', performance.now() - drawStart);
         perfNote('canvas', `${canvas.width} x ${canvas.height}   sharpness ${view.dpr}`);

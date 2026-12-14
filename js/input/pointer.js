@@ -38,6 +38,7 @@ import { holeDragged, holeDropped, holePlaced } from '../toys/holes/motion.js';
 import { horizonOf } from '../toys/holes/size.js';
 import { placeAttractor } from '../toys/wells.js';
 import { getNextColor } from '../ui/colors.js';
+import { AIM_TOOLS, loupeEnd, loupeFor, loupeMove, loupeStart } from '../ui/loupe.js';
 import { showToast } from '../ui/toast.js';
 import { TOOL_META } from '../ui/tools.js';
 
@@ -205,7 +206,19 @@ function grabAt(pt) {
     return true;
 }
 
+// A finger's press on the world: the loupe comes up, and a tool that acts on one tap waits for the finger to
+// lift, so it can be slid to the exact spot first (ui/loupe.js)
 function handlePointerDown(e) {
+    loupeStart(e);
+    if (loupeFor(e) && AIM_TOOLS.includes(state.activeTool)) {
+        state.touchAim = e.pointerId;
+        state.pointerPos = getCanvasCoords(e);
+        return;
+    }
+    pointerDownAt(e);
+}
+
+function pointerDownAt(e) {
     if (e.button === 2 || e.button === 1) {
         e.preventDefault();
     }
@@ -455,6 +468,11 @@ function spawnSprayItems(pt) {
 }
 
 function handlePointerMove(e) {
+    loupeMove(e);
+    if (state.touchAim !== null && e.pointerId === state.touchAim) {
+        state.pointerPos = getCanvasCoords(e); // aiming: nothing happens until the finger lifts
+        return;
+    }
     const pt = getCanvasCoords(e);
     state.pointerPos = pt;
     state.pointerInCanvas = e.target === canvas;
@@ -551,6 +569,12 @@ function handlePointerMove(e) {
 }
 
 function handlePointerUp(e) {
+    loupeEnd(e);
+    if (state.touchAim !== null) {
+        if (e.pointerId !== state.touchAim) return;
+        state.touchAim = null;
+        pointerDownAt(e); // the tap, where the finger lifted
+    }
     handlePointerUpInner(e);
     if (state.dragHistoryFrom !== null) {
         joinActionsSince(state.dragHistoryFrom);
@@ -779,6 +803,11 @@ export function initPointerInput() {
     canvas.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
+    // A touch the browser takes over (a system gesture): no loupe, and an aimed tap is dropped, not made
+    window.addEventListener('pointercancel', e => {
+        loupeEnd(e);
+        if (e.pointerId === state.touchAim) state.touchAim = null;
+    });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     // The canvas keeps touches and the wheel to itself: a tap makes no click after it, a long press no
     // menu or selection, and ctrl+wheel over the world doesn't zoom the page

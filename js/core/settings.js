@@ -5,7 +5,8 @@ export const SETTINGS_KEY = 'gravity_sketch_settings_v1';
 export const DEFAULT_SETTINGS = Object.freeze({
     audio: { enabled: false, volume: 0.8, ui: true }, // browsers only allow sound after a click anyway; ui: button clicks
     physics: { restitution: 0.65, friction: 0.15, timeScale: 1, floor: true }, // what the sandbox starts with
-    graphics: { quality: 'high' } // 'high' or 'low' (no motion trails, fewer sparks)
+    graphics: { quality: 'high' }, // 'high' or 'low' (no motion trails, fewer sparks)
+    touch: { magnifier: true } // a loupe above the finger while it is on the world (ui/loupe.js)
 });
 
 function copyDefaults() {

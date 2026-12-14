@@ -3,6 +3,7 @@ import { renderLoop } from './loop.js';
 import { initPerfMeter } from './core/perf.js';
 import { initCellOverlay } from './render/cells.js';
 import { initPointerInput } from './input/pointer.js';
+import { initLoupe } from './ui/loupe.js';
 import { initClipboard } from './tools/clipboard.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
@@ -64,6 +65,7 @@ function liftStartCover() {
 initArena();
 initHoles();
 initPointerInput();
+initLoupe();
 initClipboard();
 initCollisions();
 initGas(blast); // (hydrogen goes off with the bomb's blast, small)
