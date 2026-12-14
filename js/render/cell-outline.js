@@ -165,12 +165,72 @@ function fired(g) {
     return false;
 }
 
+// The cells a piece covers that holds none (too small, or its grid was dropped): its parts are rectangles of cells,
+// so its layout is read back off them, at its cell size (meta.cellSize, scaled as the piece has been since:
+// meta.cellsArea), in its own frame
+function layoutOf(b) {
+    const meta = b.customMeta;
+    const k = meta.cellsArea > 0 ? Math.sqrt(b.area / meta.cellsArea) : 1;
+    const cell = (meta.cellSize || 8) * k;
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+    const parts = b.parts.length > 1 ? b.parts.slice(1) : [b];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const polys = parts.map(p => p.vertices.map(v => {
+        const dx = v.x - b.position.x;
+        const dy = v.y - b.position.y;
+        const q = { x: dx * ca + dy * sa, y: -dx * sa + dy * ca };
+        if (q.x < minX) minX = q.x;
+        if (q.x > maxX) maxX = q.x;
+        if (q.y < minY) minY = q.y;
+        if (q.y > maxY) maxY = q.y;
+        return q;
+    }));
+    if (!(maxX > minX) || !(maxY > minY)) return null;
+    const cols = Math.max(1, Math.round((maxX - minX) / cell));
+    const rows = Math.max(1, Math.round((maxY - minY) / cell));
+    const x0 = minX + (maxX - minX - cols * cell) / 2;
+    const y0 = minY + (maxY - minY - rows * cell) / 2;
+    const mask = new Uint8Array(cols * rows);
+    const inPoly = (poly, x, y) => {
+        let sign = 0;
+        for (let i = 0; i < poly.length; i++) {
+            const a = poly[i];
+            const c = poly[(i + 1) % poly.length];
+            const cross = (c.x - a.x) * (y - a.y) - (c.y - a.y) * (x - a.x);
+            if (Math.abs(cross) < 1e-9) continue;
+            const s = cross > 0 ? 1 : -1;
+            if (sign === 0) sign = s;
+            else if (s !== sign) return false;
+        }
+        return true;
+    };
+    for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+            const x = x0 + (i + 0.5) * cell;
+            const y = y0 + (j + 0.5) * cell;
+            for (const poly of polys) if (inPoly(poly, x, y)) { mask[j * cols + i] = 1; break; }
+        }
+    }
+    return { cell, cols, rows, x0, y0, mask, state: new Uint8Array(cols * rows) };
+}
+
 // b's outline, in its own frame, or null when it holds no cells: rough once fire has been in it, else smooth. Made
-// again when cells go, or when fire first reaches it.
-const made = new WeakMap(); // body -> { mask, gone, cell, rough, path }
+// again when cells go, or when fire first reaches it. One that holds none (layoutOf) is rough when it has burnt.
+const made = new WeakMap(); // body -> { mask, gone, cell, rough, path } (or { loose, area, rough, path })
 export function cellOutline(b) {
     const g = b._grid;
-    if (!g) return null;
+    if (!g) {
+        const meta = b.customMeta;
+        const rough = meta.burnTotal > 0 || !!meta.burning;
+        const o = made.get(b);
+        if (o && o.loose && o.area === b.area && o.rough === rough) return o.path;
+        const lay = layoutOf(b);
+        if (!lay) return null;
+        const path = roughPath(lay, !rough);
+        made.set(b, { loose: true, area: b.area, rough, path });
+        return path;
+    }
     const o = made.get(b);
     const same = o && o.mask === g.mask && o.gone === g.gone && o.cell === g.cell;
     if (same && o.rough) return o.path;

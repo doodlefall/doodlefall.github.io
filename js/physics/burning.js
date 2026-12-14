@@ -1274,6 +1274,8 @@ export function reshapeFromCells(b, meta, mat, consume) {
         carryMotion(b, piece);
         const pm = piece.customMeta;
         pm.cellShape = true; // (drawn with a rough outline round its cells: render/cell-outline.js)
+        pm.cellSize = g.cell; // (and the size of its cells, and its area then: one too small to hold cells is drawn
+        pm.cellsArea = piece.area; // round the cells its parts cover, render/cell-outline.js)
         if (b.isStatic) pm.cutFrom = meta.cutFrom || b.id; // (pieces of a fixed thing come and go with Rewind)
         let lit = false;
         for (const c of bit.cells) if (g.state[c] === BURNING || (g.state[c] === SPENT && meta.burning)) lit = true; // (smouldering counts)
