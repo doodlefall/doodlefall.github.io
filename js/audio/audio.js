@@ -139,6 +139,29 @@ export function playBoom(power) {
     }
 }
 
+// A blast's low rumble after its boom (physics/blast.js): brown noise through a low-pass, longer for a bigger blast.
+// One at a time: a chain of blasts keeps it rolling rather than piling up
+let rumbleSynth = null;
+let rumbleUntil = 0;
+export function playRumble(power) {
+    if (!audioReady()) return;
+    const now = performance.now();
+    if (now < rumbleUntil - 600) return;
+    try {
+        if (!rumbleSynth) {
+            const filter = new Tone.Filter(180, 'lowpass').toDestination();
+            rumbleSynth = new Tone.NoiseSynth({ noise: { type: 'brown' }, envelope: { attack: 0.04, decay: 1.2, sustain: 0 } }).connect(filter);
+            rumbleSynth.volume.value = -6;
+        }
+        const seconds = Math.min(2.2, 0.8 + 0.7 * power);
+        rumbleSynth.envelope.decay = seconds;
+        rumbleSynth.triggerAttackRelease(seconds, undefined, Math.min(1, 0.4 + 0.4 * power));
+        rumbleUntil = now + seconds * 1000;
+    } catch (e) {
+        // Ignore audio hiccups
+    }
+}
+
 export function playHiss() {
     const now = performance.now();
     if (now - lastHissTime < 140 || !audioReady()) return;

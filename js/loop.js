@@ -118,7 +118,9 @@ export function renderLoop(now) {
     let steps = 0;
     let physicsMs = 0;
     if (state.gravityEnabled && !state.timePaused && !state.menuPaused) {
-        accumulator += clampedDelta * state.timeScale;
+        // A big blast holds the world still for a few frames (physics/blast.js): drawing goes on, no time is lost
+        if (state.hitStop > 0) state.hitStop--;
+        else accumulator += clampedDelta * state.timeScale;
         const physicsStart = performance.now();
         while (accumulator >= FIXED_DT) {
             physicsStep();
@@ -141,8 +143,10 @@ export function renderLoop(now) {
     let shakeX = 0;
     let shakeY = 0;
     if (state.shake > 0.3) {
-        shakeX = (Math.random() - 0.5) * state.shake;
-        shakeY = (Math.random() - 0.5) * state.shake;
+        // A smooth shudder rather than a new jitter every frame
+        const t = now / 1000;
+        shakeX = state.shake * 0.5 * (Math.sin(t * 41) + 0.6 * Math.sin(t * 67 + 1.3)) / 1.6;
+        shakeY = state.shake * 0.5 * (Math.sin(t * 37 + 2.1) + 0.6 * Math.sin(t * 59 + 0.4)) / 1.6;
         state.shake *= 0.86;
     } else {
         state.shake = 0;

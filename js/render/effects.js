@@ -228,6 +228,17 @@ function drawScorches() {
 
 export function drawShockwaves() {
     if (scorches.length > 0) drawScorches();
+    // A big blast's flash over the whole view (physics/blast.js)
+    if (state.blastFlash > 0.02) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0); // (screen space, whatever the camera does)
+        ctx.fillStyle = `rgba(255,244,230,${state.blastFlash * 0.55})`;
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.restore();
+        state.blastFlash *= 0.8;
+    } else if (state.blastFlash) {
+        state.blastFlash = 0;
+    }
     const list = state.shockwaves;
     let keep = 0;
     for (let i = 0; i < list.length; i++) {

@@ -13,7 +13,7 @@
 // Ripping apart). A charge by the ground digs a crater and scorches it, and the front kicks up dust along the
 // ground as it runs (stage 4: The ground).
 // Waves in flight are kept in Rewind's snapshots; the ring render/effects.js draws is the front.
-import { playBoom } from '../audio/audio.js';
+import { playBoom, playBurst, playRumble } from '../audio/audio.js';
 import { Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
@@ -27,6 +27,7 @@ import { pointInConvex } from './geometry.js';
 import { burnsInCells } from './grid.js';
 import { thicknessOf } from './heat.js';
 import { MATERIALS, blastHits, detonate, processMaterialEvents } from './materials.js';
+import { emitGas } from './gas.js';
 import { strengthOf } from './solids.js';
 
 export const BLAST_REACH = 320; // px: how far a block's wave reaches (where it would no longer move a grain of sand)...
@@ -61,7 +62,65 @@ export function startBlast(pt, E, { half = 0, heat = 0 } = {}) {
     });
     state.shake = Math.min(22, Math.max(state.shake, 6 + 8 * cube));
     burstSparks(pt.x, pt.y, Math.min(80, Math.round(36 * cube)), ['#fb923c', '#fde047', '#f43f5e'], 3 + 4 * cube);
-    playBoom(0.4 + 0.6 * cube);
+    gravitas(pt, E, cube);
+}
+
+// ---- The look and the sound (stage 5) -----------------------------------------------------------------------
+// Drawn and heard only, but for the smoke (gas.js) and the suck-back (below). A big blast (E >= BIG) holds the world for
+// a few frames (loop.js hitStop) and flashes the view; every blast throws a fireball that rolls up into smoke, and
+// sounds a crack, its boom (lower and longer for a bigger one; at most one every BOOM_GAP ms, so a chain is rolling
+// thunder) and a rumble.
+const BOOM_GAP = 90;
+const BIG = 0.9; // (a drawn block of TNT comes out a little under 1: its corners are rounded)
+let lastBoom = 0;
+function gravitas(pt, E, cube) {
+    if (E >= BIG) {
+        state.hitStop = Math.max(state.hitStop || 0, Math.min(5, 2 + Math.round(cube * 1.5)));
+        state.blastFlash = Math.min(1, Math.max(state.blastFlash || 0, 0.35 + 0.25 * cube));
+    }
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    const ux = gl > 0 ? -g.x / gl : 0;
+    const uy = gl > 0 ? -g.y / gl : -1;
+    const balls = Math.round(Math.min(40, 10 + 14 * cube) * (lowGraphics() ? 0.4 : 1));
+    const colors = ['#fff7ed', '#fef08a', '#fde047', '#fb923c', '#f97316', '#ea580c'];
+    const size = Z0 * cube * 0.5;
+    for (let i = 0; i < balls && state.particles.length < 700; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * size;
+        const rise = 0.6 + Math.random() * 1.8 * cube;
+        state.particles.push({
+            x: pt.x + Math.cos(a) * r, y: pt.y + Math.sin(a) * r,
+            vx: ux * rise + Math.cos(a) * Math.random() * 1.5, vy: uy * rise + Math.sin(a) * Math.random() * 1.5,
+            ga: 0, life: 1, decay: 0.02 + Math.random() * 0.02, grow: true,
+            size: 5 + Math.random() * 5 + 6 * cube, color: colors[Math.floor(Math.random() * colors.length)]
+        });
+    }
+    if (E >= 0.05) emitGas('smoke', pt.x + ux * size, pt.y + uy * size, Math.min(30, 8 * E));
+    playBurst('crack');
+    const now = performance.now();
+    if (now - lastBoom >= BOOM_GAP) {
+        lastBoom = now;
+        playBoom(0.4 + 0.6 * cube);
+    }
+    if (E >= 0.2) playRumble(cube);
+}
+
+// The suck-back: for SUCK steps after its front has passed, a gentle pull back towards where the blast was, on the
+// light things it struck (the air rushing back in: a fifth of the push, spread over those steps)
+const SUCK = 25;
+const SUCK_SHARE = 0.2;
+function suck(w) {
+    for (const b of w.hit) {
+        const meta = b.customMeta;
+        if (!meta || meta.consumed || b.isStatic || b.mass > CHARGE * w.E) continue;
+        const dx = w.x - b.position.x;
+        const dy = w.y - b.position.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 1 || d > w.reach) continue;
+        const dv = (SUCK_SHARE * KICK * w.cube * pressure(Math.max(0, d - w.half) / w.cube)) / SUCK;
+        Body.setVelocity(b, { x: b.velocity.x + (dx / d) * dv, y: b.velocity.y + (dy / d) * dv });
+    }
 }
 
 // The pressure at scaled distance z, as a share of the fireball's
@@ -491,6 +550,11 @@ export function stepBlasts() {
     const boom = [];
     waves = [];
     for (const w of going) {
+        if (w.t >= w.steps) {
+            suck(w);
+            if (++w.t < w.steps + SUCK) waves.push(w);
+            continue;
+        }
         if (w.t === 0) {
             channel(w, all);
             if (w.grounded) {
@@ -556,7 +620,7 @@ export function stepBlasts() {
             else if (w.ground.length < 4 && (isGround(b) || b.customMeta.isArenaBound)) w.ground.push(b);
         }
         skirt(w, to);
-        if (w.t < w.steps) waves.push(w);
+        waves.push(w); // (then the suck-back)
     }
     // What the wave broke breaks now, where it struck, and its pieces fly as it was pushed
     const t1 = performance.now();

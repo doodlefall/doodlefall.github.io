@@ -1,6 +1,6 @@
 # TNT: a blast wave that rips things apart
 
-Status: stages 0 to 4 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
+Status: stages 0 to 5 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
 `js/dev/blastlab.js` (stage 0); Progress, at the end, has what each stage measured.
 
 ## Where it stands
@@ -340,4 +340,28 @@ against the targets:
   threw 56 bits of earth and dust.
 - `holelab.check()`: `preset:demolition`, `play:98`; `checkLevels()` (run for the first time since stage 1):
   `level:36` (Short Fuse: lava lights its TNT) and `level:98` (Slow Burn). All blasts.
+- `firelab.check()`: still only its four blast scenes.
+
+### Stage 5: gravitas (2026-12-14)
+
+`blast.js gravitas`, called by `startBlast`:
+- **Hit-stop and flash** for a big blast (E >= 0.9: a drawn block of TNT comes out at about 0.96, its corners being
+  rounded): `state.hitStop` frames (2 + 1.5·cbrt(E), at most 5; one block holds 3) in which `loop.js` adds no time,
+  so the world stands still while drawing goes on and no time is lost; and `state.blastFlash` (0.35 + 0.25·cbrt(E),
+  at most 1), a warm white over the whole view in screen space (`render/effects.js`), fading by 0.8 a frame.
+- **Shake** is now a smooth shudder (two sine waves on each axis) rather than a new random jitter each frame.
+- **Fireball**: 10 + 14·cbrt(E) growing balls of white to orange (at most 40, 40% on low graphics) inside half the
+  fireball's reach, rising against gravity; then **smoke** (`gas.js emitGas('smoke')`, 8·E, at most 30) above it,
+  for blasts from E 0.05, which rises and spreads as the game's smoke does.
+- **Suck-back**: for 25 steps after its front has passed, a wave pulls the light things it struck (lighter than its
+  charge) back towards where it went off, a fifth of their push in all. Measured on the rubber fan: their outward
+  speed falls from 3.3 to 1.6 px a step over the next 50 steps.
+- **Sound**: a crack (`playBurst('crack')`), the boom (at most one every 90 ms, so a chain is a rolling thunder rather
+  than a pile of booms) and, from E 0.2, a low rumble (`audio.js playRumble`: brown noise through a 180 Hz low-pass,
+  0.8 + 0.7·cbrt(E) s; one at a time, a chain keeps it rolling).
+- Not done here, left for stage 6: bending air (a refraction ring), the camera's push and drawn cracks for
+  `meta.blastWear` (cracks still only flash). Light streaks are the sparks already thrown.
+- The pipe's stone ball, touching the charge, now breaks (stage 3's brisance), so `pipe` no longer measures how far
+  it flies.
+- `holelab.check()`: `preset:demolition`, `play:98`; `checkLevels()`: `level:36`, `level:98`. All blasts.
 - `firelab.check()`: still only its four blast scenes.
