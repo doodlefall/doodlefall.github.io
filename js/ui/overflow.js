@@ -6,6 +6,25 @@ const COLLAPSED = 'overflow-collapsed';
 
 const isShown = el => getComputedStyle(el).display !== 'none';
 
+// The part of the window the page can really be seen in. A phone or foldable browser counts its address bar
+// and bottom toolbar into 100vh (and sometimes innerHeight), so a bar sized by CSS alone can run under them.
+// documentElement.clientHeight is the height with that browser UI shown: take the smallest of them.
+export function screenSize() {
+    const root = document.documentElement;
+    return {
+        width: Math.min(window.innerWidth, root.clientWidth || Infinity),
+        height: Math.min(window.innerHeight, root.clientHeight || Infinity)
+    };
+}
+
+// True when the whole element lies on the screen: a bar whose end is off it hides its last buttons, and its
+// "more" button with them, even though nothing overflows inside it
+export function onScreen(el) {
+    const r = el.getBoundingClientRect();
+    const { width, height } = screenSize();
+    return r.right <= width + 1 && r.bottom <= height + 1;
+}
+
 // bar: the element holding the buttons. fits(): true when nothing in it overflows. moreWrap / moreBtn: the
 // "more" button and the element that shows and hides it. menu: where the buttons go. shown: the class that
 // displays the open menu. place(): puts the open menu on the screen. onLayout(): called after each layout.
@@ -81,6 +100,9 @@ export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex'
     };
     new ResizeObserver(relayout).observe(bar);
     window.addEventListener('resize', relayout);
+    // a phone or foldable turned, unfolded, or its browser's toolbars shown or hidden
+    window.addEventListener('orientationchange', relayout);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
     // Each mode shows different buttons (the sandbox's Save and Share, the editor's own tools)...
     new MutationObserver(relayout).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
     // ...and so does each level, which hides the tools it doesn't allow one by one
