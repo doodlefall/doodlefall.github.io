@@ -212,7 +212,7 @@ export function drawShockwaves() {
         s.life -= 0.045;
         if (s.life <= 0) continue;
         list[keep++] = s;
-        const r = s.maxR * (1 - s.life * s.life);
+        const r = s.r !== undefined ? s.r : s.maxR * (1 - s.life * s.life); // (a blast's: its front, physics/blast.js)
         ctx.save();
         if (s.life > 0.75) {
             ctx.fillStyle = `rgba(255,247,237,${(s.life - 0.75) * 2.4})`;

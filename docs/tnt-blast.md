@@ -1,7 +1,7 @@
 # TNT: a blast wave that rips things apart
 
-Status: plan, 2026-12-14. Nothing built yet. Numbers marked *target* are what tuning aims for, measured in
-`dev/blastlab.js` (stage 0).
+Status: stages 0 and 1 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
+`js/dev/blastlab.js` (stage 0); Progress, at the end, has what each stage measured.
 
 ## Where it stands
 
@@ -221,3 +221,34 @@ Each stage is one commit or a few, checked before the next. Usage-limit rule app
    1-block charge) still does, as real wet TNT detonates; but soaked TNT never lights its **fuse** from a wave, a
    flame or heat. So water still stops a fire or a distant chain from reaching it, and stops the slow fuse chain
    between spaced-out blocks, but a soaked block pressed against a charge goes off with it.
+
+## Progress
+
+### Stage 0: the lab (2026-12-14)
+
+`js/dev/blastlab.js`, its report of the blast as it was in `dev/lab/blast-before.json` (kept locally, as `dev/lab/`
+is). What it showed: nothing from 120 px out is touched by a block of TNT; glass, ice, charcoal and balloons break
+or pop out to 80 px; wood, stone and metal are only shoved; a row of ten blocks 30 px apart goes off two at a time,
+4 steps apart (33 steps for the row); the stone ball in the pipe leaves at 277 px a second.
+
+### Stage 1: the travelling front (2026-12-14)
+
+`js/physics/blast.js`. The bomb tool is 1.5 blocks at its defaults; gunpowder, gas pops and a black hole's burp go
+through `bomb.js blast(pt, radius, power)`, which turns those into the energy that reaches as far. What the wave
+breaks breaks in the same step, from the point it struck (`processMaterialEvents` at the end of the wave's step), so
+the pieces fly with the push. Measured (`dev/lab/blast-stage1.json`):
+
+- Everything is moved out to 300 px (a 12 px plank of wood: 26 px in the second after at 300 px, 660 at 40 px).
+  Heavy for their size moves less: a 40 px stone block 283 px at 40 px out, a plank of paper 705.
+- Glass, ice and charcoal break out to 120 px (the old `falloff > 0.15` rule, until stage 3); balloons pop out to
+  300 px.
+- The row of ten goes off one block a step: 10 steps for the row. TNT within 60 px of a charge's edge goes off with
+  it; dry TNT up to about 160 px has its fuse lit.
+- The stone ball in the pipe: 314 px. (Channelling comes in stage 2.)
+- `holelab.check()`: only `preset:demolition` (TNT) and `play:98` (Slow Burn: a black hole's burp is a blast)
+  changed.
+- `firelab.check()`: only its blast scenes changed (`gas-pop`, `paper-fuse`, `tnt-end`, `powder-box`). Neither
+  baseline is retaken yet: that waits until the blast is settled (stage 6).
+- The pile of 300 with three charges: 1.5 ms a step (1.2 before), 7.4 at worst (2.7), as more of its glass breaks at
+  once; stage 3's budget is for that.
+- Rewind into a chain mid-wave brings back the waves in flight, and the rest of the row still goes off.

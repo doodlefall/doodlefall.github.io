@@ -11,6 +11,7 @@ import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
 import { horizonOf } from '../toys/holes/size.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
+import { clearBlasts } from '../physics/blast.js';
 import { rejoinFire, resetMaterialState } from '../physics/materials.js';
 import { rejoinGrid } from '../physics/grid.js';
 import {
@@ -170,6 +171,7 @@ export function clearCanvas(silent = false) {
     state.portals = [];
     state.portalPending = null;
     state.shockwaves = [];
+    clearBlasts();
     state.pendingDissolve.clear();
     resetMaterialState([]);
     state.noteStart = null;

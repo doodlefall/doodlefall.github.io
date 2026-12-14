@@ -7,6 +7,7 @@ import { detachConstraints } from './common.js';
 import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
 import { dropFixedSwapsBefore, fixedSwapMark, forgetFixedSwaps, restoreFixedSwaps } from './holes/ground.js';
 import { acidSnapshot, restoreAcid } from '../physics/acid.js';
+import { blastSnapshot, restoreBlasts } from '../physics/blast.js';
 import { gasSnapshot, restoreGas } from '../physics/gas.js';
 import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
 
@@ -48,7 +49,7 @@ export function recordRewindSnapshot() {
     // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back); how far acid has
     // eaten things, and the gas (physics/gas.js keeps it every few snapshots)
     state.history.push({
-        bodies, data, mat: materialSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark(), acid: acidSnapshot(), gas: gasSnapshot()
+        bodies, data, mat: materialSnapshot(), blast: blastSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark(), acid: acidSnapshot(), gas: gasSnapshot()
     });
     if (state.history.length > REWIND_MAX) {
         spareData = state.history.shift().data;
@@ -118,6 +119,7 @@ export function restoreRewindSnapshot(index) {
         if (back.length > 0) worldAdd(back);
     }
     if (snap.mat) restoreMaterialSnapshot(snap.mat);
+    restoreBlasts(snap.blast);
     restoreAcid(snap.acid);
     restoreGas(state.history, i0);
     if (snap.wells) restoreWellSnapshot(snap.wells);

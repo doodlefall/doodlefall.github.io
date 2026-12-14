@@ -1159,15 +1159,16 @@ export function processMaterialEvents() {
     }
 }
 
-// ---- Blasts (bombs and TNT, toys/bomb.js) -----------------------------------------------------------
-// What a blast does to materials within its reach: falloff is 1 at the centre, 0 at the edge
-export function blastHits(b, falloff, heat, pt) {
+// ---- Blasts (physics/blast.js) ---------------------------------------------------------------------
+// What a blast does to materials it reaches: falloff is the pressure there, 1 in its fireball, falling off outside.
+// lightsFuse: strong enough there to light TNT's fuse (dry TNT only: wet, a fuse won't burn)
+export function blastHits(b, falloff, heat, pt, lightsFuse = true) {
     const mat = materialOf(b);
     if (!mat) {
         if (fuel && b.customMeta && b.customMeta.fuel) fuel.blast(b, falloff, heat); // a blast lights gunpowder
         return;
     }
-    if (mat.fuse) lightFuse(b, CHAIN_FUSE);
+    if (mat.fuse && lightsFuse && !((b.customMeta.wet || 0) > WET_BLOCKS)) lightFuse(b, CHAIN_FUSE);
     if (falloff > 0.15 && (breakable(b.customMeta, mat) || charBlow(b, pt) > 0)) state.pendingShatter.set(b, pt);
     if (mat.pops) state.pendingPop.add(b);
     if (heat > 0 && (mat.ignite || mat.melts)) addHeat(b, heat * falloff);
@@ -1226,6 +1227,13 @@ let explode = null; // set by toys/bomb.js: (body) => void, so the two modules d
 
 export function setExploder(fn) {
     explode = fn;
+}
+
+// TNT goes off now (a blast close by sets it off: physics/blast.js), wet or not
+export function detonate(b) {
+    if (!explode || !b.customMeta || b.customMeta.consumed) return;
+    fuses.delete(b);
+    explode(b);
 }
 
 // Balloons pull up against gravity (by their size, like a gas lighter than air), every step

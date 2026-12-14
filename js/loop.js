@@ -13,6 +13,7 @@ import { processDissolves, soakStep } from './physics/fluids.js';
 import { stepEtch } from './physics/etch.js';
 import { crushCrumbs } from './physics/fracture.js';
 import { stepGas } from './physics/gas.js';
+import { stepBlasts } from './physics/blast.js';
 import { applyBalloonLift, burningBodies, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
@@ -70,6 +71,7 @@ export function physicsStep() {
     torchStep();
     stepMotorsThrustersAndBreakables();
     stepSoftBodies();
+    stepBlasts();
     Engine.update(engine, FIXED_DT);
     if (state.portals.length > 0 || state.attractors.length > 0) {
         const bodies = Composite.allBodies(world);
