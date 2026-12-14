@@ -494,7 +494,9 @@ after about ten seconds, a small puddle after 15–30 s. A pool of 30 drops or m
 much heat: what it warms cools it, so a splash takes a metal block to about 200 °C, while a pool makes it glow.
 Acid on lava hardens it too, with a puff of fumes. Water on a still
 pool of lava in a fixed basin sets its top into a crust of rock that stays where it is, hot enough to boil off
-the water that follows: a road over the lava. The crust stays put only while something holds it up: when the
+the water that follows: a road over the lava. The heat that water boils off with comes out of the lava under the
+crust, so water poured on and on sets the pool from the top down (two drops of water a drop of lava, through no
+more than six pieces of crust). The crust stays put only while something holds it up: when the
 lava runs out from under it, its basin goes, or a black hole pulls at it harder than gravity, it is loose
 pebbles again. Nothing reacts while
 gravity is off, so a level waits for Go. Rewind runs fires, fuses and melting backwards too, and Retry in a level brings back what

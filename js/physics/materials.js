@@ -581,6 +581,9 @@ const HELD_GAP = 5; // px: what holds a drop or a piece of crust up is no furthe
 const WELL_LOOSENS = 400; // px, for a black hole of strength 1: nearer than this it pulls harder than gravity (toys/wells.js)
 const CRUST_HEAT = 1.2; // fresh crust glows, and the lava under it keeps it hot: water on it boils away (touchWater)
 const CRUST_COOLS = 0.05; // heat a piece of crust loses to each drop it boils off
+const CRUST_QUENCH = 0.5; // ...and the share of a drop's heat the drop takes from the lava under the crust (chillUnder):
+// water poured on a crusted pool sets it from the top down, two drops of water a drop of lava
+const CRUST_DEEP = 6; // pieces of crust: through crust thicker than this the water's chill doesn't reach the lava
 const FOOTING_EVERY = 15; // ticks between looks at what holds the crust up
 const footing = new WeakMap(); // piece of crust -> the fixed body its pool lies in
 const newCrust = []; // pieces made this tick: not in tickBodies yet
@@ -753,6 +756,22 @@ function quench(lava, water) {
     const pebble = harden(lava, true);
     consumeBodies([water], false);
     steam(pebble.position.x, pebble.position.y, 5);
+}
+
+// A drop of water boils off a piece of crust: the heat it takes comes out of the lava under the crust, which sets
+// when it has lost all its heat (two drops of water a drop of lava: CRUST_QUENCH). The lava keeps the crust hot, so
+// without this water poured on a crusted pool would only ever boil.
+function chillUnder(piece) {
+    let on = piece;
+    for (let i = 0; i < CRUST_DEEP; i++) {
+        on = restsOn(on);
+        if (!on || !on.customMeta || (on.isStatic && !on.customMeta.crust)) return;
+        const meta = on.customMeta;
+        if (meta.fluidKind !== 'lava') continue;
+        meta.cool = (meta.cool || 0) + CRUST_QUENCH;
+        if (meta.cool >= 1) harden(on, true);
+        return;
+    }
 }
 
 // A drop of acid meets lava: acid is mostly water, so it flashes off as steam with a puff of fumes, and the lava
@@ -1332,6 +1351,7 @@ function touchWater(b, meta, mat, water) {
         const gone = meta.crust || physicsRandom() < 0.3;
         steam(water.position.x, water.position.y, gone ? 2 : 0.4);
         if (gone) consumeBodies([water], false);
+        if (meta.crust) chillUnder(b);
     }
     if (mat.soaks && !(meta.wet >= 1)) meta.wet = Math.min(1, (meta.wet || 0) + 1 / dropsToDouse(b));
 }
