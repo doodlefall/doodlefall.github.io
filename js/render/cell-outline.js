@@ -4,9 +4,10 @@
 // sides, cutting their corners), rounded off a little, broken into short steps and pushed in and out by noise fixed to
 // where it is in the layout of cells: a piece remade from a body keeps the body's layout, so its edge keeps its shape
 // where its cells didn't change. Mostly bitten in (char crumbles away), a little out. In the body's own frame, as a
-// Path2D (render/materials.js fills, clips and outlines with it as with acid's bitten outline). What melts away (glass,
-// ice) is drawn smooth instead: its edge round its cells' outer sides, its corners rounded, a gentle wave.
-import { GONE } from '../physics/grid.js';
+// Path2D (render/materials.js fills, clips and outlines with it as with acid's bitten outline). What hasn't burnt
+// (glass and ice melting, anything acid ate) is drawn smooth instead: its edge round its cells' outer sides, its corners
+// rounded, a gentle wave.
+import { BURNING, GONE, SPENT } from '../physics/grid.js';
 
 const STEP_PX = 2; // px: the rough edge's steps, crumbly to JAG px in and out...
 const JAG = 1.4;
@@ -14,7 +15,6 @@ const BITE = 0.55; // cells: ...bitten in up to this...
 const BULGE = 0.12; // ...and out up to this
 const WIDE = 1.1; // the bites' noise: this many a cell, wide...
 const NARROW = 3.5; // ...and narrow, a third as deep
-const SMOOTH = new Set(['glass', 'ice']); // (they melt: no bites or crumbs)
 const SMOOTH_OUT = 0.45; // cells: a smooth edge is pushed out this far, to about its cells' outer sides...
 const SMOOTH_WAVE = 0.08; // ...and waves in and out this much
 
@@ -155,14 +155,28 @@ function roughPath(g, smooth) {
     return path;
 }
 
-// b's rough outline, in its own frame, or null when it holds no cells. Made again when cells burn away.
-const made = new WeakMap(); // body -> { mask, gone, path }
+// Has fire been in its cells (any burning, or burnt out and still there)?
+function fired(g) {
+    const { idx, state } = g;
+    for (let q = 0; q < g.n; q++) {
+        const st = state[idx[q]];
+        if (st === BURNING || st === SPENT) return true;
+    }
+    return false;
+}
+
+// b's outline, in its own frame, or null when it holds no cells: rough once fire has been in it, else smooth. Made
+// again when cells go, or when fire first reaches it.
+const made = new WeakMap(); // body -> { mask, gone, cell, rough, path }
 export function cellOutline(b) {
     const g = b._grid;
     if (!g) return null;
     const o = made.get(b);
-    if (o && o.mask === g.mask && o.gone === g.gone && o.cell === g.cell) return o.path;
-    const path = roughPath(g, SMOOTH.has(b.customMeta && b.customMeta.material));
-    made.set(b, { mask: g.mask, gone: g.gone, cell: g.cell, path });
+    const same = o && o.mask === g.mask && o.gone === g.gone && o.cell === g.cell;
+    if (same && o.rough) return o.path;
+    const rough = fired(g);
+    if (same && !rough) return o.path;
+    const path = roughPath(g, !rough);
+    made.set(b, { mask: g.mask, gone: g.gone, cell: g.cell, rough, path });
     return path;
 }

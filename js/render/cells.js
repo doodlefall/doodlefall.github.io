@@ -79,6 +79,92 @@ export function drawCellGlow(b, colorOf) {
     return true;
 }
 
+// Darkens b round the cells acid has eaten out of it (g.eaten), in its own frame (clipped to its outline): rgb, most
+// at the eaten edge, fading out over reach px. Returns false when acid hasn't eaten it by its cells (blacken it as a
+// whole). The picture is made again only when cells go.
+const darkMade = new WeakMap(); // body -> { mask, gone, cell, pic }
+export function drawEatenDark(b, rgb, most, reach) {
+    const g = b._grid;
+    if (!g || !g.eaten) return false;
+    let o = darkMade.get(b);
+    if (!o || o.mask !== g.mask || o.gone !== g.gone || o.cell !== g.cell) {
+        o = { mask: g.mask, gone: g.gone, cell: g.cell, pic: eatenPicture(g, rgb, most, reach) };
+        darkMade.set(b, o);
+    }
+    if (!o.pic) return true;
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(o.pic, g.x0 - PAD * g.cell, g.y0 - PAD * g.cell, o.pic.width * g.cell, o.pic.height * g.cell);
+    ctx.imageSmoothingEnabled = smooth;
+    return true;
+}
+
+// One pixel a cell (PAD more round it, as its edge): dark by how near an eaten cell it is (a chamfer distance)
+function eatenPicture(g, rgb, most, reach) {
+    const { cols, rows, eaten } = g;
+    const n = cols * rows;
+    const far = 1e9;
+    const d = new Float32Array(n);
+    let any = false;
+    for (let c = 0; c < n; c++) {
+        d[c] = eaten[c] ? 0 : far;
+        if (eaten[c]) any = true;
+    }
+    if (!any) return null;
+    const D = Math.SQRT2;
+    for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+            const c = j * cols + i;
+            let v = d[c];
+            if (i > 0) v = Math.min(v, d[c - 1] + 1);
+            if (j > 0) {
+                v = Math.min(v, d[c - cols] + 1);
+                if (i > 0) v = Math.min(v, d[c - cols - 1] + D);
+                if (i < cols - 1) v = Math.min(v, d[c - cols + 1] + D);
+            }
+            d[c] = v;
+        }
+    }
+    for (let j = rows - 1; j >= 0; j--) {
+        for (let i = cols - 1; i >= 0; i--) {
+            const c = j * cols + i;
+            let v = d[c];
+            if (i < cols - 1) v = Math.min(v, d[c + 1] + 1);
+            if (j < rows - 1) {
+                v = Math.min(v, d[c + cols] + 1);
+                if (i < cols - 1) v = Math.min(v, d[c + cols + 1] + D);
+                if (i > 0) v = Math.min(v, d[c + cols - 1] + D);
+            }
+            d[c] = v;
+        }
+    }
+    const w = cols + PAD * 2;
+    const h = rows + PAD * 2;
+    const pic = document.createElement('canvas');
+    pic.width = w;
+    pic.height = h;
+    const pc = pic.getContext('2d');
+    const img = pc.createImageData(w, h);
+    const px = img.data;
+    const span = reach / g.cell;
+    for (let j = 0; j < h; j++) {
+        const jj = Math.min(rows - 1, Math.max(0, j - PAD));
+        for (let i = 0; i < w; i++) {
+            const ii = Math.min(cols - 1, Math.max(0, i - PAD));
+            // (half a cell in, the eaten edge itself is drawn: at full strength there)
+            const k = Math.max(0, 1 - Math.max(0, d[jj * cols + ii] - 0.5) / span);
+            if (k <= 0) continue;
+            const o = (j * w + i) * 4;
+            px[o] = rgb[0];
+            px[o + 1] = rgb[1];
+            px[o + 2] = rgb[2];
+            px[o + 3] = Math.round(most * k * k * 255);
+        }
+    }
+    pc.putImageData(img, 0, 0);
+    return pic;
+}
+
 // ---- F3: every grid's cells ---------------------------------------------------------------------------------------
 
 export function cellOverlayOn() {

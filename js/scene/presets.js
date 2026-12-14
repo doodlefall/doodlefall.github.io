@@ -58,6 +58,23 @@ export const PRESET_GROUPS = [
         ]
     },
     {
+        title: 'Big blocks in acid',
+        heavy: true,
+        presets: [
+            ['acidWood', 'Big Wood'],
+            ['acidPaper', 'Big Paper'],
+            ['acidCoal', 'Big Coal'],
+            ['acidCharcoal', 'Big Charcoal'],
+            ['acidRubber', 'Big Rubber'],
+            ['acidMetal', 'Big Metal'],
+            ['acidStone', 'Big Stone'],
+            ['acidGlass', 'Big Glass'],
+            ['acidIce', 'Big Ice'],
+            ['acidTNT', 'Big TNT'],
+            ['acidBalloon', 'Big Balloon']
+        ]
+    },
+    {
         title: 'Black holes',
         presets: [
             ['shredder', 'Hole Shredder'],

@@ -217,7 +217,9 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   The Big blocks in lava presets pour a layer of lava over one big block (800 x 420) of each material, to see how
   it takes the heat: wood, paper, coal, rubber and charcoal burn in from where the lava lies, metal heats red, stone
   only warms, glass melts at the top, ice melts into a bowl, TNT goes off and a balloon pops. They are big, so they
-  are left out of the fingerprinted scenes (heavy).
+  are left out of the fingerprinted scenes (heavy). The Big blocks in acid presets are the same with acid: it eats
+  wood, paper and TNT where it lies (wood and paper blacken round the bite), etches metal, barely bites coal, charcoal
+  and rubber, melts ice and leaves stone and glass alone.
 
   The Black holes presets show the holes' behaviours (see Black hole behaviours):
   - **Hole Shredder**: a hopper of mixed blocks feeds a growing black hole. It fires jets as it gorges, and one

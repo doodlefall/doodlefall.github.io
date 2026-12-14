@@ -180,6 +180,14 @@ that cell burns, melts or is eaten away, the joint lets go.
   physics parts, which end square at its end points: its round ends and bends stayed cold grey. The glow is clipped to
   those too now (render/materials.js traceRounds), and its picture runs two cells past the grid as its edge cells
   (render/cells.js), so the last cells don't fade out.
+- **Big blocks under acid** (2026-12-14), the same test with acid: acid eating a block by its cells sets its g.burnt
+  (its cells now matter), and the drawing took that for fire. The block got the burnt, crumbly edge all round, and
+  wood and paper blackened all over (paper went grey) from a bite at the top. Now the rough edge is for a body fire
+  has been in (a cell burning or burnt out, cell-outline.js fired): anything else remade from its cells (eaten, melted)
+  gets the smooth one. Wood and paper blacken round where acid ate (render/cells.js drawEatenDark: by a distance from
+  the eaten cells, which a piece remade from its cells now keeps the marks of: grid.js adoptCells). Coal, charcoal and
+  rubber resist acid (it barely bites them), metal is etched, ice melts, stone and glass are untouched, TNT is eaten
+  without going off, a balloon pops. Presets for both tests: Big blocks in lava, Big blocks in acid.
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
 

@@ -293,8 +293,9 @@ function buildEmbers() {
     return { bodies };
 }
 
-// A big block of one material with a layer of lava poured over its top (the scene the material grid's big-block fixes
-// were made against: docs/material-grid.md): how each material takes the heat, burns, melts or goes off
+// A big block of one material with a layer of lava (big...) or acid (acid...) poured over its top (the scenes the
+// material grid's big-block fixes were made against: docs/material-grid.md): how each material takes the heat, burns,
+// melts or goes off, or what acid does to it
 export const BIG_BLOCK_PRESETS = {
     bigWood: {
         toast: 'Loaded Big Wood in Lava — Turn On Gravity: it burns in from where the lava lies, its char falling away as glowing embers!',
@@ -340,19 +341,63 @@ export const BIG_BLOCK_PRESETS = {
         toast: 'Loaded Big Balloon in Lava — Turn On Gravity: it pops!',
         build: () => buildBigBlock('balloon')
     },
+    acidWood: {
+        toast: 'Loaded Big Wood in Acid — Turn On Gravity: it is eaten away where the acid lies, blackening round the bite!',
+        build: () => buildBigBlock('wood', 'acid')
+    },
+    acidPaper: {
+        toast: 'Loaded Big Paper in Acid — Turn On Gravity: it is eaten away fast, blackening round the bite!',
+        build: () => buildBigBlock('paper', 'acid')
+    },
+    acidCoal: {
+        toast: 'Loaded Big Coal in Acid — Turn On Gravity: acid barely bites coal!',
+        build: () => buildBigBlock('coal', 'acid')
+    },
+    acidCharcoal: {
+        toast: 'Loaded Big Charcoal in Acid — Turn On Gravity: acid barely bites charcoal!',
+        build: () => buildBigBlock('charcoal', 'acid')
+    },
+    acidRubber: {
+        toast: 'Loaded Big Rubber in Acid — Turn On Gravity: acid barely bites rubber!',
+        build: () => buildBigBlock('rubber', 'acid')
+    },
+    acidMetal: {
+        toast: 'Loaded Big Metal in Acid — Turn On Gravity: it fizzes with hydrogen and is etched pit by pit!',
+        build: () => buildBigBlock('metal', 'acid')
+    },
+    acidStone: {
+        toast: 'Loaded Big Stone in Acid — Turn On Gravity: acid does nothing to stone!',
+        build: () => buildBigBlock('stone', 'acid')
+    },
+    acidGlass: {
+        toast: 'Loaded Big Glass in Acid — Turn On Gravity: acid does nothing to glass!',
+        build: () => buildBigBlock('glass', 'acid')
+    },
+    acidIce: {
+        toast: 'Loaded Big Ice in Acid — Turn On Gravity: it melts into water, which thins the acid!',
+        build: () => buildBigBlock('ice', 'acid')
+    },
+    acidTNT: {
+        toast: 'Loaded Big TNT in Acid — Turn On Gravity: it is eaten away without going off!',
+        build: () => buildBigBlock('tnt', 'acid')
+    },
+    acidBalloon: {
+        toast: 'Loaded Big Balloon in Acid — Turn On Gravity: it pops!',
+        build: () => buildBigBlock('balloon', 'acid')
+    },
 };
 
 const BIG_GROUND = 271; // the top of the ground plank
 const BIG_W = 800;
 const BIG_H = 420;
-function buildBigBlock(material) {
+function buildBigBlock(material, liquid = 'lava') {
     const K = kit(P);
     const top = BIG_GROUND - BIG_H;
     return {
         bodies: [
             K.plank([[-560, 280], [560, 280]], 'stone', true, 18),
             K.block(0, BIG_GROUND - BIG_H / 2, BIG_W, BIG_H, material),
-            ...K.pool(-BIG_W / 2 + 40, top - 40, BIG_W / 2 - 140, top - 4, 'lava')
+            ...K.pool(-BIG_W / 2 + 40, top - 40, BIG_W / 2 - 140, top - 4, liquid)
         ]
     };
 }

@@ -8,7 +8,7 @@ import { MATERIALS } from '../physics/materials.js';
 import { drawBurnLook } from './burn-look.js';
 import { cellOutline } from './cell-outline.js';
 import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
-import { drawCellGlow } from './cells.js';
+import { drawCellGlow, drawEatenDark } from './cells.js';
 import { drawCharSolid, drawCharStroke } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
@@ -98,6 +98,8 @@ function cellHeat(b, meta, name) {
 }
 
 const CHAR_LOOK = new Set(['wood', 'paper', 'coal', 'charcoal', 'rubber']);
+const ACID_DARK = [22, 15, 11]; // acid blackens wood and paper where it eats them (drawEatenDark)...
+const ACID_DARK_REACH = 14; // ...fading out this many px in from the bite
 
 // A cell of a thing burning in its cells: burning, a bright glow; burnt out, charcoal, glowing red while hot
 const CHAR_RGB = [28, 25, 23];
@@ -445,7 +447,8 @@ function drawSolid(b, meta, mat, fade) {
         // (wood, paper, coal and rubber burning in their cells have their own char, cracks and glow, burn-look.js: only acid's
         // blackening here)
         if (CHAR_LOOK.has(name) && burnsInCells(b) && !lowGraphics()) {
-            if (meta.blackened > 0) {
+            // (acid blackens a thing it eats by its cells where it ate, not all over: render/cells.js)
+            if (meta.blackened > 0 && !drawEatenDark(b, ACID_DARK, 0.85, ACID_DARK_REACH)) {
                 ctx.fillStyle = `rgba(22,15,11,${(0.72 * meta.blackened).toFixed(3)})`;
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);
             }

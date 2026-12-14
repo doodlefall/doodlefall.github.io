@@ -1185,8 +1185,9 @@ export function adoptCells(piece, from, cells, dx, dy) {
         box: g.box ? [g.box[0] - dx, g.box[1] - dy, g.box[2] - dx, g.box[3] - dy] : null,
         skin: Int32Array.from(list.filter(c => surf[c])), idx: Int32Array.from(list), n: list.length, heat, mean: sum / list.length, hot,
         spare: new Float32Array(cols * rows), fuel, state, wet, burnt: g.burnt, gone: 0,
-        // (a piece of something acid ate is still one: acid.js remakes it from its cells, not by shrinking it)
-        eaten: g.eaten ? new Uint8Array(cols * rows) : null, owed: g.owed && list.length > 0 ? g.owed * list.length / g.n : 0
+        // (a piece of something acid ate is still one: acid.js remakes it from its cells, not by shrinking it. It
+        // keeps the marks of the cells eaten round it, outside its own: render/cells.js darkens wood near them)
+        eaten: g.eaten ? g.eaten.slice() : null, owed: g.owed && list.length > 0 ? g.owed * list.length / g.n : 0
     };
     piece._grid = ng;
     piece._cells = ng;
