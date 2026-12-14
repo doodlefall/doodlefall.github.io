@@ -21,7 +21,7 @@
 // chain: ten blocks of TNT in a row on the floor, 30 px apart, the first lit: when each goes off.
 // pile: three blocks of TNT in a heap of 300 blocks: ms a physics step after, and the most bodies at once.
 // bomb: the bomb tool on a wooden tower, at the bomb's settings as they are.
-import { Body, Composite, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { physicsStep } from '../loop.js';
 import { createPrimitiveShape } from '../physics/factories.js';
@@ -137,6 +137,43 @@ SCENES['shelter-rubber'] = () => {
     return { gravity: true, watch, go: () => lightFuseOf(t, 1) };
 };
 
+// joints: in no gravity, a rubber block at 60, 100 and 140 px from the charge (on golden-angle rays) held by each kind
+// of joint to a fixed stone block 50 px further out: when each lets go (jointsGone, by kind and distance)
+SCENES.joints = () => {
+    const t = charge(MID.x, MID.y);
+    const joints = {};
+    let i = 0;
+    for (const d of [60, 100, 140]) {
+        for (const kind of ['chain', 'spring', 'pin', 'rod', 'weld']) {
+            const a = (i++) * GOLDEN;
+            const ux = Math.cos(a);
+            const uy = Math.sin(a);
+            const r = TNT / 2 + d + 10;
+            const bodyA = box(MID.x + ux * r, MID.y + uy * r, 20, 20, 'rubber', false, a); // (rubber: it doesn't break)
+            const bodyB = box(MID.x + ux * (r + 50), MID.y + uy * (r + 50), 20, 20, 'stone', true, a);
+            const c = Constraint.create({
+                bodyA, bodyB, pointA: { x: 0, y: 0 }, pointB: { x: 0, y: 0 }, length: 50, stiffness: kind === 'spring' ? 0.05 : 0.9,
+                customMeta: { jointType: kind }
+            });
+            worldAdd(c);
+            joints[`${kind}-${d}`] = c;
+        }
+    }
+    return { gravity: false, watch: {}, joints, go: () => lightFuseOf(t, 1) };
+};
+
+// contact: in no gravity, things touching the charge (1 px off): a 40 px stone block, an 8 px metal plate, a 30 px log
+SCENES.contact = () => {
+    const t = charge(MID.x, MID.y);
+    const h = TNT / 2 + 1;
+    const watch = {
+        stone: box(MID.x - h - 20, MID.y, 40, 40, 'stone'),
+        metal: box(MID.x + h + 6, MID.y, 12, 60, 'metal'),
+        log: box(MID.x, MID.y - h - 15, 80, 30, 'wood')
+    };
+    return { gravity: false, watch, go: () => lightFuseOf(t, 1) };
+};
+
 SCENES.chain = () => {
     const watch = {};
     const list = [];
@@ -204,7 +241,7 @@ export function build(name) {
     setGravityState(true, true);
     applyGravityDirection(made.gravity ? 'down' : 'zero', false, true); // (gravity off would pause the world)
     const watch = Object.entries(made.watch).map(([key, b]) => ({ key, b, from: { x: b.position.x, y: b.position.y }, broke: null, top: 0 }));
-    current = { name, made, watch, steps: 0, went: false, ms: [], most: 0 };
+    current = { name, made, watch, steps: 0, went: false, ms: [], most: 0, jointsGone: {} };
     return { scene: name, watch: watch.map(w => w.key) };
 }
 
@@ -224,6 +261,10 @@ function stepOnce() {
     c.ms.push(performance.now() - t0);
     c.steps++;
     c.most = Math.max(c.most, Composite.allBodies(world).length);
+    if (c.made.joints) {
+        const live = new Set(Composite.allConstraints(world));
+        for (const [k, j] of Object.entries(c.made.joints)) if (!live.has(j) && !(k in c.jointsGone)) c.jointsGone[k] = c.steps;
+    }
     for (const w of c.watch) {
         if (w.broke !== null) continue;
         if (w.b.customMeta.consumed) {
@@ -248,6 +289,7 @@ function results() {
     out.msStep = r1(after.reduce((s, x) => s + x, 0) / Math.max(1, after.length) * 10) / 10;
     out.msWorst = r1(Math.max(0, ...after));
     if (c.made.bomb) out.bomb = c.made.bomb;
+    if (c.made.joints) out.jointsGone = c.jointsGone;
     return out;
 }
 
@@ -261,7 +303,8 @@ export function run(name, steps = name === 'pile' ? 120 : STEPS) {
 // A line a scene: who broke (key@step) and how far the rest moved
 function line(name, r) {
     const parts = Object.entries(r.watch).map(([k, w]) => (w.broke !== null ? `${k}✕${w.broke}` : `${k}→${w.moved}`));
-    return `${name}: ${parts.join(' ')}  | bodies ${r.mostBodies}, ${r.msStep} ms/step (worst ${r.msWorst})`;
+    const joints = r.jointsGone ? ` joints gone ${JSON.stringify(r.jointsGone)}` : '';
+    return `${name}: ${parts.join(' ')}${joints}  | bodies ${r.mostBodies}, ${r.msStep} ms/step (worst ${r.msWorst})`;
 }
 
 export function report(names = scenes()) {

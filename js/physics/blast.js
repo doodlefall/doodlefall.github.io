@@ -9,15 +9,21 @@
 // things as blasts always did (materials.js blastHits). TNT the front reaches close by goes off with it
 // (sympathetically, wet or not); further out it lights the fuse of dry TNT.
 // Solid things shelter what is behind them, and a charge closed in blows out of its open side (stage 2: Shelter).
+// What the wave overpowers breaks its material's way, cracks, or is blown to dust, and joints let go (stage 3:
+// Ripping apart).
 // Waves in flight are kept in Rewind's snapshots; the ring render/effects.js draws is the front.
 import { playBoom } from '../audio/audio.js';
-import { Body, Composite, REALISTIC_DENSITY, engine, world } from '../core/engine.js';
+import { Body, Composite, REALISTIC_DENSITY, engine, world, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { burstSparks } from '../toys/common.js';
+import { burstSparks, consumeBodies } from '../toys/common.js';
 import { wakeBody } from './body-utils.js';
+import { charBlow } from './burning.js';
+import { breakDebris, fractureBody } from './fracture.js';
 import { pointInConvex } from './geometry.js';
+import { burnsInCells } from './grid.js';
 import { thicknessOf } from './heat.js';
-import { blastHits, detonate, processMaterialEvents } from './materials.js';
+import { MATERIALS, blastHits, detonate, processMaterialEvents } from './materials.js';
+import { strengthOf } from './solids.js';
 
 export const BLAST_REACH = 320; // px: how far a block's wave reaches (where it would no longer move a grain of sand)...
 const STEPS = 15; // ...in this many steps (the time scales as the reach does: E^(1/3))
@@ -112,7 +118,7 @@ const STOPS_FIXED = 0.7; // ...fixed (the ground, walls)...
 const STOPS_DROP = 0.05; // ...a drop or a grain
 const MOST_STOPPED = 0.95; // (nothing stops all of it: some always gets round or through)
 const BENDS = 0.2; // the share that comes from each of the rays either side
-const FILL = 250; // px (scaled)
+const FILL = 500; // px (scaled)
 const CLOSES = new Set(['stone', 'metal', 'rubber']);
 const HEAVIER = 4;
 const CHARGE = 36 * 36 * 0.7 * REALISTIC_DENSITY; // the mass of a block of TNT
@@ -287,6 +293,122 @@ function push(w, b, nx, ny, f) {
     }
 }
 
+// ---- Ripping apart (stage 3) --------------------------------------------------------------------------------
+// A thing breaks where the pressure on it is more than it holds: HOLDS (the pressure, as a share of the fireball's,
+// that breaks a piece 12 px thick), more for a thicker piece (by its thickness over 12, to the BY_THICK), times its
+// strength now (solids.js strengthOf: hot steel, wet paper, etched metal) and less what earlier blasts cracked out of
+// it. Charred wood holds as charcoal does. By the ratio of the pressure to that:
+//   under WEARS: nothing; WEARS to 1: it cracks but stands (meta.blastWear: the next blast finds it weaker);
+//   1 and over: it breaks its material's way (fracture.js; glass, ice and anything charred as a knock breaks it:
+//   materials.js shatter), into more pieces the higher the ratio, each big piece broken again from AGAIN up; from
+//   DUST up the small pieces are blown to dust.
+// What touches the charge takes BRISANCE times the pressure. Rubber, balloons (they pop) and TNT (it goes off) don't break. A fixed thing breaks the same way and its pieces
+// come loose; the ground, the arena, a level's own pieces in a challenge, cars and the like don't (as the hammer).
+// At most BUDGET new bodies a step from all the blasts: past it, things only crack.
+const HOLDS = {
+    glass: 0.04, ice: 0.0625, charcoal: 0.077, paper: 0.11, wood: 0.21, coal: 0.31, stone: 0.3, metal: 1.2,
+    rubber: Infinity, balloon: Infinity, tnt: Infinity
+};
+const HOLDS_PLAIN = 0.5;
+const BY_THICK = 1.3;
+const WEARS = 0.5;
+const WEAR = 0.6; // of its strength lost for each unit of ratio over WEARS...
+const MOST_WEAR = 0.6; // ...up to this
+const AGAIN = 3;
+const DUST = 6;
+const CRUMB = 120; // px²: pieces this small are dust
+const BUDGET = 80;
+const BRISANCE = 2; // what touches the charge takes this many times the pressure: against a wall it breaches it
+let budget = BUDGET;
+
+function breaksHere(b) {
+    const m = b.customMeta;
+    if (m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero || m.shard) return false;
+    if (m.terrain || m.scenery || m.car || m.carLook || m.carWheel || m.note || m.hazard || m.magnet || m.fan || b.isSensor) return false;
+    return !(state.challenge && m.levelLocked);
+}
+
+// Wave w, pressure f, at the point `at`, struck along (nx, ny): does b break? It breaks now (its pieces in the world,
+// pushed if it was fixed); true if it did
+function rip(w, b, f, at, nx, ny, contact) {
+    if (!breaksHere(b)) return false;
+    const meta = b.customMeta;
+    const name = meta.material || 'plain';
+    const charred = charBlow(b, at) > 0;
+    const holds = charred ? HOLDS.charcoal : HOLDS[name] !== undefined ? HOLDS[name] : HOLDS_PLAIN;
+    if (!Number.isFinite(holds)) return false;
+    const wear = meta.blastWear || 0;
+    const need = holds * Math.pow(Math.max(4, thicknessOf(b)) / 12, BY_THICK) * strengthOf(b) * (1 - wear);
+    const ratio = (contact ? f * BRISANCE : f) / need;
+    if (ratio < WEARS) return false;
+    if (ratio < 1 || budget <= 0) {
+        meta.blastWear = Math.min(MOST_WEAR, wear + WEAR * (Math.min(1, ratio) - WEARS));
+        meta.crackFlash = 1;
+        return false;
+    }
+    const mat = MATERIALS[name];
+    if (charred || burnsInCells(b) || (mat && mat.brittle)) {
+        state.pendingShatter.set(b, at); // (its own way: shards, chunks and cinders)
+        budget -= 6;
+        return true;
+    }
+    const pull = { x: nx, y: ny };
+    const fixed = b.isStatic;
+    let pieces = fractureBody(b, at, pull, { count: Math.round(Math.max(2, Math.min(12, 2 * Math.pow(ratio, 0.75)))) });
+    if (pieces.length === 0) {
+        meta.blastWear = MOST_WEAR;
+        return false;
+    }
+    if (ratio >= AGAIN) {
+        pieces = pieces.flatMap(p => {
+            if (p.area < CRUMB * 2) return [p];
+            const again = fractureBody(p, at, pull, { quiet: true });
+            return again.length > 0 ? again : [p];
+        });
+    }
+    if (ratio >= DUST) {
+        const dust = pieces.filter(p => p.area < CRUMB);
+        if (dust.length > 0) {
+            dust.forEach(p => breakDebris(name, p.position, meta.color || '#a8a29e', null, 0.4));
+            consumeBodies(dust, false);
+            pieces = pieces.filter(p => p.area >= CRUMB);
+        }
+    }
+    budget -= pieces.length;
+    for (const p of pieces) {
+        w.hit.add(p);
+        if (fixed) push(w, p, nx, ny, f); // (a loose thing was pushed before it broke, and its pieces kept that)
+    }
+    return true;
+}
+
+// Joints whose ends the wave flung apart let go: by how fast it threw one end from the other, along the joint and
+// across it, against what the joint holds (px a step)
+const JOINT_HOLDS = { chain: 3, spring: 3, pin: 4.5, rod: 5.5, weld: 8 };
+function snapJoints(struck) {
+    if (struck.size === 0) return;
+    const gone = [];
+    for (const c of Composite.allConstraints(world)) {
+        const a = c.bodyA;
+        const b = c.bodyB;
+        if (!(a && struck.has(a)) && !(b && struck.has(b))) continue;
+        const holds = JOINT_HOLDS[c.customMeta && c.customMeta.jointType];
+        if (!holds) continue;
+        const ax = a && !a.isStatic ? a.velocity.x : 0;
+        const ay = a && !a.isStatic ? a.velocity.y : 0;
+        const bx = b && !b.isStatic ? b.velocity.x : 0;
+        const by = b && !b.isStatic ? b.velocity.y : 0;
+        const weakest = Math.min(a ? strengthOf(a) : 1, b ? strengthOf(b) : 1);
+        if (Math.hypot(ax - bx, ay - by) > holds * weakest) gone.push(c);
+    }
+    if (gone.length === 0) return;
+    for (const c of gone) {
+        const p = c.bodyA ? c.bodyA.position : c.pointA;
+        if (p) burstSparks(p.x, p.y, 6, ['#fde047', '#ffffff'], 3);
+    }
+    worldRemove(gone);
+}
+
 // ---- Each step --------------------------------------------------------------------------------------------
 export const blastTimes = { waves: 0, rays: 0, breaks: 0 }; // ms in all, for js/dev/blastlab.js
 // Moves every wave's front on and hits what it reaches this step, nearest first (before the physics step: loop.js)
@@ -294,6 +416,8 @@ export function stepBlasts() {
     if (waves.length === 0) return;
     const t0 = performance.now();
     let inRays = 0;
+    budget = BUDGET;
+    const struck = new Set();
     const all = Composite.allBodies(world);
     const going = waves;
     const boom = [];
@@ -348,10 +472,13 @@ export function stepBlasts() {
                 block(w, stopsOf(b));
                 continue;
             }
+            const at = { x: h.x, y: h.y };
             if (!b.isStatic) push(w, b, nx, ny, f);
-            blastHits(b, Math.min(1, f), w.heat, { x: h.x, y: h.y }, f > LIGHTS_FUSE);
+            blastHits(b, Math.min(1, f), w.heat, at, f > LIGHTS_FUSE);
             const stops = stopsOf(b);
-            block(w, state.pendingShatter.has(b) || state.pendingPop.has(b) ? stops / 2 : stops);
+            const broke = !b.customMeta.consumed && rip(w, b, f, at, nx, ny, contact);
+            block(w, broke || state.pendingShatter.has(b) || state.pendingPop.has(b) ? stops / 2 : stops);
+            if (!b.isStatic) struck.add(b);
         }
         if (w.t < w.steps) waves.push(w);
     }
@@ -361,6 +488,7 @@ export function stepBlasts() {
     blastTimes.breaks += performance.now() - t1;
     blastTimes.waves += t1 - t0;
     blastTimes.rays += inRays;
+    snapJoints(struck);
     boom.forEach(detonate);
 }
 

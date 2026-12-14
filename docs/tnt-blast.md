@@ -1,6 +1,6 @@
 # TNT: a blast wave that rips things apart
 
-Status: stages 0 to 2 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
+Status: stages 0 to 3 done (2026-12-14). Numbers marked *target* are what tuning aims for, measured in
 `js/dev/blastlab.js` (stage 0); Progress, at the end, has what each stage measured.
 
 ## Where it stands
@@ -279,4 +279,49 @@ panes and nothing is learnt):
   12 to 22 ms of the whole 120 steps (`blastTimes`): it is the physics of a pile hit harder by the floor's
   channelling. Stage 3's budget and stage 6's tuning are for that.
 - `holelab.check()`: still only `preset:demolition` and `play:98`.
+- `firelab.check()`: still only its four blast scenes.
+
+### Stage 3: ripping apart (2026-12-14)
+
+`blast.js rip`: the strengths are a table in `blast.js` (`HOLDS`, the pressure as a share of the fireball's that
+breaks a 12 px piece; more for a thicker one by (thickness / 12)^1.3), beside the shelter's `STOPS`, rather than in
+`MATERIALS`. Glass, ice and anything charred or burning in its cells break through `materials.js shatter` (shards,
+chunks, cinders); the rest through `fracture.js fractureBody`, with more pieces the higher the ratio, big pieces
+broken again from 3 times over and crumbs blown to dust from 6. `blastHits` no longer breaks anything itself. Things
+touching the charge take twice the pressure (brisance). Joints whose ends the wave throws apart faster than they hold
+(px a step: chain and spring 3, pin 4.5, rod 5.5, weld 8; less on a weak end) let go with a spark. At most 80 new
+bodies a step from blasts; past that, things only crack. A crack (`meta.blastWear`, up to 0.6 of the strength) only
+flashes for now: drawing the cracks is left for stage 5.
+
+Two changes found by measuring: stone's strength went from 0.22 to 0.3 (a 40 px block broke 40 px off, and a fixed
+stone wall 60 px off broke with the floor's channelling), and shadows fill in over 500 px (scaled), not 250 (behind a
+wall, glass, the most fragile thing, still broke where the shadow had half filled in).
+
+Measured for one block in the open (`dev/lab/blast-stage3.json`), how far out each breaks, from the charge's edge,
+against the targets:
+
+| Material | Breaks out to | Target |
+|---|---|---|
+| Glass | 250 px | 250 |
+| Ice | 200 | 200 |
+| Charcoal | 160 | 180 |
+| Paper (12 px thick; thinner sheets further) | 120 | 150 |
+| Wood plank | 80 (not 120) | 110 |
+| Wood log, 30 px | 40 (not 80) | 60 |
+| Coal | 80 | 90 |
+| Stone, 12 px slab | 80 | |
+| Stone, 40 px block | touching only (holds at 40) | touching |
+| Metal, 12 px | touching only | touching, under 10 px |
+| Metal, 24 px; rubber | never | never |
+| No material | 40 (not 80) | 70 |
+
+- Touching the charge (`contact`): a 40 px stone block, an 8 px metal plate and a 30 px log all break.
+- Behind a fixed stone wall 60 px off (on the floor, so channelled): panes 200 and 280 px out stand while their twins
+  in the open break; the one 120 px out still breaks.
+- Joints (`joints`: a rubber block held to a fixed one): at 60 px all let go, at 100 px chains and springs, at 140 px
+  none.
+- The bomb tool on the wooden tower breaks its bottom posts and floor.
+- `holelab.check()`: still only `preset:demolition` and `play:98`.
+- Rewind: a joint the wave snapped between two bodies that both stay in the world doesn't come back on Rewind (it
+  comes back only with a body that was taken away). Left as it is, as with the laser's cuts.
 - `firelab.check()`: still only its four blast scenes.

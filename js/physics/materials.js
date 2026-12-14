@@ -1169,7 +1169,7 @@ export function blastHits(b, falloff, heat, pt, lightsFuse = true) {
         return;
     }
     if (mat.fuse && lightsFuse && !((b.customMeta.wet || 0) > WET_BLOCKS)) lightFuse(b, CHAIN_FUSE);
-    if (falloff > 0.15 && (breakable(b.customMeta, mat) || charBlow(b, pt) > 0)) state.pendingShatter.set(b, pt);
+    // (what breaks is physics/blast.js's: by the pressure against its material's strength)
     if (mat.pops) state.pendingPop.add(b);
     if (heat > 0 && (mat.ignite || mat.melts)) addHeat(b, heat * falloff);
 }
