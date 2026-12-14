@@ -226,6 +226,8 @@ export const MATERIAL_TOOLS = ['freehand', 'shape', 'spray', 'wall'];
 
 const BALLOON_COLORS = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#c084fc', '#fb923c'];
 const TICK = 2; // the materials step runs every second physics step (DT seconds); the rates given per tick are per that
+const FACE_CHAR_SECONDS = 40; // (how long a burning thing's face takes to char black: only drawn)
+const FACE_CHAR_TICK = TICK / (60 * FACE_CHAR_SECONDS);
 const LINK_GAP = 6; // fixed bodies this close pass heat as if they touched (drawn ends rarely meet exactly)
 const CHAIN_FUSE = 9; // a blast sets off TNT nearby after this many steps (rows go off one by one)
 const PANE = 12; // px: brittle is the energy that breaks a piece this thick
@@ -2049,6 +2051,8 @@ export function stepMaterials() {
                 return;
             }
             const going = burnFire(b, meta, mat);
+            // (how far its face has charred, which only the drawing reads: render/burn-look.js; its pieces keep it)
+            meta.faceChar = Math.min(1, (meta.faceChar || 0) + FACE_CHAR_TICK);
             if (meta.burnLeft <= 0) {
                 // (one burning in its cells is done when they have all burnt away, and leaves what they left)
                 if (b._grid && reshapeFromCells(b, meta, mat, takeAway)) return;
@@ -2384,7 +2388,7 @@ export function resetMaterialState(bodies) {
 
 // Keys that only matter while the game runs: not saved
 export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'charDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
+    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'charDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'faceChar', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
 // (molten glass and glass melting: glassworks.js)
 RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
 // (fuels.js: drops of fuel, and rubber softening and dripping tar)

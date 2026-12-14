@@ -35,7 +35,9 @@ const CRACK = [6, 4, 4]; // the colour of the cracks
 //   faceGlow: how strongly its blocks' faces glow while it burns; front: it glows only where it has just caught, dimming
 //   to black as its fuel goes, so its fire is a bright line ahead of black char (paper)
 const LOOKS = {
-    wood: { block: 11, grain: 1.7, crack: 2.2, fine: 0.8, fineShow: 0.45, face: [24, 21, 20], scorch: [92, 46, 14], scorchMost: 0.8, faceGlow: 0.16 },
+    // (it chars ahead of its fire as the heat soaks in, charIn [from, to, most], and its whole face chars the longer it
+    // burns, faceChar: the most black, as the flames on its face would in the round, so it reads as one burning log)
+    wood: { block: 11, grain: 1.7, crack: 2.2, fine: 0.8, fineShow: 0.45, face: [24, 21, 20], scorch: [92, 46, 14], scorchMost: 0.8, faceGlow: 0.16, charIn: [0.35, 0.9, 0.78], faceChar: 0.82 },
     // (thin flakes along its sheets, grey-black: burnt paper keeps a sheen; it scorches tan to brown)
     paper: { layers: { along: 240, across: 60, sheets: 20, width: 0.7, show: 0.85, block: 30, crack: 1, crackShow: 0.7 }, face: [32, 31, 32], scorch: [104, 60, 24], scorchMost: 0.85, faceGlow: 0.25, front: true },
     // (angular lumps, black, greying under ash as they burn down, glowing red-orange in their cracks)
@@ -245,6 +247,11 @@ export function drawBurnLook(b, name, time) {
     const { cols, rows, mask, heat, state, fuel } = g;
     const look = lookOf(name);
     const scorch = look.scorch;
+    // (how far its face has charred: browning first, then black, its cracks glowing faintly while it burns)
+    const fc = look.faceChar ? Math.min(1, b.customMeta.faceChar || 0) : 0;
+    const faceBrown = fc > 0 ? Math.min(1, fc * 3) * (look.scorchMost || 0) : 0;
+    const faceBlack = fc > 0.12 ? look.faceChar * Math.min(1, (fc - 0.12) / 0.88) ** 0.8 : 0;
+    const faceGlowing = fc > 0.3 && b.customMeta.burning ? Math.min(1, (fc - 0.3) / 0.5) : 0;
     const n = cols * rows;
     // (only the cells its outline takes up, and one round them)
     const [i0, j0, i1, j1] = sp;
@@ -303,14 +310,37 @@ export function drawBurnLook(b, name, time) {
                     face[o + 3] = 255 * 0.12 * warm * pulse;
                     any[2] = any[3] = true;
                 }
-            } else if (h > 0.2) {
+            } else if (h > 0.2 || fc > 0) {
                 // Unlit and hot: wood and paper brown (not what greys under ash: coal)
                 if (scorch && !look.ash) {
-                    brown[o] = scorch[0];
-                    brown[o + 1] = scorch[1];
-                    brown[o + 2] = scorch[2];
-                    brown[o + 3] = 255 * Math.min(look.scorchMost, ((h - 0.2) / 0.45) * look.scorchMost);
-                    any[0] = true;
+                    const a = Math.max(faceBrown, h > 0.2 ? Math.min(look.scorchMost, ((h - 0.2) / 0.45) * look.scorchMost) : 0);
+                    if (a > 0) {
+                        brown[o] = scorch[0];
+                        brown[o + 1] = scorch[1];
+                        brown[o + 2] = scorch[2];
+                        brown[o + 3] = 255 * a;
+                        any[0] = true;
+                    }
+                }
+                // Charring before it catches (blackening into blocks as it nears its lighting point, its cracks just
+                // glowing), and its face charred as long as it has burnt
+                let black = faceBlack;
+                let warm = faceGlowing * 0.45;
+                if (look.charIn && h > look.charIn[0]) {
+                    const [from, to, most] = look.charIn;
+                    const s = Math.min(1, (h - from) / (to - from));
+                    black = Math.max(black, most * s * s);
+                    warm = Math.max(warm, Math.min(1, (h - 0.6) / 0.3));
+                }
+                if (black > 0) {
+                    char[o + 3] = 255 * black;
+                    any[1] = true;
+                }
+                if (warm > 0) {
+                    const pulse = 0.55 + 0.45 * Math.sin(time * 1.1 + ph);
+                    glowRGB(0.4 + 0.3 * warm, crack, o);
+                    crack[o + 3] = 255 * 0.4 * warm * pulse;
+                    any[3] = true;
                 }
             }
         }

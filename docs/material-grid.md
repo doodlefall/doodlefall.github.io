@@ -190,6 +190,13 @@ that cell burns, melts or is eaten away, the joint lets go.
   without going off, a balloon pops. Presets for both tests: Big blocks in lava, Big blocks in acid.
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
+- **Small burnt pieces and a burning block's face** (2026-12-14): a piece cut from a body's cells too small for cells
+  of its own was drawn as the rectangles its parts are; its outline is now traced round the cells they cover
+  (cell-outline.js layoutOf, from meta.cellSize and cellsArea). A big burning wood block read as two layers, a
+  bright frame of burning cells round fresh wood, as the heat gets only a few cells in. Its wood now chars a little
+  ahead of the fire (LOOKS.wood charIn), and its whole face browns, then blackens into blocks with faintly glowing
+  cracks, the longer it burns (meta.faceChar, 40 s to black, kept by its pieces; only drawn), as its face would in
+  the round.
 
 ## Saving, Rewind, Retry
 
