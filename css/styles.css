@@ -271,6 +271,14 @@ body:not([data-mode="menu"]) .game-ui {
     padding-bottom: 0;
     gap: 0.5rem;
 }
+/* The tool bar, upright down the left side, stops above the screen's bottom edge. A phone's or foldable's
+   browser counts its address bar and toolbar into vh, so dvh (the height really shown) where it is known */
+@media (min-width: 640px) {
+    #leftToolbar {
+        max-height: calc(100vh - 6rem);
+        max-height: calc(100dvh - 6rem);
+    }
+}
 /* Landscape phones: everything hugs the edges so the world in the middle stays clear */
 @media (max-height: 520px) {
     .gravity-orb {
@@ -288,11 +296,13 @@ body:not([data-mode="menu"]) .game-ui {
     #leftToolbar {
         top: 4rem !important;
         max-height: calc(100vh - 4.5rem) !important;
+        max-height: calc(100dvh - 4.5rem) !important;
         padding: 0.375rem;
     }
     /* the editor bar sits in the bottom-left corner */
     body[data-mode="editor"] #leftToolbar {
         max-height: calc(100vh - 9.25rem) !important;
+        max-height: calc(100dvh - 9.25rem) !important;
     }
     #leftToolbar .tool-btn, #kaleidoscopeBtn, #leftToolbarMoreBtn {
         width: 2.25rem;
