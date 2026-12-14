@@ -2,9 +2,12 @@
 // carried, as one undo step. Each piece moves as that part of the body was moving; the joints that held the body
 // hold the piece their end is on (or go, if that spot is gone); its rockets go on the piece under them. The body
 // is taken out as consumed, so Rewind brings it back and takes the pieces away (derived, wasConsumed); a fixed
-// one is noted for Rewind as a hole's bite is (toys/holes/ground.js).
+// one is noted for Rewind as a hole's bite is (toys/holes/ground.js). A piece of something burning or hot takes over
+// its cells where it lies (physics/grid.js inheritCells): a piece with fire in it burns on, char stays char.
 import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { inheritCells } from '../physics/grid.js';
+import { kindle } from '../physics/materials.js';
 import { consumeBodies } from '../toys/common.js';
 import { noteFixedSwap } from '../toys/holes/ground.js';
 import { carryMotion, reattach } from '../toys/wells.js';
@@ -99,12 +102,36 @@ function moveRockets(b, pieces, rec) {
 }
 
 // Put pieces in b's place (they are not in the world yet), into rec
+// Each piece takes over b's cells where it lies, and burns on if fire was in them (or, b burning as a whole, if b
+// was). The piece's meta came from b's, burning and all: without this it would say it burns while no fire ran it.
+function carryFire(b, pieces) {
+    const meta = b.customMeta;
+    for (const p of pieces) {
+        const pm = p.customMeta;
+        const got = inheritCells(p, b);
+        pm.burning = false;
+        pm.fireStrength = 0;
+        pm.fireSize = 0;
+        if (!meta.burning || (got && !got.lit)) continue;
+        const heat = pm.heat;
+        const hottest = pm.hottest;
+        const total = meta.burnTotal || 0;
+        kindle(p, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnTotal: total, burnLeft: got ? Math.max(1e-3, got.fuel * total) : meta.burnLeft });
+        if (got) {
+            // (kindle sets its heat as a whole: the cells it took over hold it instead)
+            pm.heat = heat;
+            pm.hottest = hottest;
+        }
+    }
+}
+
 export function swapBody(b, pieces, rec) {
     const meta = b.customMeta;
     pieces.forEach(p => {
         if (!b.isStatic) carryMotion(b, p);
         p.customMeta = { ...p.customMeta, color: meta.color, wasConsumed: true, derived: true };
     });
+    carryFire(b, pieces);
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = joints.map(c => reattach(c, [b], pieces)).filter(Boolean);
     joints.forEach(c => retire(rec.madeJoints, rec.lostJoints, c));

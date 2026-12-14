@@ -1205,6 +1205,44 @@ export function fuelOf(b, cells) {
     return f / cells.length;
 }
 
+// piece, cut out of `from` along any line (the laser, drill and hammer: tools/swap.js), takes over what from's cells
+// held where it lies: each of its own cells (laid out afresh) gets the heat, fuel, state and wetness of from's cell at
+// the same place, so a fire burns on where it was and char stays char. Returns { lit (a cell of it burns or
+// smoulders), fuel (the share left in its cells) }, or null if either holds no cells (it is then as from was, whole).
+export function inheritCells(piece, from) {
+    const g = gridOf(from);
+    if (!g || !gridable(piece)) return null;
+    syncGrid(from);
+    const ng = build(piece, 0);
+    if (!ng) return null;
+    ng.wet = g.wet ? new Float32Array(ng.cols * ng.rows) : null;
+    ng.burnt = g.burnt;
+    const ca = Math.cos(piece.angle), sa = Math.sin(piece.angle);
+    let sum = 0, hot = 0, fuel = 0, lit = false;
+    for (let q = 0; q < ng.n; q++) {
+        const c = ng.idx[q];
+        const lx = ng.x0 + ((c % ng.cols) + 0.5) * ng.cell;
+        const ly = ng.y0 + (Math.floor(c / ng.cols) + 0.5) * ng.cell;
+        const fc = cellAt(g, toLocal(from, piece.position.x + lx * ca - ly * sa, piece.position.y + lx * sa + ly * ca));
+        const h = g.heat[fc];
+        ng.heat[c] = h;
+        ng.fuel[c] = g.fuel[fc];
+        ng.state[c] = g.state[fc];
+        if (ng.wet) ng.wet[c] = g.wet[fc];
+        if (g.state[fc] === BURNING || (g.state[fc] === SPENT && from.customMeta.burning)) lit = true; // (smouldering counts)
+        sum += h;
+        if (h > hot) hot = h;
+        fuel += Math.max(0, g.fuel[fc]);
+    }
+    ng.mean = sum / ng.n;
+    ng.hot = hot;
+    piece._grid = ng;
+    active.add(piece);
+    piece.customMeta.heat = ng.mean;
+    piece.customMeta.hottest = hot;
+    return { lit, fuel: fuel / ng.n };
+}
+
 // ---- Strength (stage 3) -------------------------------------------------------------------------------------------
 // What a cell holds, as a share of fresh: char holds next to nothing, a burning cell as much as its fuel left (char
 // forms as it burns), a cell burnt away nothing. Breaks run along the weakest cells, and a joint holds by its cell.
