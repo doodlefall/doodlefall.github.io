@@ -158,6 +158,17 @@ that cell burns, melts or is eaten away, the joint lets go.
   take 0.7-0.9 ms. Its look (burn-look.js LOOKS.paper): it scorches brown ahead of its fire, chars grey-black in
   sheets (wavy lines along its long side, broken here and there, with a few cracks across, `layerTile`), and glows
   only where it has just caught, dimming to black as its fuel goes, so its fire is a bright front ahead of black char.
+- **Coal and rubber, the same way** (2026-12-14): a big lump of coal (firelab `bigcoal`) was drawn with long straight
+  fissures across all of it (char.js) and a flat pale glow round its edge, and in 2 minutes hardly a cell burnt away;
+  a big slab of rubber (`bigrubber`) had red squiggles all over it and a smooth orange blur for a burning edge. Now
+  neither gets the whole-body char drawing while it burns in its cells (materials.js: wood, paper, coal and rubber;
+  charcoal keeps its fissures). Coal (burn-look.js LOOKS.coal) checks into angular lumps, black, greying under ash as
+  each cell burns down (drawn over the char, under the glow), glowing orange-red in its cracks (`hot` caps the glow's
+  colour); rubber (LOOKS.rubber) darkens as it softens, then burns black and blistered with dim molten orange lines
+  between the bubbles (`crackShow`). Coal's cells burn about three times as fast as its whole-body burnTime says
+  (cell-rules.js GLOWS, eat 0.6, was 2), and what burns off falls as small lumps of burning coal (burning.js
+  embersFromCells, half the size of wood's char flakes, rounder, turned any way) as well as ash; a heap of coal in
+  cells glows for less long than it did.
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
 

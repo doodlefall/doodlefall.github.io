@@ -3,8 +3,10 @@
 // its grain), lit from inside by embers that glow all over and brightest in the cracks, flickering out of step; burnt
 // out, the blocks go dull black and only the cracks glow, dimming and pulsing as the char cools; a cold burnt part
 // stays black. A block of paper scorches tan and brown ahead of its fire and chars to a grey-black film in thin flakes
-// along its sheets, its burning front glowing bright orange. Coal and charcoal don't brown or check (they have their
-// own fissures, render/char.js): they glow in patches under a pale film of ash.
+// along its sheets, its burning front glowing bright orange. Coal checks into angular lumps that grey under ash as they
+// burn down, glowing orange-red in their cracks. Rubber darkens as it softens, then burns black and blistered, molten
+// orange between its bubbles. Charcoal doesn't check (it has its own fissures, render/char.js): it glows in patches
+// under a pale film of ash.
 // Drawn in the body's own frame, clipped to it (render/materials.js cellHeat). Each frame only one value a cell is
 // worked out (how brown, how charred, how bright its faces and its cracks glow, and their colour), into pictures one
 // pixel a cell, which the graphics card stretches smoothly over the body and cuts by the crack pattern: a picture of
@@ -27,15 +29,22 @@ const CRACK = [6, 4, 4]; // the colour of the cracks
 //   crack: px how wide a crack shows, with its glow; fine: hairline cracks inside the blocks (blocks half the size), px
 //   wide, and fineShow: how strong
 //   face: its blocks' colour; scorch: how it browns as it heats (none: it doesn't), and scorchMost: how far
+//   hot: the most its glow goes to on glowRGB's scale (coal: orange-red, never yellow); crackShow: how strongly its
+//   cracks glow while it burns (1 if not given)
+//   ash: the colour of the ash it greys under as it burns down (up to ashShow), its cracks glowing through (coal)
 //   faceGlow: how strongly its blocks' faces glow while it burns; front: it glows only where it has just caught, dimming
 //   to black as its fuel goes, so its fire is a bright line ahead of black char (paper)
 const LOOKS = {
     wood: { block: 11, grain: 1.7, crack: 2.2, fine: 0.8, fineShow: 0.45, face: [24, 21, 20], scorch: [92, 46, 14], scorchMost: 0.8, faceGlow: 0.16 },
     // (thin flakes along its sheets, grey-black: burnt paper keeps a sheen; it scorches tan to brown)
     paper: { layers: { along: 240, across: 60, sheets: 20, width: 0.7, show: 0.85, block: 30, crack: 1, crackShow: 0.7 }, face: [32, 31, 32], scorch: [104, 60, 24], scorchMost: 0.85, faceGlow: 0.25, front: true },
-    coal: { face: [62, 58, 56], faceGlow: 0.5 } // (a film of ash: no blocks)
+    // (angular lumps, black, greying under ash as they burn down, glowing red-orange in their cracks)
+    coal: { block: 9, grain: 1, crack: 1.6, fine: 0.7, fineShow: 0.4, face: [26, 25, 26], faceGlow: 0.3, hot: 0.68, ash: [118, 112, 106], ashShow: 0.7 },
+    // (it darkens as it softens, then burns black and blistered, molten orange between its bubbles)
+    rubber: { block: 8, grain: 1, crack: 1.4, fine: 0.8, fineShow: 0.3, face: [22, 13, 16], scorch: [70, 14, 34], scorchMost: 0.7, faceGlow: 0.1, hot: 0.62, crackShow: 0.6 },
+    charcoal: { face: [62, 58, 56], faceGlow: 0.5 } // (a film of ash: no blocks)
 };
-const lookOf = name => LOOKS[name] || LOOKS.coal;
+const lookOf = name => LOOKS[name] || LOOKS.charcoal;
 
 function hash(n) {
     let s = (n * 2654435761) >>> 0;
@@ -119,7 +128,7 @@ function tileOf(name, along, px) {
     const look = lookOf(name);
     const L = look.layers;
     const blocks = !!look.block;
-    const key = `${blocks || L ? name : 'coal'}|${along}|${px}`;
+    const key = `${blocks || L ? name : 'charcoal'}|${along}|${px}`;
     let t = tiles.get(key);
     if (t) return t;
     const wx = L ? (along ? L.along : L.across) : blocks ? (along ? look.block * look.grain : look.block) * (along ? TILE[0] : TILE[1]) : px; // (px)
@@ -203,6 +212,14 @@ function spanOf(g) {
     return sp;
 }
 
+// A film of ash on a cell (into the brown picture), `share` of the way to the look's ashShow
+function ashOn(d, o, look, share) {
+    d[o] = look.ash[0];
+    d[o + 1] = look.ash[1];
+    d[o + 2] = look.ash[2];
+    d[o + 3] = 255 * look.ashShow * share;
+}
+
 // Red, then orange, then yellow-white as heat rises from 0.3 to 1.2 (as render/materials.js heatRGB)
 function glowRGB(heat, d, o) {
     const t = Math.max(0, Math.min(1, (heat - 0.3) / 0.9));
@@ -258,15 +275,24 @@ export function drawBurnLook(b, name, time) {
                 const spent = Math.max(0, Math.min(1, 1 - fuel[s]));
                 const fresh = look.front ? Math.max(0, 1 - spent * 1.6) ** 1.5 : 1;
                 char[o + 3] = 255 * (look.front ? 0.88 + 0.12 * Math.min(1, spent * 2) : 0.8 + 0.18 * spent);
-                glowRGB(Math.max(h, 0.8) * (look.front ? 0.6 + 0.5 * fresh : 0.75), face, o);
+                const most = look.hot || 9;
+                glowRGB(Math.min(most, Math.max(h, 0.8) * (look.front ? 0.6 + 0.5 * fresh : 0.75)), face, o);
                 face[o + 3] = 255 * look.faceGlow * flick * fresh;
-                glowRGB(0.45 + 0.28 * Math.min(1.2, h) + 0.12 * flick, crack, o); // (orange, yellower where it burns hottest)
-                crack[o + 3] = 255 * flick * (look.front ? 0.25 + 0.75 * fresh : 1);
+                glowRGB(Math.min(most, 0.45 + 0.28 * Math.min(1.2, h) + 0.12 * flick), crack, o); // (orange, yellower where it burns hottest)
+                crack[o + 3] = 255 * flick * (look.front ? 0.25 + 0.75 * fresh : 1) * (look.crackShow || 1);
+                if (look.ash) {
+                    ashOn(brown, o, look, spent * 0.6);
+                    any[0] = true;
+                }
                 any[1] = any[2] = any[3] = true;
             } else if (st === SPENT || st === GONE) {
                 // Burnt out: black, its cracks glowing red while it is hot, pulsing slowly as embers do
                 char[o + 3] = 250;
                 any[1] = true;
+                if (look.ash) {
+                    ashOn(brown, o, look, 1);
+                    any[0] = true;
+                }
                 const warm = Math.max(0, Math.min(1, (h - 0.3) / 0.6));
                 if (warm > 0) {
                     const pulse = 0.55 + 0.45 * Math.sin(time * 1.1 + ph);
@@ -277,8 +303,8 @@ export function drawBurnLook(b, name, time) {
                     any[2] = any[3] = true;
                 }
             } else if (h > 0.2) {
-                // Unlit and hot: wood and paper brown
-                if (scorch) {
+                // Unlit and hot: wood and paper brown (not what greys under ash: coal)
+                if (scorch && !look.ash) {
                     brown[o] = scorch[0];
                     brown[o + 1] = scorch[1];
                     brown[o + 2] = scorch[2];
@@ -298,8 +324,8 @@ export function drawBurnLook(b, name, time) {
     const op = ctx.globalCompositeOperation;
     ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < 4; i++) if (any[i]) pics[i].getContext('2d').putImageData(imgs[i], 0, 0);
-    // Wood browning: as it is
-    if (any[0]) ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
+    // Wood browning: as it is, under the char (coal's ash: over it, under its glow)
+    if (any[0] && !look.ash) ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
     // The char, the glow of its faces and the glow of its cracks: each its cells' values stretched smoothly to texels,
     // cut by the tiles of the blocks, which start at the corner of its cells (a piece remade from them keeps their cracks)
     const shift = new DOMMatrix([1, 0, 0, 1, -((i0 * g.cell) % k.wx) / px, -((j0 * g.cell) % k.wy) / px]);
@@ -317,6 +343,10 @@ export function drawBurnLook(b, name, time) {
         ctx.drawImage(wp, 0, 0, ow, oh, x, y, ow * px, oh * px);
     };
     if (any[1]) layer(1, k.charPat, 'source-in', false);
+    if (any[0] && look.ash) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
+    }
     if (any[2]) layer(2, k.facePat, 'destination-in', true);
     if (any[3]) layer(3, k.crackPat, 'destination-in', true);
     ctx.globalCompositeOperation = op;

@@ -42,10 +42,17 @@ const FLAKES = {
     spent: { seconds: 0.6, heat: 0.5, holds: 0.02 }
 };
 
+// Coal: as what chars, but each cell burns about three times as fast as its whole-body burnTime says (as wood was
+// sped up, so a big lump visibly burns down: 2026-12-14)
+const GLOWS = {
+    ...CHARS,
+    burning: { eat: 0.6, lick: CHARS.burning.lick }
+};
+
 export const CELL_RULES = {
     paper: FLAKES,
     wood: CHARS,
-    coal: CHARS,
+    coal: GLOWS,
     charcoal: CHARS,
     rubber: MELTS
 };

@@ -1308,11 +1308,16 @@ export function reshapeFromCells(b, meta, mat, consume) {
 // lying flat just outside where the char was, somewhere on a bit of it, the biggest bits first. The rest it owes goes on with what is left of it, or, when nothing is, as one last
 // smaller ember. Embers are the same size at any cell size. Returns the area they take (the rest is ash).
 const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+// Coal crumbles the same way, into small lumps of burning coal (COAL_CRUMB of EMBER_SIZE, rounder and turned any way).
+const COAL_CRUMB = 0.5;
 function embersFromCells(b, meta, mat, cells, cell2, last) {
-    if (mat.leaves !== 'charcoal' || cells.length === 0 || b.isStatic) return 0;
+    const coal = meta.material === 'coal';
+    if ((mat.leaves !== 'charcoal' && !coal) || cells.length === 0 || b.isStatic) return 0;
+    const into = coal ? 'coal' : 'charcoal';
+    const unit = coal ? EMBER_SIZE * COAL_CRUMB : EMBER_SIZE;
     const yieldShare = (mat.shrinksTo || 1) * EMBER_SHARE;
     meta.charDue = (meta.charDue || 0) + cells.length * cell2 * yieldShare;
-    const chunks = cellChunks(b, cells, Math.max(1, Math.round(EMBER_SIZE / yieldShare / cell2)))
+    const chunks = cellChunks(b, cells, Math.max(1, Math.round(unit / yieldShare / cell2)))
         .sort((p, q) => q.cells.length - p.cells.length);
     const g = b._grid;
     const leaving = new Uint8Array(g.cols * g.rows);
@@ -1323,7 +1328,7 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
     let made = 0;
     for (let i = 0; chunks.length > 0; i++) {
         // (sizes vary, half to one and a half times EMBER_SIZE, so they don't fall as a row of like cubes)
-        const want = EMBER_SIZE * (0.5 + rand());
+        const want = unit * (0.5 + rand());
         const size = meta.charDue >= want ? want : last && meta.charDue >= EMBER_MIN ? meta.charDue : 0;
         if (size === 0 || roomForRemains() <= 0) break;
         // (somewhere on a bit of char, moved out of what is left of b: towards the air round those cells, which is
@@ -1360,14 +1365,14 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
         }
         // A flake of char: flat along the side it came off, its corners uneven (six round an oval, as long as 1.5 to
         // 2.3 times its thickness), turned a little
-        const aspect = 1.5 + 0.8 * rand();
+        const aspect = coal ? 1 + 0.35 * rand() : 1.5 + 0.8 * rand();
         const ab = size / 2.598; // (a hexagon round an oval of half-axes a, b takes 2.598 ab)
         const a = Math.sqrt(ab * aspect);
         const thick = Math.sqrt(ab / aspect);
         const out = Math.max(0, thick - g.cell / 2) + 0.5 + (i >= chunks.length ? 2 * thick : 0);
         lx += nx * out;
         ly += ny * out;
-        const turn = Math.atan2(nx, -ny) + (rand() - 0.5) * 0.5; // (along the side: across the way out)
+        const turn = coal ? rand() * Math.PI : Math.atan2(nx, -ny) + (rand() - 0.5) * 0.5; // (along the side: across the way out)
         const ct = Math.cos(b.angle + turn);
         const st = Math.sin(b.angle + turn);
         const cx = b.position.x + lx * ca - ly * sa;
@@ -1381,8 +1386,8 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
             poly.push({ x: cx + x * ct - y * st, y: cy + x * st + y * ct });
         }
         const ember = bodyFromPolys([poly], b);
-        ember.customMeta = { color: MATERIALS.charcoal.color, derived: true, wasConsumed: true, remains: 'charcoal' };
-        applyMaterial(ember, 'charcoal');
+        ember.customMeta = { color: MATERIALS[into].color, derived: true, wasConsumed: true, remains: into };
+        applyMaterial(ember, into);
         attachRough(ember, [poly], [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
         ember.customMeta.crackFlash = 0;
         kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });

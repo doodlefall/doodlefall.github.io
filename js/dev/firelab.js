@@ -223,7 +223,7 @@ function smallFire(x, y) {
 // 'down' (default), 'zero' or 'up'.
 let tuzData; // undefined: not looked for yet; null: there is no dev/lab/fire-tuz.json here
 let bigData; // the same for dev/lab/bigwood.json
-const fileScene = n => (n === 'tuz' ? tuzData : (n === 'bigwood' || n === 'bigpaper') ? bigData : true);
+const fileScene = n => (n === 'tuz' ? tuzData : ['bigwood', 'bigpaper', 'bigcoal', 'bigrubber'].includes(n) ? bigData : true);
 
 export const SCENES = {
     'pile-lava': {
@@ -259,6 +259,24 @@ export const SCENES = {
         about: "the user's own scene (dev/lab/bigwood.json): an 829x445 wood block with lava drops on top: it should light where the lava lies within seconds",
         build() {
             deserializeScene(structuredClone(bigData));
+            return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
+        }
+    },
+    bigcoal: {
+        about: 'the same scene (dev/lab/bigwood.json) with the block made of coal: a big lump should catch where the lava lies and burn in from there, as the wood does',
+        build() {
+            const data = structuredClone(bigData);
+            for (const d of data.bodies) if (d.meta && d.meta.material === 'wood') Object.assign(d.meta, { material: 'coal', color: '#1f2937' });
+            deserializeScene(data);
+            return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
+        }
+    },
+    bigrubber: {
+        about: 'the same scene (dev/lab/bigwood.json) with the block made of rubber: a big slab should catch where the lava lies and burn in from there, dripping tar, as the wood does',
+        build() {
+            const data = structuredClone(bigData);
+            for (const d of data.bodies) if (d.meta && d.meta.material === 'wood') Object.assign(d.meta, { material: 'rubber', color: '#ec4899' });
+            deserializeScene(data);
             return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
         }
     },

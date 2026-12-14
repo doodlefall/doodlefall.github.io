@@ -429,7 +429,9 @@ across it, staggered like brickwork, where charcoal crumbles into lumps. Water t
 cracks them with a hiss: the pieces jump apart and stay soaked. A burning sheet of paper tears into burning scraps
 halfway through, which the hot air over a fire carries up as they burn away; a stroke of paper stays whole, a fuse.
 A block of paper (24 px thick or more) burns in from where it caught, as wood does but faster: it scorches brown
-ahead of a bright burning front, chars black in thin sheets and flakes away into ash.
+ahead of a bright burning front, chars black in thin sheets and flakes away into ash. A big lump of coal checks into
+angular lumps that grey under ash and glow orange-red in their cracks, dropping small burning lumps as it burns down;
+a slab of rubber darkens as it softens, then burns black and blistered, molten between its bubbles, dripping tar.
 A small log (too small to burn in cells) that burns out lying still, left alone, keeps its shape: a ghost log, its embers glowing through a coat of pale
 ash. The lightest touch, a load on it, or burning down a third of the way makes it fall apart into embers and ash.
 A thick beam lights by its surface, about as soon as a log does, and burns back from its surface steadily, its top
