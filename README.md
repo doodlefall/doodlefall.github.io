@@ -163,6 +163,10 @@ sim.simDifferences(JSON.parse(localStorage.simBefore), sim.simFingerprints());  
 console.table(sim.simTimes());      // milliseconds per step in each scene: median, p95, slowest
 ```
 
+`js/dev/blastlab.js` is the blasts' test bench: one block of TNT against a fan of each material at 40 to 400 px,
+shelter, a pipe, joints, a chain of ten and a pile, each built and stepped in zero-G (`build`, `step`, `run`), with
+`report()` saying what broke and how far things flew, and `saveReport('<label>')` writing `dev/lab/blast-<label>.json`.
+
 `js/dev/holelab.js` is the black holes' test bench: an empty stage stepped by hand (`reset`, `hole`, `box`,
 `drops`, `go`, `step`, `frame`), screenshots (`shot`), and `check()`, which fingerprints the benchmark scenes,
 the presets, a set of black hole scenes and every level with a hole against a saved baseline, to show that
@@ -208,6 +212,10 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
     into the lava.
   - **Demolition Row**: a drop of lava lights a row of TNT that goes off one by one, through glass panes and
     balloons, into a wooden fort.
+  - **Demolition Yard**: one block of TNT and a panel of each material behind it, weakest nearest: glass and ice
+    burst, paper and charcoal break and crack, wood, coal, stone, metal and rubber stand.
+  - **TNT Cannon**: TNT at the closed end of a stone barrel throws an iron ball through two glass panes at a
+    wooden tower.
   - **Black Hole Buffet**: one of every material slides into a black hole, and each one breaks its own way.
   - **Fire & Ice**: ice on a hot metal grate melts and drips into lava, which turns to stone. The hot metal
     lights wooden crates, and a coal furnace burns beside them.
@@ -282,7 +290,7 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 
 ## Toys
 
-- **Bomb**: click to blast everything nearby. Power has its own slider; Brush Size sets the radius.
+- **Bomb**: click to set off a blast (see Blasts, under Materials). Power has its own slider; Brush Size sets its size.
 - **Black hole / white hole**: a gravity well that swallows or repels. Shift-click places the opposite kind. Everything goes in piece by piece: a big object loses a bite wherever it touches the core (and breaks apart if a bite goes right through it), a jelly goes bead by bead, and whatever an eaten piece was joined to is pulled in after it. What is left wrapped around the core (a ring, a U, a block bitten through the middle) is pulled in by its nearest part, so nothing is left hovering around the hole. Pieces wedged against each other can still jam just outside the core, where no pull frees them: a hole with matter in its disc (220 px around it, less for a weak hole) and nothing to eat for half a second reaches out. A faint ring grows from it until it touches something, and it bites that where it is (a small piece goes whole), again and again until matter falls into its core once more. Things made of a material are torn apart before they reach the core (see below). Drag it around with the grab tool.
   Its panel sets its strength, its spin (which way it swirls what it pulls: up is anticlockwise, 0 a straight
   pull) and its behaviours (see Black hole behaviours below).
@@ -527,6 +535,16 @@ walk, the golden ball has to fall a long way, and rain or sand never breaks one 
 glass takes more than a thin pane, and a pane lying on the ground breaks like one fixed in place. A slab of ice
 on the ground (an ice lake) and a car's tyres don't break. TNT goes by the speed of the knock, so no block of
 it goes off just from being dropped.
+
+**Blasts** (TNT, the bomb, gunpowder, a gas pop, a black hole's burp) are a wave that travels out, a block of TNT's
+reaching about 320 px in a quarter of a second, and pushes, heats and breaks what it reaches by its strength. One
+block in the open breaks glass out to about 250 px, ice 200, charcoal 180, paper 150, a wooden plank 110, a log 60,
+coal 90 and a plain shape 70; stone and metal only when they touch it (thicker takes more, hot metal and wet paper
+less), and rubber never. A little less only cracks it, and the next blast finds it weaker. Joints let go, chains
+first and welds last. Solid things shelter what is behind them (rubber, metal and stone best, glass and paper hardly),
+and a charge boxed in blows out of its open side, harder. TNT near another sets it off at once; further out it
+lights its fuse. By the ground a blast digs a crater and leaves a scorch mark; a block or more freezes the world for
+a moment and flashes. In a challenge it breaks your things, not the level's. How it works: `docs/tnt-blast.md`.
 
 Water puts fires out, and a bigger fire takes more of it: each drop boils off and beats the fire down a
 little, while the fire dries itself again. Water soaks wood and TNT (they turn darker), and soaked they won't

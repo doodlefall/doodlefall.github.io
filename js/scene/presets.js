@@ -31,6 +31,8 @@ export const PRESET_GROUPS = [
         presets: [
             ['bonfire', 'Bonfire Tower'],
             ['demolition', 'Demolition Row'],
+            ['demolitionYard', 'Demolition Yard'],
+            ['tntCannon', 'TNT Cannon'],
             ['buffet', 'Black Hole Buffet'],
             ['fireAndIce', 'Fire & Ice'],
             ['balloonRide', 'Balloon Ride'],

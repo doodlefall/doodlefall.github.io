@@ -5,7 +5,7 @@ import { dragRect } from '../editor/level.js';
 import { SPIKE_THICKNESS } from '../challenges/levels.js';
 import { TAU } from '../toys/common.js';
 import { drawHolesUnder } from './holes.js';
-import { scorches } from '../physics/blast.js';
+import { cracked, scorches } from '../physics/blast.js';
 
 export function drawWellsAndPortals() {
     const t = performance.now() / 1000;
@@ -226,8 +226,57 @@ function drawScorches() {
     scorches.length = keep;
 }
 
+// Hairline cracks on what a blast wore but didn't break (physics/blast.js crack), clipped to the body: a few
+// jagged branches from where it was struck, into it, longer the more worn it is. Seeded, so they hold still
+function drawCracks() {
+    for (const b of cracked) {
+        const meta = b.customMeta;
+        if (!meta || meta.consumed || !meta.blastCracks || !(meta.blastWear > 0)) {
+            if (!meta || meta.consumed) cracked.delete(b);
+            continue;
+        }
+        ctx.save();
+        ctx.beginPath();
+        for (const part of b.parts.length > 1 ? b.parts.slice(1) : [b]) {
+            const v = part.vertices;
+            ctx.moveTo(v[0].x, v[0].y);
+            for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+            ctx.closePath();
+        }
+        ctx.clip();
+        ctx.translate(b.position.x, b.position.y);
+        ctx.rotate(b.angle);
+        ctx.strokeStyle = 'rgba(15,12,10,0.75)';
+        ctx.lineWidth = 1.1;
+        ctx.lineJoin = 'round';
+        const reach = 10 + 60 * meta.blastWear;
+        ctx.beginPath();
+        for (const c of meta.blastCracks) {
+            let seed = c.seed;
+            const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+            const branches = 2 + Math.floor(rnd() * 3);
+            for (let k = 0; k < branches; k++) {
+                let a = c.a + (rnd() - 0.5) * 1.4;
+                let x = c.x;
+                let y = c.y;
+                ctx.moveTo(x, y);
+                const len = reach * (0.5 + rnd() * 0.5);
+                for (let s = 0; s < 5; s++) {
+                    a += (rnd() - 0.5) * 0.9;
+                    x += Math.cos(a) * len / 5;
+                    y += Math.sin(a) * len / 5;
+                    ctx.lineTo(x, y);
+                }
+            }
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
 export function drawShockwaves() {
     if (scorches.length > 0) drawScorches();
+    if (cracked.size > 0) drawCracks();
     // A big blast's flash over the whole view (physics/blast.js)
     if (state.blastFlash > 0.02) {
         ctx.save();

@@ -41,7 +41,7 @@ const SEED = 20261214;
 const FLOOR = 894; // the top of the arena floor
 const MID = { x: 800, y: 450 };
 const TNT = 36;
-const DISTANCES = [40, 80, 120, 160, 200, 250, 300, 350, 400];
+const DISTANCES = [40, 60, 80, 100, 110, 120, 150, 180, 200, 250, 300, 350, 400];
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const STEPS = 60; // a second after the blast
 const PLAIN = '#38bdf8';
@@ -84,7 +84,7 @@ function charge(x, y, size = TNT) {
 // What each scene builds: { gravity, watch: { name: body }, go(): sets it off, tnt: [bodies] (chain) }
 const MAT_SCENES = {
     glass: ['glass'], ice: ['ice'], charcoal: ['charcoal'], paper: ['paper'], wood: ['wood'], 'wood-log': ['wood', 30],
-    coal: ['coal'], stone: ['stone'], 'stone-block': ['stone', 40, 40], metal: ['metal'], 'metal-thick': ['metal', 24],
+    coal: ['coal'], stone: ['stone'], 'stone-block': ['stone', 40, 40], metal: ['metal'], 'metal-thin': ['metal', 8], 'metal-thick': ['metal', 24],
     rubber: ['rubber'], balloon: ['balloon', 30, 30], tnt: ['tnt', TNT, TNT], plain: [null]
 };
 
@@ -168,7 +168,7 @@ SCENES.contact = () => {
     const h = TNT / 2 + 1;
     const watch = {
         stone: box(MID.x - h - 20, MID.y, 40, 40, 'stone'),
-        metal: box(MID.x + h + 6, MID.y, 12, 60, 'metal'),
+        metal: box(MID.x + h + 4, MID.y, 8, 60, 'metal'),
         log: box(MID.x, MID.y - h - 15, 80, 30, 'wood')
     };
     return { gravity: false, watch, go: () => lightFuseOf(t, 1) };

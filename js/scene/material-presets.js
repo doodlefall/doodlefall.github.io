@@ -22,6 +22,12 @@ function ball(x, y, r, material) {
     return applyMaterial(body, material);
 }
 
+// A floor or frame that blasts don't break (physics/blast.js): what a preset stands on
+function proof(body) {
+    body.customMeta.blastProof = true;
+    return body;
+}
+
 function wood(K, x, y, w, h) {
     return K.block(x, y, w, h, 'wood');
 }
@@ -69,7 +75,7 @@ export const MATERIAL_PRESETS = {
         toast: 'Loaded Demolition Row — Turn On Gravity to light the fuse!',
         build() {
             const K = kit(P);
-            const bodies = [K.plank([[-560, 260], [560, 260]], 'stone', true, 18)];
+            const bodies = [proof(K.plank([[-560, 260], [560, 260]], 'stone', true, 18))];
             const xs = [-470, -360, -250, -140, -30, 80];
             xs.forEach((x, i) => {
                 bodies.push(K.tnt(x, 233));
@@ -91,6 +97,61 @@ export const MATERIAL_PRESETS = {
             }
             bodies.push(K.block(fx, 228 - 4 * 44 + 4, 70, 40, 'stone'));
             bodies.push(ball(fx + 160, 236, 18, 'rubber'), ball(fx + 210, 236, 18, 'rubber'));
+            return { bodies };
+        }
+    },
+
+    // One block of TNT and a panel of each material behind one another, the weakest nearest, each taller than the
+    // one before so the blast reaches it over the top: glass and ice burst, paper shreds, wood splinters or
+    // cracks, stone and metal stand
+    demolitionYard: {
+        toast: 'Loaded Demolition Yard — Turn On Gravity: what breaks, what cracks, what stands?',
+        build() {
+            const K = kit(P);
+            const ground = 260;
+            const bodies = [proof(K.plank([[-560, ground], [560, ground]], 'stone', true, 18))];
+            const cx = -380;
+            bodies.push(K.tnt(cx, ground - 9 - 18));
+            bodies.push(...K.pool(cx - 12, ground - 110, cx + 12, ground - 60, 'lava'));
+            const panels = [['glass', 14], ['ice', 14], ['paper', 8], ['charcoal', 14], ['wood', 14], ['coal', 14],
+                ['stone', 30], ['metal', 8], ['rubber', 14]];
+            panels.forEach(([material, w], i) => {
+                const d = 70 + i * 52;
+                const h = 50 + d * 0.5;
+                bodies.push(K.block(cx + d, ground - 9 - h / 2, w, h, material));
+            });
+            return { bodies };
+        }
+    },
+
+    // A fixed stone barrel closed at one end: the TNT at the bottom can only blow out of the open end, and throws
+    // the iron ball in front of it at the glass and the wooden tower
+    tntCannon: {
+        toast: 'Loaded TNT Cannon — Turn On Gravity: the lava lights the charge!',
+        build() {
+            const K = kit(P);
+            const ground = 260;
+            const bodies = [proof(K.plank([[-560, ground], [560, ground]], 'stone', true, 18))];
+            const B = { x: -470, y: 200 };
+            const a = 20 * Math.PI / 180;
+            const u = { x: Math.cos(a), y: -Math.sin(a) }; // along the barrel, to its mouth
+            const n = { x: -Math.sin(a), y: -Math.cos(a) }; // across it, upwards
+            const W = 37;
+            const L = 240;
+            const at = (s, t) => [B.x + u.x * s + n.x * t, B.y + u.y * s + n.y * t];
+            bodies.push(proof(K.plank([at(L, W), at(0, W), at(0, -W), at(L, -W)], 'stone', true, 14)));
+            const t = at(26, -8);
+            bodies.push(K.tnt(t[0], t[1]));
+            const lava = at(62, -10);
+            bodies.push(...K.pool(lava[0] - 8, lava[1] - 8, lava[0] + 8, lava[1] + 8, 'lava'));
+            const b = at(100, -10);
+            bodies.push(ball(b[0], b[1], 18, 'metal'));
+            // Down range: two glass panes and a wooden tower with a stone on top
+            bodies.push(K.block(60, ground - 9 - 50, 10, 100, 'glass'), K.block(140, ground - 9 - 50, 10, 100, 'glass'));
+            for (let row = 0; row < 5; row++) {
+                for (let col = 0; col < 2; col++) bodies.push(K.block(200 + col * 52, ground - 9 - 20 - row * 42, 48, 40, 'wood'));
+            }
+            bodies.push(K.block(226, ground - 9 - 5 * 42 - 16, 60, 32, 'stone'));
             return { bodies };
         }
     },

@@ -47,7 +47,7 @@ The fire is all or nothing, and why:
 | Glass | Softens and glows around 700 °C, melts near 1,000 °C. Cracks when heated or cooled unevenly. | Hot glass cracks when water hits it. | Near lava: glows, softens and melts into drops that harden into glass beads. |
 | Ice | Melts at 0 °C; water on something hot boils away. | Melts into water, steam on hot things; lava on it sets into stone and melts it in seconds. Weighs 0.9 of water. | As now; drips more as it melts. |
 | Sand | Smothers fire. Melts only above 1,700 °C, hotter than lava. | Smothers fire. | As now. (Lava turning sand to glass would be game licence, not real: only if you want it.) |
-| TNT | Lit in the open it burns; a shock or a fuse sets it off. | A fuse from heat, a knock sets it off. | As now. |
+| TNT | Lit in the open it burns; a shock or a fuse sets it off. | A fuse from heat, a knock sets it off. | As now. The blast itself is a travelling wave that breaks things by their strength: `docs/tnt-blast.md`. |
 | Balloon | Heat expands the air inside and it bursts; latex burns. | Pops when hot. | As now. |
 
 ## The fire model

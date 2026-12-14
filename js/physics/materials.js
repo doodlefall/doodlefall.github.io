@@ -214,7 +214,7 @@ export const MATERIALS = {
     },
     tnt: {
         tidal: 9,
-        hint: 'Heat lights the fuse, a hard knock sets it off. Water puts the fuse out.',
+        hint: 'Heat lights the fuse, a hard knock sets it off. Water puts the fuse out. The blast is a wave: what it overpowers breaks its own way, what hides behind something solid is spared, and boxed in, it blows out of the open side.',
         label: 'TNT', emoji: '🧨', color: '#dc2626', density: 0.7, friction: 0.6, restitution: 0.1,
         conduct: 0.04, specificHeat: 1, absorbs: 0.85, ignite: 0.3, fuse: 72, explodeImpact: 75, acid: 0.1, soaks: true
     },

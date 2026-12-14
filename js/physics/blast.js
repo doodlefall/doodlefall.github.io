@@ -371,7 +371,7 @@ function push(w, b, nx, ny, f) {
 // come loose; the ground, the arena, a level's own pieces in a challenge, cars and the like don't (as the hammer).
 // At most BUDGET new bodies a step from all the blasts: past it, things only crack.
 const HOLDS = {
-    glass: 0.04, ice: 0.0625, charcoal: 0.077, paper: 0.11, wood: 0.21, coal: 0.31, stone: 0.3, metal: 1.2,
+    glass: 0.04, ice: 0.0625, charcoal: 0.077, paper: 0.11, wood: 0.21, coal: 0.31, stone: 0.3, metal: 1.8,
     rubber: Infinity, balloon: Infinity, tnt: Infinity
 };
 const HOLDS_PLAIN = 0.5;
@@ -390,7 +390,23 @@ function breaksHere(b) {
     const m = b.customMeta;
     if (m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero || m.shard) return false;
     if (m.terrain || m.scenery || m.car || m.carLook || m.carWheel || m.note || m.hazard || m.magnet || m.fan || b.isSensor) return false;
+    if (m.blastProof) return false; // (a preset's floor and frame: scene/material-presets.js)
     return !(state.challenge && m.levelLocked);
+}
+
+// Where a thing cracked, in its own frame, so the cracks ride on it (drawn by render/effects.js drawCracks): from
+// the struck point into the body, away from the blast, longer the more worn it is. At most 3 a body
+export const cracked = new Set();
+function crack(b, at, nx, ny) {
+    const meta = b.customMeta;
+    const c = Math.cos(-b.angle);
+    const s = Math.sin(-b.angle);
+    const dx = at.x - b.position.x;
+    const dy = at.y - b.position.y;
+    const list = meta.blastCracks || (meta.blastCracks = []);
+    if (list.length >= 3) list.shift();
+    list.push({ x: dx * c - dy * s, y: dx * s + dy * c, a: Math.atan2(ny, nx) - b.angle, seed: (Math.random() * 1e9) | 0 });
+    cracked.add(b);
 }
 
 // Wave w, pressure f, at the point `at`, struck along (nx, ny): does b break? It breaks now (its pieces in the world,
@@ -409,6 +425,7 @@ function rip(w, b, f, at, nx, ny, contact) {
     if (ratio < 1 || budget <= 0) {
         meta.blastWear = Math.min(MOST_WEAR, wear + WEAR * (Math.min(1, ratio) - WEARS));
         meta.crackFlash = 1;
+        crack(b, at, nx, ny);
         return false;
     }
     const mat = MATERIALS[name];
@@ -645,5 +662,6 @@ export function restoreBlasts(snap) {
 
 export function clearBlasts() {
     waves = [];
+    cracked.clear();
     scorches.length = 0;
 }
