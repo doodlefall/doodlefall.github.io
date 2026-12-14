@@ -742,7 +742,7 @@ export function liftScrap(b, meta, plume, tick) {
 }
 
 function tearPaper(b, meta) {
-    if (b.isStatic || meta.isStroke || meta.crumbled || b.area < PAPER_TEAR_AREA || !(meta.burnTotal > 0)) return false;
+    if (b.isStatic || meta.isStroke || meta.crumbled || b.area < PAPER_TEAR_AREA || !(meta.burnTotal > 0) || burnsInCells(b)) return false; // (a block of it burning in its cells flakes away as they do)
     if (meta.burnLeft > PAPER_TEARS_AT * meta.burnTotal) return false;
     meta.crumbled = 1;
     if (roomForRemains() < PAPER_SCRAPS) return false;

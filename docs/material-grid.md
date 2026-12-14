@@ -148,6 +148,18 @@ that cell burns, melts or is eaten away, the joint lets go.
   the world is let be, and the fire drawing (render/fire.js) leaves out what is no longer in the world, so it goes at
   once, even while the world is paused.
 - Note: the big block (firelab `bigwood`) is 832 x 448 px, so the 4096-cell cap gives it 16 px cells at 8 and 4.
+- **A block of paper burns in its cells** (2026-12-14): a big paper block burnt as a whole, shrinking all over and
+  flaming all round at once, for minutes. Now paper 24 px thick or more (heat.js `thicknessOf`, not a stroke: a
+  stack, a book) burns in its cells as wood does (materials.js `paperBlock`; a sheet or a stroke still burns as a whole
+  and tears into scraps). Its rules (cell-rules.js FLAKES): its flames lick fast (90 px a second up, 30 along, 10 down),
+  a cell burns through in burnTime x size x 0.6 (about 3 s at 16 px) and chars to a film that flakes away in 0.6 s,
+  into ash: it leaves no embers. It lights by its skin, as what chars does (cookShare caps its thickness at
+  THICK_FROM). The firelab scene `bigpaper` (the big block made of paper) burns away in about 60 s; its frames
+  take 0.7-0.9 ms. Its look (burn-look.js LOOKS.paper): it scorches brown ahead of its fire, chars grey-black in
+  sheets (wavy lines along its long side, broken here and there, with a few cracks across, `layerTile`), and glows
+  only where it has just caught, dimming to black as its fuel goes, so its fire is a bright front ahead of black char.
+  Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
+  flames of the frame before in the picture: draw the last few steps before looking.
 
 ## Saving, Rewind, Retry
 

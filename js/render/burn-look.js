@@ -2,8 +2,9 @@
 // it lights; where it burns it blackens into char that checks into blocks ("alligator" char, the blocks longer along
 // its grain), lit from inside by embers that glow all over and brightest in the cracks, flickering out of step; burnt
 // out, the blocks go dull black and only the cracks glow, dimming and pulsing as the char cools; a cold burnt part
-// stays black. Coal and charcoal don't brown or check (they have their own fissures, render/char.js): they glow in
-// patches under a pale film of ash.
+// stays black. A block of paper scorches tan and brown ahead of its fire and chars to a grey-black film in thin flakes
+// along its sheets, its burning front glowing bright orange. Coal and charcoal don't brown or check (they have their
+// own fissures, render/char.js): they glow in patches under a pale film of ash.
 // Drawn in the body's own frame, clipped to it (render/materials.js cellHeat). Each frame only one value a cell is
 // worked out (how brown, how charred, how bright its faces and its cracks glow, and their colour), into pictures one
 // pixel a cell, which the graphics card stretches smoothly over the body and cuts by the crack pattern: a picture of
@@ -16,18 +17,25 @@ import { BURNING, GONE, SPENT, gridShape } from '../physics/grid.js';
 
 const TEXEL_LEAST = 0.5; // px: a texel of the crack pictures is about a pixel of the screen, a power of 2 px, from
 const TEXEL_MOST = 4; // this to this
-const BLOCK_PX = 11; // px between the middles of the char's blocks, across the grain...
-const GRAIN = 1.7; // ...and this many times that along it
-const CRACK_PX = 2.2; // px: how wide a crack shows, with its glow
-const FINE_CRACK = 0.8; // hairline cracks inside the blocks (blocks half the size): px wide...
-const FINE_SHOW = 0.45; // ...and this strong
 const TILE = [8, 10]; // the crack pictures repeat every this many blocks along and across the grain
+const CRACK = [6, 4, 4]; // the colour of the cracks
 
-// Char's colours
-const SCORCH = [92, 46, 14]; // wood browning as it heats
-const BLOCK = [24, 21, 20]; // the face of a block of char
-const CRACK = [6, 4, 4]; // the cracks between them
-const COAL_BLOCK = [62, 58, 56]; // coal's blocks, under a film of ash
+// Each material's char:
+//   block: px between the middles of its blocks, across the grain; grain: this many times that along it; or layers:
+//   it chars in sheets (paper), lines `sheets` to a tile `across` px wide and `along` long, broken here and there,
+//   with a few cracks across them (blocks `block` px, `crack` wide, `crackShow` strong)
+//   crack: px how wide a crack shows, with its glow; fine: hairline cracks inside the blocks (blocks half the size), px
+//   wide, and fineShow: how strong
+//   face: its blocks' colour; scorch: how it browns as it heats (none: it doesn't), and scorchMost: how far
+//   faceGlow: how strongly its blocks' faces glow while it burns; front: it glows only where it has just caught, dimming
+//   to black as its fuel goes, so its fire is a bright line ahead of black char (paper)
+const LOOKS = {
+    wood: { block: 11, grain: 1.7, crack: 2.2, fine: 0.8, fineShow: 0.45, face: [24, 21, 20], scorch: [92, 46, 14], scorchMost: 0.8, faceGlow: 0.16 },
+    // (thin flakes along its sheets, grey-black: burnt paper keeps a sheen; it scorches tan to brown)
+    paper: { layers: { along: 240, across: 60, sheets: 20, width: 0.7, show: 0.85, block: 30, crack: 1, crackShow: 0.7 }, face: [32, 31, 32], scorch: [104, 60, 24], scorchMost: 0.85, faceGlow: 0.25, front: true },
+    coal: { face: [62, 58, 56], faceGlow: 0.5 } // (a film of ash: no blocks)
+};
+const lookOf = name => LOOKS[name] || LOOKS.coal;
 
 function hash(n) {
     let s = (n * 2654435761) >>> 0;
@@ -68,6 +76,34 @@ function crackTile(crack, tw, th, nx, ny, width, show, salt) {
     }
 }
 
+// Lines between sheets, into crack: `sheets` of them across the tile, wavy and broken here and there, repeating. alongX:
+// the sheets run along x
+function layerTile(crack, tw, th, alongX, sheets, width, show, salt) {
+    const ta = alongX ? tw : th;
+    const tc = alongX ? th : tw;
+    const sp = tc / sheets;
+    const pieces = 12; // (each line is broken into this many stretches along the tile, a few of them missing)
+    for (let ty = 0; ty < th; ty++) {
+        for (let tx = 0; tx < tw; tx++) {
+            const a = (alongX ? tx : ty) + 0.5;
+            const c = (alongX ? ty : tx) + 0.5;
+            const k = Math.floor(c / sp);
+            let q = 0;
+            for (let kk = k - 1; kk <= k + 1; kk++) {
+                const w = ((kk % sheets) + sheets) % sheets;
+                const seg = Math.floor((a / ta) * pieces) % pieces;
+                if (hash(w * 131 + seg * 7 + salt) < 0.22) continue;
+                const waves = 1 + Math.floor(hash(w * 17 + salt) * 3);
+                const at = (kk + 0.5) * sp + 0.35 * sp * Math.sin((a / ta) * waves * Math.PI * 2 + hash(w * 29 + salt) * 6.28);
+                const v = show * Math.max(0, 1 - Math.abs(c - at) / width);
+                if (v > q) q = v;
+            }
+            const i = ty * tw + tx;
+            if (q > crack[i]) crack[i] = q;
+        }
+    }
+}
+
 function canvasOf(w, h) {
     const c = document.createElement('canvas');
     c.width = w;
@@ -80,22 +116,27 @@ function canvasOf(w, h) {
 // draw their own fissures (render/char.js): theirs is one crust, glowing in patches.
 const tiles = new Map();
 function tileOf(name, along, px) {
-    const wood = name === 'wood';
-    const key = `${wood ? 'wood' : 'coal'}|${along}|${px}`;
+    const look = lookOf(name);
+    const L = look.layers;
+    const blocks = !!look.block;
+    const key = `${blocks || L ? name : 'coal'}|${along}|${px}`;
     let t = tiles.get(key);
     if (t) return t;
-    const wx = (along ? BLOCK_PX * GRAIN : BLOCK_PX) * (along ? TILE[0] : TILE[1]); // (px)
-    const wy = (along ? BLOCK_PX : BLOCK_PX * GRAIN) * (along ? TILE[1] : TILE[0]);
-    const tw = wood ? Math.round(wx / px) : 1;
-    const th = wood ? Math.round(wy / px) : 1;
+    const wx = L ? (along ? L.along : L.across) : blocks ? (along ? look.block * look.grain : look.block) * (along ? TILE[0] : TILE[1]) : px; // (px)
+    const wy = L ? (along ? L.across : L.along) : blocks ? (along ? look.block : look.block * look.grain) * (along ? TILE[1] : TILE[0]) : px;
+    const tw = Math.round(wx / px);
+    const th = Math.round(wy / px);
     const crack = new Float32Array(tw * th);
-    if (wood) {
+    if (L) {
+        layerTile(crack, tw, th, along, L.sheets, L.width / px, L.show, 0);
+        crackTile(crack, tw, th, Math.round(wx / L.block), Math.round(wy / L.block), L.crack / px, L.crackShow, 977);
+    } else if (blocks) {
         const nx = along ? TILE[0] : TILE[1];
         const ny = along ? TILE[1] : TILE[0];
-        crackTile(crack, tw, th, nx, ny, CRACK_PX / px, 1, 0);
-        crackTile(crack, tw, th, nx * 2, ny * 2, FINE_CRACK / px, FINE_SHOW, 5381);
+        crackTile(crack, tw, th, nx, ny, look.crack / px, 1, 0);
+        crackTile(crack, tw, th, nx * 2, ny * 2, look.fine / px, look.fineShow, 5381);
     }
-    const block = wood ? BLOCK : COAL_BLOCK;
+    const block = look.face;
     const pics = [canvasOf(tw, th), canvasOf(tw, th), canvasOf(tw, th)];
     const datas = pics.map(p => p.getContext('2d').createImageData(tw, th));
     const [ci, fi, ki] = datas.map(d => d.data);
@@ -184,7 +225,8 @@ export function drawBurnLook(b, name, time) {
     const k = tileOf(name, g.cols >= g.rows, px);
     const phase = phasesOf(g.cols * g.rows);
     const { cols, rows, mask, heat, state, fuel } = g;
-    const wood = name === 'wood';
+    const look = lookOf(name);
+    const scorch = look.scorch;
     const n = cols * rows;
     // (only the cells its outline takes up, and one round them)
     const [i0, j0, i1, j1] = sp;
@@ -213,11 +255,13 @@ export function drawBurnLook(b, name, time) {
             if (st === BURNING) {
                 // Burning: blackening as its fuel goes, its faces glowing red and its cracks orange to yellow, flickering
                 const flick = 0.7 + 0.3 * Math.sin(time * (2.3 + ph * 0.3) + ph);
-                char[o + 3] = 255 * (0.8 + 0.18 * Math.max(0, Math.min(1, 1 - fuel[s])));
-                glowRGB(Math.max(h, 0.8) * 0.75, face, o);
-                face[o + 3] = 255 * (wood ? 0.16 : 0.5) * flick;
+                const spent = Math.max(0, Math.min(1, 1 - fuel[s]));
+                const fresh = look.front ? Math.max(0, 1 - spent * 1.6) ** 1.5 : 1;
+                char[o + 3] = 255 * (look.front ? 0.88 + 0.12 * Math.min(1, spent * 2) : 0.8 + 0.18 * spent);
+                glowRGB(Math.max(h, 0.8) * (look.front ? 0.6 + 0.5 * fresh : 0.75), face, o);
+                face[o + 3] = 255 * look.faceGlow * flick * fresh;
                 glowRGB(0.45 + 0.28 * Math.min(1.2, h) + 0.12 * flick, crack, o); // (orange, yellower where it burns hottest)
-                crack[o + 3] = 255 * flick;
+                crack[o + 3] = 255 * flick * (look.front ? 0.25 + 0.75 * fresh : 1);
                 any[1] = any[2] = any[3] = true;
             } else if (st === SPENT || st === GONE) {
                 // Burnt out: black, its cracks glowing red while it is hot, pulsing slowly as embers do
@@ -233,12 +277,12 @@ export function drawBurnLook(b, name, time) {
                     any[2] = any[3] = true;
                 }
             } else if (h > 0.2) {
-                // Unlit and hot: wood browns
-                if (wood) {
-                    brown[o] = SCORCH[0];
-                    brown[o + 1] = SCORCH[1];
-                    brown[o + 2] = SCORCH[2];
-                    brown[o + 3] = 255 * Math.min(0.8, ((h - 0.2) / 0.45) * 0.8);
+                // Unlit and hot: wood and paper brown
+                if (scorch) {
+                    brown[o] = scorch[0];
+                    brown[o + 1] = scorch[1];
+                    brown[o + 2] = scorch[2];
+                    brown[o + 3] = 255 * Math.min(look.scorchMost, ((h - 0.2) / 0.45) * look.scorchMost);
                     any[0] = true;
                 }
             }

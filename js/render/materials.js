@@ -89,7 +89,7 @@ function hotCell(heat) {
 function cellHeat(b, meta, name) {
     if (!b._grid) return false;
     if (burnsInCells(b)) {
-        // (wood, coal and charcoal char into glowing blocks: render/burn-look.js)
+        // (wood, paper, coal and charcoal char into glowing blocks: render/burn-look.js)
         if (CHAR_LOOK.has(name) && !lowGraphics()) return drawBurnLook(b, name, state.stepCounter / 60);
         return drawCellGlow(b, fireCell);
     }
@@ -97,7 +97,7 @@ function cellHeat(b, meta, name) {
     return drawCellGlow(b, name === 'metal' ? metalCell : hotCell);
 }
 
-const CHAR_LOOK = new Set(['wood', 'coal', 'charcoal']);
+const CHAR_LOOK = new Set(['wood', 'paper', 'coal', 'charcoal']);
 
 // A cell of a thing burning in its cells: burning, a bright glow; burnt out, charcoal, glowing red while hot
 const CHAR_RGB = [28, 25, 23];
@@ -417,7 +417,7 @@ function drawSolid(b, meta, mat, fade) {
         // Char: darker, with cracks that glow while it burns
         // (wood burning in its cells has its own char, cracks and glow, burn-look.js: only acid's blackening here; coal's
         // fissures are drawn here)
-        if (name === 'wood' && burnsInCells(b) && !lowGraphics()) {
+        if ((name === 'wood' || name === 'paper') && burnsInCells(b) && !lowGraphics()) {
             if (meta.blackened > 0) {
                 ctx.fillStyle = `rgba(22,15,11,${(0.72 * meta.blackened).toFixed(3)})`;
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);

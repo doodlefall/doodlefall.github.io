@@ -33,7 +33,17 @@ const MELTS = {
     spent: { seconds: 0.3, heat: 0.5, holds: 0 }
 };
 
+// Paper (a block of it: a stack, a book): its flames run over it fast, each layer burns through in moments and
+// chars to a thin black film that flakes away almost at once (into ash: it leaves no embers)
+const FLAKES = {
+    ...CHARS,
+    unlit: { catchesAlone: 0.3 },
+    burning: { eat: 0.6, lick: { up: 90, side: 30, down: 10 } },
+    spent: { seconds: 0.6, heat: 0.5, holds: 0.02 }
+};
+
 export const CELL_RULES = {
+    paper: FLAKES,
     wood: CHARS,
     coal: CHARS,
     charcoal: CHARS,

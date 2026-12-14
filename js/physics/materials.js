@@ -432,7 +432,7 @@ function cookShare(b, mat) {
     const t = thicknessOf(b);
     // (hot in one spot, it lights there: it has only that spot to cook, grid.js)
     const patch = hotPatch(b);
-    return (mat.cook * (patch ? Math.min(t, patch) : chars(b) ? Math.min(t, THICK_FROM) : t)) / BLOCK_THICK;
+    return (mat.cook * (patch ? Math.min(t, patch) : chars(b) || paperBlock(b) ? Math.min(t, THICK_FROM) : t)) / BLOCK_THICK;
 }
 
 // at: where the fire that lit it is (the hottest thing next to it), or null where that isn't known (a torch held
@@ -494,9 +494,16 @@ export function takeAway(list) {
     consumeBodies(list, true);
 }
 
-// What burns in its cells (grid.js burnCells): what chars, and rubber (stage 5e: it melts away where it burns)
+// What burns in its cells (grid.js burnCells): what chars, rubber (stage 5e: it melts away where it burns), and a
+// block of paper (a stack of it, a book: it burns in from where it lit and flakes away, as wood does; a sheet or a
+// stroke of it burns as a whole, quickly, and tears into scraps: burning.js tearPaper)
+const PAPER_CELLS_FROM = 24; // px thick (heat.js thicknessOf)
+function paperBlock(b) {
+    const meta = b.customMeta;
+    return !!meta && meta.material === 'paper' && (burnsInCells(b) || (!meta.isStroke && thicknessOf(b) >= PAPER_CELLS_FROM));
+}
 function burnsByCells(b) {
-    return chars(b) || (!!b.customMeta && b.customMeta.material === 'rubber');
+    return chars(b) || (!!b.customMeta && b.customMeta.material === 'rubber') || paperBlock(b);
 }
 
 // The fire goes out and leaves the body warm. Water leaves it in a cloud of steam, sand in a puff of smoke.

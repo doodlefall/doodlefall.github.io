@@ -345,6 +345,7 @@ set so that a pool takes half a minute to eat into a slab: slow enough to watch.
   doused while 0.6 hot or more cracks as it goes out, the outside shrinking round the hot inside: coal into 2-4
   pieces (fractureBody), an ember into chunks and ash (crumbleChar), kicked apart gently, soaked as it was. Not
   charred wood: in the douse scene its small wet pieces dried and lit again, so the fire was harder to put out.
+  A block of paper 24 px thick or more burns in its cells instead (2026-12-14, docs/material-grid.md): it doesn't tear.
   Paper tears into burning scraps (done 2026-12-13, `burning.js` tearPaper, liftScrap): a sheet of 250 px² or more
   (not a stroke: that is a fuse) tears into about 3 scraps at half its burn, thrown up a little, with air drag 0.05;
   for 4 s each rides the plume (the ash's rideAir) with up to 3 times its weight, so over a campfire they rise about

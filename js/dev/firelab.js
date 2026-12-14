@@ -223,7 +223,7 @@ function smallFire(x, y) {
 // 'down' (default), 'zero' or 'up'.
 let tuzData; // undefined: not looked for yet; null: there is no dev/lab/fire-tuz.json here
 let bigData; // the same for dev/lab/bigwood.json
-const fileScene = n => (n === 'tuz' ? tuzData : n === 'bigwood' ? bigData : true);
+const fileScene = n => (n === 'tuz' ? tuzData : (n === 'bigwood' || n === 'bigpaper') ? bigData : true);
 
 export const SCENES = {
     'pile-lava': {
@@ -259,6 +259,15 @@ export const SCENES = {
         about: "the user's own scene (dev/lab/bigwood.json): an 829x445 wood block with lava drops on top: it should light where the lava lies within seconds",
         build() {
             deserializeScene(structuredClone(bigData));
+            return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
+        }
+    },
+    bigpaper: {
+        about: 'the same scene (dev/lab/bigwood.json) with the block made of paper: a big sheet should burn in from where the lava lies, as the wood does',
+        build() {
+            const data = structuredClone(bigData);
+            for (const d of data.bodies) if (d.meta && d.meta.material === 'wood') Object.assign(d.meta, { material: 'paper', color: '#f3ecd8' });
+            deserializeScene(data);
             return { events: [{ at: 0, what: 'the lava in the save falls on the block', run() {} }] };
         }
     },
