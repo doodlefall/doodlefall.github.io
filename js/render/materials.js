@@ -253,6 +253,30 @@ function tracePolygons(b) {
     }
 }
 
+// Which way a body's parts go round, in the world's frame: true anticlockwise on screen (for discs added to the same
+// path to join them, not cut holes in them, under the nonzero rule)
+function partsTurn(b) {
+    const v = (b.parts.length > 1 ? b.parts[1] : b).vertices;
+    let area = 0;
+    for (let i = 0; i < v.length; i++) {
+        const p = v[i];
+        const q = v[(i + 1) % v.length];
+        area += p.x * q.y - q.x * p.y;
+    }
+    return area < 0;
+}
+
+// Adds to the path a stroke's round bends, and its round ends when it has them (not torn), in its own frame
+function traceRounds(meta, ends, anticlockwise) {
+    const pts = meta.localPoints;
+    const r = meta.thickness / 2;
+    for (let k = ends ? 0 : 1; k < (ends ? pts.length : pts.length - 1); k++) {
+        const p = pts[k];
+        ctx.moveTo(p.x + r, p.y);
+        ctx.arc(p.x, p.y, r, 0, anticlockwise ? -TAU : TAU, anticlockwise);
+    }
+}
+
 function traceStroke(meta) {
     const pts = meta.localPoints;
     ctx.beginPath();
@@ -352,14 +376,17 @@ function drawStroke(b, meta, mat, fade) {
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
     if (b._grid && (!meta.burning || burnsInCells(b))) {
-        // (cell by cell: clipped to its parts, which lie in the world's frame)
+        // (cell by cell: clipped to its parts, which lie in the world's frame, and the round ends and bends it is
+        // drawn with, which they leave out)
         ctx.save();
         ctx.rotate(-b.angle);
         ctx.translate(-b.position.x, -b.position.y);
         tracePolygons(b);
-        ctx.clip();
+        const turn = partsTurn(b);
         ctx.translate(b.position.x, b.position.y);
         ctx.rotate(b.angle);
+        traceRounds(meta, !(meta.frayed && (meta.frayed[0] || meta.frayed[1])), turn);
+        ctx.clip();
         cellHeat(b, meta, name);
         ctx.restore();
         if (name === 'metal') drawHalo(b, meta, () => traceStroke(meta), t);

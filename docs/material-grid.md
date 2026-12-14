@@ -176,6 +176,10 @@ that cell burns, melts or is eaten away, the joint lets go.
   pale film of ash, glowing hot (LOOKS.charcoal; its embers too). Coal's and charcoal's ash is drawn over their glow,
   which shows dimmed through it (under it, grey plus orange came out gold). Charcoal still burns as slowly as it did
   (a big block hardly shrinks in a minute): embers rely on it.
+- **Heat reaches a stroke's ends** (2026-12-14): a hot drawn stroke (a stone or metal plank) glowed only over its
+  physics parts, which end square at its end points: its round ends and bends stayed cold grey. The glow is clipped to
+  those too now (render/materials.js traceRounds), and its picture runs two cells past the grid as its edge cells
+  (render/cells.js), so the last cells don't fade out.
   Lab: firelab draws the fire picture only as frames are drawn, so stepping many seconds between two frames leaves the
   flames of the frame before in the picture: draw the last few steps before looking.
 

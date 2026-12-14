@@ -23,12 +23,17 @@ function picture(cols, rows) {
 
 // Draws b's cells in its own frame (the caller has moved to it and clipped to its outline): colorOf(heat) gives
 // [r, g, b, a] (a 0..1) or null for a cell too cool to show. Returns false when b holds no cells (draw it as a whole).
+// The picture runs PAD cells past the grid on every side, as its edge cells: the outline can reach past the grid (a
+// drawn stroke's round ends), and the smoothing would fade the last cells into nothing.
+const PAD = 2;
 export function drawCellGlow(b, colorOf) {
     const g = gridShape(b);
     if (!g) return false;
     const { cols, rows, mask, heat } = g;
-    const pc = picture(cols, rows);
-    const img = pc.createImageData(cols, rows);
+    const w = cols + PAD * 2;
+    const h0 = rows + PAD * 2;
+    const pc = picture(w, h0);
+    const img = pc.createImageData(w, h0);
     const d = img.data;
     let any = false;
     for (let c = 0; c < cols * rows; c++) {
@@ -46,7 +51,7 @@ export function drawCellGlow(b, colorOf) {
         }
         const col = g.burnt ? colorOf(h, g.state[mask[c] ? c : near], g.fuel[mask[c] ? c : near]) : colorOf(h);
         if (!col) continue;
-        const o = c * 4;
+        const o = (((c / cols) | 0) + PAD) * w * 4 + ((c % cols) + PAD) * 4;
         d[o] = col[0];
         d[o + 1] = col[1];
         d[o + 2] = col[2];
@@ -54,10 +59,22 @@ export function drawCellGlow(b, colorOf) {
         any = true;
     }
     if (!any) return true;
+    // The border: each row's ends as its edge cells, then the rows above and below as the edge rows
+    for (let j = PAD; j < PAD + rows; j++) {
+        const row = j * w * 4;
+        for (let k = 0; k < PAD; k++) {
+            d.copyWithin(row + k * 4, row + PAD * 4, row + PAD * 4 + 4);
+            d.copyWithin(row + (PAD + cols + k) * 4, row + (PAD + cols - 1) * 4, row + (PAD + cols) * 4);
+        }
+    }
+    for (let k = 0; k < PAD; k++) {
+        d.copyWithin(k * w * 4, PAD * w * 4, (PAD + 1) * w * 4);
+        d.copyWithin((PAD + rows + k) * w * 4, (PAD + rows - 1) * w * 4, (PAD + rows) * w * 4);
+    }
     pc.putImageData(img, 0, 0);
     const smooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(pic, 0, 0, cols, rows, g.x0, g.y0, cols * g.cell, rows * g.cell);
+    ctx.drawImage(pic, 0, 0, w, h0, g.x0 - PAD * g.cell, g.y0 - PAD * g.cell, w * g.cell, h0 * g.cell);
     ctx.imageSmoothingEnabled = smooth;
     return true;
 }
