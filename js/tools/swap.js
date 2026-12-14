@@ -7,7 +7,8 @@
 import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { inheritCells } from '../physics/grid.js';
-import { kindle } from '../physics/materials.js';
+import { thicknessOf } from '../physics/heat.js';
+import { MATERIALS, kindle } from '../physics/materials.js';
 import { consumeBodies } from '../toys/common.js';
 import { noteFixedSwap } from '../toys/holes/ground.js';
 import { carryMotion, reattach } from '../toys/wells.js';
@@ -104,10 +105,17 @@ function moveRockets(b, pieces, rec) {
 // Put pieces in b's place (they are not in the world yet), into rec
 // Each piece takes over b's cells where it lies, and burns on if fire was in them (or, b burning as a whole, if b
 // was). The piece's meta came from b's, burning and all: without this it would say it burns while no fire ran it.
+// The ash and charcoal b still owed (burning.js) are shared out by area, not owed again by every piece. A piece too
+// small to hold cells burns as long as its own thickness lets it (a thin sliver off a log doesn't burn as long as
+// the log); one that holds cells keeps b's time, as a piece the fire itself cuts off does (burning.js).
 function carryFire(b, pieces) {
     const meta = b.customMeta;
+    const area = pieces.reduce((sum, p) => sum + p.area, 0) || 1;
+    const mat = MATERIALS[meta.material];
     for (const p of pieces) {
         const pm = p.customMeta;
+        if (meta.ashDue) pm.ashDue = meta.ashDue * p.area / area;
+        if (meta.charDue) pm.charDue = meta.charDue * p.area / area;
         const got = inheritCells(p, b);
         pm.burning = false;
         pm.fireStrength = 0;
@@ -115,8 +123,14 @@ function carryFire(b, pieces) {
         if (!meta.burning || (got && !got.lit)) continue;
         const heat = pm.heat;
         const hottest = pm.hottest;
-        const total = meta.burnTotal || 0;
-        kindle(p, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnTotal: total, burnLeft: got ? Math.max(1e-3, got.fuel * total) : meta.burnLeft });
+        let total = meta.burnTotal || 0;
+        let left = got ? got.fuel * total : meta.burnLeft;
+        if (!got && total > 0 && mat && mat.burnTime) {
+            const own = Math.min(total, mat.burnTime * thicknessOf(p, false));
+            left = own * Math.max(0, meta.burnLeft) / total;
+            total = own;
+        }
+        kindle(p, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnTotal: total, burnLeft: Math.max(1e-3, left) });
         if (got) {
             // (kindle sets its heat as a whole: the cells it took over hold it instead)
             pm.heat = heat;

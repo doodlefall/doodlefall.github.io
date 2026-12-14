@@ -1,16 +1,20 @@
 // The hammer: click something to hit it there. It breaks the way its material breaks (glass cracks out from the
 // blow, wood splinters along the grain, stone and ice crumble into chunks: physics/fracture.js), and the pieces fly
-// a little from the blow. Metal doesn't break: it rings and is knocked. Rubber bounces off, a balloon pops, and
-// something fixed only thuds. One blow is one undo step, as a cut is (tools/swap.js).
+// a little from the blow. Burning or charred wood breaks as any blow breaks it (materials.js shatter): along its
+// weakest, charred cells, or crumbling into chunks and cinders. Metal doesn't break: it rings and is knocked.
+// Rubber bounces off, a balloon pops, and something fixed only thuds. One blow is one undo step, as a cut is
+// (tools/swap.js).
 import { playBurst, playFxNote } from '../audio/audio.js';
-import { Body } from '../core/engine.js';
+import { Body, Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
+import { breakInCells, charBlow, crumbleChar } from '../physics/burning.js';
+import { burnsInCells } from '../physics/grid.js';
 import { BREAK_NOTES, breakDebris, breakPattern, piecesOf, rng } from '../physics/fracture.js';
 import { popBalloon } from '../physics/materials.js';
 import { getUserBodyAtPoint } from '../physics/queries.js';
 import { burstSparks } from '../toys/common.js';
-import { newRecord, pushRecord, swapBody, workable } from './swap.js';
+import { newRecord, pushRecord, retire, swapBody, workable } from './swap.js';
 
 const KNOCK = 3.5; // px a step: how hard a blow knocks a thing it doesn't break...
 const BOUNCE = 8; // ...rubber
@@ -33,6 +37,28 @@ function knock(b, pt, speed) {
     wakeBody(b);
     Body.setVelocity(b, { x: b.velocity.x + dx * speed, y: b.velocity.y + dy * speed });
     Body.setAngularVelocity(b, b.angularVelocity + (Math.random() - 0.5) * 0.08);
+}
+
+// Burning or charred wood under the blow breaks the fire's way (burning.js): one burning in its cells cracks along
+// its weakest cells, charred wood crumbles. Those make their pieces themselves: what they made and took away goes into
+// rec. False if b isn't such a thing (or doesn't break there).
+function breakByFire(b, pt, rec) {
+    const inCells = burnsInCells(b);
+    if (!inCells && charBlow(b, pt) <= 0) return false;
+    const before = new Set(Composite.allBodies(world));
+    const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
+    const hot = b.customMeta.burning;
+    if (!(inCells && breakInCells(b, pt))) {
+        if (charBlow(b, pt) <= 0) return false;
+        crumbleChar(b, pt);
+    }
+    if (!b.customMeta.consumed) return false;
+    retire(rec.made, rec.gone, b);
+    for (const x of Composite.allBodies(world)) if (!before.has(x)) rec.made.add(x);
+    const still = new Set(Composite.allConstraints(world));
+    joints.forEach(c => { if (!still.has(c)) retire(rec.madeJoints, rec.lostJoints, c); });
+    if (hot) burstSparks(pt.x, pt.y, 14, ['#fde68a', '#fb923c', '#f97316', '#ffffff'], 4);
+    return true;
 }
 
 // One blow at pt, into rec. Returns true if it hit anything.
@@ -68,6 +94,11 @@ function hit(pt, rec) {
     if (meta.material === 'rubber') {
         playFxNote('G3', 0.4, 60);
         knock(b, pt, BOUNCE);
+        return true;
+    }
+    if (breakByFire(b, pt, rec)) {
+        playFxNote('D3', 0.4, 60);
+        playBurst('crack');
         return true;
     }
     let pull = { x: b.position.x - pt.x, y: b.position.y - pt.y };
