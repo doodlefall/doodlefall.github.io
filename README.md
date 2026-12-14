@@ -65,7 +65,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   impacts. `vendor/box2d3-wasm/` holds Box2D itself, as WebAssembly.
 - `js/scene/`: gravity and simulation controls, editing (undo, redo, clear, eraser), save/load and presets.
 - `js/input/`, `js/tools/`: pointer handling per tool, the Select tool (`select.js`) and its clipboard
-  (`clipboard.js`: copy, cut, paste, duplicate; `docs/select-editing.md`), and creating joints, thrusters and cars (`js/tools/car.js`:
+  (`clipboard.js`: copy, cut, paste, duplicate; `select-frame.js`: the frame round the selection and its handles;
+  `docs/select-editing.md`), and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
   `js/render/workshop.js`). Magnets and fans are bodies with their own pull and wind: `js/toys/magnets.js`,

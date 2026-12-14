@@ -606,6 +606,14 @@
                     </div>
                     <ul id="selectHoleBelly" class="flex flex-col gap-0.5 text-[11px] text-zinc-300"></ul>
                 </div>
+                <!-- Turning the selection (js/tools/select.js turnSelection); the frame's handle on the canvas does it too -->
+                <div id="selectTurn" class="hidden items-center gap-1.5 pt-1">
+                    <span class="text-xs text-zinc-300 mr-auto">Turn</span>
+                    <button id="selectTurnLeftBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="Turn 90° anticlockwise (Shift+Q; Q turns 15°)">⟲ 90°</button>
+                    <button id="selectTurnRightBtn" type="button" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer" title="Turn 90° clockwise (Shift+E; E turns 15°)">⟳ 90°</button>
+                    <input id="selectAngle" type="number" step="1" min="-180" max="180" class="w-14 px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-xs font-mono-code text-sky-200 text-right disabled:opacity-40" aria-label="Angle of the selected object, in degrees" title="The object's angle, in degrees">
+                    <span class="text-xs text-zinc-400">°</span>
+                </div>
                 <!-- The clipboard (js/tools/clipboard.js): Paste works with nothing selected -->
                 <div id="selectClipboard" class="grid grid-cols-4 gap-1 pt-1">
                     <button id="selectCopyBtn" type="button" class="select-clip py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-white/5" title="Copy (Ctrl+C)">Copy</button>

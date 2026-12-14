@@ -11,7 +11,7 @@ import { removeBodies } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import {
     beginEdit, beginHoleEdit, clearSelection, editable, deleteSelectedHole, editSelection, endEdit, endHoleEdit, selectAll,
-    selectedHole, selection, setHoleField
+    selectedHole, selection, setHoleField, turnSelection
 } from '../tools/select.js';
 import { bellyOf, spitOut } from '../toys/holes/belly.js';
 import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
@@ -171,6 +171,11 @@ function refresh() {
     show($('selectProps'), sel.length > 0);
     show($('selectHole'), !!hole);
     show($('selectActions'), !none);
+    show($('selectTurn'), all.length > 0);
+    const angle = $('selectAngle');
+    angle.disabled = all.length !== 1;
+    angle.value = all.length === 1 ? String(shownAngle(all[0].angle)) : '';
+    angle.placeholder = all.length > 1 ? '—' : '';
     $('selectCopyBtn').disabled = none;
     $('selectCutBtn').disabled = none;
     $('selectDuplicateBtn').disabled = none || !!state.challenge;
@@ -217,6 +222,12 @@ function refresh() {
     const parts = [loose && `${loose} loose`, sel.length - loose && `${sel.length - loose} fixed`,
         drops && `${drops} drop${drops === 1 ? '' : 's'}`].filter(Boolean);
     $('selectHint').textContent = `${parts.join(', ')}. Drag a selected object to move them all; Ctrl+Z undoes a change.`;
+}
+
+// An angle as -180° to 180°, whole degrees
+function shownAngle(a) {
+    const d = Math.round((a * 180) / Math.PI) % 360;
+    return d > 180 ? d - 360 : d <= -180 ? d + 360 : d;
 }
 
 export function deleteSelection() {
@@ -282,6 +293,16 @@ export function initSelectPanel() {
         refreshHole();
     });
 
+    $('selectTurnLeftBtn').addEventListener('click', () => turnSelection(-90));
+    $('selectTurnRightBtn').addEventListener('click', () => turnSelection(90));
+    $('selectAngle').addEventListener('change', e => {
+        const sel = selection();
+        const want = parseFloat(e.target.value);
+        if (sel.length !== 1 || !Number.isFinite(want)) return refresh();
+        const turn = (((want - (sel[0].angle * 180) / Math.PI) % 360) + 540) % 360 - 180; // (the short way round)
+        turnSelection(turn);
+        e.target.blur();
+    });
     $('selectCopyBtn').addEventListener('click', copySelection);
     $('selectCutBtn').addEventListener('click', cutSelection);
     $('selectPasteBtn').addEventListener('click', pasteClipboard);

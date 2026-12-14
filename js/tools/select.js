@@ -8,7 +8,8 @@ import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { pointInBody } from '../physics/queries.js';
-import { moveBodies, poseOf, putPose, samePose } from '../physics/transform.js';
+import { moveBodies, poseOf, putPose, samePose, turnBodies } from '../physics/transform.js';
+import { beginTurn, dragTurn, drawFrame, frameOf, onTurnHandle, showTurnCursor } from './select-frame.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
@@ -285,6 +286,15 @@ function dragHole(well, dx, dy) {
 // duplicate: Alt-drag's (tools/clipboard.js duplicateInPlace): copies the selection where it is and selects the
 // copies, for the drag to carry away
 export function selectPointerDown(pt, shift, duplicate = null) {
+    // The frame's turn handle comes before anything under it (Shift on it snaps the turn)
+    const current = selection();
+    if (current.length > 0) {
+        const frame = frameOf(current);
+        if (onTurnHandle(frame, pt)) {
+            state.selectDrag = beginTurn(current, frame, pt, poseOf(current));
+            return;
+        }
+    }
     // Shift-click builds up a selection of objects: a hole is left out of that
     const adding = shift && selection().length > 0;
     const hit = bodyAt(pt);
@@ -321,6 +331,10 @@ export function selectPointerDown(pt, shift, duplicate = null) {
 export function selectPointerMove(pt) {
     const drag = state.selectDrag;
     if (!drag) return;
+    if (drag.mode === 'turn') {
+        dragTurn(drag, selection(), pt, state.shiftHeld);
+        return;
+    }
     if (drag.mode === 'box') {
         drag.end = pt;
         return;
@@ -348,6 +362,11 @@ export function selectPointerUp() {
     const drag = state.selectDrag;
     state.selectDrag = null;
     if (!drag) return;
+    if (drag.mode === 'turn') {
+        keepPoseChange(drag.before, selection()); // the whole turn is one undo step
+        announce();
+        return;
+    }
     if (drag.mode === 'hole') {
         letGoOfHole(drag);
         endHoleEdit(); // the move is one undo step
@@ -377,6 +396,23 @@ export function selectPointerUp() {
     const inBox = Composite.allBodies(world).filter(b => selectable(b)
         && b.position.x >= x0 && b.position.x <= x1 && b.position.y >= y0 && b.position.y <= y1);
     setSelection(withGroups([...prev, ...inBox.filter(b => !prev.includes(b))]));
+}
+
+// The pointer over the world with nothing pressed: the turn cursor over the frame's turn handle
+export function selectHover(pt) {
+    const sel = state.activeTool === 'select' && !state.selectDrag ? selection() : [];
+    showTurnCursor(sel.length > 0 && onTurnHandle(frameOf(sel), pt));
+}
+
+// Turns the selection by `degrees` (clockwise on the screen) about its pivot, as one undo step: Q and E, and the
+// panel's buttons and angle
+export function turnSelection(degrees) {
+    const sel = selection();
+    if (sel.length === 0 || !degrees) return;
+    const before = poseOf(sel);
+    turnBodies(sel, frameOf(sel).pivot, (degrees * Math.PI) / 180);
+    keepPoseChange(before, sel);
+    announce();
 }
 
 // ---- Edits as undo steps --------------------------------------------------------------------------
@@ -502,7 +538,15 @@ export function drawSelection() {
         }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
     }
     sel.filter(b => !inJelly.has(b) && editable(b)).forEach(b => boxes.push({ x0: b.bounds.min.x, y0: b.bounds.min.y, x1: b.bounds.max.x, y1: b.bounds.max.y }));
-    for (const bx of boxes) ctx.strokeRect(bx.x0 - 3, bx.y0 - 3, bx.x1 - bx.x0 + 6, bx.y1 - bx.y0 + 6);
+    if (boxes.length === 1) boxes.length = 0; // (one thing: the frame is its box)
+    // (the frame round all of it holds the handles; with several objects each keeps a fainter box of its own)
+    if (sel.length > 0 && !hole) {
+        ctx.save();
+        drawFrame(frameOf(sel), drag);
+        ctx.restore();
+        ctx.globalAlpha = 0.55;
+    }
+    if (!(drag && drag.mode === 'turn')) for (const bx of boxes) ctx.strokeRect(bx.x0 - 3, bx.y0 - 3, bx.x1 - bx.x0 + 6, bx.y1 - bx.y0 + 6);
     // Selected drops get a plain ring each, all in one path: a dashed box round every drop would be a blur
     const drops = sel.filter(b => !editable(b));
     if (drops.length > 0) {

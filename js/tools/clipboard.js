@@ -8,7 +8,6 @@
 // was copied from, a little further down and right each time. What is pasted is selected and is one undo step.
 // Pasting makes pieces, which a level counts: in a level it is off.
 import { Body } from '../core/engine.js';
-import { canvas } from '../core/canvas.js';
 import { state } from '../core/state.js';
 import { addParts, autoSaveScene, serializeParts } from '../scene/serialize.js';
 import { removeBodies } from '../scene/editing.js';
@@ -20,7 +19,6 @@ const CLIPBOARD_KEY = 'gravity_sketch_clipboard_v1';
 const STEP = 24; // px: each paste away from the pointer, and each duplicate, lands this far down and right
 
 let clip = null; // { parts, centre: {x, y}, pastes }
-let overWorld = false; // whether the pointer is over the canvas (a paste lands under it then)
 
 function store() {
     try {
@@ -167,7 +165,7 @@ export function pasteClipboard() {
     }
     if (!pasteAllowed()) return;
     let dx, dy;
-    if (overWorld && state.pointerPos) {
+    if (state.pointerInCanvas && state.pointerPos) {
         dx = state.pointerPos.x - clip.centre.x;
         dy = state.pointerPos.y - clip.centre.y;
     } else {
@@ -198,7 +196,4 @@ function announce() {
 
 export function initClipboard() {
     load();
-    canvas.addEventListener('pointerenter', () => { overWorld = true; });
-    canvas.addEventListener('pointermove', () => { overWorld = true; });
-    canvas.addEventListener('pointerleave', () => { overWorld = false; });
 }

@@ -26,7 +26,7 @@ import { weldAlong } from '../tools/welder.js';
 import { makeFan } from '../toys/fans.js';
 import { makeMagnet } from '../toys/magnets.js';
 import { duplicateInPlace } from '../tools/clipboard.js';
-import { selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
+import { selectHover, selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
@@ -478,6 +478,7 @@ function handlePointerMove(e) {
         selectPointerMove(pt);
         return;
     }
+    if (state.activeTool === 'select') selectHover(pt);
 
     if (state.grabbedPickup) {
         const spot = state.grabbedPickup; // a star, or the goal zone (kept wholly inside the world)
