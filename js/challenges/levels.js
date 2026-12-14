@@ -107,6 +107,11 @@ import curiePoint from '../../levels/curie-point.json' with { type: 'json' };
 import coldWeld from '../../levels/cold-weld.json' with { type: 'json' };
 import tailwind from '../../levels/tailwind.json' with { type: 'json' };
 import scrapCrane from '../../levels/scrap-crane.json' with { type: 'json' };
+import hourglass from '../../levels/hourglass.json' with { type: 'json' };
+import hotCrossing from '../../levels/hot-crossing.json' with { type: 'json' };
+import greaseFire from '../../levels/grease-fire.json' with { type: 'json' };
+import tunnelBoring from '../../levels/tunnel-boring.json' with { type: 'json' };
+import towTruck from '../../levels/tow-truck.json' with { type: 'json' };
 
 export * from './kit.js';
 
@@ -122,7 +127,8 @@ export const LEVEL_FILES = [
     retroRocket, upsideDown, drift, ceilingRun, orbit, flipFlop, firstNote, staircase, xylophone, drumRoll, doReMi,
     overTheHills, duneBuggy, blackIce, bridgeOut, tunnelVision, stuntPark, rampBuilder, portalDrive, volcanoRun,
     demolitionDerby, bucketLine, rube, fireEscape, spaceStation, theWorks, dinnerBell, cleanCut, roundAndRound,
-    slowBurn, nightFerry, swingShift, curiePoint, coldWeld, tailwind, scrapCrane
+    slowBurn, nightFerry, swingShift, curiePoint, coldWeld, tailwind, scrapCrane,
+    hourglass, hotCrossing, greaseFire, tunnelBoring, towTruck
 ];
 
 // Each level's settings: id (keys the saved progress), title, hint, difficulty (1-5), pieces, par, tools,

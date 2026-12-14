@@ -623,9 +623,9 @@ on the way down.
 
 ## Challenges
 
-Play (on the main menu) has one hundred and five puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in twenty-one packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
-total, then 8 more for each pack after that, up to 156 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+Play (on the main menu) has one hundred and ten puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in twenty-two packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
+total, then 8 more for each pack after that, up to 164 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
@@ -663,6 +663,9 @@ The next ten packs each build on one more part of the game:
   with a fan to light a gunpowder fuse, and hang a magnet from a turning boom to lift a bucket out of a spiked pit.
   In a level the laser, drill and hammer work only on the player's own pieces (the laser still snaps the level's
   ropes and rods); the blowtorch, welder, magnet and fan act on the level's things too. The blowtorch costs no piece.
+- **Odd Jobs**: one more of everything. Drill your own floor so a hopper's sand tips a lever slowly enough,
+  drive a jelly raft over lava with a loose fan, carry fire across a canal on an oil slick, bore a tunnel with a
+  ground-eating hole without breaching a pocket of lava, and weld a magnet to a car to fetch a bucket.
 
 A level shows nothing but the tools it allows, plus Go (gravity) and Pause in the top-right corner.
 

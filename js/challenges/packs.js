@@ -7,10 +7,10 @@ export const PACK_SIZE = 5;
 export const PACK_TITLES = [
     'First Steps', 'Getting Tricky', 'Hazard Zone', 'Master Class', 'Event Horizon', 'Material World', 'Chain Reactions',
     'Contraptions', 'Road Trip', 'Water & Sand', 'Sketchbook', 'Rope & Pulley', 'Jelly Jam', 'Liftoff', 'Topsy-Turvy', 'Music Box', 'Off-Road', 'Stunt Show',
-    'Grand Tour', 'Singularity', 'Workshop'
+    'Grand Tour', 'Singularity', 'Workshop', 'Odd Jobs'
 ];
 // Total stars needed for each pack
-export const STARS_TO_OPEN = [0, 5, 12, 20, 30, 36, 44, 52, 60, 68, 76, 84, 92, 100, 108, 116, 124, 132, 140, 148, 156];
+export const STARS_TO_OPEN = [0, 5, 12, 20, 30, 36, 44, 52, 60, 68, 76, 84, 92, 100, 108, 116, 124, 132, 140, 148, 156, 164];
 
 export function packCount() {
     return Math.ceil(CHALLENGES.length / PACK_SIZE);
