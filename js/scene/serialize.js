@@ -40,35 +40,10 @@ export function serializeScene() {
         return was && JSON.stringify(record) === was.fresh ? structuredClone(was.saved) : record;
     });
 
-    const constraints = Composite.allConstraints(world);
-    const serializedConstraints = constraints.map(c => ({
-        idxA: c.bodyA ? bodyIndexMap.get(c.bodyA.id) : null,
-        pointA: c.pointA,
-        idxB: c.bodyB ? bodyIndexMap.get(c.bodyB.id) : null,
-        pointB: c.pointB,
-        length: c.length,
-        stiffness: c.stiffness,
-        damping: c.damping,
-        meta: c.customMeta || {}
-    }));
-
-    const serializedJellies = state.jellyGroups.map(jg => ({
-        nodeIndices: jg.nodes.map(n => bodyIndexMap.get(n.id)).filter(idx => idx !== undefined),
-        perimIndices: jg.perimeter.map(n => bodyIndexMap.get(n.id)).filter(idx => idx !== undefined),
-        nodeRadius: jg.nodeRadius,
-        color: jg.color
-    }));
-
-    const serializedThrusters = state.thrusters
-        .map(t => ({
-            bodyIdx: bodyIndexMap.get(t.body.id),
-            localPos: t.localPos,
-            localDir: t.localDir,
-            power: t.power,
-            autoFire: t.autoFire,
-            color: t.color
-        }))
-        .filter(t => t.bodyIdx !== undefined);
+    const indexOf = b => bodyIndexMap.get(b.id);
+    const serializedConstraints = Composite.allConstraints(world).map(c => constraintRecord(c, indexOf));
+    const serializedJellies = state.jellyGroups.map(jg => jellyRecord(jg, indexOf));
+    const serializedThrusters = state.thrusters.map(t => thrusterRecord(t, indexOf)).filter(t => t.bodyIdx !== undefined);
 
     return {
         version: 3,
@@ -83,6 +58,61 @@ export function serializeScene() {
         attractors: state.attractors.filter(w => !w.spawned).map(w => wellToSave(w, body => bodyIndexMap.get(body.id))),
         portals: state.portals.map(pp => ({ a: pp.a, b: pp.b, r: pp.r }))
     };
+}
+
+function constraintRecord(c, indexOf) {
+    return {
+        idxA: c.bodyA ? indexOf(c.bodyA) : null,
+        pointA: c.pointA,
+        idxB: c.bodyB ? indexOf(c.bodyB) : null,
+        pointB: c.pointB,
+        length: c.length,
+        stiffness: c.stiffness,
+        damping: c.damping,
+        meta: c.customMeta || {}
+    };
+}
+
+function jellyRecord(jg, indexOf) {
+    return {
+        nodeIndices: jg.nodes.map(indexOf).filter(idx => idx !== undefined),
+        perimIndices: jg.perimeter.map(indexOf).filter(idx => idx !== undefined),
+        nodeRadius: jg.nodeRadius,
+        color: jg.color
+    };
+}
+
+function thrusterRecord(t, indexOf) {
+    return {
+        bodyIdx: indexOf(t.body),
+        localPos: t.localPos,
+        localDir: t.localDir,
+        power: t.power,
+        autoFire: t.autoFire,
+        color: t.color
+    };
+}
+
+// Some of the scene's bodies as a piece of a save (the clipboard's), with what belongs to them: the joints among
+// them or from one of them to a point in the world, the jellies all of whose beads are among them, their rockets
+// and the holes riding on them. A copy, as a save keeps it: shape, material and tuning, not fire, heat or wet.
+export function serializeParts(bodies) {
+    const kept = bodies.filter(b => !(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.shard)));
+    const index = new Map(kept.map((b, i) => [b, i]));
+    const indexOf = b => index.get(b);
+    const inside = b => !b || index.has(b);
+    const parts = {
+        frame: 'world',
+        exact: true,
+        bodies: kept.map(serializeBody),
+        constraints: Composite.allConstraints(world)
+            .filter(c => (c.bodyA || c.bodyB) && inside(c.bodyA) && inside(c.bodyB))
+            .map(c => constraintRecord(c, indexOf)),
+        jellies: state.jellyGroups.filter(jg => jg.nodes.every(n => index.has(n))).map(jg => jellyRecord(jg, indexOf)),
+        thrusters: state.thrusters.filter(t => index.has(t.body)).map(t => thrusterRecord(t, indexOf)),
+        attractors: state.attractors.filter(w => !w.spawned && w.anchorBody && index.has(w.anchorBody)).map(w => wellToSave(w, indexOf))
+    };
+    return JSON.parse(JSON.stringify(parts));
 }
 
 const roundPoint = p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
@@ -284,6 +314,22 @@ export function deserializeScene(data) {
     }
 
     const originals = data.bodies.map(sb => structuredClone(sb)); // as read, before anything uses them
+    const createdBodies = addParts(data).created;
+    if (Array.isArray(data.portals)) {
+        data.portals.forEach(pp => {
+            if (pp.a && pp.b) state.portals.push({ id: newPortalId(), a: pp.a, b: pp.b, r: pp.r || 36 });
+        });
+    }
+    createdBodies.forEach((body, i) => {
+        if (body) loadedAs.set(body, { fresh: JSON.stringify(serializeBody(body)), saved: originals[i] });
+    });
+    return true;
+}
+
+// Builds the bodies, joints, jellies, holes and rockets of a save (or a piece of one: serializeParts) and adds them
+// to the world, without clearing it. Returns what it made; created has a place (or null) for each saved body.
+export function addParts(data) {
+    const made = { created: [], bodies: [], constraints: [], jellyGroups: [], thrusters: [], attractors: [] };
     const createdBodies = data.bodies.map(sb => {
         const meta = sb.meta || {};
         const color = meta.color || '#818cf8';
@@ -387,6 +433,7 @@ export function deserializeScene(data) {
         if (createdConstraints.length > 0) {
             worldAdd(createdConstraints);
         }
+        made.constraints = createdConstraints;
     }
 
     if (Array.isArray(data.jellies)) {
@@ -395,13 +442,15 @@ export function deserializeScene(data) {
             const perimeter = sj.perimIndices.map(i => createdBodies[i]).filter(Boolean);
             if (nodes.length > 0 && perimeter.length >= 3) {
                 const restArea = normalizeJellyPerimeter(perimeter);
-                state.jellyGroups.push({
+                const group = {
                     nodes,
                     perimeter,
                     nodeRadius: sj.nodeRadius || 8,
                     color: sj.color || '#ec4899',
                     restArea
-                });
+                };
+                state.jellyGroups.push(group);
+                made.jellyGroups.push(group);
             }
         });
     }
@@ -409,12 +458,7 @@ export function deserializeScene(data) {
     if (Array.isArray(data.attractors)) {
         data.attractors.forEach(w => {
             const well = wellFromSave(w, i => createdBodies[i]);
-            if (well) addWell(well);
-        });
-    }
-    if (Array.isArray(data.portals)) {
-        data.portals.forEach(pp => {
-            if (pp.a && pp.b) state.portals.push({ id: newPortalId(), a: pp.a, b: pp.b, r: pp.r || 36 });
+            if (well) made.attractors.push(addWell(well));
         });
     }
 
@@ -422,22 +466,23 @@ export function deserializeScene(data) {
         data.thrusters.forEach(st => {
             const body = createdBodies[st.bodyIdx];
             if (body) {
-                state.thrusters.push({
+                const thruster = {
                     body,
                     localPos: st.localPos,
                     localDir: st.localDir,
                     power: st.power || 1.0,
                     autoFire: st.autoFire !== false,
                     color: st.color || '#f97316'
-                });
+                };
+                state.thrusters.push(thruster);
+                made.thrusters.push(thruster);
             }
         });
     }
 
-    createdBodies.forEach((body, i) => {
-        if (body) loadedAs.set(body, { fresh: JSON.stringify(serializeBody(body)), saved: originals[i] });
-    });
-    return true;
+    made.created = createdBodies;
+    made.bodies = createdBodies.filter(Boolean);
+    return made;
 }
 
 export function autoSaveScene() {

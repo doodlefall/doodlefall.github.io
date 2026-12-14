@@ -3,8 +3,8 @@
 A plan, 2026-12-14, accepted the same day with two additions: a visual rotation UI (stage 2) and resizing (stage
 3, which pushes mirror to stage 4). Nothing here is built yet, except the pour/spray undo fix noted under Stage 0.
 
-**Where it stands:** paused before stage 0 because the weekly usage limit is above 90%. Work resumes after the
-reset on 2026-12-18, starting with stage 0.
+**Where it stands:** stage 0 is built (moves are undo steps, `serializeParts` / `addParts`,
+`js/physics/transform.js`). The selection's box (stage 0, item 4) comes with the handles in stage 2.
 
 ## What the Select tool does today
 

@@ -3,12 +3,12 @@
 // or white hole can be selected too, one at a time and never together with objects: a click on its core
 // picks it even with an object under it, a click on the rest of it only where no object is in the way.
 // The panel (ui/select-panel.js) edits what is selected; every edit is one undo step.
-import { Body, Composite, world } from '../core/engine.js';
+import { Composite, world } from '../core/engine.js';
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
-import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { restoreProps, snapshotProps } from '../physics/body-props.js';
 import { pointInBody } from '../physics/queries.js';
+import { moveBodies, poseOf, putPose, samePose } from '../physics/transform.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
@@ -331,12 +331,9 @@ export function selectPointerMove(pt) {
         dragHole(drag.well, dx, dy);
         return;
     }
+    if (!drag.moved) drag.before = poseOf(selection());
     drag.moved = true;
-    for (const b of selection()) {
-        Body.setPosition(b, { x: b.position.x + dx, y: b.position.y + dy });
-        Body.setVelocity(b, { x: 0, y: 0 });
-        Body.setAngularVelocity(b, 0);
-    }
+    moveBodies(selection(), dx, dy);
 }
 
 export function selectPointerUp() {
@@ -351,13 +348,7 @@ export function selectPointerUp() {
     }
     if (drag.mode === 'move') {
         if (!drag.moved && drag.narrowTo && selection().length > drag.narrowTo.length) setSelection(drag.narrowTo);
-        if (drag.moved) {
-            selection().forEach(b => {
-                wakeBody(b);
-                recordPoseSnapshot(b);
-            });
-            autoSaveScene();
-        }
+        if (drag.moved) keepPoseChange(drag.before, selection());
         return;
     }
     const x0 = Math.min(drag.start.x, drag.end.x);
@@ -380,6 +371,25 @@ export function selectPointerUp() {
 }
 
 // ---- Edits as undo steps --------------------------------------------------------------------------
+
+// A move or a turn of these bodies, from where they were (`before`, poseOf), as one undo step
+export function keepPoseChange(before, bodies) {
+    const after = poseOf(bodies);
+    if (samePose(before, after)) return;
+    state.actionHistory.push({ bodies: [], constraints: [], pose: { before, after } });
+    autoSaveScene();
+}
+
+export function undoPose(entry) {
+    putPose(entry.pose.before);
+    announce();
+}
+
+export function redoPose(entry) {
+    putPose(entry.pose.after);
+    announce();
+}
+
 // An edit starts on the first change (a slider's first move) and is kept on the last (its release)
 let pending = null;
 

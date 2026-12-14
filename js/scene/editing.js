@@ -13,7 +13,7 @@ import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 import { rejoinFire, resetMaterialState } from '../physics/materials.js';
 import { rejoinGrid } from '../physics/grid.js';
-import { redoEdits, redoHoleEdit, undoEdits, undoHoleEdit } from '../tools/select.js';
+import { redoEdits, redoHoleEdit, redoPose, undoEdits, undoHoleEdit, undoPose } from '../tools/select.js';
 
 // Returns the joints that went with the removed bodies
 function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGroupToRemove = null, thrusterToRemove = null) {
@@ -71,6 +71,8 @@ export function undoLastAction() {
         if (entry.attractor) removeWell(entry.attractor, 'undone');
         if (entry.portal) state.portals = state.portals.filter(pp => pp !== entry.portal);
         if (entry.edits) undoEdits(entry);
+        if (entry.pose) undoPose(entry); // the Select tool moved or turned things
+        if (entry.attractors) entry.attractors.forEach(w => removeWell(w, 'undone'));
         if (entry.holeEdit) undoHoleEdit(entry); // the Select tool changed or moved a hole...
         if (entry.holeDeleted) restoreWell(entry.holeDeleted); // ...or deleted it
         if (entry.deleted) restoreDeleted(entry.deleted);
@@ -135,6 +137,8 @@ export function redoLastAction() {
     if (entry.thruster && present.has(entry.thruster.body)) state.thrusters.push(entry.thruster);
     (entry.thrusters || []).forEach(t => { if (present.has(t.body)) state.thrusters.push(t); });
     if (entry.edits) redoEdits(entry);
+    if (entry.pose) redoPose(entry);
+    (entry.attractors || []).forEach(restoreWell);
     if (entry.holeEdit) redoHoleEdit(entry);
     if (entry.holeDeleted) removeWell(entry.holeDeleted, 'erased');
     if (entry.deleted) removeDeleted(entry.deleted);
