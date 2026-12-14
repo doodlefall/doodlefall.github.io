@@ -406,6 +406,16 @@ export function burningBodies() {
     return burning;
 }
 
+// A body put back in the world by Undo (scene/editing.js) carries on as it left: burning, its fuse lit, melting. (It
+// left these lists when it left the world; Rewind puts them back from its own snapshot.)
+export function rejoinFire(b) {
+    const meta = b.customMeta;
+    if (!meta) return;
+    if (meta.burning) burning.add(b);
+    if (meta.fuse > 0) fuses.add(b);
+    if (meta.iceMelt > 0) melting.add(b);
+}
+
 // Bodies in the world this tick: erased, undone and cleared bodies drop out of the fire lists. Each body's place in
 // the list is kept on its customMeta (slot), good while the list has it there: a look-up of an array, not of a hash
 // (a burning heap asks thousands of times a tick)

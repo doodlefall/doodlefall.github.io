@@ -11,7 +11,8 @@ import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
 import { horizonOf } from '../toys/holes/size.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
-import { resetMaterialState } from '../physics/materials.js';
+import { rejoinFire, resetMaterialState } from '../physics/materials.js';
+import { rejoinGrid } from '../physics/grid.js';
 import { redoEdits, redoHoleEdit, undoEdits, undoHoleEdit } from '../tools/select.js';
 
 // Returns the joints that went with the removed bodies
@@ -181,7 +182,11 @@ function restoreDeleted(deleted) {
     // (what the laser cut was taken out as consumed: tools/laser.js)
     deleted.bodies.forEach(b => { if (b.customMeta) b.customMeta.consumed = false; });
     worldAdd(deleted.bodies);
-    deleted.bodies.forEach(recordPoseSnapshot);
+    deleted.bodies.forEach(b => {
+        recordPoseSnapshot(b);
+        rejoinGrid(b); // (its cells, and its fire, as they were when it went)
+        rejoinFire(b);
+    });
     const present = new Set(Composite.allBodies(world));
     const joints = deleted.constraints.filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
     if (joints.length > 0) worldAdd(joints);

@@ -48,9 +48,16 @@ function breakByFire(b, pt, rec) {
     const before = new Set(Composite.allBodies(world));
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const hot = b.customMeta.burning;
+    // (breaking in its cells cracks them through on b itself: kept as they were, for Undo to put b back whole)
+    const g = b._grid;
+    const was = g && { state: g.state.slice(), gone: g.gone };
     if (!(inCells && breakInCells(b, pt))) {
         if (charBlow(b, pt) <= 0) return false;
         crumbleChar(b, pt);
+    }
+    if (was && b._grid === g) {
+        g.state.set(was.state);
+        g.gone = was.gone;
     }
     if (!b.customMeta.consumed) return false;
     retire(rec.made, rec.gone, b);

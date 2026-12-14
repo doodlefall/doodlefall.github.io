@@ -382,11 +382,12 @@ export function evenOut(b) {
 // material's conduct. dt: seconds this pass stands for.
 let calls = 0;
 export function stepGrids(conductOf, dt, all) {
-    // (now and then, the grids of what has left the world go)
+    // (now and then, the grids of what has left the world go: set aside on it, for Undo to put back: rejoinGrid)
     if (++calls % 30 === 0 && active.size > 0) {
         const live = new Set(all);
         for (const b of active) {
             if (!live.has(b)) {
+                b._gridAside = b._grid;
                 b._grid = null;
                 active.delete(b);
             }
@@ -395,6 +396,7 @@ export function stepGrids(conductOf, dt, all) {
     for (const b of active) {
         const g = gridOf(b);
         if (!g || !b.customMeta || b.customMeta.consumed) {
+            if (g && b.customMeta) b._gridAside = g;
             b._grid = null;
             active.delete(b);
             continue;
@@ -1011,6 +1013,17 @@ function dryCells(g, rules, dt) {
         if (wet[c] > 0) any = true;
     }
     if (!any) g.wet = null;
+}
+
+// b, put back in the world by Undo (scene/editing.js), gets back the cells it had when it left: where it burnt,
+// charred or was hot. (Gone, if the cells have since been laid out anew: a new cell size.)
+export function rejoinGrid(b) {
+    const g = b._gridAside;
+    if (!g) return;
+    b._gridAside = null;
+    if (b._grid) return;
+    b._grid = g;
+    if (gridOf(b)) active.add(b);
 }
 
 // For drawing: fn(x, y, size, state, heat, fuel) for every cell of b in its own frame
