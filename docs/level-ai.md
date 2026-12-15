@@ -1,0 +1,301 @@
+# Level AI: a solver and level generator for Gravity Sketch
+
+A plan, not yet started (written 2026-12-15). The aim is a narrow tool that knows this one game. It proves that a level
+can be solved by finding a solution that works and saving it. It then uses that proof to generate new levels. Neural
+networks come in late, as a way to make the search faster and to judge levels, never as the proof itself.
+
+## Decisions taken
+
+- **Who it is for:** both. First an offline dev tool that drafts levels for the campaign, which are then curated and
+  polished in the level editor. Later a lighter version for players.
+- **First mechanics:** the placement tools, meaning everything a player puts down before Go: walls, ink, shapes,
+  liquids, spray, ropes, jelly, joints, and toys placed before Go (black holes, portals, bombs, magnets, fans, notes).
+  Tools that are used after Go (driving cars, rockets on W, the laser, the hole gun, the blowtorch and the welder in
+  play) come in a later stage.
+- **Stack:** search first. The solver and generator are browser JS modules that use the game's own physics. A small
+  network is trained later in Python/PyTorch on what the solver produced, exported to ONNX and run in the browser
+  with onnxruntime-web, vendored like `vendor/box2d3-wasm/` (no package manager).
+
+## The core idea
+
+A level counts as solvable when the tool holds a **solution**: a list of the player's actions that, replayed on the
+level, gets the ball to stay in the goal for 45 steps (`checkChallengeGoal` in `js/challenges/challenge.js`). The
+physics gives the same result on every run once random numbers and body ids are seeded (holelab and levelcheck
+already do this), so a solution saved once can be checked again at any time.
+
+Generating levels means proposing layouts, throwing away the ones that are broken or trivial, solving the rest, and
+keeping the ones whose solutions are neither too easy, too fiddly nor copies of each other.
+
+## What already exists to build on
+
+- Levels are data: `levels/<id>.json`, scene format v4, listed in order in `js/challenges/levels.js`. 110 levels in 22
+  packs. The world is 1600 × 900 (`WORLD` in `js/core/view.js`).
+- `js/dev/levelcheck.js` loads every level as the level select does, seeds random numbers and body ids, and steps it
+  without frames. `runLevel(index, steps, setup)` already takes a hook that changes the level before it runs, which is
+  the solver's entry point.
+- `physicsStep()` in `js/loop.js` is one fixed step of the whole game (holes, fans, materials, acid, goal check), so a
+  simulation run by the solver is the game, not a copy of it.
+- Tools as the levels allow them today: wall 24, fluid 20, car 17, blackhole 13, shape 9, portal 9, jelly 7, bomb 6,
+  thruster 5, freehand 5, chain 5, note 4, magnet 3, joint 3, blowtorch 3, welder 2, fan 2, spray 1, laser 1,
+  holegun 1, drill 1. The placement tools in scope for v1 cover most levels; cars are the largest group left for
+  later.
+- `dev/serve.py` can already write files from the page (the level editor writes `levels/<id>.json` through it). The
+  solver's output can use the same route.
+- Known limits: `requestAnimationFrame` does not fire in the Browser pane, so everything here steps the physics
+  synchronously. Runs timed in a hidden pane vary by ±50%.
+
+## Architecture
+
+```
+            ┌──────────── js/dev/levelai/ (browser, no DOM needed) ────────────┐
+level JSON →│ harness  →  action API  →  solver  →  metrics  →  generator     │→ candidates + solutions
+            │ (seeded,     (the player's    (search    (difficulty,  (templates,  │   dev/lab/levelai/…
+            │  early stop)  tools as code)   over       robustness,   mutation,   │
+            │                                actions)   novelty)      archive)    │
+            └──────────────────────────────────────────────────────────────────────┘
+                     ↑ later: proposer network (ONNX) suggests placements to the solver
+curation page (localhost) ← candidates; accept → opens in the level editor → levels/<id>.json
+```
+
+Modules, all under `js/dev/levelai/` and loaded only from the console or the curation page, never by the game
+(following the "no side effects on import" rule):
+
+| Module | Job |
+|---|---|
+| `harness.js` | Load a level from a definition, seed it, apply actions, step with early stops, report the outcome. |
+| `actions.js` | The action API: each placement tool as a function that obeys the level's rules. |
+| `solution.js` | Read, write, replay and check solution files. |
+| `solver.js` | Search for actions that solve a level within a budget. |
+| `metrics.js` | Difficulty, robustness, solution families and novelty for a solved level. |
+| `generate.js` | Propose layouts, filter them, solve them, keep an archive. |
+| `batch.js` | Run many levels or candidates in a row and save results through `dev/serve.py`. |
+| `proposer.js` | Later: run the ONNX network that suggests placements. |
+
+## Stages
+
+Each stage ends in something usable on its own. Stages 0 to 2 are worth doing even if the generator never ships,
+because they give every campaign level a saved solution and a check that physics changes left them solvable.
+
+### Stage 0: harness and speed
+
+- `harness.js`: `runLevel(def, actions, opts)` returns `{ solved, steps, popped, minGoalDistance, pickups, chimes,
+  fed, ballPath }`. It builds on what `levelcheck.js` and `loadCustomLevel` already do: same seeding, same loading.
+- **Early stops**, which matter most for speed: the ball popped or eaten; the ball outside the world; everything
+  resting (ball speed under a threshold for 60 steps) away from the goal; a step limit (900 steps = 15 s by default,
+  settable per level).
+- **No drawing.** Physics only, nothing rendered, no sound, toasts and sparks muted. Check that `challengeSolved()`
+  side effects (sound, sparks, saved progress) are skipped or stubbed for harness runs, so the solver never writes to
+  the player's saved progress.
+- **Measure** simulations per second for every campaign level with no pieces, in the visible pane and in headless
+  Chromium. This sets the solver's budgets.
+- **Parallel runs.** Find out whether the physics modules can run in a Web Worker (no DOM, canvas or Tone at import
+  or during steps). If they can, run one worker per core inside one page. If not, use several headless Chromium pages
+  driven by a small Playwright script under `dev/`. Either way, respect this machine's limits: cap the workers at a
+  setting, and run big batches through the heavy-work gate in the background.
+- Done when: a no-pieces run of every level gives the same outcome as `levelcheck`, and the speed table is in
+  `dev/lab/levelai/speed.json`.
+
+### Stage 1: action API, solution files, replay check
+
+- `actions.js`, one function per placement tool, taking world coordinates:
+  - wall: `wall(x1, y1, x2, y2)`
+  - ink: `freehand(points)` (the solver gives 3 to 5 control points; the API turns them into a stroke as the pointer
+    would)
+  - shape: `shape(kind, x, y, size, angle)`
+  - liquid: `pour(x, y, amount)`
+  - spray: `spray(x, y, radius, amount)`
+  - rope: `rope(x1, y1, x2, y2)`, which ties on in levels where ropes tie on
+  - jelly: `jelly(kind, x, y, size)`
+  - joint: `joint(x, y)` on whatever is under the point
+  - toys: `blackhole(x, y)`, `portal(ax, ay, bx, by)`, `bomb(x, y)`, `magnet(x, y)`, `fan(x, y, angle)`, `note(x, y)`
+- **The API must take the same paths the player's input takes** (`js/input/pointer.js`, `createStrokeRigidBody` in
+  `js/physics/factories.js`, `spawnFluidParticles`, `finishChallengeStroke`), not build bodies its own way. That keeps
+  every rule the player meets: piece counting and the limit, the level's tool settings (materials, liquid kind, hole
+  strength), drawing staying inside the world, and level pieces that can't be erased. The likely work is pulling
+  the body-making code out of `pointer.js` into functions that both the pointer and the API call, without changing
+  what the pointer does (holelab stays `[]`).
+- Solution file: `levels/solutions/<id>.json`, kept apart from the level so the editor still saves levels byte for
+  byte:
+  ```json
+  {
+    "level": "bank-shot",
+    "levelHash": "sha1 of the level file it was found on",
+    "found": "solver|human",
+    "actions": [ { "tool": "wall", "at": "beforeGo", "args": [520, 610, 700, 560] } ],
+    "pieces": 1,
+    "pickups": 1,
+    "steps": 312,
+    "robustness": 0.82
+  }
+  ```
+  `at` is `"beforeGo"` in v1. Stage 6 adds step numbers.
+- **Recorder:** an option, on localhost, that records your own play in a level as actions (going through the same
+  API) and saves it as a solution with `found: "human"`. That gives the campaign solutions before the solver exists,
+  and later a check on the solver.
+- **Replay check:** `checkSolutions()` replays every solution and lists the levels where it no longer solves, like
+  `holelab.check()` (`[]` is right). A changed `levelHash` is reported on its own ("level edited since").
+- Done when: every level in scope has a human or solver solution and `checkSolutions()` returns `[]`. Add it to the
+  Testing section of `CLAUDE.md` next to holelab.
+
+### Stage 2: solver v1 (walls, shapes, ink)
+
+- **Encoding.** A candidate is a fixed-length vector of numbers per piece (wall: 4; shape: kind plus 4; ink: 6 to
+  10), with the number of pieces fixed per search. Coordinates are kept inside the world and outside places a piece
+  can't go.
+- **Smart sampling instead of uniform.** Run the level once with no pieces and record the ball's path. Most
+  solutions put a piece across or near that path, or near what the ball must hit. Sample half the first candidates
+  near the path and the goal, and half anywhere.
+- **Fitness**, where higher is better:
+  - solved: 10 000, minus 500 per piece, plus 300 per pickup, minus a little per step taken;
+  - not solved: minus the shortest distance the ball reached to the goal, measured along a **distance field** over
+    the static geometry (breadth-first search on a 10 px grid), so a ball behind a wall isn't scored as close;
+    popped: a fixed penalty.
+- **Search.** Random candidates first (for example 200), then the cross-entropy method or CMA-ES around the best ones
+  until solved or out of budget. Start with the fewest pieces and add one at a time up to the level's limit: this
+  finds par as well as solvability.
+- **After a solve:** shrink the solution (drop pieces that don't matter, shorten walls) and measure robustness (see
+  Metrics).
+- **Benchmark:** every campaign level whose tools are only wall, shape and freehand. Report the share solved and the
+  simulations needed. A level the solver can't solve but a human can is a solver bug to study, not a level bug.
+- Done when: the solver solves most of those levels within its budget, and solutions it finds pass the replay check.
+
+### Stage 3: solver v2 (the other placement tools and the level rules)
+
+- Add liquids, spray, ropes, jelly, joints and the toys to the encoding. Liquids and spray add an amount; toys add
+  their position and any setting the level leaves to the player.
+- Fitness learns the level rules: chimes (count rung, in order where the level asks), black-hole feeding (feeding
+  meter within the limits), gravity pointing up, off or flipping, and pickups.
+- Some levels need several things to happen in a row (a fuse burns, a hatch opens, then the ball rolls). Add
+  **progress signals** to the fitness that the harness can read: fuse length burnt, bodies destroyed, chimes rung,
+  meter filled. Each is small next to solving, so the search climbs toward the solution.
+- Done when: the benchmark covers every campaign level whose tools are all placement tools.
+
+### Stage 4: metrics and difficulty
+
+For a solved level, `metrics.js` measures:
+
+- **Random solve rate:** the share of N uniform random candidates (with the par number of pieces) that solve. High
+  means trivial.
+- **Effort:** the simulations the solver needed to first solve it, the median of several seeded searches.
+- **Robustness:** nudge each number of the solution (±6 px, ±3°, ±10% amount) and replay, 50 times. This is the
+  share that still solves. Low robustness means a human won't find or repeat it; for players it must be high
+  (for example ≥ 0.6).
+- **Solution families:** run the solver several times with different seeds and cluster the solutions found. One
+  family means a puzzle with one idea; many means it's open.
+- **Pieces needed:** the smallest number of pieces that solves it (that is par).
+- **Novelty:** distance to every campaign level and every kept candidate, from a feature vector (rasterized layout,
+  tools, and the ball's path in the solution).
+- **Calibration:** run all of this on the campaign and fit a small model (linear or a small tree) from metrics to the
+  level's `difficulty` (1 to 5). That model gives generated levels their stars and is the first "learned" part,
+  cheap and easy to inspect.
+- Done when: the predicted difficulty matches the campaign's stars to within one star for most levels. Disagreements
+  get looked at: either the level's stars or the metric is wrong.
+
+### Stage 5: generator v1 and the curation page
+
+- **Proposals**, from two sources:
+  1. **Mutating campaign levels:** move, resize, rotate, add or remove bodies; move the ball, goal, pickups and
+     spikes; swap a material. They start out looking like the game.
+  2. **Templates**, one per kind of puzzle: drop and redirect, cross a gap, an obstacle in the way, a spiked floor,
+     fill a pit, a seesaw, a cup to reach. Each is a small parametrized layout plus the tools that fit it.
+- **Filters**, cheapest first:
+  1. static checks: the ball not inside the goal or another body, everything inside the world, a goal the ball can
+     fit in, pieces leaving room for the player's tools;
+  2. with no pieces it must fail, across 3 seeds;
+  3. the solver with a small budget (most candidates stop here);
+  4. metrics: robustness above the floor, random solve rate below the ceiling, novelty above the floor.
+- **Archive (MAP-Elites, quality-diversity).** Keep the best candidate in each cell of a grid over (predicted
+  difficulty, tools, pieces needed, solution families). The generator then produces variety, not a thousand copies
+  of the easiest idea. "Best" is a score built from robustness, novelty and how well it meets its cell's difficulty.
+- **Writing levels:** a kept candidate becomes a normal level file in editor format v4, with a `generated` field
+  (template or source level, seed, metrics), plus its solution file. They go in `dev/lab/levelai/candidates/`, not
+  `levels/`, until accepted.
+- **Curation page** (`dev/levelai.html`, localhost only): a grid of candidates with a thumbnail, metrics and predicted
+  stars; play its solution; play it yourself; rate it (1 to 5, plus "boring", "unfair", "too fiddly", "great");
+  **Accept** copies it into `levels/` and opens it in the level editor for polish, title and hint. Ratings are saved,
+  because Stage 7 trains on them.
+- Done when: a batch overnight gives you candidates you would actually polish and ship.
+
+### Stage 6: tools used after Go
+
+- Actions get a step number: `{ "tool": "laser", "at": 240, "args": [...] }`. Held inputs (driving, rockets on W)
+  become segments: `{ "input": "right", "from": 60, "to": 300 }`.
+- The search space grows a lot. Keep it manageable by encoding a few segments, not frame-by-frame input, and by
+  searching placement first, then timing with the placement fixed.
+- Cars: `driveLevel` in `levelcheck.js` already drops a car in START and drives it. Generalize it into the action
+  API: the drop point, then throttle segments.
+- Time-based levels also need a **timing tolerance** in robustness (an action nudged ±6 steps), since humans can't hit
+  a frame.
+- Done when: the benchmark covers Road Trip, Off-Road, Stunt Show, Liftoff and Workshop.
+
+### Stage 7: learned models
+
+Only once Stages 2 to 5 have produced data: thousands of solved levels with their solutions, and your ratings.
+
+- **Dataset export:** `batch.js` writes JSONL, one level per line: the rasterized layout, tools, solutions found,
+  failed candidates (sampled), metrics and ratings. Kept in `dev/lab/levelai/data/` (large; probably not committed).
+- **Model A, the placement proposer.** Input: the level as an 80 × 45 grid (20 px cells) with channels for static
+  solids, loose bodies (one channel per material group), hazards, goal, ball, pickups, liquids, the ball's no-piece
+  path, gravity direction, and the allowed tools. Output, per tool: a heatmap of where a piece goes, plus a small head
+  for its other numbers (angle and length bins for walls, size for shapes, amount for liquids). It's a small CNN, a
+  few hundred thousand parameters, so it trains on a CPU. It learns from the solver's solutions and is used as the
+  solver's sampler, mixed with uniform sampling (for example 70 / 30) so it never shuts the search off from new ideas.
+  **Measure:** simulations to first solve, with and without it, on levels held out from training. It earns its place
+  only if it cuts that clearly.
+- **Model B, the judge.** Predicts difficulty and your rating from the metrics and the layout. It replaces the Stage
+  4 calibration once it beats it on held-out levels, and becomes part of the archive's score.
+- **Training and export:** Python with PyTorch under `dev/levelai-train/` (its own requirements file; install
+  through the gate). Export to ONNX, check that the browser output matches PyTorch's on test inputs, and vendor
+  onnxruntime-web under `vendor/` for `proposer.js`.
+- **Not in scope:** a network that generates whole levels (a GAN or diffusion model). With a few thousand levels it
+  would learn less than templates plus the archive, and it still needs the solver to prove its output.
+
+### Stage 8: for players
+
+Two steps, in this order:
+
+1. **Shipped pool.** A few hundred generated levels, lightly curated, shipped as level files with their solutions: a
+   "Daily Level" picked by date, or an endless mode. No solving happens in the player's browser. A "Show solution"
+   button replays the saved solution, which also serves as a hint feature for the campaign.
+2. **Live generation.** The generator and solver run in a Web Worker in the player's browser with a time budget (for
+   example 10 s), using only templates that solve quickly and the proposer network to keep the budget small. A level
+   is shown only once solved. A seed in the address makes a generated level shareable.
+
+Needs from earlier stages: physics in a Worker (Stage 0), the action API inside the game rather than only in dev
+(Stage 1), and fast templates (Stage 5).
+
+## Risks
+
+- **Speed.** Everything depends on how many simulations per second a level allows. Stage 0 measures this before
+  anything else is built. Heavy levels (lots of liquid, fire, TNT) may need shorter runs, fewer samples, or exclusion
+  from the generator.
+- **Solutions a human can't do.** Pixel-perfect placements or frame-perfect timing are solutions, but bad puzzles.
+  The robustness check and the minimum score for it handle this; keep it strict.
+- **Exploits.** The solver will find physics glitches: tunnelling, stacking pieces into a launch, pinching the ball
+  between bodies. Those are worth finding (they are bugs in the game), but generated levels whose only solution is a
+  glitch must be thrown away. Track them in a list and add a check per glitch.
+- **The action API drifting from the real tools.** If it builds bodies its own way, solutions stop matching play.
+  Shared code with `pointer.js` and the human recorder (Stage 1) prevent that.
+- **Same results only in Chromium.** WebAssembly is exact everywhere, but the game's JS maths (`Math.sin`, etc.) may
+  differ slightly between browsers. Solutions are found and checked in Chromium; robustness makes small differences
+  harmless.
+- **Boring levels.** Solvable and novel doesn't mean fun. Your ratings on the curation page are the only real signal;
+  plan to rate a few hundred.
+
+## Open questions for later
+
+- What makes a level good for you? Examples of campaign levels you consider the best and the worst would give the
+  judge (Stage 7) its first targets.
+- How many generated levels do you want in the end: a few new packs for the campaign, or an endless supply?
+- Should generated campaign levels keep their `generated` field after polish, or drop it?
+- Is a "Show solution" or hint button wanted in the campaign? It comes almost free after Stage 1.
+- For live generation in players' browsers, what's the acceptable wait and the oldest phone to support?
+
+## Notes for agents working on this
+
+- Follow `CLAUDE.md`: build through the gate, one test run at a time, big batches in the background with a cap on
+  workers, stop servers and headless browsers when done.
+- Check usage before each stage and before starting agents; pause at 96% of the 5-hour or weekly limit, as the
+  global instructions say, and put that rule in every agent's brief.
+- holelab must stay `[]` through Stage 1's refactor of `pointer.js`. After that, `checkSolutions()` must stay `[]`
+  through every later change.
