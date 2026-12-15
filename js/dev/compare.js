@@ -291,13 +291,20 @@ export const SCENES = {
             maxSpeed: round(Math.max(...all.map(b => b.speed)), 2)
         };
     },
-    // The longest ribbon the brush makes (78 points: 156 beads), let fall upright onto the floor, where it
-    // folds over onto itself: beads lying in each other, and how long a step takes with it (ms)
+    // A long ribbon (78 points: 156 beads, the brush's longest until the cap tripled), let fall upright onto
+    // the floor, where it folds over onto itself: beads lying in each other, and how long a step takes with it (ms)
     heap() {
         reset();
         const top = floorTop();
         const pts = [];
-        for (let y = top - 60; y >= top - 1700; y -= 10) pts.push({ x: 800 + Math.sin(y / 40) * 6, y });
+        // The path ends between the 78th and 79th resampled point (17.1 px apart at thickness 18)
+        let along = 0;
+        for (let y = top - 60; y >= top - 1700; y -= 10) {
+            const p = { x: 800 + Math.sin(y / 40) * 6, y };
+            if (pts.length) along += Math.hypot(p.x - pts[pts.length - 1].x, p.y - pts[pts.length - 1].y);
+            if (along >= 77.9 * 17.1) break;
+            pts.push(p);
+        }
         const made = createSoftBodyJellyStroke(pts, 18, '#ec4899');
         worldAdd([...made.bodies, ...made.constraints]);
         go();

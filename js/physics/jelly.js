@@ -108,7 +108,7 @@ export function createSoftBodyJelly(cx, cy, size, color) {
 }
 
 // Longest jelly ribbon, in resampled points: past this the stroke is cut off
-const MAX_RIBBON_POINTS = 78;
+const MAX_RIBBON_POINTS = 234;
 
 function resamplePolyline(points, step) {
     if (points.length < 2) return points.slice();
