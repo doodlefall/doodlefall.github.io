@@ -80,6 +80,11 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
   stars and tags (great, boring, unfair, too fiddly, broken, too easy, too hard) into
   `dev/lab/levelai-ratings.json`, and Accept writes it to `levels/`. Not built yet: the variety archive, novelty,
   static checks, thumbnails, and running solvers in parallel.
+- **Where it stands (2026-12-15, end of day):** 10 candidates on the curation page (6 from templates, 4 from
+  mutation), 2 accepted (gen-dominoes-546082, gen-quench-127210: in `levels/` but not in the campaign list), none
+  rated yet. Template batches lean on the portal (4 of 6 kept), whose one move skips most layouts, and no solution
+  took a template's star pickup. **Next:** rate this batch; keep portals out of templates or build layouts a portal
+  can't skip; make pickups reachable; then solvers in parallel, novelty and the variety archive.
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
   there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
   directly, not only chooses among what it found.
