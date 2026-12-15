@@ -19,9 +19,12 @@
 </head>
 <body>
 <h1>Generated levels</h1>
-<p class="meta">Play opens the level in the game (a new tab). Solution shows the solver's pieces (press Go, then Close). Rate it 1 to 5 and tag it; ratings are kept here and saved to
+<p class="meta">Play opens the level in the game (a new tab). Solution shows the solver's pieces (press Go, then Close). Rate it 1 to 5 and tag it, then Accept or Decline it; ratings are kept here and saved to
     dev/lab/levelai-ratings.json. Accept writes it to levels/&lt;id&gt;.json with its solution: add it to
-    js/challenges/levels.js to put it in the campaign, and give it a title and hint in the level editor.</p>
+    js/challenges/levels.js to put it in the campaign, and give it a title and hint in the level editor. Decline takes
+    it off the list (its rating and tags stay: they teach the level AI what you don't want).</p>
+<p class="meta"><label><input type="checkbox" id="showDecided"> Show accepted and declined levels</label>
+    · <span id="counts"></span></p>
 <div id="list" class="grid"></div>
 <script type="module">
 // A share code, as js/editor/share.js makes it (importing that module would start the game's canvas code here)
@@ -34,12 +37,23 @@ async function encodeLevel(def) {
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-const ratings = JSON.parse(localStorage.getItem('levelai-ratings') || '{}');
+// Ratings live in dev/lab/levelai-ratings.json, with a copy in this browser: both are merged on load (this
+// browser's wins for a level rated in both), so two browsers never undo each other's ratings
+const fileRatings = await fetch('/__lab/levelai-ratings.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+const ratings = { ...fileRatings, ...JSON.parse(localStorage.getItem('levelai-ratings') || '{}') };
 const saveRatings = () => {
     localStorage.setItem('levelai-ratings', JSON.stringify(ratings));
     fetch('/__out/levelai-ratings.json', { method: 'POST', body: JSON.stringify(ratings, null, 1) });
 };
 const list = document.getElementById('list');
+const showBox = document.getElementById('showDecided');
+function showDecided() {
+    const cards = [...list.children];
+    cards.forEach(el => { el.style.display = el.dataset.decided && !showBox.checked ? 'none' : ''; });
+    const n = v => cards.filter(el => el.dataset.decided === v).length;
+    document.getElementById('counts').textContent = `${cards.length - n('accepted') - n('declined')} to rate, ${n('accepted')} accepted, ${n('declined')} declined`;
+}
+showBox.onchange = showDecided;
 const index = await fetch('/__lab/levelai-candidates.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
 if (index.length === 0) list.textContent = 'No candidates yet: run generate.js first.';
 for (const c of index.slice().reverse()) {
@@ -99,11 +113,30 @@ for (const c of index.slice().reverse()) {
         const put = (path, body) => fetch(path, { method: 'PUT', body: JSON.stringify(body, null, 1) });
         const a = await put(`/levels/${c.id}.json`, def);
         const b = await put(`/levels/solutions/${c.id}.json`, solution);
-        if (a.ok && b.ok) { el.classList.add('done'); rating().accepted = true; saveRatings(); }
+        if (a.ok && b.ok) decide('accepted');
         else alert(`Saving failed: ${a.status} ${b.status}`);
     });
+    // Declined: it leaves the list, but its file and rating stay (a level you didn't want, and why, is what a
+    // judge model learns from as much as one you took)
+    button('Decline', () => decide('declined'));
+    const decide = verdict => {
+        const r = rating();
+        r.decision = verdict;
+        delete r.accepted;
+        saveRatings();
+        el.dataset.decided = verdict;
+        el.querySelector('h2').textContent = `${c.title} (${verdict})`;
+        showDecided();
+    };
+    const r0 = rating();
+    if (r0.accepted) { r0.decision = 'accepted'; delete r0.accepted; }
+    // Accepted before decisions were kept: its file in levels/ says so
+    if (!r0.decision && (await fetch(`/levels/${c.id}.json`, { method: 'HEAD', cache: 'no-store' })).ok) r0.decision = 'accepted';
+    if (r0.decision) { el.dataset.decided = r0.decision; el.querySelector('h2').textContent = `${c.title} (${r0.decision})`; }
     list.append(el);
 }
+showDecided();
+saveRatings();
 </script>
 </body>
 </html>

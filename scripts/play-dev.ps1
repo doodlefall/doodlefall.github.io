@@ -1,12 +1,13 @@
 # Starts Gravity Sketch for editing: serves it with dev/serve.py, which turns caching off and lets the level
 # editor save levels/<id>.json, and opens it in a new Chrome tab. The server keeps running in the background;
-# stop it with -Stop.
-param([switch]$Stop)
+# stop it with -Stop. -Page opens a page of the game's folder instead, e.g. -Page dev/levelai.html (rating
+# generated levels).
+param([switch]$Stop, [string]$Page = '')
 
 $ErrorActionPreference = 'Stop'
 $port = 8137
 $gameDir = Split-Path $PSScriptRoot -Parent
-$url = "http://localhost:$port/"
+$url = "http://localhost:$port/$Page"
 
 function Test-GameServer {
     try {
