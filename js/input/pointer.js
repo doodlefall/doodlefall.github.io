@@ -12,7 +12,7 @@ import { moveGrabbed, recordPoseSnapshot, wakeBody } from '../physics/body-utils
 import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
-import { createSoftBodyJelly, createSoftBodyJellyStroke } from '../physics/jelly.js';
+import { createSoftBodyJelly, createSoftBodyJellyStroke, jellyBlockReach, jellyRibbonReach } from '../physics/jelly.js';
 import { bodiesTouch, centreTaken, coversPoint, insideJelly, jellyEnclosesScene } from '../physics/overlap.js';
 import { computeSymmetryPoints, getUserBodyAtPoint, linkCollisionGroups, worldToLocal } from '../physics/queries.js';
 import { eraseAtPoint, joinActionsSince } from '../scene/editing.js';
@@ -93,6 +93,31 @@ export function mirrorPath(points) {
     const branches = Array.from({ length: copies }, () => []);
     points.forEach(p => mirrorsOf(p).forEach((m, i) => branches[i].push(m)));
     return branches;
+}
+
+// ---- The world's frame -------------------------------------------------------------------------
+// Things are made only inside the world: the dark border round it is not part of it, and the walls stand
+// just past its sides, under the floor. A press out there makes nothing. A stroke dragged out there runs
+// along the edge instead, held far enough in that what it lays down doesn't start inside a wall (a jelly
+// drawn across one stays threaded through it).
+function inWorld(pt) {
+    return pt.x >= 0 && pt.x <= WORLD.w && pt.y >= 0 && pt.y <= WORLD.h;
+}
+
+function keepInWorld(pt, inset = 0) {
+    const m = Math.min(inset, WORLD.w / 2, WORLD.h / 2);
+    return { x: Math.max(m, Math.min(WORLD.w - m, pt.x)), y: Math.max(m, Math.min(WORLD.h - m, pt.y)) };
+}
+
+// The jelly tool's ribbon thickness and block size, from the brush
+const jellyThickness = () => state.brushSize * 1.35;
+const jellyBlockSize = () => state.brushSize * 1.15;
+
+// How far from the line being drawn what the tool lays down reaches
+function drawReach(tool) {
+    if (tool === 'jelly') return jellyRibbonReach(jellyThickness());
+    if (tool === 'freehand') return state.brushSize / 2;
+    return 0;
 }
 
 // ---- A drawing that lands on something ---------------------------------------------------------
@@ -263,8 +288,11 @@ function pointerDownAt(e) {
         return;
     }
 
-    // Everything below creates something: in challenge mode that costs a piece. The blowtorch makes nothing
-    // and costs none, so it still works once the pieces are spent
+    // Everything below creates something, and only inside the world (see keepInWorld)
+    if (!inWorld(pt)) return;
+
+    // In challenge mode that costs a piece. The blowtorch makes nothing and costs none, so it still works
+    // once the pieces are spent
     if (!challengeAllowsTool(tool) || (tool !== 'blowtorch' && !challengeAllowsNewPiece())) return;
     if (state.challenge) {
         state.challengeStroke = { histLen: state.actionHistory.length, id: nextChallengeStrokeId() };
@@ -357,7 +385,7 @@ function pointerDownAt(e) {
     state.activeStrokeColor = getNextColor();
 
     if (tool === 'freehand' || tool === 'jelly') {
-        state.currentPoints = [pt];
+        state.currentPoints = [keepInWorld(pt, drawReach(tool))];
     } else if (tool === 'fluid') {
         state.currentPoints = [pt];
         state.dragHistoryFrom = state.actionHistory.length; // the whole pour is one undo step
@@ -473,7 +501,7 @@ function handlePointerMove(e) {
         state.pointerPos = getCanvasCoords(e); // aiming: nothing happens until the finger lifts
         return;
     }
-    const pt = getCanvasCoords(e);
+    let pt = getCanvasCoords(e);
     state.pointerPos = pt;
     state.pointerInCanvas = e.target === canvas;
     if (state.torchAt) state.torchAt = mirrorsOf(pt); // (the flame follows the pointer)
@@ -537,6 +565,10 @@ function handlePointerMove(e) {
         return;
     }
 
+    // A stroke runs along the world's edge rather than out of it; the preview follows it there
+    pt = keepInWorld(pt, drawReach(tool));
+    state.pointerPos = pt;
+
     if (tool === 'freehand' || tool === 'jelly') {
         const last = state.currentPoints[state.currentPoints.length - 1];
         const gap = tool === 'jelly' ? 6 : 5;
@@ -584,7 +616,7 @@ function handlePointerUp(e) {
 }
 
 function handlePointerUpInner(e) {
-    const pt = e ? getCanvasCoords(e) : state.pointerPos;
+    let pt = e ? getCanvasCoords(e) : state.pointerPos;
 
     if (state.grabbedToy) {
         const toy = state.grabbedToy;
@@ -706,6 +738,7 @@ function handlePointerUpInner(e) {
     if (!state.isDrawing) return;
     state.isDrawing = false;
     const tool = state.activeTool;
+    pt = keepInWorld(pt, drawReach(tool));
 
     if (tool === 'freehand') {
         if (state.currentPoints.length >= 2) {
@@ -724,9 +757,11 @@ function handlePointerUpInner(e) {
             : 0;
         const ribbon = pts.length >= 3 && totalDist > 26;
         addDrawn(mirrorPath(pts).map(path => {
+            // (a click makes a block round where it was, which reaches further than a ribbon)
+            const at = ribbon ? null : keepInWorld(path[0], jellyBlockReach(jellyBlockSize()));
             const res = ribbon
-                ? createSoftBodyJellyStroke(path, state.brushSize * 1.35, state.activeStrokeColor)
-                : createSoftBodyJelly(path[0].x, path[0].y, state.brushSize * 1.15, state.activeStrokeColor);
+                ? createSoftBodyJellyStroke(path, jellyThickness(), state.activeStrokeColor)
+                : createSoftBodyJelly(at.x, at.y, jellyBlockSize(), state.activeStrokeColor);
             return res && { bodies: res.bodies, constraints: res.constraints, jellyGroup: res.jellyGroup };
         }).filter(Boolean));
         state.currentPoints = [];

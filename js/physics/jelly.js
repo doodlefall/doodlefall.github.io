@@ -37,12 +37,35 @@ export function normalizeJellyPerimeter(perimeter) {
     return Math.max(100, area);
 }
 
+// A 4x4 block's bead spacing and bead size. Overlapping perimeter circles eliminate gaps so nodes cannot
+// mesh like gear teeth
+function blockSizes(size) {
+    const spacing = Math.max(16, size * 1.15);
+    return { spacing, nodeRadius: Math.max(8, spacing * 0.54) };
+}
+
+// A ribbon's bead spacing along its line, half its width, and bead size. Adjacent nodes overlap along the
+// ribbon so external shapes slide cleanly off the skin
+function ribbonSizes(thickness) {
+    const step = Math.max(16, thickness * 0.95);
+    const halfW = Math.max(10, thickness * 0.55);
+    return { step, halfW, nodeRadius: Math.max(7, Math.max(step, halfW * 2) * 0.52) };
+}
+
+// How far a jelly's beads reach out from where it is drawn: a block from its middle, a ribbon from its line
+export function jellyBlockReach(size) {
+    const { spacing, nodeRadius } = blockSizes(size);
+    return spacing * 1.5 + nodeRadius;
+}
+export function jellyRibbonReach(thickness) {
+    const { halfW, nodeRadius } = ribbonSizes(thickness);
+    return halfW + nodeRadius;
+}
+
 export function createSoftBodyJelly(cx, cy, size, color) {
     const cols = 4;
     const rows = 4;
-    const spacing = Math.max(16, size * 1.15);
-    // Overlapping perimeter circles eliminate gaps so nodes cannot mesh like gear teeth
-    const nodeRadius = Math.max(8, spacing * 0.54);
+    const { spacing, nodeRadius } = blockSizes(size);
     const group = state.nextCollisionGroup--;
     const sp = getJellySpringParams();
     const grid = [];
@@ -135,13 +158,9 @@ function resamplePolyline(points, step) {
 }
 
 export function createSoftBodyJellyStroke(rawPoints, thickness, color) {
-    const step = Math.max(16, thickness * 0.95);
+    const { step, halfW, nodeRadius } = ribbonSizes(thickness);
     const pts = resamplePolyline(rawPoints, step);
     if (pts.length < 2) return null;
-
-    const halfW = Math.max(10, thickness * 0.55);
-    // Overlap adjacent nodes along the ribbon so external shapes slide cleanly off the skin
-    const nodeRadius = Math.max(7, Math.max(step, halfW * 2) * 0.52);
     const group = state.nextCollisionGroup--;
     const sp = getJellySpringParams();
     const topNodes = [];
