@@ -12,23 +12,32 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
 - **Speed (stage 0):** all 110 levels with no pieces, early stops on: median 7 ms per run, slowest 160 ms
   (hot-crossing, hourglass, round-and-round, acid-crossing, raft). The whole table takes 5 s. This is one page,
   timed in a hidden pane; no Worker yet.
-- **Solve themselves:** seesaw and retro-rocket are solved with no pieces at all.
+- **Solve themselves:** seesaw (in 5 s), retro-rocket (2 s) and round-and-round (15.5 s) are solved with no
+  pieces at all, by waiting after Go.
 - **Action API (stage 1):** the tools are played through `playPointer` in `js/input/pointer.js`, the mouse's own
   handlers given world coordinates, rather than through a refactor of the body-making code. holelab stays `[]`.
+- **Runs that end at the right time:** a run stops early once the ball and the large loose bodies are still and
+  nothing burns, no fuse is lit, no ice melts and no blast spreads (`reactionsRunning` in
+  `js/physics/materials.js`, `blastsRunning` in `js/physics/blast.js`). Past 900 steps it goes on, up to 1800,
+  while any of that still happens. In levels with a jet-firing hole there is no early stop at all, since a fed
+  hole fires long after the last thing moved. Without this, short-fuse (solved at step 1199) and dinner-bell
+  (1014) could not be solved.
+- **Scoring a chain reaction:** besides how close the ball came to the goal around fixed bodies, a candidate
+  scores for each of the level's own bodies burnt, blown up or eaten (liquid and jelly not counted), and for each
+  chime rung.
 - **Solver (stage 2), benchmark of the 26 levels whose tools are only wall, shape and freehand, 3000 simulations
-  each at most:** 24 solved, 23 of them at par or under. Median 333 simulations to solve; 5.4 minutes for all 26.
-  `checkSolutions()` replays all 24 saved solutions: `[]`.
-  - Not solved: **short-fuse** (a fuse has to burn; the early stop on rest probably ends runs before it does) and
-    **dinner-bell** (chimes).
+  each at most:** all 26 solved, 25 at par or under. Median 592 simulations to solve; 14 minutes for all 26 in a
+  hidden pane. `checkSolutions()` replays all 26 saved solutions: `[]`.
+  - After its first solve, the solver searches 150 more simulations (400 while pickups are missing), keeps every
+    different solution, and saves the one that survives nudging best among those with the fewest pieces and the
+    most pickups. A solution file is replaced only by one with fewer pieces, more pickups, or more robustness.
   - Over par: **hot-plate** took 2 pieces, par 1.
-  - Under par by far: **dominoes** solved with 1 piece in 6 simulations (par 3): worth a look as a level.
-  - Low robustness (under 0.2; a player would struggle to repeat them): raft 0.03, the-long-way 0.1,
-    round-and-round 0.1, doodle-bridge 0.13. The solver stops at its first solve plus a short search for pickups;
-    it doesn't yet look for the most robust solution.
+  - Under par by far: **dominoes** (1 piece, par 3) and **short-fuse** (1 piece, par 2): worth a look as levels.
+  - Still low robustness (under 0.2; a player would struggle to repeat them): raft 0.03, doodle-bridge 0.13.
   - Pickups missed in 5 solved levels (detour, bounce-house, hot-plate, sled, flip-flop).
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
-  there, untested by hand); a Worker or several pages to run in parallel; searching on after a solve for a more
-  robust one; the rest early stop made optional per level (short-fuse).
+  there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
+  directly, not only chooses among what it found.
 
 ## Decisions taken
 

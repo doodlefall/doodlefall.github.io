@@ -674,6 +674,11 @@ function heatStreaks() {
 // ---- Rewind and Clear ---------------------------------------------------------------------------------------
 const copyWave = (w, hit) => ({ ...w, hit, base: w.base.slice(), shade: w.shade.map(sh => sh && sh.slice()), ground: w.ground.slice() });
 
+// Is a blast wave still spreading? (the level AI waits for it before calling a run over)
+export function blastsRunning() {
+    return waves.length > 0;
+}
+
 export function blastSnapshot() {
     return waves.length === 0 ? null : waves.map(w => copyWave(w, [...w.hit]));
 }

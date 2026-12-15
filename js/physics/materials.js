@@ -413,6 +413,11 @@ export function burningBodies() {
     return burning;
 }
 
+// Is anything still burning, a fuse lit or ice melting? (the level AI waits for these before calling a run over)
+export function reactionsRunning() {
+    return burning.size > 0 || fuses.size > 0 || melting.size > 0;
+}
+
 // A body put back in the world by Undo (scene/editing.js) carries on as it left: burning, its fuse lit, melting. (It
 // left these lists when it left the world; Rewind puts them back from its own snapshot.)
 export function rejoinFire(b) {

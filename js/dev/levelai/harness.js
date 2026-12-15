@@ -12,6 +12,8 @@ import { Composite, Engine, engine, setNextId, world } from '../../core/engine.j
 import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { physicsStep } from '../../loop.js';
+import { blastsRunning } from '../../physics/blast.js';
+import { reactionsRunning } from '../../physics/materials.js';
 import { clearCanvas } from '../../scene/editing.js';
 import { setGravityState } from '../../scene/simulation.js';
 import { applyAction } from './actions.js';
@@ -19,9 +21,12 @@ import { applyAction } from './actions.js';
 export const STEP_MS = 1000 / 60;
 const FIRST_ID = 1000000;
 export const DEFAULTS = Object.freeze({
-    steps: 900, // the longest run: 15 s with gravity on
+    steps: 900, // the longest run: 15 s with gravity on...
+    extend: 1800, // ...or up to this many while something still burns, a fuse is lit, a blast spreads or the
+    //               ball still moves
     seed: 20240229, // as holelab.js and levelcheck.js
-    rest: 90, // stop once the ball and every large loose body has been still this many steps (0: never)
+    rest: 90, // stop once the ball and every large loose body has been still this many steps, with nothing
+    //           burning, no fuse lit, no ice melting and no blast spreading (0: never)
     path: 0, // record the ball's position every this many steps (0: not at all)
     field: null // a distance field (fieldFor) to measure how close the ball came to the goal along
 });
@@ -117,7 +122,8 @@ const isSmall = b => !!(b.customMeta && (b.customMeta.isFluid || b.customMeta.is
 // Play a level with the player's actions. Returns what happened:
 //   solved, reason ('solved', 'popped', 'out', 'rest', 'steps', 'error'), steps (with gravity on), used
 //   (pieces), placed (which actions made a piece), pickups (taken), minGoal (closest the ball came to the goal,
-//   px), minField (the same along the distance field, if given), end (where the ball ended), path, ms.
+//   px), minField (the same along the distance field, if given), gone (the level's own loose or breakable
+//   bodies burnt, blown up, eaten or broken by the end), chimes (rung), end (where the ball ended), path, ms.
 // Call it inside quietly().
 export function simulate(def, actions = [], opts = {}) {
     const o = { ...DEFAULTS, ...opts };
@@ -125,7 +131,7 @@ export function simulate(def, actions = [], opts = {}) {
     const t0 = performance.now();
     performance.now = () => -1e12; // as holelab.js: sparks rationed by the clock stay off
     const out = { solved: false, reason: 'steps', steps: 0, used: 0, placed: [], pickups: 0, minGoal: Infinity,
-        minField: Infinity, end: null, path: o.path ? [] : null, error: null, ms: 0 };
+        minField: Infinity, gone: 0, chimes: 0, end: null, path: o.path ? [] : null, error: null, ms: 0 };
     try {
         const c = loadLevel(def, o.seed);
         out.placed = actions.map(a => applyAction(a));
@@ -134,7 +140,14 @@ export function simulate(def, actions = [], opts = {}) {
         const hero = c.hero;
         if (!hero) throw new Error('The level has no ball');
         let still = 0;
-        for (let i = 1; i <= o.steps; i++) {
+        // A hole with jets keeps working after the last thing moved (it fires once fed, and may burn something
+        // long after): no early stop on rest, and the run goes on to its longest
+        const jets = state.attractors.some(w => w.jets);
+        const rest = jets ? 0 : o.rest;
+        // Nothing burning, lit, melting or blowing up, and no large loose body moving
+        const settled = () => !reactionsRunning() && !blastsRunning() && Composite.allBodies(world).every(b =>
+            b.isStatic || isSmall(b) || Math.hypot(b.velocity.x, b.velocity.y) < RESTING_SPEED * 2);
+        for (let i = 1; i <= Math.max(o.steps, o.extend); i++) {
             physicsStep();
             out.steps = i;
             const p = hero.position;
@@ -151,19 +164,20 @@ export function simulate(def, actions = [], opts = {}) {
                 out.reason = 'out';
                 break;
             }
-            if (o.rest > 0) {
-                const v = hero.velocity;
-                const resting = Math.hypot(v.x, v.y) < RESTING_SPEED && c.insideSteps === 0;
-                still = resting ? still + 1 : 0;
-                // Every rest step, check the large loose bodies too (rarely: only once the ball has rested)
-                if (still >= o.rest && Composite.allBodies(world).every(b => b.isStatic || isSmall(b) ||
-                    Math.hypot(b.velocity.x, b.velocity.y) < RESTING_SPEED * 2)) {
-                    out.reason = 'rest';
-                    break;
-                }
+            const v = hero.velocity;
+            still = Math.hypot(v.x, v.y) < RESTING_SPEED && c.insideSteps === 0 ? still + 1 : 0;
+            // (settled() is checked only once the ball has rested, which is rarely)
+            if (rest > 0 && still >= rest && settled()) {
+                out.reason = 'rest';
+                break;
             }
+            // Past the usual length, go on only while something still happens
+            if (i >= o.steps && (i >= o.extend || (!jets && still >= 60 && settled()))) break;
         }
         out.pickups = c.pickups.filter(pk => pk.taken).length;
+        const now = new Set(Composite.allBodies(world));
+        out.gone = c.levelBodies.filter(b => b !== hero && !isSmall(b) && (!now.has(b) || (b.customMeta && b.customMeta.consumed))).length;
+        out.chimes = c.chimes.filter(b => b.customMeta.chimeLit).length;
         out.end = [Math.round(hero.position.x * 10) / 10, Math.round(hero.position.y * 10) / 10];
     } catch (e) {
         out.reason = 'error';
@@ -288,7 +302,7 @@ export async function speedTable(steps = 600, save = true) {
     quietly(() => {
         for (let i = 0; i < LEVEL_FILES.length; i++) {
             const def = LEVEL_FILES[i];
-            const full = simulate(def, [], { steps, rest: 0 });
+            const full = simulate(def, [], { steps, extend: steps, rest: 0 });
             const early = simulate(def, [], {});
             rows.push({
                 index: i, id: def.level.id, tools: def.level.tools,

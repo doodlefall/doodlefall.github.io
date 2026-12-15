@@ -4,10 +4,10 @@
   "found": "solver",
   "pieces": 1,
   "pickups": 1,
-  "steps": 254,
-  "robustness": 0.1,
-  "sims": 637,
+  "steps": 244,
+  "robustness": 0.5,
+  "sims": 883,
   "actions": [
-    {"tool":"wall","args":[415.6,540.3,770.2,665.3]}
+    {"tool":"wall","args":[426.5,575.3,819,665.3]}
   ]
 }

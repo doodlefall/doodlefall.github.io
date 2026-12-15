@@ -24,6 +24,10 @@ export const SOLVER_DEFAULTS = Object.freeze({
     stale: 12, // rounds without a better score before starting over from fresh random candidates
     nearPath: 0.6, // share of random candidates sampled near the ball's path
     polish: 400, // simulations spent after the first solve looking for one that also takes the pickups
+    more: 150, // simulations spent after a solve that takes them all, for other solutions to choose from
+    keep: 60, // different solutions kept to choose from
+    choose: 8, // of those, how many are measured for robustness (chooseTries nudged replays each)
+    chooseTries: 12,
     robustness: 30, // nudged replays of the solution to measure robustness (0: skip)
     seed: 1, // the solver's own random numbers (the simulations have theirs)
     yieldMs: 200 // ms of simulating between letting the page breathe
@@ -87,7 +91,9 @@ export function fitness(out, pieces) {
     const unplaced = out.placed.filter(p => !p).length;
     if (out.solved) return 10000 - 400 * out.used + 300 * out.pickups - out.steps * 0.5 - 200 * unplaced;
     const close = Number.isFinite(out.minField) ? out.minField : out.minGoal;
-    return -close - (out.reason === 'popped' ? 150 : 0) - (out.reason === 'error' ? 5000 : 0) + 40 * out.pickups - 200 * unplaced;
+    // Progress a chain reaction makes counts too: the level's bodies burnt, blown up or eaten, chimes rung
+    return -close - (out.reason === 'popped' ? 150 : 0) - (out.reason === 'error' ? 5000 : 0) + 40 * out.pickups
+        + 150 * out.gone + 300 * out.chimes - 200 * unplaced;
 }
 
 // A random piece: near the ball's path (where a piece is most likely to matter) or anywhere
@@ -132,9 +138,12 @@ export async function solve(ref, opts = {}) {
         const path = base.path || [];
         let best = null; // { score, actions, outcome }
         let solvedAt = null; // simulations when the first solve was found
+        const solved = []; // every different solution found, to choose the sturdiest from
         const pickupsTotal = (def.level.pickups || []).length;
-        // Done once solved with every pickup, or a while after the first solve (time spent looking for pickups)
-        const finished = () => !!best && best.outcome.solved && (best.outcome.pickups >= pickupsTotal || result.sims >= solvedAt + o.polish);
+        // Done a while after the first solve: longer while pickups are missing. The solutions found meanwhile are
+        // what the sturdiest is chosen from.
+        const finished = () => !!best && best.outcome.solved &&
+            result.sims >= solvedAt + (best.outcome.pickups >= pickupsTotal ? o.more : o.polish);
         const run = cand => {
             const actions = cand.map(pc => toAction(pc.tool, pc.v));
             const out = simulate(def, actions, { field });
@@ -142,6 +151,10 @@ export async function solve(ref, opts = {}) {
             const score = fitness(out);
             if (!best || score > best.score) best = { score, actions, outcome: out, cand };
             if (out.solved && solvedAt === null) solvedAt = result.sims;
+            if (out.solved && solved.length < o.keep) {
+                const key = JSON.stringify(actions);
+                if (!solved.some(e => e.key === key)) solved.push({ key, cand, actions, outcome: out });
+            }
             return { score, out };
         };
         let lastYield = performance.now();
@@ -222,12 +235,28 @@ export async function solve(ref, opts = {}) {
             result.reason = 'budget spent';
             return result;
         }
+        // Of the solutions with the fewest pieces and the most pickups, the one that survives nudging best
+        let pick = best;
+        if (o.robustness > 0) {
+            const fewest = Math.min(...solved.map(e => e.outcome.used));
+            const pool = solved.filter(e => e.outcome.used === fewest);
+            const most = Math.max(...pool.map(e => e.outcome.pickups));
+            const top = pool.filter(e => e.outcome.pickups === most).slice(-o.choose); // the latest: the search's best
+            let bestRob = -1;
+            for (const e of top) {
+                const rob = top.length > 1 ? robustness(def, e.cand, o.chooseTries, seededRandom(11)) : 1;
+                result.sims += top.length > 1 ? o.chooseTries : 0;
+                if (rob > bestRob) { bestRob = rob; pick = e; }
+                await nextTask();
+            }
+            result.choseFrom = top.length;
+        }
         result.solved = true;
-        result.actions = best.actions;
-        result.outcome = best.outcome;
-        result.pieces = best.outcome.used;
+        result.actions = pick.actions;
+        result.outcome = pick.outcome;
+        result.pieces = pick.outcome.used;
         result.reason = 'solved';
-        if (o.robustness > 0) result.robustness = robustness(def, best.cand, o.robustness, rand);
+        if (o.robustness > 0) result.robustness = robustness(def, pick.cand, o.robustness, rand);
         result.ms = Math.round(performance.now() - t0);
         return result;
     });

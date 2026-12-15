@@ -4,10 +4,10 @@
   "found": "solver",
   "pieces": 1,
   "pickups": 1,
-  "steps": 139,
-  "robustness": 0.57,
-  "sims": 255,
+  "steps": 125,
+  "robustness": 0.63,
+  "sims": 441,
   "actions": [
-    {"tool":"freehand","args":[704.1,622.8,797.2,560.9,901,602.4]}
+    {"tool":"freehand","args":[699,674.8,718.1,545.5,844,580.5]}
   ]
 }
