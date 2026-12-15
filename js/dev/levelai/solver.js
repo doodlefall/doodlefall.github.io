@@ -105,10 +105,12 @@ export function coveredLevels() {
 export function fitness(out, pieces) {
     const unplaced = out.placed.filter(p => !p).length;
     if (out.solved) return 10000 - 400 * out.used + 300 * out.pickups - out.steps * 0.5 - 200 * unplaced;
-    const close = Number.isFinite(out.minField) ? out.minField : out.minGoal;
+    let close = Number.isFinite(out.minField) ? out.minField : out.minGoal;
+    // While chimes are left to ring, reaching the goal counts for little: ringing them counts most
+    if (out.chimesTotal > out.chimes) close *= 0.3;
     // Progress a chain reaction makes counts too: the level's bodies burnt, blown up or eaten, chimes rung
     return -close - (out.reason === 'popped' ? 150 : 0) - (out.reason === 'error' ? 5000 : 0) + 40 * out.pickups
-        + 150 * out.gone + 300 * out.chimes - 200 * unplaced;
+        + 150 * out.gone + 600 * out.chimes - 200 * unplaced;
 }
 
 // A random piece: near the ball's path (where a piece is most likely to matter) or anywhere. A portal's blue
@@ -136,6 +138,28 @@ function randomPiece(tool, rand, ctx, o) {
         v[2] = s.lo[2] + Math.pow(rand(), 1.5) * (s.hi[2] - s.lo[2]); // shorter is likelier
     }
     return v;
+}
+
+// What the solver knows about a level before searching (as solve() works it out): its distance field, the
+// run with no pieces, and where pieces are likely to matter
+export function levelContext(def) {
+    return quietly(() => {
+        const c = loadLevel(def);
+        const field = buildField(c.goal);
+        const g = c.goal;
+        const anchors = c.levelBodies.filter(b => !b.isStatic && b !== c.hero && !(b.customMeta && (b.customMeta.isFluid || b.customMeta.isJellyNode)))
+            .map(b => [b.position.x, b.position.y]);
+        const base = simulate(def, [], { path: 4, field });
+        return { field, base, ctx: { path: base.path || [], goalAbove: [g.x + g.w / 2, g.y - 40], anchors } };
+    });
+}
+
+// k pieces as the solver's first, random guesses make them
+export function randomCandidate(tools, k, rand, ctx, o = SOLVER_DEFAULTS) {
+    return Array.from({ length: k }, () => {
+        const tool = tools[Math.floor(rand() * tools.length)];
+        return { tool, v: randomPiece(tool, rand, ctx, o) };
+    });
 }
 
 // Solve one level. Returns { solved, actions, outcome, sims, pieces, robustness, ms, reason }.

@@ -58,6 +58,19 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
 - **For players (a first part of stage 8):** the lightbulb in the level bar (`js/challenges/solutions.js`)
   shows in campaign levels with a saved solution and puts its pieces in before Go; a solve with it earns no stars
   and saves nothing. How an action is played lives in that module now; `js/dev/levelai/actions.js` uses it.
+- **A second try at the 11 unsolved levels** (chimes scored twice as much, reaching the goal worth less while
+  chimes are left; 6000 simulations, another seed): rising-tide, counterweight, acid-crossing and hot-crossing
+  solved (two over par). Still unsolved: up-up-and-away, rope-bridge, trampoline-act, drum-roll, do-re-mi,
+  bucket-line, tailwind.
+- **Stage 4, metrics (`metrics.js`):** for the 74 levels with a solver solution: how often the solver's random
+  first guesses solve it, the simulations it needed, how fiddly the solution is, its pieces and its seconds; a
+  ridge regression from those to the card's stars. **Result: they barely track the stars.** Correlations with
+  difficulty are all under 0.25 (fiddly -0.24, pieces 0.15, the rest about 0), and the model is within one star
+  for 64% of levels, about what always guessing the average would give. What makes a level hard for a player
+  (seeing the idea) is not what makes it hard for a search that tries thousands of placements. The stage's other
+  measures (solution families, novelty) are not built. Better difficulty needs other signals: human data (your
+  ratings, Stage 5's curation page) or measures of the idea, such as how far the solution's pieces are from the
+  ball's natural path. dev/lab/levelai-metrics.json has the numbers.
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
   there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
   directly, not only chooses among what it found.

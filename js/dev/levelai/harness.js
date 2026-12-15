@@ -178,6 +178,7 @@ export function simulate(def, actions = [], opts = {}) {
         const now = new Set(Composite.allBodies(world));
         out.gone = c.levelBodies.filter(b => b !== hero && !isSmall(b) && (!now.has(b) || (b.customMeta && b.customMeta.consumed))).length;
         out.chimes = c.chimes.filter(b => b.customMeta.chimeLit).length;
+        out.chimesTotal = c.chimes.length;
         out.end = [Math.round(hero.position.x * 10) / 10, Math.round(hero.position.y * 10) / 10];
     } catch (e) {
         out.reason = 'error';
