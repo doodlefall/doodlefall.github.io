@@ -784,11 +784,14 @@
         <button id="rotateAnywayBtn" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold text-zinc-200 cursor-pointer">Play upright anyway</button>
     </div>
 
-    <!-- Playing a level: Go (gravity), Restart and Pause, top right; everything else is in the pause menu -->
+    <!-- Playing a level: Go (gravity), the solution (levels that have one), Restart and Pause, top right; everything else is in the pause menu -->
     <div id="levelControls" class="level-only fixed top-4 right-4 z-30 items-center gap-2">
         <button id="levelGoBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer px-4 font-semibold text-sm" title="Turn gravity on or off (Space)">
             <i id="levelGoIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
             <span id="levelGoText">Go</span>
+        </button>
+        <button id="levelSolutionBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-amber-200 hover:bg-white/15 transition-all active:scale-95 cursor-pointer w-11" title="Show a solution (solving it this way earns no stars)" aria-label="Show a solution">
+            <i data-lucide="lightbulb" class="w-5 h-5"></i>
         </button>
         <button id="levelRestartBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer w-11" title="Restart the level without your pieces (R)" aria-label="Restart the level">
             <i data-lucide="rotate-ccw" class="w-5 h-5"></i>

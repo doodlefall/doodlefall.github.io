@@ -3,6 +3,7 @@ import { renderLoop } from './loop.js';
 import { initPerfMeter } from './core/perf.js';
 import { initCellOverlay } from './render/cells.js';
 import { initPointerInput } from './input/pointer.js';
+import { initSolutionButton } from './challenges/solutions.js';
 import { initLoupe } from './ui/loupe.js';
 import { initClipboard } from './tools/clipboard.js';
 import { initArena } from './physics/arena.js';
@@ -71,6 +72,7 @@ initCollisions();
 initGas(blast); // (hydrogen goes off with the bomb's blast, small)
 initFuels();
 initUiBindings();
+initSolutionButton();
 initPerfMeter();
 initCellOverlay();
 initLiquids();

@@ -11,62 +11,12 @@
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
 // capture() turns the pieces the player has drawn in the level open now back into actions (the recorder).
 import { state } from '../../core/state.js';
-import { playPointer } from '../../input/pointer.js';
+import { FAMILY, playAction, strokesOf } from '../../challenges/solutions.js';
 
-export const FAMILY = {
-    wall: 'ends', note: 'ends', joint: 'ends',
-    shape: 'box',
-    freehand: 'path', fluid: 'path', spray: 'path', chain: 'path', jelly: 'path',
-    blackhole: 'point', magnet: 'point', bomb: 'point',
-    fan: 'fan',
-    portal: 'clicks'
-};
+// The game plays solutions too (the level bar's lightbulb): one copy of how an action is played, there
+export { FAMILY, strokesOf };
 export const TOOLS = Object.keys(FAMILY);
-
-const PATH_SPACING = 3; // px between the pointer positions of a drag (ink keeps one every 5 px, rope every 14)
-
-function densify(pts) {
-    const path = [pts[0]];
-    for (let i = 1; i < pts.length; i++) {
-        const p = pts[i - 1], q = pts[i];
-        const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / PATH_SPACING));
-        for (let k = 1; k <= n; k++) path.push({ x: p.x + (q.x - p.x) * k / n, y: p.y + (q.y - p.y) * k / n });
-    }
-    return path;
-}
-
-// The pointer's strokes for an action, each a press, moves and release (two clicks for portals)
-export function strokesOf(action) {
-    const a = action.args;
-    const family = FAMILY[action.tool];
-    if (family === 'ends') return [[{ x: a[0], y: a[1] }, { x: a[2], y: a[3] }]];
-    if (family === 'box') return [[{ x: a[0] - a[2] / 2, y: a[1] - a[3] / 2 }, { x: a[0] + a[2] / 2, y: a[1] + a[3] / 2 }]];
-    if (family === 'path') {
-        const pts = [];
-        for (let i = 0; i + 1 < a.length; i += 2) pts.push({ x: a[i], y: a[i + 1] });
-        return [densify(pts)];
-    }
-    if (family === 'point') return [[{ x: a[0], y: a[1] }]];
-    if (family === 'fan') return [[{ x: a[0], y: a[1] }, { x: a[0] + Math.cos(a[2]) * 30, y: a[1] + Math.sin(a[2]) * 30 }]];
-    if (family === 'clicks') return [[{ x: a[0], y: a[1] }], [{ x: a[2], y: a[3] }]];
-    throw new Error(`The level AI can't play the ${action.tool} tool yet`);
-}
-
-// Play one action in the level open now (gravity off, before Go). Returns whether it made a piece.
-export function applyAction(action) {
-    const c = state.challenge;
-    const before = c ? c.used + (state.portals ? state.portals.length : 0) : 0;
-    const tool = state.activeTool;
-    state.activeTool = action.tool;
-    state.portalPending = null;
-    try {
-        for (const stroke of strokesOf(action)) playPointer(stroke);
-    } finally {
-        state.activeTool = tool;
-        state.portalPending = null; // an orange portal left without its blue one makes nothing
-    }
-    return c ? c.used + (state.portals ? state.portals.length : 0) > before : true;
-}
+export const applyAction = playAction;
 
 const r1 = x => Math.round(x * 10) / 10;
 

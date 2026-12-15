@@ -398,15 +398,19 @@ function challengeSolved() {
     const score = scoreRun(run);
     const time = Math.round(run.seconds * 10) / 10;
     c.result = { ...score, time };
-    const saved = c.custom
+    // Solved with the level's saved solution (the lightbulb): no stars, nothing saved
+    const withSolution = !!c.usedSolution;
+    const saved = c.custom || withSolution
         ? { record: null, newBest: false, previous: null }
         : recordResult(c.index, { stars: score.stars, points: score.points, pieces: c.used, time });
-    showToast(`🎉 Solved! ${'★'.repeat(score.stars)}${'☆'.repeat(3 - score.stars)}  ${score.points.toLocaleString('en-US')} points`);
+    showToast(withSolution
+        ? '🎉 Solved with the solution. Now try it your own way for stars!'
+        : `🎉 Solved! ${'★'.repeat(score.stars)}${'☆'.repeat(3 - score.stars)}  ${score.points.toLocaleString('en-US')} points`);
     updateChallengeHud();
     updateChallengeClock();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-solved', {
         detail: {
-            index: c.index, custom: c.custom, levelId: c.levelId, run, score, time,
+            index: c.index, custom: c.custom, levelId: c.levelId, run, score, time, withSolution,
             record: saved.record, newBest: saved.newBest, previous: saved.previous
         }
     }));

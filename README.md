@@ -717,6 +717,9 @@ starts the clock and the pickups over.
   The level sets the tools up too (acid or lava for the liquid, what your pieces are made of, a white hole
   instead of a black one, a stronger pull), since the inspector is hidden in levels.
 - Red spikes pop the ball. Press Retry to try again.
+- Stuck? A level with a saved solution (`levels/solutions/`, found by the level AI) shows a lightbulb next to Go.
+  It starts the level over with the solution's pieces in; press Go to watch. Solving it that way earns no stars
+  and saves nothing.
 - Some levels place their own black holes, white holes, portals and rockets; the eraser and the grab tool leave
   those alone.
 - Some levels set a rule for their black holes: feed them enough before the goal counts, don't let them eat

@@ -31,7 +31,7 @@ function resultStar(earned, i, why) {
 // The results card after a solve. kicker: the small line above the title; actions: the buttons
 // (data-act="..."), above Look at my solution
 export function resultsCard(detail, { kicker, title, actions }) {
-    const { run, score, time, record, newBest } = detail;
+    const { run, score, time, record, newBest, withSolution } = detail;
     const spare = Math.max(0, run.maxPieces - run.used);
     let pickupWhy = 'No pickups';
     if (run.pickupsTotal === 1) pickupWhy = 'Star pickup';
@@ -41,9 +41,10 @@ export function resultsCard(detail, { kicker, title, actions }) {
     <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
         <div class="pointer-events-auto glass-panel rounded-3xl w-[min(400px,100%)] max-h-[94vh] overflow-y-auto no-scrollbar p-6 [@media(max-height:520px)]:p-4 flex flex-col items-center gap-4 [@media(max-height:520px)]:gap-2.5 text-center screen-pop">
             <div class="flex flex-col gap-1">
-                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">${kicker}</span>
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">${kicker}${withSolution ? ' with the solution' : ''}</span>
                 <h2 class="text-2xl font-bold text-white">${escapeHtml(title)}</h2>
             </div>
+            ${withSolution ? `<p class="text-sm text-zinc-300">No stars or score when the solution does it. Restart and solve it your own way to earn them.</p>` : `
             <div class="flex items-start justify-center gap-1">
                 ${resultStar(true, 0, 'Solved')}
                 ${resultStar(score.metPar, 1, `Par: ${run.par} piece${run.par === 1 ? '' : 's'}`)}
@@ -62,7 +63,7 @@ export function resultsCard(detail, { kicker, title, actions }) {
                     </span>
                 </div>
                 ${record && !newBest ? `<div class="text-[11px] text-right text-zinc-500">Best: ${record.best.toLocaleString('en-US')}</div>` : ''}
-            </div>
+            </div>`}
             <div class="flex flex-col gap-2.5 w-full">
                 ${actions}
                 <button data-dismiss class="${BTN_SMALL} self-center bg-transparent text-zinc-400">Look at my solution</button>
