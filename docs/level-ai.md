@@ -71,6 +71,15 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
   measures (solution families, novelty) are not built. Better difficulty needs other signals: human data (your
   ratings, Stage 5's curation page) or measures of the idea, such as how far the solution's pieces are from the
   ball's natural path. dev/lab/levelai-metrics.json has the numbers.
+- **Stage 5, first part:** `generate.js` proposes levels two ways and keeps one only if it doesn't solve itself,
+  the solver solves it, the solution survives nudges and (for a changed campaign level) the source's own solution
+  doesn't solve it. **Mutation** moves a campaign level's bodies, ball, goal and pickups; fixed bodies around the
+  goal move with it (an early version moved the cup apart from its goal, which made broken levels). **Templates**
+  (`templates.js`) build levels from scratch: gap, drop, wall, high, each with random sizes and a tool set that fits.
+  The curation page (`dev/levelai.html`) plays a candidate, shows the solver's solution in a frame, takes 1 to 5
+  stars and tags (great, boring, unfair, too fiddly, broken, too easy, too hard) into
+  `dev/lab/levelai-ratings.json`, and Accept writes it to `levels/`. Not built yet: the variety archive, novelty,
+  static checks, thumbnails, and running solvers in parallel.
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
   there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
   directly, not only chooses among what it found.

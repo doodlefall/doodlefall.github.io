@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!-- Level AI, stage 5: the generated levels (js/dev/levelai/generate.js), to play, rate and accept.
+     Open it on the page served by dev/serve.py: /dev/levelai.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Level AI: candidates</title>
+<style>
+    body { font: 14px system-ui, sans-serif; background: #0b0b10; color: #e4e4e7; margin: 24px; }
+    h1 { font-size: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .card { background: #18181f; border: 1px solid #2a2a35; border-radius: 12px; padding: 12px; }
+    .card h2 { font-size: 15px; margin: 0 0 6px; }
+    .meta { color: #a1a1aa; font-size: 12px; line-height: 1.6; }
+    button { background: #27273a; color: #e4e4e7; border: 1px solid #3a3a50; border-radius: 8px; padding: 4px 8px; cursor: pointer; margin: 6px 4px 0 0; }
+    button.on { background: #6366f1; }
+    .done { opacity: 0.5; }
+</style>
+</head>
+<body>
+<h1>Generated levels</h1>
+<p class="meta">Play opens the level in the game (a new tab). Solution shows the solver's pieces (press Go, then Close). Rate it 1 to 5 and tag it; ratings are kept here and saved to
+    dev/lab/levelai-ratings.json. Accept writes it to levels/&lt;id&gt;.json with its solution: add it to
+    js/challenges/levels.js to put it in the campaign, and give it a title and hint in the level editor.</p>
+<div id="list" class="grid"></div>
+<script type="module">
+// A share code, as js/editor/share.js makes it (importing that module would start the game's canvas code here)
+const compact = (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v);
+async function encodeLevel(def) {
+    const stream = new Blob([JSON.stringify(def, compact)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+const ratings = JSON.parse(localStorage.getItem('levelai-ratings') || '{}');
+const saveRatings = () => {
+    localStorage.setItem('levelai-ratings', JSON.stringify(ratings));
+    fetch('/__out/levelai-ratings.json', { method: 'POST', body: JSON.stringify(ratings, null, 1) });
+};
+const list = document.getElementById('list');
+const index = await fetch('/__lab/levelai-candidates.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
+if (index.length === 0) list.textContent = 'No candidates yet: run generate.js first.';
+for (const c of index.slice().reverse()) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `<h2></h2><div class="meta"></div><div class="act"></div>`;
+    el.querySelector('h2').textContent = c.title;
+    el.querySelector('.meta').textContent = `from ${c.source} · ${c.tools.join(', ')} · par ${c.par} · robustness ${c.robustness} · pickups ${c.pickups} · ${c.sims} simulations`;
+    const act = el.querySelector('.act');
+    const button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; act.append(b); return b; };
+    const load = () => fetch(`/__lab/levelai-cand-${c.id}.json`, { cache: 'no-store' }).then(r => r.json());
+    button('Play', async () => { const { def } = await load(); window.open(`/#playlevel=${await encodeLevel(def)}`, '_blank'); });
+    // The level with the solver's pieces in, before Go (the game tab is the same origin: script it once it has loaded)
+    button('Solution', async () => {
+        const { def, solution } = await load();
+        // In a frame over this page (a new tab's window can't be scripted where window.open reuses the tab)
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:10;background:#000';
+        const close = document.createElement('button');
+        close.textContent = '✕ Close';
+        close.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:11';
+        close.onclick = () => { frame.remove(); close.remove(); };
+        frame.src = `/#playlevel=${await encodeLevel(def)}`;
+        document.body.append(frame, close);
+        await new Promise(r => { frame.onload = r; });
+        await new Promise(r => setTimeout(r, 1500));
+        frame.contentWindow.eval(`(async () => {
+            const { state } = await import('/js/core/state.js');
+            const { applyAction } = await import('/js/dev/levelai/actions.js');
+            for (let t = 0; t < 50 && !state.challenge; t++) await new Promise(r => setTimeout(r, 100));
+            ${JSON.stringify(solution.actions)}.forEach(applyAction);
+        })()`);
+    });
+    // A rating: { stars, tags } (an older one is just the stars)
+    const rating = () => {
+        const r = ratings[c.id];
+        return (ratings[c.id] = typeof r === 'object' && r ? r : { stars: r || 0, tags: [] });
+    };
+    const stars = [1, 2, 3, 4, 5].map(n => button('★'.repeat(n), () => {
+        rating().stars = n;
+        stars.forEach((s, i) => s.classList.toggle('on', i < n));
+        saveRatings();
+    }));
+    stars.forEach((s, i) => s.classList.toggle('on', i < rating().stars));
+    act.append(document.createElement('br'));
+    for (const tag of ['great', 'boring', 'unfair', 'too fiddly', 'broken', 'too easy', 'too hard']) {
+        const b = button(tag, () => {
+            const r = rating();
+            r.tags = r.tags.includes(tag) ? r.tags.filter(t => t !== tag) : [...r.tags, tag];
+            b.classList.toggle('on', r.tags.includes(tag));
+            saveRatings();
+        });
+        b.classList.toggle('on', rating().tags.includes(tag));
+    }
+    button('Accept', async () => {
+        const { def, solution } = await load();
+        const put = (path, body) => fetch(path, { method: 'PUT', body: JSON.stringify(body, null, 1) });
+        const a = await put(`/levels/${c.id}.json`, def);
+        const b = await put(`/levels/solutions/${c.id}.json`, solution);
+        if (a.ok && b.ok) { el.classList.add('done'); rating().accepted = true; saveRatings(); }
+        else alert(`Saving failed: ${a.status} ${b.status}`);
+    });
+    list.append(el);
+}
+</script>
+</body>
+</html>

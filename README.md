@@ -795,6 +795,10 @@ It plays every tool placed before Go, through the same pointer handlers as the m
 `levels/solutions/<id>.json`, one action per line. `harness.js` runs a level fast and the same every time, and
 `await h.speedTable()` times every level (`dev/lab/levelai-speed.json`).
 
+New levels: `(await import('/js/dev/levelai/generate.js')).start({ count: 10 })` makes candidates in the
+background (`from: 'template'`, `'mutate'` or `'mix'`), then `/dev/levelai.html` lists them to play, see
+the solution of, rate and accept.
+
 ## My Levels and sharing
 
 My Levels (on the main menu, or the folder button in the editor) lists your levels with a preview, newest change
