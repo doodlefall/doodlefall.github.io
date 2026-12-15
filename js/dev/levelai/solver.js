@@ -1,5 +1,5 @@
 // Level AI, stage 2 (docs/level-ai.md): find the player's pieces that solve a level, by simulating candidates.
-// Walls, shapes and ink for now. From the console:
+// Every placement tool (actions.js). From the console:
 //     const sv = await import('/js/dev/levelai/solver.js');
 //     const r = await sv.solve('bank-shot');   // { solved, actions, sims, robustness, ... }
 //     sv.start('bench');  sv.status();         // every level the solver's tools cover, in the background;
@@ -11,7 +11,7 @@
 // around fixed bodies (harness.js's distance field), and a solve by pieces, pickups and time.
 import { LEVEL_FILES } from '../../challenges/levels.js';
 import { WORLD } from '../../core/view.js';
-import { TOOLS } from './actions.js';
+import { FAMILY, TOOLS } from './actions.js';
 import { buildField, levelDef, loadLevel, quietly, quietlyAsync, saveLab, seededRandom, simulate } from './harness.js';
 import { loadSolution, makeSolution, saveSolution } from './solution.js';
 
@@ -33,28 +33,43 @@ export const SOLVER_DEFAULTS = Object.freeze({
     yieldMs: 200 // ms of simulating between letting the page breathe
 });
 
-// Each piece is a vector of numbers, in [lo, hi] each, turned into an action
+// Each piece is a vector of numbers, in [lo, hi] each, turned into an action. Tools whose actions take the
+// same shape share a space (FAMILY in actions.js).
 const PI = Math.PI;
-const SPACES = {
+const W = WORLD.w, H = WORLD.h;
+const FAMILY_SPACES = {
     // middle x, middle y, length, angle
-    wall: { lo: [0, 0, 24, -PI / 2], hi: [WORLD.w, WORLD.h, 420, PI / 2], floor: [6, 6, 6, 0.04] },
+    ends: { lo: [0, 0, 24, -PI / 2], hi: [W, H, 420, PI / 2], floor: [6, 6, 6, 0.04], nudge: [6, 6, 8, 0.05] },
     // middle x, middle y, width, height
-    shape: { lo: [0, 0, 14, 14], hi: [WORLD.w, WORLD.h, 220, 220], floor: [6, 6, 4, 4] },
+    box: { lo: [0, 0, 14, 14], hi: [W, H, 220, 220], floor: [6, 6, 4, 4], nudge: [6, 6, 6, 6] },
     // middle x, middle y, length, angle, bend (the middle point's offset across the line, as a share of length)
-    freehand: { lo: [0, 0, 24, -PI / 2, -0.6], hi: [WORLD.w, WORLD.h, 420, PI / 2, 0.6], floor: [6, 6, 6, 0.04, 0.03] }
+    path: { lo: [0, 0, 24, -PI / 2, -0.6], hi: [W, H, 420, PI / 2, 0.6], floor: [6, 6, 6, 0.04, 0.03], nudge: [6, 6, 8, 0.05, 0.04] },
+    // x, y
+    point: { lo: [0, 0], hi: [W, H], floor: [6, 6], nudge: [6, 6] },
+    // x, y, the way it blows
+    fan: { lo: [0, 0, -PI], hi: [W, H, PI], floor: [6, 6, 0.05], nudge: [6, 6, 0.05] },
+    // orange x, y, blue x, y
+    clicks: { lo: [0, 0, 0, 0], hi: [W, H, W, H], floor: [6, 6, 6, 6], nudge: [6, 6, 6, 6] }
 };
+// A joint's ends are two points, not a middle, length and angle: they have to land on bodies
+const SPACES = Object.fromEntries(TOOLS.map(t => [t, t === 'joint' ? FAMILY_SPACES.clicks : FAMILY_SPACES[FAMILY[t]]]));
+// Liquid and spray need no least length: a short drag still pours
+SPACES.fluid = SPACES.spray = { ...FAMILY_SPACES.path, lo: [0, 0, 4, -PI / 2, -0.6] };
+// A jelly drag under 26 px makes a block
+SPACES.jelly = { ...FAMILY_SPACES.path, lo: [0, 0, 8, -PI / 2, -0.6] };
 const r1 = x => Math.round(x * 10) / 10;
 
 export function toAction(tool, v) {
-    if (tool === 'wall' || tool === 'freehand') {
+    const family = tool === 'joint' ? 'clicks' : FAMILY[tool];
+    if (family === 'ends' || family === 'path') {
         const [cx, cy, len, ang] = v;
         const dx = Math.cos(ang) * len / 2, dy = Math.sin(ang) * len / 2;
-        if (tool === 'wall') return { tool, args: [r1(cx - dx), r1(cy - dy), r1(cx + dx), r1(cy + dy)] };
+        if (family === 'ends') return { tool, args: [r1(cx - dx), r1(cy - dy), r1(cx + dx), r1(cy + dy)] };
         const bend = v[4] * len;
         const mx = cx - Math.sin(ang) * bend, my = cy + Math.cos(ang) * bend;
         return { tool, args: [r1(cx - dx), r1(cy - dy), r1(mx), r1(my), r1(cx + dx), r1(cy + dy)] };
     }
-    if (tool === 'shape') return { tool, args: v.map(r1) };
+    if (family) return { tool, args: v.map(r1) };
     throw new Error(`No search space for ${tool}`);
 }
 
@@ -96,16 +111,30 @@ export function fitness(out, pieces) {
         + 150 * out.gone + 300 * out.chimes - 200 * unplaced;
 }
 
-// A random piece: near the ball's path (where a piece is most likely to matter) or anywhere
-function randomPiece(tool, rand, path, o) {
+// A random piece: near the ball's path (where a piece is most likely to matter) or anywhere. A portal's blue
+// end goes near the goal half the time; a joint's ends near the level's loose bodies, which it must land on.
+function randomPiece(tool, rand, ctx, o) {
     const s = SPACES[tool];
     const v = s.lo.map((lo, i) => lo + rand() * (s.hi[i] - lo));
-    if (path.length > 0 && rand() < o.nearPath) {
-        const p = path[Math.floor(rand() * path.length)];
-        v[0] = clamp(p[0] + gaussian(rand) * 70, s.lo[0], s.hi[0]);
-        v[1] = clamp(p[1] + 30 + gaussian(rand) * 50, s.lo[1], s.hi[1]); // a little below: where it would catch
+    const near = (pts, sx, sy, dy = 0) => {
+        const p = pts[Math.floor(rand() * pts.length)];
+        return [clamp(p[0] + gaussian(rand) * sx, 0, W), clamp(p[1] + dy + gaussian(rand) * sy, 0, H)];
+    };
+    if (tool === 'joint') {
+        if (ctx.anchors.length > 0) [v[0], v[1]] = near(ctx.anchors, 20, 20);
+        // (a pin goes where the pointer lets go, which must be on a body)
+        if (ctx.anchors.length > 0 && rand() < 0.7) [v[2], v[3]] = near(ctx.anchors, 15, 15);
+        else [v[2], v[3]] = [v[0] + gaussian(rand) * 40, v[1] + gaussian(rand) * 40].map((x, i) => clamp(x, 0, i ? H : W));
+        return v;
     }
-    if (tool === 'wall' || tool === 'freehand') v[2] = s.lo[2] + Math.pow(rand(), 1.5) * (s.hi[2] - s.lo[2]); // shorter is likelier
+    if (ctx.path.length > 0 && rand() < o.nearPath) {
+        // a little below the path: where a piece would catch the ball
+        [v[0], v[1]] = near(ctx.path, 70, 50, FAMILY[tool] === 'point' || tool === 'fan' ? 0 : 30);
+    }
+    if (tool === 'portal' && rand() < 0.5) [v[2], v[3]] = near([ctx.goalAbove], 60, 40);
+    if (s.lo.length >= 4 && (FAMILY[tool] === 'ends' || FAMILY[tool] === 'path')) {
+        v[2] = s.lo[2] + Math.pow(rand(), 1.5) * (s.hi[2] - s.lo[2]); // shorter is likelier
+    }
     return v;
 }
 
@@ -136,6 +165,14 @@ export async function solve(ref, opts = {}) {
             return result;
         }
         const path = base.path || [];
+        const g = c.goal;
+        const ctx = {
+            path,
+            goalAbove: [g.x + g.w / 2, g.y - 40],
+            // where the level's loose bodies are (not the ball, liquid or jelly beads): what a joint can join
+            anchors: c.levelBodies.filter(b => !b.isStatic && b !== c.hero && !(b.customMeta && (b.customMeta.isFluid || b.customMeta.isJellyNode)))
+                .map(b => [b.position.x, b.position.y])
+        };
         let best = null; // { score, actions, outcome }
         let solvedAt = null; // simulations when the first solve was found
         const solved = []; // every different solution found, to choose the sturdiest from
@@ -173,7 +210,7 @@ export async function solve(ref, opts = {}) {
                 for (let i = 0; i < o.first && result.sims < stopAt; i++) {
                     const cand = Array.from({ length: k }, () => {
                         const tool = tools[Math.floor(rand() * tools.length)];
-                        return { tool, v: randomPiece(tool, rand, path, o) };
+                        return { tool, v: randomPiece(tool, rand, ctx, o) };
                     });
                     scored.push({ cand, ...run(cand) });
                     await breathe();
@@ -214,7 +251,7 @@ export async function solve(ref, opts = {}) {
                         const cand = fitted.map(f => {
                             if (f.otherTool > 0 && rand() < f.otherTool) {
                                 const tool = tools[Math.floor(rand() * tools.length)];
-                                return { tool, v: randomPiece(tool, rand, path, o) };
+                                return { tool, v: randomPiece(tool, rand, ctx, o) };
                             }
                             const sp = SPACES[f.tool];
                             return { tool: f.tool, v: f.mean.map((m, j) => clamp(m + gaussian(rand) * f.sd[j], sp.lo[j], sp.hi[j])) };
@@ -264,14 +301,13 @@ export async function solve(ref, opts = {}) {
 
 // The share of nudged copies of a solution that still solve: each number moved by about what a careful player
 // misses by (6 px, 3 degrees, 6% of a length)
-const NUDGE = { wall: [6, 6, 8, 0.05], shape: [6, 6, 6, 6], freehand: [6, 6, 8, 0.05, 0.04] };
 export function robustness(def, cand, tries, rand = seededRandom(7)) {
     return quietly(() => {
         let ok = 0;
         for (let t = 0; t < tries; t++) {
             const actions = cand.map(pc => {
                 const sp = SPACES[pc.tool];
-                return toAction(pc.tool, pc.v.map((x, i) => clamp(x + gaussian(rand) * NUDGE[pc.tool][i], sp.lo[i], sp.hi[i])));
+                return toAction(pc.tool, pc.v.map((x, i) => clamp(x + gaussian(rand) * sp.nudge[i], sp.lo[i], sp.hi[i])));
             });
             if (simulate(def, actions).solved) ok++;
         }

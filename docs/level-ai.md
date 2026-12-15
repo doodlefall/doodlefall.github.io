@@ -35,6 +35,22 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
   - Under par by far: **dominoes** (1 piece, par 3) and **short-fuse** (1 piece, par 2): worth a look as levels.
   - Still low robustness (under 0.2; a player would struggle to repeat them): raft 0.03, doodle-bridge 0.13.
   - Pickups missed in 5 solved levels (detour, bounce-house, hot-plate, sled, flip-flop).
+- **Stage 3, every placement tool:** `actions.js` plays all of them by the shape of their arguments: two ends
+  (wall, note, joint), a box (shape), a path (ink, liquid, spray, rope, jelly), a point (black hole, magnet, bomb,
+  which also turns gravity on), a fan's place and direction, and a portal's two clicks. The solver samples a
+  portal's blue end near the goal half the time, and a joint's ends on the level's loose bodies (a pin goes where
+  the pointer lets go). The recorder knows portals too. That covers 82 of the 110 levels.
+  - Benchmark of the 56 newly covered levels, 2000 simulations each at most: **45 solved, all at par or under**;
+    median 257 simulations; 94 minutes in all, most of it in liquid and fire levels (grease-fire alone 18 min,
+    hot-crossing 18 min, tunnel-boring 5 min). `checkSolutions()` replays all 70 solutions: `[]`.
+  - Not solved: up-up-and-away (shape + joint), rising-tide, counterweight (liquid), rope-bridge (rope),
+    acid-crossing, trampoline-act (jelly), drum-roll, do-re-mi (chimes: reached the goal but not rung, or not in
+    order), bucket-line (liquid + rope), tailwind (fan + liquid), hot-crossing (jelly + fan).
+  - Far under par, worth a look as levels: grand-finale (1 piece, par 3), staircase (1, par 3), rube (2, par 4),
+    and many at 1 piece with par 2: over-the-wall, push-off, melt-the-gate, trapdoor, vault-heist, kit-car,
+    ceiling-run, fire-escape.
+  - Robustness near 0: confetti (spray's puffs are random, so a nudged drag lands differently), push-off and
+    sandbag (0.03).
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
   there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
   directly, not only chooses among what it found.

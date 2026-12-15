@@ -1,0 +1,13 @@
+{
+  "level": "sandbag",
+  "levelHash": "166f16b3",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 539,
+  "robustness": 0.03,
+  "sims": 612,
+  "actions": [
+    {"tool":"fluid","args":[593.4,567.3,700.4,524.5,750,420.5]}
+  ]
+}

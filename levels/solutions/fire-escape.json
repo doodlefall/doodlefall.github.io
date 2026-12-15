@@ -1,0 +1,13 @@
+{
+  "level": "fire-escape",
+  "levelHash": "bf10fb80",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 1312,
+  "robustness": 0.87,
+  "sims": 511,
+  "actions": [
+    {"tool":"fluid","args":[441,312.9,456.6,311.1,472,307.6]}
+  ]
+}

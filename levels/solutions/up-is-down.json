@@ -1,0 +1,13 @@
+{
+  "level": "up-is-down",
+  "levelHash": "c2c15820",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 231,
+  "robustness": 0.97,
+  "sims": 182,
+  "actions": [
+    {"tool":"portal","args":[572.9,613.3,915,252.8]}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "level": "cool-it",
+  "levelHash": "914d08cc",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 389,
+  "robustness": 1,
+  "sims": 249,
+  "actions": [
+    {"tool":"fluid","args":[403.6,582.1,487.4,341,740.3,375.4]}
+  ]
+}

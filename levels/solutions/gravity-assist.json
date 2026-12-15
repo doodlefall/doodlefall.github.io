@@ -1,0 +1,13 @@
+{
+  "level": "gravity-assist",
+  "levelHash": "8b4906ae",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 263,
+  "robustness": 0.93,
+  "sims": 267,
+  "actions": [
+    {"tool":"blackhole","args":[969.5,0]}
+  ]
+}

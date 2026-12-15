@@ -1,0 +1,13 @@
+{
+  "level": "wrecking-ball",
+  "levelHash": "ee9c08bd",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 318,
+  "robustness": 0.43,
+  "sims": 291,
+  "actions": [
+    {"tool":"chain","args":[685.8,428.4,825.3,466.7,935.4,560.6]}
+  ]
+}
