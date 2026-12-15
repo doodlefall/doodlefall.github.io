@@ -4,9 +4,14 @@
 //     await s.record();                        // in a level you have drawn your pieces in: save them as its
 //                                              // solution, if they solve it (before or after Go)
 //     await s.checkSolutions();                // replay every saved solution: [] is right
+//     await s.show('bank-shot');               // watch one: opens the level, places the solution's pieces;
+//     await s.show('bank-shot', { go: true }); // ...and presses Go (no id: the level open now)
 // A solution: { level, levelHash, found: 'human' | 'solver', actions, pieces, pickups, steps, robustness }.
 // levelHash is the level file's hash when the solution was found: a level edited since is reported as such.
 import { loadChallenge } from '../../challenges/challenge.js';
+import { levelUnlocked } from '../../challenges/packs.js';
+import { encodeLevel } from '../../editor/share.js';
+import { goTo } from '../../ui/screens.js';
 import { LEVEL_FILES } from '../../challenges/levels.js';
 import { state } from '../../core/state.js';
 import { applyAction, capture } from './actions.js';
@@ -100,4 +105,31 @@ export async function checkSolutions() {
     checkSolutions.levelsWithout = without;
     checkSolutions.checked = checked;
     return failed;
+}
+
+// Watch a level's saved solution in the game: opens the level on the play screen, places the solution's pieces
+// as the player would, and with { go: true } presses Go. ref: a level's id or index; none for the level open
+// now. A level still locked is opened as a shared level is (#playlevel=<code>: the same rules, but nothing is
+// saved to its progress). A live run isn't seeded as the solver's runs are, so a solution that survives little
+// nudging (its robustness) may miss here.
+export async function show(ref = null, { go = false } = {}) {
+    const c = state.challenge;
+    const open = c ? (c.custom ? LEVEL_FILES.findIndex(d => d.level.title === c.level.title) : c.index) : null;
+    const def = ref === null ? (open !== null ? LEVEL_FILES[open] : null) : levelDef(ref);
+    if (!def) throw new Error('Name a level, or open one first');
+    const index = levelIndex(def);
+    const sol = await loadSolution(def.level.id);
+    if (!sol) throw new Error(`${def.level.id} has no saved solution`);
+    const before = state.challenge;
+    if (levelUnlocked(index)) goTo(`play/${index + 1}`, { replace: open === index });
+    else goTo(`playlevel=${await encodeLevel(def)}`, { replace: open === index });
+    // Wait for the level to be (re)built: a new challenge for it, without the player's pieces
+    for (let t = 0; !(state.challenge && state.challenge !== before && state.challenge.level.title === def.level.title); t += 50) {
+        if (t > 4000) throw new Error(`${def.level.id} didn't open`);
+        await new Promise(r => setTimeout(r, 50));
+    }
+    const placed = sol.actions.map(applyAction);
+    if (go) document.getElementById('levelGoBtn').click();
+    return { level: def.level.id, found: sol.found, pieces: placed.filter(Boolean).length, of: sol.actions.length,
+        robustness: sol.robustness ?? null };
 }

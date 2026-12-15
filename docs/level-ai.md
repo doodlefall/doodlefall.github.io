@@ -51,6 +51,10 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
     ceiling-run, fire-escape.
   - Robustness near 0: confetti (spray's puffs are random, so a nudged drag lands differently), push-off and
     sandbag (0.03).
+- **Watching a solution:** `show(id, { go: true })` in `solution.js` opens the level on the play screen (a
+  locked level as a shared level, `#playlevel=`), places the solution's pieces and presses Go. A live run isn't
+  seeded, so it may differ a little: dinner-bell (robustness 0.87) solves at step 1018 instead of 1014, and
+  confetti (robustness 0) misses.
 - **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
   there, untested by hand); a Worker or several pages to run in parallel; a solver that aims for robustness
   directly, not only chooses among what it found.

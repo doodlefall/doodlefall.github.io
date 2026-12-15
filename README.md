@@ -784,9 +784,10 @@ sv.start('bench'); sv.status();      // every level it can play, in the backgrou
 const s = await import('/js/dev/levelai/solution.js');
 await s.checkSolutions();            // replay every saved solution: [] is right
 await s.record();                    // in a level you have drawn pieces in: save them as its solution
+await s.show('bank-shot', { go: true }); // watch a level's solution in the game (a locked level opens as a shared one)
 ```
 
-It plays walls, shapes and ink so far, through the same pointer handlers as the mouse (`playPointer` in
+It plays every tool placed before Go, through the same pointer handlers as the mouse (`playPointer` in
 `js/input/pointer.js`), so it follows every rule the player does. A level's solution is
 `levels/solutions/<id>.json`, one action per line. `harness.js` runs a level fast and the same every time, and
 `await h.speedTable()` times every level (`dev/lab/levelai-speed.json`).
