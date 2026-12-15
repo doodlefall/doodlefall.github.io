@@ -4,6 +4,32 @@ A plan, not yet started (written 2026-12-15). The aim is a narrow tool that know
 can be solved by finding a solution that works and saving it. It then uses that proof to generate new levels. Neural
 networks come in late, as a way to make the search faster and to judge levels, never as the proof itself.
 
+## Status (2026-12-15)
+
+Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harness.js`, `actions.js`,
+`solution.js`, `solver.js`). The README's "Level AI" section shows how to run them.
+
+- **Speed (stage 0):** all 110 levels with no pieces, early stops on: median 7 ms per run, slowest 160 ms
+  (hot-crossing, hourglass, round-and-round, acid-crossing, raft). The whole table takes 5 s. This is one page,
+  timed in a hidden pane; no Worker yet.
+- **Solve themselves:** seesaw and retro-rocket are solved with no pieces at all.
+- **Action API (stage 1):** the tools are played through `playPointer` in `js/input/pointer.js`, the mouse's own
+  handlers given world coordinates, rather than through a refactor of the body-making code. holelab stays `[]`.
+- **Solver (stage 2), benchmark of the 26 levels whose tools are only wall, shape and freehand, 3000 simulations
+  each at most:** 24 solved, 23 of them at par or under. Median 333 simulations to solve; 5.4 minutes for all 26.
+  `checkSolutions()` replays all 24 saved solutions: `[]`.
+  - Not solved: **short-fuse** (a fuse has to burn; the early stop on rest probably ends runs before it does) and
+    **dinner-bell** (chimes).
+  - Over par: **hot-plate** took 2 pieces, par 1.
+  - Under par by far: **dominoes** solved with 1 piece in 6 simulations (par 3): worth a look as a level.
+  - Low robustness (under 0.2; a player would struggle to repeat them): raft 0.03, the-long-way 0.1,
+    round-and-round 0.1, doodle-bridge 0.13. The solver stops at its first solve plus a short search for pickups;
+    it doesn't yet look for the most robust solution.
+  - Pickups missed in 5 solved levels (detour, bounce-house, hot-plate, sled, flip-flop).
+- **Left for later in these stages:** human solutions for the levels the solver can't play yet (`record()` is
+  there, untested by hand); a Worker or several pages to run in parallel; searching on after a solve for a more
+  robust one; the rest early stop made optional per level (short-fuse).
+
 ## Decisions taken
 
 - **Who it is for:** both. First an offline dev tool that drafts levels for the campaign, which are then curated and

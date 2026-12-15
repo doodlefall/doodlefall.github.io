@@ -1,0 +1,13 @@
+{
+  "level": "bridge-the-gap",
+  "levelHash": "51dbc5c9",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 392,
+  "robustness": 0.53,
+  "sims": 402,
+  "actions": [
+    {"tool":"wall","args":[547.6,566.1,912.2,584.6]}
+  ]
+}

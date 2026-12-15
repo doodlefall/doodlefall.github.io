@@ -101,7 +101,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
   `resolution.js` sets how sharp the canvas is.
 - `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes and the physics checker, which the game
-  doesn't load (see Measuring speed).
+  doesn't load (see Measuring speed). `js/dev/levelai/` is the level AI: a solver for the campaign's levels
+  (see Level AI).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts. `overflow.js` moves the buttons a
   bar has no room for into its "more" menu, for the top bar (`topbar.js`) and the toolbar (`toolbar.js`).
   `loupe.js` is the touch magnifier.
@@ -769,6 +770,26 @@ hand.
 
 A new level is a new file in `levels/` and its line in `js/challenges/levels.js`; its place in that list puts it
 in a pack.
+
+### Level AI
+
+`js/dev/levelai/` proves levels solvable by finding the player's pieces that solve them, and is the start of a
+level generator (the plan and its stages are in `docs/level-ai.md`). The game doesn't load it; from the console,
+on a page served by `dev/serve.py`:
+
+```js
+const sv = await import('/js/dev/levelai/solver.js');
+await sv.solve('bank-shot');         // { solved, actions, sims, robustness, ... }
+sv.start('bench'); sv.status();      // every level it can play, in the background (dev/lab/levelai-bench.json)
+const s = await import('/js/dev/levelai/solution.js');
+await s.checkSolutions();            // replay every saved solution: [] is right
+await s.record();                    // in a level you have drawn pieces in: save them as its solution
+```
+
+It plays walls, shapes and ink so far, through the same pointer handlers as the mouse (`playPointer` in
+`js/input/pointer.js`), so it follows every rule the player does. A level's solution is
+`levels/solutions/<id>.json`, one action per line. `harness.js` runs a level fast and the same every time, and
+`await h.speedTable()` times every level (`dev/lab/levelai-speed.json`).
 
 ## My Levels and sharing
 

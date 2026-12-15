@@ -1,0 +1,13 @@
+{
+  "level": "under-the-spike",
+  "levelHash": "c5b1d52d",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 334,
+  "robustness": 0.67,
+  "sims": 458,
+  "actions": [
+    {"tool":"wall","args":[453.7,569.2,781.3,632]}
+  ]
+}

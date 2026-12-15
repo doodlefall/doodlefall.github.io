@@ -1,0 +1,13 @@
+{
+  "level": "sled",
+  "levelHash": "c3b982ce",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 290,
+  "robustness": 0.63,
+  "sims": 557,
+  "actions": [
+    {"tool":"wall","args":[667,653.2,872.1,637.3]}
+  ]
+}

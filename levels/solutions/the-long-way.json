@@ -1,0 +1,13 @@
+{
+  "level": "the-long-way",
+  "levelHash": "54133d5d",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 254,
+  "robustness": 0.1,
+  "sims": 637,
+  "actions": [
+    {"tool":"wall","args":[415.6,540.3,770.2,665.3]}
+  ]
+}

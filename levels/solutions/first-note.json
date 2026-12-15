@@ -1,0 +1,13 @@
+{
+  "level": "first-note",
+  "levelHash": "fefb32ab",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 424,
+  "robustness": 0.4,
+  "sims": 333,
+  "actions": [
+    {"tool":"wall","args":[498.1,551.4,916.6,586.5]}
+  ]
+}

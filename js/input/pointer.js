@@ -67,6 +67,7 @@ function grabToyAt(pt) {
 }
 
 function getCanvasCoords(e) {
+    if (e.worldPt) return { x: e.worldPt.x, y: e.worldPt.y }; // a press from playPointer
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -832,6 +833,17 @@ function handlePointerUpInner(e) {
     }
 
     autoSaveScene();
+}
+
+// A press, drag and release given in world coordinates, through the same handlers as the mouse. The level AI
+// (js/dev/levelai/) plays the player's tools this way, so every rule a player meets applies to it too.
+// points: where the press starts, the points the pointer passes through, and where it lets go.
+export function playPointer(points) {
+    if (!points || points.length === 0) return;
+    const ev = pt => ({ worldPt: pt, button: 0, pointerId: -1, pointerType: 'mouse', isPrimary: true, target: canvas, preventDefault() {} });
+    pointerDownAt(ev(points[0]));
+    for (let i = 1; i < points.length; i++) handlePointerMove(ev(points[i]));
+    handlePointerUp(ev(points[points.length - 1]));
 }
 
 export function initPointerInput() {

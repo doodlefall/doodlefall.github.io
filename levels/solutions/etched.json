@@ -1,0 +1,13 @@
+{
+  "level": "etched",
+  "levelHash": "5684a724",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 569,
+  "robustness": 0.4,
+  "sims": 207,
+  "actions": [
+    {"tool":"shape","args":[784.3,421.8,131.8,90.1]}
+  ]
+}

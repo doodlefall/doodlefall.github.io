@@ -1,0 +1,13 @@
+{
+  "level": "doodle-bridge",
+  "levelHash": "5bf5ec83",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 379,
+  "robustness": 0.13,
+  "sims": 282,
+  "actions": [
+    {"tool":"freehand","args":[608.3,670.5,572.7,523.5,712.1,464.8]}
+  ]
+}

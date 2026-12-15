@@ -1,0 +1,13 @@
+{
+  "level": "bank-shot",
+  "levelHash": "999389bc",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 303,
+  "robustness": 0.77,
+  "sims": 223,
+  "actions": [
+    {"tool":"wall","args":[349.4,319.3,725.8,505.6]}
+  ]
+}

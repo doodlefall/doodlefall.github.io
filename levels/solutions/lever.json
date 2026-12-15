@@ -1,0 +1,13 @@
+{
+  "level": "lever",
+  "levelHash": "eb25cc4b",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 139,
+  "robustness": 0.57,
+  "sims": 255,
+  "actions": [
+    {"tool":"freehand","args":[704.1,622.8,797.2,560.9,901,602.4]}
+  ]
+}

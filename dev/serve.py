@@ -1,5 +1,6 @@
 # Serves the game on localhost for working on it: caching off, so an edited module is what the browser loads,
-# and the level editor may write a campaign level back to its file in levels/ (PUT /levels/<id>.json).
+# and the level editor may write a campaign level back to its file in levels/ (PUT /levels/<id>.json), and the
+# level AI a level's solution to levels/solutions/ (PUT /levels/solutions/<id>.json).
 # Usage: python dev/serve.py [port]   (default 8137), then open http://localhost:<port>/
 import functools
 import http.server
@@ -11,6 +12,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEVELS = os.path.join(ROOT, 'levels')
 LEVEL_PATH = re.compile(r'^/levels/([a-z0-9][a-z0-9-]{0,63})\.json$')
+SOLUTION_PATH = re.compile(r'^/levels/solutions/([a-z0-9][a-z0-9-]{0,63})\.json$')
 # js/dev/holelab.js keeps its fingerprint baseline and screenshots here: POST /__out/<name>, GET /__lab/<name>
 LAB = os.path.join(ROOT, 'dev', 'lab')
 LAB_PATH = re.compile(r'^/__(?:out|lab)/([A-Za-z0-9][A-Za-z0-9._-]{0,99})$')
@@ -79,9 +81,12 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
     def do_PUT(self):
         if not self.from_localhost():
             return self.send_error(403, 'Only from localhost')
+        solution = SOLUTION_PATH.match(self.path)
+        if solution:
+            return self.put_solution(solution.group(1))
         match = LEVEL_PATH.match(self.path)
         if not match:
-            return self.send_error(403, 'Only levels/<id>.json can be written')
+            return self.send_error(403, 'Only levels/<id>.json and levels/solutions/<id>.json can be written')
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0 or length > MAX_BYTES:
             return self.send_error(413, 'Empty or too big')
@@ -96,6 +101,28 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_error(400, "The level's id doesn't match the file name")
         os.makedirs(LEVELS, exist_ok=True)
         target = os.path.join(LEVELS, match.group(1) + '.json')
+        temp = target + '.tmp'
+        with open(temp, 'wb') as f:
+            f.write(body)
+        os.replace(temp, target)
+        self.send_response(204)
+        self.end_headers()
+
+    # A solution the level AI found or recorded (js/dev/levelai/solution.js): { level: <id>, actions: [...] }
+    def put_solution(self, level_id):
+        length = int(self.headers.get('Content-Length') or 0)
+        if length <= 0 or length > MAX_BYTES:
+            return self.send_error(413, 'Empty or too big')
+        body = self.rfile.read(length)
+        try:
+            solution = json.loads(body)
+        except ValueError:
+            return self.send_error(400, 'Not JSON')
+        if not isinstance(solution, dict) or solution.get('level') != level_id or not isinstance(solution.get('actions'), list):
+            return self.send_error(400, 'Not a solution for this level')
+        folder = os.path.join(LEVELS, 'solutions')
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, level_id + '.json')
         temp = target + '.tmp'
         with open(temp, 'wb') as f:
             f.write(body)
