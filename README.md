@@ -205,7 +205,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   Spray and rope beads skip a spot whose middle is already taken, so holding still doesn't pile them up.
   Terrain still won't build its ground into something loose.
 - The Shape tool drags out a rectangle (Shift: a square), triangle, pentagon or star, showing its outline as you
-  drag; a circle is drawn from its centre, the drag setting its radius. The spray scatters
+  drag. A rectangle is dragged corner to corner; a circle, triangle, pentagon or star from its centre, fitting the
+  circle the drag is the radius of (a faint ring shows it). The spray scatters
   circles, squares, triangles, pentagons and stars, or a mix of them. A star is a real five-pointed one, built of
   six convex parts. Stars made before real stars came out as upright pentagons: saved ones still load as those,
   and that upright pentagon is what the spray's Pentagon makes.

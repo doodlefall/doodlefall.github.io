@@ -185,10 +185,13 @@ function createStarBody(x, y, w, h, color, isStatic = false) {
 }
 
 // The sizes createPrimitiveShape gives a shape dragged out w x h, shared with primitiveOutline
+// The shapes the Shape tool draws from their centre out, the drag reaching their corners (a circle's edge): how
+// far that is for each unit of the shape's size (a circle's smaller side, the others' larger one)
+export const CENTRE_DRAWN = { circle: 0.5, triangle: 0.58, pentagon: 0.54, star: 0.56 };
 const circleRadius = (w, h) => Math.max(8, Math.min(w, h) / 2);
-const triangleRadius = (w, h) => Math.max(12, Math.max(w, h) * 0.58);
-const pentagonRadius = (w, h) => Math.max(12, Math.max(w, h) * 0.54);
-const starRadius = (w, h) => Math.max(14, Math.max(w, h) * 0.56);
+const triangleRadius = (w, h) => Math.max(12, Math.max(w, h) * CENTRE_DRAWN.triangle);
+const pentagonRadius = (w, h) => Math.max(12, Math.max(w, h) * CENTRE_DRAWN.pentagon);
+const starRadius = (w, h) => Math.max(14, Math.max(w, h) * CENTRE_DRAWN.star);
 const CORNER = 4; // a rectangle's rounded corners
 
 // A regular polygon's corners around (0, 0), as Bodies.polygon places them

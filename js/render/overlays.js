@@ -32,7 +32,7 @@ function drawPourLeft() {
 // in the brush colour, and for a circle (drawn from its centre) the radius being dragged. Nothing shows until the
 // drag is big enough to make one (input/pointer.js).
 function drawShapeGhost() {
-    const { centre, w, h } = shapeDrag(state.shapeStart, state.pointerPos, state.shiftHeld);
+    const { centre, w, h, round } = shapeDrag(state.shapeStart, state.pointerPos, state.shiftHeld);
     if (w < 10 && h < 10) return;
     const { sw, sh } = shapeSize(w, h);
     const outline = primitiveOutline(state.singleShapeType, sw, sh);
@@ -41,21 +41,31 @@ function drawShapeGhost() {
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 5]);
     const pt = state.pointerPos;
-    const along = outline.circle ? Math.atan2(pt.y - centre.y, pt.x - centre.x) : 0;
+    const along = Math.atan2(pt.y - centre.y, pt.x - centre.x);
+    // A shape drawn from its centre: how far it reaches (a circle's edge, the others' corners)
+    const reach = !round ? 0 : outline.circle || Math.max(...outline.points.map(p => Math.hypot(p.x, p.y)));
     mirrorsOf(centre).forEach((c, i) => {
         ctx.save();
         ctx.translate(c.x, c.y);
         ctx.rotate(mirrorAngle(i));
-        if (outline.circle) {
-            // The radius, from the centre the drag started at to the edge
+        if (round) {
+            // The radius, from the centre the drag started at to the edge, and (but for a circle, which is its own)
+            // the faint circle the shape fits in
             ctx.save();
             ctx.globalAlpha = 0.6;
             ctx.setLineDash([]);
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(along) * outline.circle, Math.sin(along) * outline.circle);
+            ctx.lineTo(Math.cos(along) * reach, Math.sin(along) * reach);
             ctx.stroke();
+            if (!outline.circle) {
+                ctx.globalAlpha = 0.25;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(0, 0, reach, 0, Math.PI * 2);
+                ctx.stroke();
+            }
             ctx.beginPath();
             ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
             ctx.fillStyle = state.activeStrokeColor;

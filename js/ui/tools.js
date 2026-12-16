@@ -13,7 +13,7 @@ export const TOOL_META = {
     },
     shape: {
         title: 'Single Shape (MS Paint)',
-        desc: 'Click and drag to draw a clean rectangle, triangle, pentagon or star; a circle is drawn from its centre out.',
+        desc: 'Drag out a clean rectangle; a circle, triangle, pentagon or star grows from where you press, to the circle you drag.',
         cursor: 'crosshair'
     },
     spray: {

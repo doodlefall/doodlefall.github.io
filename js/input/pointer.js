@@ -9,7 +9,7 @@ import { Bodies, Body, Composite, Constraint, world, worldAdd } from '../core/en
 import { state } from '../core/state.js';
 import { WORLD, screenToWorld } from '../core/view.js';
 import { moveGrabbed, recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
-import { createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
+import { CENTRE_DRAWN, createPrimitiveShape, createStrokeRigidBody, getCommonBodyOptions } from '../physics/factories.js';
 import { spawnFluidParticles } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_TOOLS, applyMaterial } from '../physics/materials.js';
 import { createSoftBodyJelly, createSoftBodyJellyStroke, jellyBlockReach, jellyRibbonReach } from '../physics/jelly.js';
@@ -148,12 +148,14 @@ function strokeItem(path) {
 }
 
 // The Shape tool's shape dragged from start to pt: its centre and the size of the box it was dragged out in
-// (Shift: a square box). A circle is drawn from its centre instead: the drag is its radius. Also the shape's ghost
-// while it is dragged (render/overlays.js).
+// (Shift: a square box). A circle, triangle, pentagon or star is drawn from its centre instead, fitting the circle
+// the drag is the radius of (round: true). Also the shape's ghost while it is dragged (render/overlays.js).
 export function shapeDrag(start, pt, square) {
-    if (state.singleShapeType === 'circle') {
-        const across = 2 * Math.hypot(pt.x - start.x, pt.y - start.y);
-        return { centre: { x: start.x, y: start.y }, w: across, h: across };
+    // A circle, triangle, pentagon or star: from its centre, the drag reaching its corners (a circle's edge)
+    const reach = CENTRE_DRAWN[state.singleShapeType];
+    if (reach) {
+        const size = Math.hypot(pt.x - start.x, pt.y - start.y) / reach;
+        return { centre: { x: start.x, y: start.y }, w: size, h: size, round: true };
     }
     let dx = pt.x - start.x;
     let dy = pt.y - start.y;

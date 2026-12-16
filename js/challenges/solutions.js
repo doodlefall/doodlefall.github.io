@@ -12,6 +12,7 @@
 //   a fan      fan                            [x, y, angle]     pressed at x, y, dragged the way it blows
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
 import { state } from '../core/state.js';
+import { CENTRE_DRAWN } from '../physics/factories.js';
 import { playPointer } from '../input/pointer.js';
 import { showToast } from '../ui/toast.js';
 import { restartChallenge } from './challenge.js';
@@ -42,7 +43,12 @@ export function strokesOf(action) {
     const a = action.args;
     const family = FAMILY[action.tool];
     if (family === 'ends') return [[{ x: a[0], y: a[1] }, { x: a[2], y: a[3] }]];
-    if (family === 'box' && state.singleShapeType === 'circle') return [[{ x: a[0], y: a[1] }, { x: a[0] + Math.min(a[2], a[3]) / 2, y: a[1] }]];
+    const reach = family === 'box' && CENTRE_DRAWN[state.singleShapeType];
+    if (reach) {
+        // Drawn from its centre: let go where its corners (a circle's edge) reach, for its size
+        const size = state.singleShapeType === 'circle' ? Math.min(a[2], a[3]) : Math.max(a[2], a[3]);
+        return [[{ x: a[0], y: a[1] }, { x: a[0] + size * reach, y: a[1] }]];
+    }
     if (family === 'box') return [[{ x: a[0] - a[2] / 2, y: a[1] - a[3] / 2 }, { x: a[0] + a[2] / 2, y: a[1] + a[3] / 2 }]];
     if (family === 'path') {
         const pts = [];
