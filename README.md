@@ -719,15 +719,15 @@ Undo gives a piece back (Redo spends it again). Retry snaps everything back with
 starts the clock and the pickups over.
 
 - The small stars on a level card (★ to ★★★★★) show how hard it is; they get harder as you go.
-- Each level allows only some tools, and only those are on the toolbar. Grab and the eraser are always allowed.
+- Each level allows only some tools, and only those are on the toolbar. The eraser is always allowed; Grab never
+  is, and right-click doesn't grab in a level either: what you put down stays where the world takes it.
   The level sets the tools up too (acid or lava for the liquid, what your pieces are made of, a white hole
   instead of a black one, a stronger pull), since the inspector is hidden in levels.
 - Red spikes pop the ball. Press Retry to try again.
 - Stuck? A level with a saved solution (`levels/solutions/`, found by the level AI) shows a lightbulb next to Go.
   It starts the level over with the solution's pieces in; press Go to watch. Solving it that way earns no stars
   and saves nothing.
-- Some levels place their own black holes, white holes, portals and rockets; the eraser and the grab tool leave
-  those alone.
+- Some levels place their own black holes, white holes, portals and rockets; the eraser leaves those alone.
 - Some levels set a rule for their black holes: feed them enough before the goal counts, don't let them eat
   too much (or any of one thing), or starve them until they are gone. A meter in the level bar and a thin ring
   around each hole show where you stand. What all the black holes in the level eat counts together, holes you

@@ -18,7 +18,10 @@ import { TOOL_META, selectTool } from '../ui/tools.js';
 import { carDefaults } from '../tools/car.js';
 
 // Tools that never cost a piece and are always allowed
-const FREE_TOOLS = ['grab', 'eraser'];
+const FREE_TOOLS = ['eraser'];
+// ...and never allowed in a level: moving pieces by hand once they are down, or throwing them, would be cheating.
+// (Right-click quick-grab is off in levels too: input/pointer.js.)
+const NEVER_IN_LEVELS = ['grab'];
 
 // What the inspector sets for the tools. Levels hide it, so a level fixes these (its toolSettings over
 // these defaults), and leaving the level brings back the sandbox's own. A level's player places holes as
@@ -226,16 +229,18 @@ function toolLabel(tool) {
 
 // Some levels only allow certain tools: the toolbar shows only those (and grab and the eraser)
 function dimDisallowedTools() {
-    const tools = state.challenge && state.challenge.tools;
-    const allowed = tool => !tools || FREE_TOOLS.includes(tool) || tools.includes(tool);
+    const c = state.challenge;
+    const tools = c && c.tools;
+    const allowed = tool => !c || (!NEVER_IN_LEVELS.includes(tool) && (!tools || FREE_TOOLS.includes(tool) || tools.includes(tool)));
     document.querySelectorAll('.tool-btn').forEach(btn => {
         btn.style.display = allowed(btn.dataset.tool) ? '' : 'none';
     });
-    if (!allowed(state.activeTool)) selectTool(tools[0]);
+    if (!allowed(state.activeTool)) selectTool(tools ? tools[0] : 'freehand');
 }
 
 export function challengeAllowsTool(tool) {
     const c = state.challenge;
+    if (c && NEVER_IN_LEVELS.includes(tool)) return false;
     if (!c || !c.tools || FREE_TOOLS.includes(tool) || c.tools.includes(tool)) return true;
     showToast(`This level only allows: ${c.tools.map(toolLabel).join(', ')}`);
     return false;

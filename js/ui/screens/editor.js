@@ -417,7 +417,7 @@ export const editorScreen = {
                 const help = modal.querySelector('[data-tools-help]');
                 help.textContent = count === 0
                     ? 'Pick at least one tool.'
-                    : `${any ? 'Any tool' : `${count} of ${PLAYER_TOOLS.length}`}. Grab and the eraser are always allowed and cost nothing.`;
+                    : `${any ? 'Any tool' : `${count} of ${PLAYER_TOOLS.length}`}. The eraser is always allowed and costs nothing; Grab never is.`;
                 help.classList.toggle('text-amber-300', count === 0);
                 help.classList.toggle('text-zinc-500', count > 0);
                 // The settings for a tool show only while the player has it

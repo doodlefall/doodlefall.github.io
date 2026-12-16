@@ -276,8 +276,9 @@ function pointerDownAt(e) {
     const pt = getCanvasCoords(e);
     state.pointerPos = pt;
 
-    // Right-click or middle-click quick-grab in ANY tool
+    // Right-click or middle-click quick-grab in ANY tool, but never in a level (no grabbing there: challenge.js)
     if (e.button === 2 || e.button === 1) {
+        if (state.challenge) return;
         if (grabToyAt(pt)) {
             state.isQuickGrabbing = true;
             return;
@@ -289,6 +290,7 @@ function pointerDownAt(e) {
     const tool = state.activeTool;
 
     if (tool === 'grab') {
+        if (state.challenge) return;
         if (grabToyAt(pt)) return;
         grabAt(pt);
         return;
