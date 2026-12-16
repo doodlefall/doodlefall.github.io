@@ -2,6 +2,7 @@
 // for a box that selects everything in it. Dragging a selected object moves the whole selection. A black
 // or white hole can be selected too, one at a time and never together with objects: a click on its core
 // picks it even with an object under it, a click on the rest of it only where no object is in the way.
+// In the level editor the goal zone can be selected too, alone, to move and resize it (tools/select-goal.js).
 // The panel (ui/select-panel.js) edits what is selected; every edit is one undo step.
 import { Composite, world } from '../core/engine.js';
 import { ctx } from '../core/canvas.js';
@@ -14,6 +15,7 @@ import {
     beginScale, beginTurn, dragScale, dragTurn, drawFrame, frameOf, handleUnder, onScaleHandle, onTurnHandle, showHandleCursor
 } from './select-frame.js';
 import { autoSaveScene } from '../scene/serialize.js';
+import { drawGoalSelection, goalHandleCursor, goalPointerDown, goalPointerMove, goalPointerUp, goalSelected } from './select-goal.js';
 import { TRAIT_NAMES, markWellStart, removeWell, setTrait } from '../toys/holes/core.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 
@@ -106,17 +108,29 @@ function announce() {
 
 export function setSelection(bodies) {
     state.selection = bodies;
-    if (bodies.length > 0) dropHole(); // objects or a hole, never both
+    if (bodies.length > 0) {
+        dropHole(); // objects, a hole or the goal, never two of them
+        state.goalSelected = false;
+    }
     announce();
 }
 
 export function clearSelection() {
-    if (state.selection.length > 0 || state.selectedHole || state.selectDrag) {
+    if (state.selection.length > 0 || state.selectedHole || state.goalSelected || state.selectDrag) {
         letGoOfHole(state.selectDrag);
         state.selectDrag = null;
         dropHole();
+        state.goalSelected = false;
         setSelection([]);
     }
+}
+
+// The level editor's goal zone, selected alone
+function selectGoal() {
+    dropHole();
+    state.selection = [];
+    state.goalSelected = true;
+    announce();
 }
 
 export function selectAll() {
@@ -159,6 +173,7 @@ export function selectHole(well) {
     if (state.selectedHole !== well) dropHole();
     state.selectedHole = well;
     state.selection = [];
+    state.goalSelected = false;
     announce();
 }
 
@@ -305,9 +320,16 @@ export function selectPointerDown(pt, shift, alt = false, duplicate = null) {
         }
     }
     if (!alt) duplicate = null;
+    const hit = bodyAt(pt);
+    // The level editor's goal zone: the selected goal's handles, or the goal where nothing is on top of it
+    const goalDrag = shift ? null : goalPointerDown(pt, hit || holeAt(pt, true));
+    if (goalDrag) {
+        if (!goalSelected()) selectGoal();
+        state.selectDrag = goalDrag;
+        return;
+    }
     // Shift-click builds up a selection of objects: a hole is left out of that
     const adding = shift && selection().length > 0;
-    const hit = bodyAt(pt);
     const hole = adding ? null : holeAt(pt, true) || (hit ? null : holeAt(pt, false));
     if (hole) {
         selectHole(hole);
@@ -353,6 +375,10 @@ export function selectPointerMove(pt) {
         drag.end = pt;
         return;
     }
+    if (drag.mode === 'goal') {
+        goalPointerMove(drag, pt);
+        return;
+    }
     const dx = pt.x - drag.last.x;
     const dy = pt.y - drag.last.y;
     if (dx === 0 && dy === 0) return;
@@ -392,6 +418,10 @@ export function selectPointerUp() {
         if (drag.moved) announce();
         return;
     }
+    if (drag.mode === 'goal') {
+        goalPointerUp(drag); // ...and so is a goal's move or resize
+        return;
+    }
     if (drag.mode === 'move') {
         if (!drag.moved && drag.narrowTo && selection().length > drag.narrowTo.length) setSelection(drag.narrowTo);
         if (drag.moved && drag.fresh) autoSaveScene();
@@ -405,7 +435,10 @@ export function selectPointerUp() {
     const prev = drag.add ? selection() : [];
     // A click or a box anywhere else lets go of a selected hole (with shift it adds to the objects, and
     // a hole stays unless objects join)
-    if (!drag.add) dropHole();
+    if (!drag.add) {
+        dropHole();
+        state.goalSelected = false;
+    }
     if (x1 - x0 < 4 && y1 - y0 < 4) {
         // A click on empty space drops the selection (shift-click keeps it)
         if (!drag.add) setSelection([]);
@@ -419,8 +452,10 @@ export function selectPointerUp() {
 
 // The pointer over the world with nothing pressed: a handle's cursor over the frame's handles
 export function selectHover(pt) {
-    const sel = state.activeTool === 'select' && !state.selectDrag ? selection() : [];
-    showHandleCursor(sel.length > 0 ? handleUnder(frameOf(sel), pt) : null);
+    const idle = state.activeTool === 'select' && !state.selectDrag;
+    const sel = idle ? selection() : [];
+    if (idle && goalSelected()) showHandleCursor(goalHandleCursor(pt));
+    else showHandleCursor(sel.length > 0 ? handleUnder(frameOf(sel), pt) : null);
 }
 
 // Mirrors the selection left to right (vertical: top to bottom) about its pivot, as one undo step: F and Shift+F, and
@@ -598,6 +633,7 @@ export function drawSelection() {
     const sel = active ? selection() : [];
     const hole = active ? selectedHole() : null;
     const drag = state.selectDrag;
+    if (active) drawGoalSelection(drag);
     if (sel.length === 0 && !hole && !(drag && drag.mode === 'box')) return;
     ctx.save();
     ctx.lineWidth = 1.5;

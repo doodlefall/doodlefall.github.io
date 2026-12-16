@@ -5,6 +5,7 @@ import { initCellOverlay } from './render/cells.js';
 import { initPointerInput } from './input/pointer.js';
 import { initSolutionButton } from './challenges/solutions.js';
 import { initLoupe } from './ui/loupe.js';
+import { initShapePicker } from './ui/shape-picker.js';
 import { initClipboard } from './tools/clipboard.js';
 import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
@@ -67,6 +68,7 @@ initArena();
 initHoles();
 initPointerInput();
 initLoupe();
+initShapePicker();
 initClipboard();
 initCollisions();
 initGas(blast); // (hydrogen goes off with the bomb's blast, small)

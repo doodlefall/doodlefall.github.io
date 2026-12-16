@@ -18,6 +18,7 @@ export const state = {
     floorEnabled: true,
     symmetryAxes: 4,
     singleShapeType: 'rectangle',
+    shapeTypes: null, // the shapes a level lets the Shape tool draw, the player choosing between them (null: any)
     singleShapeStatic: false,
     sprayShape: 'mixed',
     jellyFirmness: 'classic', // 'jiggly', 'classic', 'firm'
@@ -76,7 +77,8 @@ export const state = {
     grabbedToy: null, // a black/white hole or portal end being dragged
     selection: [], // the Select tool's selected bodies (tools/select.js)
     selectedHole: null, // ...or the one black or white hole it has selected instead
-    selectDrag: null, // { mode: 'move' | 'box' | 'hole', ... } while the Select tool drags
+    goalSelected: false, // ...or, in the level editor, the goal zone (tools/select-goal.js)
+    selectDrag: null, // { mode: 'move' | 'box' | 'hole' | 'goal' | ..., ... } while the Select tool drags
     pointerPos: { x: 0, y: 0 },
     // History & Entity registries
     actionHistory: [], // { bodies: [...], constraints: [...], jellyGroup?: obj, thruster?: obj }

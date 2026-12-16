@@ -18,6 +18,10 @@ import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
 import { makeHoleControls } from './hole-panel.js';
 import { showToast } from './toast.js';
 import { copySelection, cutSelection, duplicateSelection, hasClipboard, pasteClipboard } from '../tools/clipboard.js';
+import { goalSelected } from '../tools/select-goal.js';
+
+const EMPTY_TEXT = 'Nothing selected. Click an object or a hole, shift-click to add more objects, or drag a box across several.';
+const GOAL_TEXT = 'The goal zone. Drag it to move it, or a handle on its corners and sides to resize it; Ctrl+Z undoes it.';
 
 const CHIP_ON = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-indigo-500 cursor-pointer';
 const CHIP_OFF = 'select-chip flex items-center justify-center h-8 rounded-lg text-lg bg-white/5 hover:bg-white/15 cursor-pointer';
@@ -168,6 +172,7 @@ function refresh() {
     const none = !hole && all.length === 0;
     $('selectCount').textContent = none || hole ? '' : `${all.length} selected`;
     $('selectEmpty').classList.toggle('hidden', !none);
+    $('selectEmpty').textContent = goalSelected() ? GOAL_TEXT : EMPTY_TEXT;
     show($('selectProps'), sel.length > 0);
     show($('selectHole'), !!hole);
     show($('selectActions'), !none);

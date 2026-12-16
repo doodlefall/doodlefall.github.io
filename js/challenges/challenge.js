@@ -24,7 +24,7 @@ const FREE_TOOLS = ['grab', 'eraser'];
 // these defaults), and leaving the level brings back the sandbox's own. A level's player places holes as
 // holes always were, with none of the newer behaviours, unless its toolSettings ask for them.
 const LEVEL_TOOL_DEFAULTS = {
-    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', ...PLAIN_HOLE_SETTINGS,
+    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', shapeTypes: null, ...PLAIN_HOLE_SETTINGS,
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true, gravityDir: 'down'
@@ -36,6 +36,8 @@ function useLevelToolSettings(overrides) {
         sandboxToolSettings = Object.fromEntries(Object.keys(LEVEL_TOOL_DEFAULTS).map(k => [k, state[k]]));
     }
     Object.assign(state, LEVEL_TOOL_DEFAULTS, overrides || {});
+    // A level that lets the player pick between shapes (ui/shape-picker.js) starts on one of them
+    if (state.shapeTypes && !state.shapeTypes.includes(state.singleShapeType)) state.singleShapeType = state.shapeTypes[0];
     applyGravityDirection(state.gravityDir, false, true); // a level may point gravity up, or switch it off
     window.dispatchEvent(new CustomEvent('gravity-sketch:tool-settings'));
 }

@@ -66,7 +66,7 @@ export const sharedScreen = {
             const chips = [
                 chip(`${L.pieces} piece${L.pieces === 1 ? '' : 's'} · par ${L.par}`, 'puzzle'),
                 pickups ? chip(`${pickups} star pickup${pickups === 1 ? '' : 's'}`, 'star') : '',
-                chip(L.tools ? L.tools.map(t => TOOL_NAMES[t]).join(', ') : 'Any tool', 'wrench'),
+                chip(L.tools && L.tools.length > 0 ? L.tools.map(t => TOOL_NAMES[t]).join(', ') : 'Any tool', 'wrench'),
                 chip(GRAVITY_NAMES[L.gravityDir], L.gravityDir === 'up' ? 'arrow-up' : L.gravityDir === 'zero' ? 'orbit' : 'arrow-down')
             ].join('');
             root.innerHTML = `

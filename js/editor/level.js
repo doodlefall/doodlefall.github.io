@@ -4,6 +4,7 @@
 // Scene format v4 = a v3 scene (bodies, joints, wells, portals...) plus
 //   level: { title, hint, pieces, par, tools, toolSettings, gravityDir, goal: {x, y, w, h}, pickups: [{x, y}], feed }
 // toolSettings (optional): what the player's pieces are made of and which liquid they pour, see TOOL_SETTINGS
+// tools: the tools the player may use, null for any; an empty list is a level not ready to play (levelProblems)
 // feed (optional): what the black holes must eat, or must not, see challenges/feeding.js and cleanFeed
 // The ball is the body whose meta has isHero. Everything in the scene belongs to the level.
 import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
@@ -28,6 +29,8 @@ export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
     'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'fan', 'portal', 'note', 'car'
 ];
+// What the Shape tool draws (physics/factories.js createPrimitiveShape); a level may allow some of them
+export const SHAPE_TYPES = ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'];
 export const MAX_PICKUPS = 3;
 export const MAX_PIECES = 10;
 const MIN_GOAL = 40;
@@ -51,7 +54,9 @@ const TOOL_SETTINGS = {
     gunPower: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.4 && v <= 3,
     wellRails: v => typeof v === 'boolean',
     brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
-    singleShapeType: v => ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'].includes(v)
+    singleShapeType: v => SHAPE_TYPES.includes(v), // the shape the Shape tool starts with
+    // The shapes the player may pick between (two or more; with one, singleShapeType says which)
+    shapeTypes: v => Array.isArray(v) && v.length > 1 && v.every(t => SHAPE_TYPES.includes(t)) && new Set(v).size === v.length
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)
@@ -114,7 +119,7 @@ export function loadLevelIntoEditor(def, { game = false } = {}) {
         Object.assign(meta, rest);
     }
     ['title', 'hint', 'pieces', 'par', 'gravityDir'].forEach(k => { if (level[k] !== undefined) meta[k] = level[k]; });
-    meta.tools = Array.isArray(level.tools) && level.tools.length > 0 ? [...level.tools] : null;
+    meta.tools = Array.isArray(level.tools) ? [...level.tools] : null;
     meta.toolSettings = game ? structuredClone(level.toolSettings || null) : cleanToolSettings(level.toolSettings);
     const feed = cleanFeed(level.feed);
     if (feed) meta.feed = feed; // a level without one says nothing about feeding, as levels always have
@@ -170,7 +175,7 @@ export function sanitizeLevelDef(raw) {
             hint: String(L.hint || '').trim().slice(0, HINT_MAX),
             pieces,
             par: within(L.par, 1, pieces, pieces),
-            tools: tools.length > 0 ? tools : null,
+            tools: Array.isArray(L.tools) ? tools : null, // (an empty list stays: levelProblems asks for a tool)
             toolSettings: cleanToolSettings(L.toolSettings),
             gravityDir: GRAVITY_DIRS.includes(L.gravityDir) ? L.gravityDir : 'down',
             goal,
@@ -200,6 +205,7 @@ export function levelProblems(def) {
         }
     }
     if (!(level.pieces >= 1)) problems.push('Allow at least one piece');
+    if (Array.isArray(level.tools) && level.tools.length === 0) problems.push('Allow at least one tool');
     return problems;
 }
 

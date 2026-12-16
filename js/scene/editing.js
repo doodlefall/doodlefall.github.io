@@ -5,6 +5,7 @@ import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-utils.js';
 import { erasePickupAt } from '../editor/level.js';
+import { redoGoalEdit, undoGoalEdit } from '../tools/select-goal.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { autoSaveScene } from './serialize.js';
 import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
@@ -80,6 +81,7 @@ export function undoLastAction() {
         if (entry.attractors) entry.attractors.forEach(w => removeWell(w, 'undone'));
         if (entry.holeEdit) undoHoleEdit(entry); // the Select tool changed or moved a hole...
         if (entry.holeDeleted) restoreWell(entry.holeDeleted); // ...or deleted it
+        if (entry.goalEdit) undoGoalEdit(entry); // the level editor's goal zone, moved or resized
         if (entry.deleted) restoreDeleted(entry.deleted);
         refundChallengePiece(entry);
         const h = state.actionHistory;
@@ -148,6 +150,7 @@ export function redoLastAction() {
     (entry.attractors || []).forEach(restoreWell);
     if (entry.holeEdit) redoHoleEdit(entry);
     if (entry.holeDeleted) removeWell(entry.holeDeleted, 'erased');
+    if (entry.goalEdit) redoGoalEdit(entry);
     if (entry.deleted) removeDeleted(entry.deleted);
     state.actionHistory.push(entry);
     wakeAllBodies();

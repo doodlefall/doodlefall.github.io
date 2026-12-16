@@ -6,7 +6,7 @@ import { CHALLENGES, LEVEL_FILES, replaceLevelFile } from '../../challenges/leve
 import { state } from '../../core/state.js';
 import { downloadLevelFile, formatLevelFile, saveLevelFile, toLevelFile } from '../../editor/level-file.js';
 import {
-    EDITOR_TOOLS, FEED_FOODS, MAX_PIECES, PLAYER_TOOLS, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
+    EDITOR_TOOLS, FEED_FOODS, MAX_PIECES, PLAYER_TOOLS, SHAPE_TYPES, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
     sanitizeLevelDef, startNewLevel
 } from '../../editor/level.js';
 import { FLUID_TYPES } from '../../physics/fluids.js';
@@ -18,6 +18,7 @@ import { setEditorSaver } from '../../scene/serialize.js';
 import { goTo, renameBase } from '../screens.js';
 import { openLevelPlay } from './custom-play.js';
 import { PLAIN_HOLE_SETTINGS, holeInWords, makeHoleControls, settingsSource } from '../hole-panel.js';
+import { SHAPE_CHOICES } from '../shape-picker.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
 import { MATERIALS, MATERIAL_NAMES } from '../../physics/materials.js';
@@ -50,6 +51,12 @@ const TOOL_CHOICES = {
     note: ['Note block', 'music'],
     car: ['Car', 'car']
 };
+
+// The shapes a level lets the player draw (its tool settings: shapeTypes, or the one singleShapeType)
+function levelShapes(toolSettings) {
+    const ts = toolSettings || {};
+    return ts.shapeTypes ? [...ts.shapeTypes] : [ts.singleShapeType || 'rectangle'];
+}
 
 const GRAVITY_CHOICES = [['down', 'arrow-down', 'Down'], ['zero', 'orbit', 'Zero-G'], ['up', 'arrow-up', 'Up']];
 
@@ -100,6 +107,10 @@ function settingsHtml(game) {
             <input type="checkbox" data-tool-choice="${t}" class="accent-indigo-500">
             ${icon(ic, 'w-3.5 h-3.5 shrink-0')}<span class="truncate">${name}</span>
         </label>`;
+    }).join('');
+    const shapes = SHAPE_TYPES.map(t => {
+        const [glyph, name] = SHAPE_CHOICES[t];
+        return `<button type="button" data-shape-choice="${t}" title="${name}" class="flex-1 py-1.5 rounded-lg text-sm cursor-pointer transition-colors border">${glyph}</button>`;
     }).join('');
     const gravity = GRAVITY_CHOICES.map(([dir, ic, name]) => `
         <button type="button" data-gravity="${dir}" class="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors">
@@ -158,12 +169,18 @@ function settingsHtml(game) {
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-3">
                         <span class="text-xs font-semibold text-zinc-300">Tools the player may use</span>
-                        <label class="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
-                            <input type="checkbox" data-any-tool class="accent-indigo-500">Any tool
-                        </label>
+                        <span class="flex items-center gap-1">
+                            <button type="button" data-all-tools="all" class="${BTN_SMALL} !py-1 !px-2.5 text-xs" title="Allow every tool">All</button>
+                            <button type="button" data-all-tools="none" class="${BTN_SMALL} !py-1 !px-2.5 text-xs" title="Allow none, then pick the ones you want">None</button>
+                        </span>
                     </div>
                     <div data-tool-grid class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${tools}</div>
-                    <span class="text-[10px] text-zinc-500">Grab and the eraser are always allowed and cost nothing.</span>
+                    <span data-tools-help class="text-[10px] text-zinc-500"></span>
+                </div>
+                <div data-shape-section class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">Shapes the player may draw</span>
+                    <div class="flex gap-1 p-1 rounded-xl bg-black/35 border border-white/5">${shapes}</div>
+                    <span class="text-[10px] leading-snug text-zinc-500">Pick more than one and the player chooses between them while drawing with the Shape tool.</span>
                 </div>
                 <details data-hole-section class="group">
                     <summary class="flex items-center justify-between gap-3 list-none [&::-webkit-details-marker]:hidden cursor-pointer text-xs font-semibold text-zinc-300">
@@ -375,14 +392,30 @@ export const editorScreen = {
                     b.classList.toggle('text-zinc-400', !on);
                 });
                 const any = !meta.tools;
-                modal.querySelector('[data-any-tool]').checked = any;
-                modal.querySelector('[data-tool-grid]').classList.toggle('opacity-40', any);
                 modal.querySelectorAll('[data-tool-choice]').forEach(cb => {
                     cb.checked = any || meta.tools.includes(cb.dataset.toolChoice);
                 });
-                // The hole settings show only while the player has the tool they are for
-                modal.querySelector('[data-hole-section]').classList.toggle('hidden', !any && !meta.tools.includes('blackhole'));
-                modal.querySelector('[data-gun-section]').classList.toggle('hidden', !any && !meta.tools.includes('holegun'));
+                const count = any ? PLAYER_TOOLS.length : meta.tools.length;
+                const help = modal.querySelector('[data-tools-help]');
+                help.textContent = count === 0
+                    ? 'Pick at least one tool.'
+                    : `${any ? 'Any tool' : `${count} of ${PLAYER_TOOLS.length}`}. Grab and the eraser are always allowed and cost nothing.`;
+                help.classList.toggle('text-amber-300', count === 0);
+                help.classList.toggle('text-zinc-500', count > 0);
+                // The settings for a tool show only while the player has it
+                const has = tool => any || meta.tools.includes(tool);
+                modal.querySelector('[data-hole-section]').classList.toggle('hidden', !has('blackhole'));
+                modal.querySelector('[data-gun-section]').classList.toggle('hidden', !has('holegun'));
+                modal.querySelector('[data-shape-section]').classList.toggle('hidden', !has('shape'));
+                const shapes = levelShapes(meta.toolSettings);
+                modal.querySelectorAll('[data-shape-choice]').forEach(b => {
+                    const on = shapes.includes(b.dataset.shapeChoice);
+                    b.classList.toggle('bg-indigo-500/25', on);
+                    b.classList.toggle('border-indigo-400/60', on);
+                    b.classList.toggle('text-white', on);
+                    b.classList.toggle('border-transparent', !on);
+                    b.classList.toggle('text-zinc-500', !on);
+                });
             };
             modal.querySelectorAll('[data-field]').forEach(input => {
                 input.value = meta[input.dataset.field] || '';
@@ -499,19 +532,35 @@ export const editorScreen = {
                 meta.gravityDir = b.dataset.gravity;
                 changed();
             }));
-            modal.querySelector('[data-any-tool]').addEventListener('change', e => {
-                meta.tools = e.target.checked ? null : PLAYER_TOOLS.slice();
+            // All: any tool (null). None: an empty list, which the level can't be tested with until a tool is picked.
+            modal.querySelectorAll('[data-all-tools]').forEach(b => b.addEventListener('click', () => {
+                meta.tools = b.dataset.allTools === 'all' ? null : [];
                 changed();
-            });
+            }));
             modal.querySelectorAll('[data-tool-choice]').forEach(cb => cb.addEventListener('change', () => {
                 const picked = [...modal.querySelectorAll('[data-tool-choice]')].filter(x => x.checked)
                     .map(x => x.dataset.toolChoice);
-                if (picked.length === 0) {
-                    cb.checked = true;
-                    showToast('Allow at least one tool');
+                meta.tools = picked.length === PLAYER_TOOLS.length ? null : picked;
+                changed();
+            }));
+            // The Shape tool's shapes: one is the shape it draws (singleShapeType, left out for a rectangle); with
+            // more, shapeTypes lists them and the player picks between them, starting from singleShapeType
+            modal.querySelectorAll('[data-shape-choice]').forEach(b => b.addEventListener('click', () => {
+                const before = levelShapes(meta.toolSettings);
+                const t = b.dataset.shapeChoice;
+                const wanted = before.includes(t) ? before.filter(x => x !== t) : [...before, t];
+                if (wanted.length === 0) {
+                    showToast('Allow at least one shape');
                     return;
                 }
-                meta.tools = picked.length === PLAYER_TOOLS.length ? null : picked;
+                const list = SHAPE_TYPES.filter(x => wanted.includes(x));
+                const next = { ...(meta.toolSettings || {}) };
+                const first = list.includes(next.singleShapeType) ? next.singleShapeType : list[0];
+                if (first === 'rectangle') delete next.singleShapeType;
+                else next.singleShapeType = first;
+                if (list.length > 1) next.shapeTypes = list;
+                else delete next.shapeTypes;
+                meta.toolSettings = Object.keys(next).length > 0 ? next : null;
                 changed();
             }));
             modal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeSettings));

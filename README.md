@@ -736,14 +736,18 @@ Level Editor (on the main menu) builds levels for the same rules as the challeng
 level's own pieces at the top of the toolbar:
 
 - **Ball**: the golden ball. A level has one; clicking again moves it.
-- **Goal zone**: drag a rectangle. Drawing a new one replaces the old one.
+- **Goal zone**: drag a rectangle. Drawing a new one replaces the old one. With **Select**, click the goal (where no
+  object is over it) to select it: drag it to move it, or drag the handles on its corners and sides to resize it.
+  Ctrl+Z undoes a move or a resize.
 - **Star pickup**: up to three. The eraser removes them.
 - **Spikes**: drag a line. They pop the ball.
 - **Block**: drag a loose box of the material picked in the brush panel (Plain makes a wooden crate). For fixed
   material pieces, draw a platform with a material.
 
-**Settings** sets the title, the hint, the piece limit and par, which tools the player may use, what the player's
-pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
+**Settings** sets the title, the hint, the piece limit and par, which tools the player may use (**All** and
+**None** pick every tool or clear them all; a level needs at least one to be tested), which shapes the Shape tool
+draws (pick more than one and the player chooses between them in the level, on a row of buttons beside the
+toolbar's Shape button), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
 (kind, strength, spin, behaviours) and hole gun are like, and what the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with

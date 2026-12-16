@@ -204,6 +204,7 @@ export function selectTool(toolName) {
     togglePanel('fanOptions', toolName === 'fan');
     togglePanel('noteOptions', toolName === 'note');
     togglePanel('selectOptions', toolName === 'select');
+    window.dispatchEvent(new CustomEvent('gravity-sketch:tool'));
 }
 
 // Kaleidoscope is a mode on top of the current brush, not a tool of its own
