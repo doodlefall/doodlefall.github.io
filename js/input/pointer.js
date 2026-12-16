@@ -84,7 +84,7 @@ export function mirrorsOf(pt) {
     return kaleidoscopeOn() ? computeSymmetryPoints(pt, state.symmetryAxes) : [pt];
 }
 
-function mirrorAngle(i) {
+export function mirrorAngle(i) {
     return kaleidoscopeOn() ? (i * 2 * Math.PI) / state.symmetryAxes : 0;
 }
 
@@ -147,10 +147,28 @@ function strokeItem(path) {
     return body && { bodies: [body], constraints: [] };
 }
 
-// The shape tool's shape, w x h around c: no side under 14 px, but a rectangle of a material drawn in sheets
+// The Shape tool's shape dragged from start to pt: its centre and the size of the box it was dragged out in
+// (Shift: a square box). A circle is drawn from its centre instead: the drag is its radius. Also the shape's ghost
+// while it is dragged (render/overlays.js).
+export function shapeDrag(start, pt, square) {
+    if (state.singleShapeType === 'circle') {
+        const across = 2 * Math.hypot(pt.x - start.x, pt.y - start.y);
+        return { centre: { x: start.x, y: start.y }, w: across, h: across };
+    }
+    let dx = pt.x - start.x;
+    let dy = pt.y - start.y;
+    if (square) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = Math.sign(dx || 1) * side;
+        dy = Math.sign(dy || 1) * side;
+    }
+    return { centre: { x: start.x + dx / 2, y: start.y + dy / 2 }, w: Math.abs(dx), h: Math.abs(dy) };
+}
+
+// The size the shape tool makes a w x h shape: no side under 14 px, but a rectangle of a material drawn in sheets
 // (paper) may be as thin as a sheet of it, if it is 14 px long
 const SHAPE_LEAST = 14;
-function shapeItem(c, w, h, angle) {
+export function shapeSize(w, h) {
     const mat = state.material && MATERIALS[state.material];
     const sheet = state.singleShapeType === 'rectangle' && mat && mat.sheet ? mat.sheet : SHAPE_LEAST;
     let sw = Math.max(sheet, w);
@@ -159,6 +177,12 @@ function shapeItem(c, w, h, angle) {
         if (sw >= sh) sw = SHAPE_LEAST;
         else sh = SHAPE_LEAST;
     }
+    return { sw, sh };
+}
+
+// The shape tool's shape, w x h around c
+function shapeItem(c, w, h, angle) {
+    const { sw, sh } = shapeSize(w, h);
     const body = createPrimitiveShape(state.singleShapeType, c.x, c.y, sw, sh, state.activeStrokeColor, state.singleShapeStatic);
     if (!body) return null;
     if (angle) {
@@ -390,7 +414,8 @@ function pointerDownAt(e) {
     } else if (tool === 'fluid') {
         state.currentPoints = [pt];
         state.dragHistoryFrom = state.actionHistory.length; // the whole pour is one undo step
-        mirrorsOf(pt).forEach(p => spawnFluidParticles(p.x, p.y));
+        state.pourLeft = state.challenge && state.fluidLimit > 0 ? state.fluidLimit : null;
+        pourAt(pt);
     } else if (tool === 'spray') {
         state.currentPoints = [pt];
         state.dragHistoryFrom = state.actionHistory.length; // the whole spray is one undo step
@@ -474,11 +499,21 @@ function addChainNodes(pt) {
     });
 }
 
+// The Liquid tool's drops at pt (one lot per kaleidoscope copy), out of what is left of a level's pour
+function pourAt(pt) {
+    mirrorsOf(pt).forEach(p => {
+        if (state.pourLeft === null) spawnFluidParticles(p.x, p.y);
+        else if (state.pourLeft > 0) state.pourLeft -= spawnFluidParticles(p.x, p.y, state.pourLeft);
+    });
+}
+
 function spawnSprayItems(pt) {
-    const mix = ['circle', 'square', 'triangle', 'star'];
-    const kind = state.sprayShape === 'mixed'
+    // (the spray's pentagon is the upright one its stars made before real stars: physics/factories.js star-hull)
+    const mix = ['circle', 'square', 'triangle', 'pentagon', 'star'];
+    const picked = state.sprayShape === 'mixed'
         ? mix[Math.floor(Math.random() * mix.length)]
         : state.sprayShape;
+    const kind = picked === 'pentagon' ? 'star-hull' : picked;
     const color = getNextColor();
     const sz = state.brushSize * (1.2 + Math.random() * 0.7);
     const jitter = { x: (Math.random() - 0.5) * 18, y: (Math.random() - 0.5) * 18 };
@@ -582,7 +617,7 @@ function handlePointerMove(e) {
         const minGap = Math.max(4, state.brushSize * 0.45);
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= minGap) {
             state.currentPoints = [pt];
-            mirrorsOf(pt).forEach(p => spawnFluidParticles(p.x, p.y));
+            pourAt(pt);
         }
     } else if (tool === 'spray') {
         const last = state.currentPoints[0];
@@ -777,16 +812,7 @@ function handlePointerUpInner(e) {
         }
         state.wallStart = null;
     } else if (tool === 'shape' && state.shapeStart) {
-        let dx = pt.x - state.shapeStart.x;
-        let dy = pt.y - state.shapeStart.y;
-        if (state.shiftHeld) {
-            const side = Math.max(Math.abs(dx), Math.abs(dy));
-            dx = Math.sign(dx || 1) * side;
-            dy = Math.sign(dy || 1) * side;
-        }
-        const w = Math.abs(dx);
-        const h = Math.abs(dy);
-        const centre = { x: state.shapeStart.x + dx / 2, y: state.shapeStart.y + dy / 2 };
+        const { centre, w, h } = shapeDrag(state.shapeStart, pt, state.shiftHeld);
         if (w >= 10 || h >= 10) {
             addDrawn(mirrorsOf(centre).map((c, i) => shapeItem(c, w, h, mirrorAngle(i))).filter(Boolean));
         }

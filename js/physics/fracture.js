@@ -397,7 +397,7 @@ export function roughOutline(poly, lines, style, rand, all = false) {
 
 // ---- Making the pieces ---------------------------------------------------------------------------
 // Meta keys that describe the original body's shape: a piece has its own
-const SHAPE_KEYS = ['shapeKind', 'width', 'height', 'radius', 'isStroke', 'localPoints', 'thickness', 'rough',
+const SHAPE_KEYS = ['shapeKind', 'width', 'height', 'radius', 'points', 'isStroke', 'localPoints', 'thickness', 'rough',
     'consumed', 'frayed', 'crackFlash'];
 
 export function pieceMeta(from) {

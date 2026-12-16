@@ -13,12 +13,12 @@ export const TOOL_META = {
     },
     shape: {
         title: 'Single Shape (MS Paint)',
-        desc: 'Click and drag to draw a clean rectangle, circle, triangle, pentagon, or star.',
+        desc: 'Click and drag to draw a clean rectangle, triangle, pentagon or star; a circle is drawn from its centre out.',
         cursor: 'crosshair'
     },
     spray: {
         title: 'Multi-Shape Spray',
-        desc: 'Scatters bouncy stars, triangles, squares & circles as you drag.',
+        desc: 'Scatters bouncy stars, pentagons, triangles, squares & circles as you drag.',
         cursor: 'crosshair'
     },
     jelly: {

@@ -4,6 +4,7 @@
 // player's drawing would be. The placement tools, by the shape of their arguments:
 //   two ends   wall, note, joint             [x1, y1, x2, y2]  a press at one end, let go at the other
 //   a box      shape                          [cx, cy, w, h]    the level's shape, w x h around its middle
+//                                                               (a circle: pressed at its middle, let go one radius away)
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
 //              jelly                                            between them (a jelly shorter than 26 px is a block)
 //   a point    blackhole, magnet, bomb        [x, y]            a click (a bomb also turns gravity on: Go)

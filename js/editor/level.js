@@ -32,6 +32,7 @@ export const PLAYER_TOOLS = [
 // What the Shape tool draws (physics/factories.js createPrimitiveShape); a level may allow some of them
 export const SHAPE_TYPES = ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'];
 export const MAX_PICKUPS = 3;
+export const FLUID_LIMIT_MAX = 400; // the most a level's pour may be limited to (drops)
 export const MAX_PIECES = 10;
 const MIN_GOAL = 40;
 const MIN_CRATE = 14;
@@ -52,6 +53,8 @@ const TOOL_SETTINGS = {
     wellJetAngle: v => typeof v === 'number' && Number.isFinite(v) && v >= -180 && v <= 180,
     wellTraits: v => !!v && typeof v === 'object' && Object.keys(v).every(k => TRAIT_NAMES.includes(k) && typeof v[k] === 'boolean'),
     gunPower: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.4 && v <= 3,
+    fluidRate: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.25 && v <= 3, // the Liquid tool's flow
+    fluidLimit: v => Number.isInteger(v) && v >= 1 && v <= FLUID_LIMIT_MAX, // the most drops in one pour
     wellRails: v => typeof v === 'boolean',
     brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
     singleShapeType: v => SHAPE_TYPES.includes(v), // the shape the Shape tool starts with

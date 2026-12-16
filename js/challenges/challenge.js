@@ -24,7 +24,7 @@ const FREE_TOOLS = ['grab', 'eraser'];
 // these defaults), and leaving the level brings back the sandbox's own. A level's player places holes as
 // holes always were, with none of the newer behaviours, unless its toolSettings ask for them.
 const LEVEL_TOOL_DEFAULTS = {
-    brushSize: 14, fluidType: 'water', material: null, singleShapeType: 'rectangle', shapeTypes: null, ...PLAIN_HOLE_SETTINGS,
+    brushSize: 14, fluidType: 'water', fluidRate: 1, fluidLimit: null, material: null, singleShapeType: 'rectangle', shapeTypes: null, ...PLAIN_HOLE_SETTINGS,
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true, gravityDir: 'down'
@@ -425,8 +425,9 @@ export function updateChallengeHud() {
         ? `${c.level.prefix || ''}${c.level.title}`
         : `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
     const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
+    const liquid = state.fluidLimit > 0 && (!c.tools || c.tools.includes('fluid')) ? ` Liquid: ${state.fluidLimit} drops a pour.` : '';
     const hint = document.getElementById('challengeHint');
-    hint.textContent = (c.level.hint + tools).trim();
+    hint.textContent = (c.level.hint + tools + liquid).trim();
     hint.title = hint.textContent;
     // Pieces: filled dots are left to use; the ones past par are rimmed in red (using them loses par's star)
     const pieces = document.getElementById('challengePieces');

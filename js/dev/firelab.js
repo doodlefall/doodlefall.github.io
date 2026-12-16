@@ -135,7 +135,7 @@ const light = (b, steps = HOLD) => {
 // shapes (the shape factory's smallest: squares and circles 14-18 px, triangles and stars a little bigger)
 const PILE_GAP = 28;
 function pile(rand) {
-    const kinds = ['rectangle', 'circle', 'triangle', 'star'];
+    const kinds = ['rectangle', 'circle', 'triangle', 'star-hull'];
     const perRow = Math.floor(1500 / PILE_GAP);
     let n = 0;
     for (const material of ['coal', 'wood', 'rubber']) {
@@ -153,7 +153,7 @@ function pile(rand) {
 // A loose heap: count pieces of mixed small shapes (16-22 px, turned at random) in staggered rows of 5 above
 // the floor, centred on x, that fall together with gaps between them
 function looseHeap(rand, x, count, material) {
-    const kinds = ['rectangle', 'circle', 'triangle', 'star'];
+    const kinds = ['rectangle', 'circle', 'triangle', 'star-hull'];
     const list = [];
     for (let n = 0; n < count; n++) {
         const row = Math.floor(n / 5);

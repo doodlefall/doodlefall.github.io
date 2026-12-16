@@ -6,7 +6,7 @@ import { CHALLENGES, LEVEL_FILES, replaceLevelFile } from '../../challenges/leve
 import { state } from '../../core/state.js';
 import { downloadLevelFile, formatLevelFile, saveLevelFile, toLevelFile } from '../../editor/level-file.js';
 import {
-    EDITOR_TOOLS, FEED_FOODS, MAX_PIECES, PLAYER_TOOLS, SHAPE_TYPES, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
+    EDITOR_TOOLS, FEED_FOODS, FLUID_LIMIT_MAX, MAX_PIECES, PLAYER_TOOLS, SHAPE_TYPES, buildLevelDef, cleanFeed, levelProblems, loadLevelIntoEditor,
     sanitizeLevelDef, startNewLevel
 } from '../../editor/level.js';
 import { FLUID_TYPES } from '../../physics/fluids.js';
@@ -165,6 +165,24 @@ function settingsHtml(game) {
                         </select>
                         <span class="text-[10px] leading-snug text-zinc-500">What the liquid tool pours.</span>
                     </label>
+                </div>
+                <div data-liquid-section class="grid grid-cols-2 gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-semibold text-zinc-300">Liquid flow</span>
+                            <span data-fluid-rate-value class="text-xs font-mono-code text-sky-300"></span>
+                        </div>
+                        <input data-fluid-rate type="range" min="0.25" max="3" step="0.25" aria-label="Liquid flow">
+                        <span class="text-[10px] leading-snug text-zinc-500">How much pours at a time.</span>
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-semibold text-zinc-300">Liquid per pour</span>
+                            <span data-fluid-limit-value class="text-xs font-mono-code text-sky-300"></span>
+                        </div>
+                        <input data-fluid-limit type="range" min="0" max="${FLUID_LIMIT_MAX}" step="10" aria-label="Liquid per pour">
+                        <span class="text-[10px] leading-snug text-zinc-500">The most drops one pour (one piece) holds.</span>
+                    </div>
                 </div>
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-3">
@@ -407,6 +425,7 @@ export const editorScreen = {
                 modal.querySelector('[data-hole-section]').classList.toggle('hidden', !has('blackhole'));
                 modal.querySelector('[data-gun-section]').classList.toggle('hidden', !has('holegun'));
                 modal.querySelector('[data-shape-section]').classList.toggle('hidden', !has('shape'));
+                modal.querySelector('[data-liquid-section]').classList.toggle('hidden', !has('fluid'));
                 const shapes = levelShapes(meta.toolSettings);
                 modal.querySelectorAll('[data-shape-choice]').forEach(b => {
                     const on = shapes.includes(b.dataset.shapeChoice);
@@ -528,6 +547,30 @@ export const editorScreen = {
                 showGun();
             });
             showGun();
+            // The Liquid tool's flow and the most one pour holds, kept in the tool settings only when they differ from
+            // a plain pour (flow 1, no limit)
+            const keepToolSetting = (key, value, plain) => {
+                const next = { ...(meta.toolSettings || {}) };
+                if (value === plain) delete next[key];
+                else next[key] = value;
+                meta.toolSettings = Object.keys(next).length > 0 ? next : null;
+                showLiquid();
+                scheduleSave();
+            };
+            const fluidRate = modal.querySelector('[data-fluid-rate]');
+            const fluidLimit = modal.querySelector('[data-fluid-limit]');
+            const showLiquid = () => {
+                const ts = meta.toolSettings || {};
+                const rate = ts.fluidRate || 1;
+                const limit = ts.fluidLimit || 0;
+                fluidRate.value = String(rate);
+                fluidLimit.value = String(limit);
+                modal.querySelector('[data-fluid-rate-value]').textContent = `${rate.toFixed(2)}x`;
+                modal.querySelector('[data-fluid-limit-value]').textContent = limit > 0 ? `${limit} drops` : 'Unlimited';
+            };
+            fluidRate.addEventListener('input', () => keepToolSetting('fluidRate', parseFloat(fluidRate.value), 1));
+            fluidLimit.addEventListener('input', () => keepToolSetting('fluidLimit', parseInt(fluidLimit.value, 10), 0));
+            showLiquid();
             modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
                 meta.gravityDir = b.dataset.gravity;
                 changed();

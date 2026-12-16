@@ -359,6 +359,35 @@ function drawRigidBody(b, meta) {
         drawCrackFlash(b, meta);
         return;
     }
+    // A real star (a pentagon and five points, physics/factories.js): filled as one, and outlined only round its
+    // outside, not along the seams between its parts
+    if (meta.shapeKind === 'star' && b.parts.length > 2) {
+        const traceParts = () => {
+            for (const part of b.parts.slice(1)) {
+                const verts = part.vertices;
+                ctx.moveTo(verts[0].x, verts[0].y);
+                for (let v = 1; v < verts.length; v++) ctx.lineTo(verts[v].x, verts[v].y);
+                ctx.closePath();
+            }
+        };
+        ctx.beginPath();
+        traceParts();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.88 * meltFade;
+        ctx.fill();
+        ctx.beginPath();
+        const bb = b.bounds;
+        ctx.rect(bb.min.x - 10, bb.min.y - 10, bb.max.x - bb.min.x + 20, bb.max.y - bb.min.y + 20);
+        traceParts();
+        ctx.clip('evenodd'); // (outside the star: the outer half of a line twice as wide)
+        ctx.beginPath();
+        traceParts();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = b.isStatic ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.3)';
+        ctx.stroke();
+        ctx.restore();
+        return;
+    }
     const partsToDraw = b.parts.length > 1 ? b.parts.slice(1) : [b];
     for (let p = 0; p < partsToDraw.length; p++) {
         const part = partsToDraw[p];

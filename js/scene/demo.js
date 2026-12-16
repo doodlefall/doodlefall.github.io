@@ -11,7 +11,7 @@ import { setGravityState } from './simulation.js';
 
 const SPAWN_EVERY_MS = 520;
 const MAX_FALLING = 70;
-const KINDS = ['circle', 'rectangle', 'triangle', 'pentagon', 'star', 'circle'];
+const KINDS = ['circle', 'rectangle', 'triangle', 'pentagon', 'star-hull', 'circle'];
 const COLORS = ['#f43f5e', '#d946ef', '#8b5cf6', '#06b6d4', '#10b981', '#eab308', '#38bdf8', '#fb923c'];
 
 let timer = null;

@@ -204,6 +204,12 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   (a piece may touch the ball, not cover it, or the ball would be pushed out through whatever is nearest).
   Spray and rope beads skip a spot whose middle is already taken, so holding still doesn't pile them up.
   Terrain still won't build its ground into something loose.
+- The Shape tool drags out a rectangle (Shift: a square), triangle, pentagon or star, showing its outline as you
+  drag; a circle is drawn from its centre, the drag setting its radius. The spray scatters
+  circles, squares, triangles, pentagons and stars, or a mix of them. A star is a real five-pointed one, built of
+  six convex parts. Stars made before real stars came out as upright pentagons: saved ones still load as those,
+  and that upright pentagon is what the spray's Pentagon makes.
+- The Liquid panel's **Flow** sets how much pours at a time, from a trickle (¼×) to a gush (3×).
 - When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
@@ -747,7 +753,8 @@ level's own pieces at the top of the toolbar:
 **Settings** sets the title, the hint, the piece limit and par, which tools the player may use (**All** and
 **None** pick every tool or clear them all; a level needs at least one to be tested), which shapes the Shape tool
 draws (pick more than one and the player chooses between them in the level, on a row of buttons beside the
-toolbar's Shape button), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
+toolbar's Shape button), the liquid's flow (how much pours at a time) and how much one pour holds (a counter by
+the pointer shows the drops left while the player pours), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
 (kind, strength, spin, behaviours) and hole gun are like, and what the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with

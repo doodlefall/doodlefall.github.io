@@ -362,7 +362,10 @@ export function addParts(data) {
         } else if (Array.isArray(meta.hull)) {
             body = bodyFromHull(sb, meta);
         } else if (meta.shapeKind) {
-            body = createPrimitiveShape(meta.shapeKind, sb.x, sb.y, meta.width || 32, meta.height || 32, color, sb.isStatic);
+            // (a star without points is the upright pentagon stars were before real stars, physics/factories.js. One saved
+            // before 2026-12-16 has no size either and comes back 32 px across, as it always has.)
+            const kind = meta.shapeKind === 'star' && !meta.points ? 'star-hull' : meta.shapeKind;
+            body = createPrimitiveShape(kind, sb.x, sb.y, meta.width || 32, meta.height || 32, color, sb.isStatic);
         } else {
             body = Bodies.rectangle(sb.x, sb.y, 28, 28, {
                 isStatic: sb.isStatic,

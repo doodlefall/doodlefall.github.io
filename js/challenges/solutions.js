@@ -4,7 +4,8 @@
 // An action is { tool, args } in world coordinates, played through the pointer handlers (playPointer), so it
 // costs a piece and obeys the level's tools and settings. The tools, by the shape of their arguments:
 //   two ends   wall, note, joint             [x1, y1, x2, y2]  a press at one end, let go at the other
-//   a box      shape                          [cx, cy, w, h]    the level's shape, w x h around its middle
+//   a box      shape                          [cx, cy, w, h]    the level's shape, w x h around its middle (a
+//                                                               circle: pressed at its middle, let go one radius away)
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
 //              jelly                                            between them (a jelly shorter than 26 px is a block)
 //   a point    blackhole, magnet, bomb        [x, y]            a click (a bomb also turns gravity on: Go)
@@ -41,6 +42,7 @@ export function strokesOf(action) {
     const a = action.args;
     const family = FAMILY[action.tool];
     if (family === 'ends') return [[{ x: a[0], y: a[1] }, { x: a[2], y: a[3] }]];
+    if (family === 'box' && state.singleShapeType === 'circle') return [[{ x: a[0], y: a[1] }, { x: a[0] + Math.min(a[2], a[3]) / 2, y: a[1] }]];
     if (family === 'box') return [[{ x: a[0] - a[2] / 2, y: a[1] - a[3] / 2 }, { x: a[0] + a[2] / 2, y: a[1] + a[3] / 2 }]];
     if (family === 'path') {
         const pts = [];

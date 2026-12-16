@@ -2,6 +2,7 @@
 import { Bodies, Body, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from './body-utils.js';
+import { Vertices } from './model/vertices.js';
 
 export function getCommonBodyOptions(color, isStatic = false) {
     return {
@@ -128,8 +129,12 @@ export function createStrokeRigidBody(rawPoints, thickness, color, isStatic = fa
     return compound;
 }
 
-// Creates a 5-pointed star polygon body
-function createStarBody(x, y, radius, color, isStatic = false) {
+// The star as it was until 2026-12-16: a five-pointed outline made into one body, which comes out as its convex hull,
+// an upright pentagon. Kind 'star-hull': the spray's Pentagon, and every star saved before then (shapeKind 'star'
+// without points, scene/serialize.js), so old scenes and the test benches' scenes come out exactly as they did. It
+// keeps the size it was made at (w x h), so it is made again at that size; one saved before 2026-12-16 didn't.
+function createStarHullBody(x, y, w, h, color, isStatic = false) {
+    const radius = starRadius(w, h);
     const verts = [];
     const spikes = 5;
     const innerR = radius * 0.46;
@@ -140,10 +145,74 @@ function createStarBody(x, y, radius, color, isStatic = false) {
     }
     const body = Bodies.fromVertices(x, y, [verts], {
         ...getCommonBodyOptions(color, isStatic),
-        customMeta: { color, shapeKind: 'star', radius }
+        customMeta: { color, shapeKind: 'star', radius, width: w, height: h }
     }, true);
     if (body) recordPoseSnapshot(body);
     return body;
+}
+
+// A five-pointed star with a point straight up, around (0, 0): its ten corners, a point first, then an inner corner
+const STAR_INNER = 0.46; // the inner corners' distance from the middle, as a share of the points'
+export function starOutline(radius) {
+    const out = [];
+    for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? radius : radius * STAR_INNER;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        out.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    return out;
+}
+
+// A real star: a pentagon in the middle and a triangle for each point, one body of six parts (a body's parts must be
+// convex). Its meta says points: 5, which tells it from a star saved before (see createStarHullBody).
+function createStarBody(x, y, w, h, color, isStatic = false) {
+    const radius = starRadius(w, h);
+    const pts = starOutline(radius).map(p => ({ x: x + p.x, y: y + p.y }));
+    const polys = [[1, 3, 5, 7, 9].map(i => pts[i])];
+    for (let i = 0; i < 10; i += 2) polys.push([pts[(i + 9) % 10], pts[i], pts[i + 1]]);
+    const opts = getCommonBodyOptions(color, isStatic);
+    const parts = polys.map(poly => {
+        const c = Vertices.centre(poly);
+        return Bodies.fromVertices(c.x, c.y, [poly], { density: opts.density });
+    });
+    const body = Body.create({
+        ...opts,
+        parts,
+        customMeta: { color, shapeKind: 'star', points: 5, width: w, height: h, radius }
+    });
+    recordPoseSnapshot(body);
+    return body;
+}
+
+// The sizes createPrimitiveShape gives a shape dragged out w x h, shared with primitiveOutline
+const circleRadius = (w, h) => Math.max(8, Math.min(w, h) / 2);
+const triangleRadius = (w, h) => Math.max(12, Math.max(w, h) * 0.58);
+const pentagonRadius = (w, h) => Math.max(12, Math.max(w, h) * 0.54);
+const starRadius = (w, h) => Math.max(14, Math.max(w, h) * 0.56);
+const CORNER = 4; // a rectangle's rounded corners
+
+// A regular polygon's corners around (0, 0), as Bodies.polygon places them
+function polygonPoints(sides, radius) {
+    const theta = (2 * Math.PI) / sides;
+    const out = [];
+    for (let i = 0; i < sides; i++) {
+        const a = theta / 2 + i * theta;
+        out.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+    }
+    return out;
+}
+
+// The outline createPrimitiveShape gives a shape of this kind dragged out w x h, around its centre and unturned:
+// { circle: r }, { rect: { w, h }, round } or { points }. The Shape tool's ghost while it is dragged
+// (render/overlays.js).
+export function primitiveOutline(kind, w, h) {
+    if (kind === 'circle') return { circle: circleRadius(w, h) };
+    if (kind === 'rectangle' || kind === 'square') return { rect: { w: Math.max(12, w), h: Math.max(12, h) }, round: CORNER };
+    if (kind === 'triangle') return { points: polygonPoints(3, triangleRadius(w, h)) };
+    if (kind === 'pentagon') return { points: polygonPoints(5, pentagonRadius(w, h)) };
+    if (kind === 'star') return { points: starOutline(starRadius(w, h)) };
+    if (kind === 'star-hull') return { points: starOutline(starRadius(w, h)).filter((p, i) => i % 2 === 0) };
+    return null;
 }
 
 // Creates a single geometric shape (for Spray or MS Paint Single Shape tool)
@@ -155,7 +224,7 @@ export function createPrimitiveShape(kind, x, y, w, h, color, isStatic = false) 
     let body = null;
 
     if (kind === 'circle') {
-        const r = Math.max(8, Math.min(w, h) / 2);
+        const r = circleRadius(w, h);
         body = Bodies.circle(x, y, r, {
             ...opts,
             customMeta: { color, shapeKind: 'circle', radius: r }
@@ -163,18 +232,16 @@ export function createPrimitiveShape(kind, x, y, w, h, color, isStatic = false) 
     } else if (kind === 'rectangle' || kind === 'square') {
         body = Bodies.rectangle(x, y, Math.max(12, w), Math.max(12, h), {
             ...opts,
-            chamfer: { radius: 4 }
+            chamfer: { radius: CORNER }
         });
     } else if (kind === 'triangle') {
-        const r = Math.max(12, Math.max(w, h) * 0.58);
-        body = Bodies.polygon(x, y, 3, r, opts);
+        body = Bodies.polygon(x, y, 3, triangleRadius(w, h), opts);
     } else if (kind === 'pentagon') {
-        const r = Math.max(12, Math.max(w, h) * 0.54);
-        body = Bodies.polygon(x, y, 5, r, opts);
+        body = Bodies.polygon(x, y, 5, pentagonRadius(w, h), opts);
     } else if (kind === 'star') {
-        const r = Math.max(14, Math.max(w, h) * 0.56);
-        body = createStarBody(x, y, r, color, isStatic);
-        return body;
+        return createStarBody(x, y, w, h, color, isStatic);
+    } else if (kind === 'star-hull') {
+        return createStarHullBody(x, y, w, h, color, isStatic);
     }
 
     if (body) recordPoseSnapshot(body);

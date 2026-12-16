@@ -11,7 +11,7 @@ import { kit } from '../challenges/kit.js';
 const K = kit((x, y) => ({ x, y }));
 const FLOOR = 894;
 const WALL = '#6366f1';
-const SHAPES = ['rectangle', 'circle', 'triangle', 'pentagon', 'square', 'star'];
+const SHAPES = ['rectangle', 'circle', 'triangle', 'pentagon', 'square', 'star-hull'];
 
 // Runs fn with Math.random seeded (mulberry32), so a scene comes out the same each time
 function seeded(seed, fn) {

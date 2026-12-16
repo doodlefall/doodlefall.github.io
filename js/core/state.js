@@ -23,6 +23,9 @@ export const state = {
     sprayShape: 'mixed',
     jellyFirmness: 'classic', // 'jiggly', 'classic', 'firm'
     fluidType: 'water',
+    fluidRate: 1, // how much the Liquid tool pours at a time: its drops each time, times this
+    fluidLimit: null, // a level's most drops in one pour (null: no limit)
+    pourLeft: null, // the drops left in the pour under way, under a level's limit (null: no limit)
     material: null, // what drawn bodies are made of (physics/materials.js); null: the usual plastic
     jointType: 'rod', // 'rod', 'spring', 'pin'
     motorEnabled: false,

@@ -67,13 +67,16 @@ export function makeFluidDrop(x, y, kind, r, frictionAir = null) {
     return p;
 }
 
-export function spawnFluidParticles(x, y) {
+// The Liquid tool's drops at (x, y): the liquid's own count times the flow (state.fluidRate), at least one, and no
+// more than `most` (what is left of a level's pour). Returns how many it made.
+export function spawnFluidParticles(x, y, most = Infinity) {
     const kind = FLUID_TYPES[state.fluidType] ? state.fluidType : 'water';
     const type = FLUID_TYPES[kind];
     const r = Math.max(2, state.brushSize * type.radius);
     const spread = Math.max(state.brushSize * 1.1, r * 4);
     const spawned = [];
-    for (let i = 0; i < type.count; i++) {
+    const count = Math.min(most, Math.max(1, Math.round(type.count * (state.fluidRate || 1))));
+    for (let i = 0; i < count; i++) {
         const ox = x + (physicsRandom() - 0.5) * spread;
         const oy = y + (physicsRandom() - 0.5) * spread;
         spawned.push(makeFluidDrop(ox, oy, kind, r));
@@ -82,6 +85,7 @@ export function spawnFluidParticles(x, y) {
         worldAdd(spawned);
         state.actionHistory.push({ bodies: spawned, constraints: [] });
     }
+    return spawned.length;
 }
 
 // ---- Acid & lava -----------------------------------------------------

@@ -1,12 +1,78 @@
 // Drawing tool previews, ghosts and sparks.
 import { ctx } from '../core/canvas.js';
+import { view } from '../core/view.js';
 import { state } from '../core/state.js';
-import { mirrorPath, mirrorsOf } from '../input/pointer.js';
+import { mirrorAngle, mirrorPath, mirrorsOf, shapeDrag, shapeSize } from '../input/pointer.js';
+import { primitiveOutline } from '../physics/factories.js';
 import { carLayout, carPlacement } from '../tools/car.js';
 import { drawJetAim } from '../tools/select.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 import { drawTerrainGhost } from './terrain.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
+
+// A level's pour under way: how many drops are left of it, by the pointer
+function drawPourLeft() {
+    const pt = state.pointerPos;
+    const left = state.pourLeft;
+    const text = left > 0 ? `${left} left` : 'Empty: let go';
+    const k = 1 / view.scale; // (screen pixels, whatever the window)
+    ctx.save();
+    ctx.font = `600 ${12 * k}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4 * k;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.strokeText(text, pt.x + 16 * k, pt.y - 14 * k);
+    ctx.fillStyle = left > 0 ? '#e0f2fe' : '#fda4af';
+    ctx.fillText(text, pt.x + 16 * k, pt.y - 14 * k);
+    ctx.restore();
+}
+
+// The Shape tool's shape while it is dragged out: the outline it will have (and each kaleidoscope copy's), dashed
+// in the brush colour, and for a circle (drawn from its centre) the radius being dragged. Nothing shows until the
+// drag is big enough to make one (input/pointer.js).
+function drawShapeGhost() {
+    const { centre, w, h } = shapeDrag(state.shapeStart, state.pointerPos, state.shiftHeld);
+    if (w < 10 && h < 10) return;
+    const { sw, sh } = shapeSize(w, h);
+    const outline = primitiveOutline(state.singleShapeType, sw, sh);
+    if (!outline) return;
+    ctx.strokeStyle = state.activeStrokeColor;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    const pt = state.pointerPos;
+    const along = outline.circle ? Math.atan2(pt.y - centre.y, pt.x - centre.x) : 0;
+    mirrorsOf(centre).forEach((c, i) => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(mirrorAngle(i));
+        if (outline.circle) {
+            // The radius, from the centre the drag started at to the edge
+            ctx.save();
+            ctx.globalAlpha = 0.6;
+            ctx.setLineDash([]);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(along) * outline.circle, Math.sin(along) * outline.circle);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = state.activeStrokeColor;
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.beginPath();
+        if (outline.circle) ctx.arc(0, 0, outline.circle, 0, Math.PI * 2);
+        else if (outline.rect) ctx.roundRect(-outline.rect.w / 2, -outline.rect.h / 2, outline.rect.w, outline.rect.h, outline.round);
+        else {
+            outline.points.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+            ctx.closePath();
+        }
+        ctx.stroke();
+        ctx.restore();
+    });
+}
 
 // A dashed ghost of the car(s) a release would place (one per kaleidoscope copy)
 function drawCarGhost(start, end) {
@@ -83,17 +149,9 @@ export function drawInteractivePreviews() {
             ctx.globalAlpha = 0.7;
             tracePaths(mirrorPath([state.noteStart, state.pointerPos]));
         } else if (state.activeTool === 'shape' && state.shapeStart) {
-            let dx = state.pointerPos.x - state.shapeStart.x;
-            let dy = state.pointerPos.y - state.shapeStart.y;
-            if (state.shiftHeld) {
-                const side = Math.max(Math.abs(dx), Math.abs(dy));
-                dx = Math.sign(dx || 1) * side;
-                dy = Math.sign(dy || 1) * side;
-            }
-            ctx.strokeStyle = state.activeStrokeColor;
-            ctx.lineWidth = 2;
-            ctx.setLineDash([5, 5]);
-            ctx.strokeRect(state.shapeStart.x, state.shapeStart.y, dx, dy);
+            drawShapeGhost();
+        } else if (state.activeTool === 'fluid' && state.pourLeft !== null) {
+            drawPourLeft();
         }
         ctx.restore();
         if (state.activeTool === 'car' && state.carStart) drawCarGhost(state.carStart, state.pointerPos);

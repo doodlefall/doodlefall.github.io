@@ -238,6 +238,18 @@ export function initUiBindings() {
         });
     });
     showFluidHint();
+    // The Liquid tool's flow: how much pours at a time (a level may fix it, and leaving the level brings back this)
+    const fluidRate = document.getElementById('fluidRateSlider');
+    const showFluidRate = () => {
+        fluidRate.value = String(state.fluidRate);
+        document.getElementById('fluidRateVal').textContent = `${state.fluidRate.toFixed(2)}x`;
+    };
+    fluidRate.addEventListener('input', () => {
+        state.fluidRate = parseFloat(fluidRate.value);
+        showFluidRate();
+    });
+    window.addEventListener('gravity-sketch:tool-settings', showFluidRate);
+    showFluidRate();
 
     initMaterialPicker();
     initCarPanel();

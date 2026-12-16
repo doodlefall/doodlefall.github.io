@@ -168,7 +168,7 @@ export function loadPresetContraption(presetName) {
         const blocks = [
             createPrimitiveShape('square', cx + 260, cy + 145, 34, 34, '#fbbf24', false),
             createPrimitiveShape('square', cx + 260, cy + 108, 34, 34, '#a855f7', false),
-            createPrimitiveShape('star', cx + 260, cy + 70, 38, 38, '#10b981', false)
+            createPrimitiveShape('star-hull', cx + 260, cy + 70, 38, 38, '#10b981', false)
         ].filter(Boolean);
 
         worldAdd([ramp, chassis, wheelBack, wheelFront, pinBack, pinFront, ...blocks].filter(Boolean));
@@ -245,7 +245,7 @@ export function loadPresetContraption(presetName) {
             customMeta: { jointType: 'pin', color: '#f43f5e' }
         });
 
-        const projectile = createPrimitiveShape('star', cx - 190, cy + 62, 36, 36, '#38bdf8', false);
+        const projectile = createPrimitiveShape('star-hull', cx - 190, cy + 62, 36, 36, '#38bdf8', false);
         // A heavy weight dropped from high up flings the star over to the targets
         const counterweight = createPrimitiveShape('square', cx + 30, cy - 160, 56, 56, '#ec4899', false);
         Body.setDensity(counterweight, counterweight.density * 10);
@@ -266,7 +266,7 @@ export function loadPresetContraption(presetName) {
         }
         const bowl = createStrokeRigidBody(bowlPts, 16, '#818cf8', true);
         const jelly = createSoftBodyJelly(cx, cy - 75, 16, '#ec4899');
-        const star = createPrimitiveShape('star', cx - 75, cy - 110, 42, 42, '#fbbf24', false);
+        const star = createPrimitiveShape('star-hull', cx - 75, cy - 110, 42, 42, '#fbbf24', false);
         const tri = createPrimitiveShape('triangle', cx + 75, cy - 110, 40, 40, '#34d399', false);
         const ball = createPrimitiveShape('circle', cx - 35, cy - 150, 32, 32, '#38bdf8', false);
 
