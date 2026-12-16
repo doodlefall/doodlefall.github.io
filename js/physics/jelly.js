@@ -288,6 +288,49 @@ export function refreshJellyMembers() {
     return crumbs;
 }
 
+// A jelly without these springs of its own (snapped by the laser: tools/laser.js), as the jellies it falls into:
+// the beads still joined, each lot keeping its share of the outline in the jelly's own order. Null when it stays in
+// one piece, or when a piece would have fewer than three beads on its outline (too small to be a jelly). The jelly
+// itself is left as it is: its pieces are new ones, so undo can put it back.
+export function splitJelly(jg, snapped) {
+    const own = new Set(jg.nodes);
+    const parent = new Map(jg.nodes.map(n => [n, n]));
+    const root = n => {
+        while (parent.get(n) !== n) n = parent.get(n);
+        return n;
+    };
+    for (const c of Composite.allConstraints(world)) {
+        if (!snapped.has(c) && own.has(c.bodyA) && own.has(c.bodyB)) parent.set(root(c.bodyA), root(c.bodyB));
+    }
+    const roots = [...new Set(jg.nodes.map(root))];
+    if (roots.length < 2) return null;
+    // Its outline's rest area shared out by the pieces' areas now
+    const area = perim => Math.abs(computePolygonSignedArea(perim));
+    const squeeze = jg.restArea / Math.max(100, area(jg.perimeter));
+    const rb = ribbonOf(jg);
+    const pieces = [];
+    for (const r of roots) {
+        const perimeter = jg.perimeter.filter(n => root(n) === r);
+        if (perimeter.length < 3) return null;
+        let nodes = jg.nodes.filter(n => root(n) === r);
+        let ribbon = null;
+        if (rb) {
+            // A ribbon cut across stays a ribbon (top row, then bottom row) when whole rungs, one after another, are left
+            const rungs = [];
+            rb.top.forEach((t, i) => { if (root(t) === r && root(rb.bot[i]) === r && own.has(t) && own.has(rb.bot[i])) rungs.push(i); });
+            if (rungs.length * 2 === nodes.length && rungs[rungs.length - 1] - rungs[0] === rungs.length - 1) {
+                const top = rungs.map(i => rb.top[i]);
+                const bot = rungs.map(i => rb.bot[i]);
+                nodes = [...top, ...bot];
+                ribbon = { top, bot, width: rb.width, sign: rb.sign };
+            }
+        }
+        const restArea = normalizeJellyPerimeter(perimeter) * squeeze;
+        pieces.push({ nodes, perimeter, nodeRadius: jg.nodeRadius, color: jg.color, restArea, ribbon });
+    }
+    return pieces;
+}
+
 // Contacts only catch beads that overlap at the end of a step. A bead that moves further than a bead's
 // width in one step can pass straight through another, and the jelly ends up tangled.
 

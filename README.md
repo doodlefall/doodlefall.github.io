@@ -308,8 +308,10 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   safe from it. Up to six shots fly at once; in a level each shot costs a piece.
 - **Laser cutter**: press, drag a line and let go. The beam cuts everything it goes all the way through in two
   along the line, fixed walls and platforms too (their pieces stay fixed), and snaps the ropes, rods and springs it
-  crosses. Something it only reaches part way into stays whole, and it leaves jelly, liquid, terrain, cars, note
-  blocks, spikes, the golden ball and a level's own pieces alone. The cut is clean and straight (a drawn line is
+  crosses. A jelly it goes all the way through comes apart into two jellies, the springs across the beam snapped
+  (not if a piece would be a sliver of fewer than three beads round its edge). Something it only reaches part way
+  into stays whole, and it leaves liquid, terrain, cars, note blocks, spikes, the golden ball and a level's own
+  pieces alone. The cut is clean and straight (a drawn line is
   cut into shorter lines with flat ends); the fresh edges glow and are hot, short of lighting what burns, and a
   balloon pops. Joints and rockets stay on the piece they were on. One cut is one undo step.
 - **Blowtorch**: hold it on something to heat the spot under the flame (Brush Size sets the flame). The heat goes

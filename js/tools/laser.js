@@ -1,5 +1,6 @@
 // The laser cutter: drag a line and let go. The beam cuts everything it goes all the way through in two along the
-// line, and snaps the ropes, rods and springs it crosses. A thing the beam only reaches part way into stays whole.
+// line, and snaps the ropes, rods and springs it crosses. A jelly it goes all the way through comes apart into two
+// jellies, the springs across the beam snapped. A thing the beam only reaches part way into stays whole.
 // The cut is clean and straight: the pieces are the body's own parts cut along the beam, a kerf apart, and a stroke
 // is cut into shorter strokes with flat ends. The fresh edges glow for a moment (render/laser.js) and are hot: the
 // heat goes into the cells along them (physics/grid.js), short of what would light the thing. A balloon pops.
@@ -10,6 +11,7 @@ import { state } from '../core/state.js';
 import { wakeBody } from '../physics/body-utils.js';
 import { breakDebris, clipHalf, polyArea } from '../physics/fracture.js';
 import { addHeatAt } from '../physics/grid.js';
+import { splitJelly } from '../physics/jelly.js';
 import { MATERIALS, popBalloon } from '../physics/materials.js';
 import { burstSparks } from '../toys/common.js';
 import { groupTouching, solidFromPolys, strokePiece, worldStrokePoints } from '../toys/wells.js';
@@ -259,6 +261,43 @@ function cutJoints(beam, rec, hits) {
     }
 }
 
+// A jelly the beam goes right through: the springs it crosses snap and the jelly falls into the jellies on either
+// side (physics/jelly.js splitJelly). One the beam only cuts into, or that would leave a sliver too small to be a
+// jelly, stays whole, its springs too.
+function cutJellies(beam, rec, hits) {
+    const springs = Composite.allConstraints(world);
+    for (const jg of state.jellyGroups.slice()) {
+        if (state.challenge && jg.nodes.some(n => n.customMeta && n.customMeta.levelLocked)) continue;
+        if (!jg.nodes.some(n => boundsMeet(n, beam))) continue;
+        const own = new Set(jg.nodes);
+        const snapped = new Map(); // spring -> where the beam crosses it
+        for (const c of springs) {
+            if (!own.has(c.bodyA) || !own.has(c.bodyB)) continue;
+            const p = Constraint.pointAWorld(c);
+            const q = Constraint.pointBWorld(c);
+            const hit = hitSegment(beam, p, q);
+            if (hit) snapped.set(c, { t: hit.t, at: { x: p.x + (q.x - p.x) * hit.s, y: p.y + (q.y - p.y) * hit.s } });
+        }
+        if (snapped.size === 0) continue;
+        const pieces = splitJelly(jg, new Set(snapped.keys()));
+        if (!pieces) continue;
+        for (const c of snapped.keys()) {
+            worldRemove(c);
+            retire(rec.madeJoints, rec.lostJoints, c);
+        }
+        state.jellyGroups.splice(state.jellyGroups.indexOf(jg), 1, ...pieces);
+        retire(rec.madeJellies, rec.lostJellies, jg);
+        pieces.forEach(g => rec.madeJellies.add(g));
+        jg.nodes.forEach(wakeBody);
+        // Sparks, and a splash of the jelly, where the beam went in and out
+        const cuts = [...snapped.values()].sort((p, q) => p.t - q.t);
+        for (const { at } of [cuts[0], cuts[cuts.length - 1]]) {
+            hits.push(at);
+            burstSparks(at.x, at.y, 6, [jg.color, '#fecaca', '#ffffff'], 3);
+        }
+    }
+}
+
 function cutBody(b, beam, rec, hits) {
     const meta = b.customMeta;
     if (meta.material === 'balloon') {
@@ -304,6 +343,7 @@ export function fireLaser(segments) {
         const beam = beamOf(a, b);
         const hits = [];
         cutJoints(beam, rec, hits);
+        cutJellies(beam, rec, hits);
         for (const body of Composite.allBodies(world)) {
             if (workable(body) && boundsMeet(body, beam)) cutBody(body, beam, rec, hits);
         }
@@ -313,5 +353,5 @@ export function fireLaser(segments) {
     playSlideNote('E6', 0.22, 0.16, 0.45, 1);
     if (!pushRecord(rec)) return 0;
     playHiss();
-    return rec.gone.length + rec.lostJoints.length;
+    return rec.gone.length + rec.lostJoints.length + rec.lostJellies.length;
 }

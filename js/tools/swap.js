@@ -16,7 +16,10 @@ import { carryMotion, reattach } from '../toys/wells.js';
 // What one use of a tool changed: bodies, joints and rockets it made, and those it took away. Something made and
 // taken away again in the same use (a piece cut again by a kaleidoscope copy) is in neither.
 export function newRecord() {
-    return { made: new Set(), gone: [], madeJoints: new Set(), lostJoints: [], madeRockets: new Set(), lostRockets: [] };
+    return {
+        made: new Set(), gone: [], madeJoints: new Set(), lostJoints: [], madeRockets: new Set(), lostRockets: [],
+        madeJellies: new Set(), lostJellies: [] // (a jelly the laser cut in two: the jelly, and its pieces)
+    };
 }
 
 export function retire(set, list, x) {
@@ -26,12 +29,13 @@ export function retire(set, list, x) {
 
 // The record as one undo step (editing.js puts the bodies back and takes the pieces away). False if nothing changed.
 export function pushRecord(rec) {
-    if (rec.made.size + rec.gone.length + rec.lostJoints.length + rec.madeJoints.size === 0) return false;
+    if (rec.made.size + rec.gone.length + rec.lostJoints.length + rec.madeJoints.size + rec.lostJellies.length === 0) return false;
     state.actionHistory.push({
         bodies: [...rec.made],
         constraints: [...rec.madeJoints],
+        jellyGroups: [...rec.madeJellies],
         thrusters: [...rec.madeRockets],
-        deleted: { bodies: rec.gone, constraints: rec.lostJoints, jellyGroups: [], thrusters: rec.lostRockets }
+        deleted: { bodies: rec.gone, constraints: rec.lostJoints, jellyGroups: rec.lostJellies, thrusters: rec.lostRockets }
     });
     return true;
 }

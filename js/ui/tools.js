@@ -88,7 +88,7 @@ export const TOOL_META = {
     },
     laser: {
         title: 'Laser Cutter',
-        desc: 'Drag a line and let go: the beam cuts whatever it goes all the way through in two, with clean hot edges, and snaps the ropes, rods and springs it crosses.',
+        desc: 'Drag a line and let go: the beam cuts whatever it goes all the way through in two (jellies too), with clean hot edges, and snaps the ropes, rods and springs it crosses.',
         cursor: 'crosshair'
     },
     blowtorch: {
