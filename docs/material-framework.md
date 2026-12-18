@@ -275,8 +275,8 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    changes here); the keys that collide renamed, with old saves still loading; then storage moved to the flat
    arrays behind the same names, and cells into pages. The corners come with it (from stage 0b): moved only
    when something reads them, where the simulation doesn't. **Declarations and the lists made from them: built
-   2026-12-18, changing nothing. The fixes, the renames and the lazy corners are measured and held as named
-   changes, and the flat arrays wait: "Stage 2 results".**
+   2026-12-18, changing nothing. The Rewind and save fixes and the renames made the same day, the lazy corners
+   not (nothing qualifies), and the flat arrays wait: "Stage 2 results".**
 3. **WebGL drawing** (first, as decided: the biggest measured gain). One context with the liquids moved in; bodies
    with their kept pictures; heat, char, wet and wear from the cell texture; flames, cracks and gas in shaders; the
    canvas fallback. Measured on the phone at the end.
@@ -1141,7 +1141,7 @@ what that tool edits (material, grip, toy settings), not runtime state.
 
 ### The named changes
 
-Each is held. "Rewind" rows were measured with `rewindlab.check()` over its 237 scenes, the change alone switched on,
+Measured while held (all but the Retry switch were then made: "Stage 2 results"). "Rewind" rows were measured with `rewindlab.check()` over its 237 scenes, the change alone switched on,
 against stage 2's run without it (which equals stage 0's).
 
 **Prepared as switches in `CHANGES`, measured, all off:**
@@ -1249,8 +1249,7 @@ is a change to `box2d/step.js` and the four readers, whatever the storage.
 
 ## Stage 2 results (2026-12-18)
 
-**Done: parts A and B, and part C prepared and measured.** Nothing the player sees has changed, and nothing is
-committed.
+**Done: parts A and B, changing nothing (`d460c46`), then the approved named changes, each its own commit (below).**
 
 - `js/matter/state.js` declares every piece of state above (115 fields, the cell planes, Rewind's 11 groups and
   Retry's 7), and every list that was kept by hand is now made from it:
@@ -1319,17 +1318,37 @@ their loop inside the compiled code.
 - Not exercised by hand: Copy Shareable URL (the same `serializeScene`), the level editor's save (no runtime keys
   reach a level file: `saves()`), My Levels import and export, and the hole lab's scenes in the UI.
 
-**Part C:** the named changes, each measured, are listed in "The named changes" above. All are off
-(`changesOn()` is `[]`), and the measurements are in `dev/lab/rewind-stage2-partC.json`.
+**Part C: the named changes, made 2026-12-18** (approved by the user: the fields Rewind doesn't restore, the
+inconsistencies in saves, the keys that mean two things, the corners). Each was made as its own commit after parts A and
+B (`d460c46`, where nothing had changed), with the checks run in a freshly loaded page after it:
+
+| Change | What the player notices | Checks after it |
+|---|---|---|
+| Rewind keeps `faceChar`, `litTick`, `litX`, `litY`, `smother`, `ashRide`, `lift`, `lean`, `tarDue`, `tarFrom`, `shocked`, `etchRough`, `blastWear` (`09cf087`) | after a Rewind, a log's black face, a fire's spread, smothering, ash in a plume, rubber's tar, heat shock, etched metal's grip and blast wear are as they were at that moment; a restore no longer puts out burning tar lumps | labs and solutions `[]`; `rewindlab`: those 13 rows gone, nothing new, the continuation the same in the same 57 scenes (`dev/lab/rewind-stage2-rewindfix.json`) |
+| Saves: a body is "changing" only while a runtime key holds more than its empty value (`changing()`); `nextTearAt`, `streakUntil`, `brokeAt`, `_lastRing`, `flash` not saved (`e3700d2`) | a scene saved after a Rewind or a level's Retry keeps its exact grip and weight (Fire, saved straight after a restore: 518 of 611 bodies exact, none before) | labs and solutions `[]`; every level file loads and saves as before |
+| The keys that meant two things renamed: `burntOut`/`acidSpent`, `rubberWas`/`etchGripWas`, `rubberSoft`/`glassSoft`, `lavaCool`/`tarCool`, `sandToGlass` (glass keeps `glassMelt`), `coalCrumbled`/`paperTorn` (`d80fb22`) | nothing | labs, solutions and level loading `[]`; `rewindlab` the same but for the names. No old save or level file holds any of them (runtime keys) |
+
+`statecheck` now reports exactly these changes against `a4b55a2` (its lists, and every snapshot after a restore), as
+it should; the inventory above is as at `a4b55a2`.
+
+**Not made, and why:**
+
+- **The corners, moved only when read: none.** The simulation reads drops' bounds (made from the corners) in every
+  scene with fire, gas or sparks, and bounds made another way change the last digits, so drops don't qualify; rope
+  links' corners are read by the drawing every frame, so not moving them each step saves nothing. Nothing else was
+  looked at that the simulation never reads.
+- **Rewind gaps that need more than a declaration:** rubber's grip and bounce (a hook to set the body's grip), a
+  shrunk body's area and mass, the step counter and what is timed by it (keeping it changes every continuation),
+  acid drops that never ate, `hottest`, lava's `pooled` and ash's `fade` (set by the restore; small), the gas kept
+  every few snapshots, the chimes, module state (bursts, fizz, sparks) and Box2D's own. Left for a later change.
+- **Saves:** the keys a ball, plain box or hull piece keeps on load and a stroke, shape or drop doesn't (`melt`,
+  `pits`, `blastWear`, `bead` and the rest): carrying them needs each module to take the body back on load (pits into
+  etch.js's set, cracks into blast.js's). Left as it is.
+- **Retry** (`retryClearsMarks`: wood stays charred and a blasted wall weaker after Retry, and the blast's cracks):
+  outside what was approved; still a switch in `CHANGES`, off.
 
 **Storage:** not built. The recommendation in "Storage" above is to wait and let stage 3 take the cell planes from the
 declarations.
-
-**Not done, and why:**
-
-- The renames: held, as named changes.
-- The lazy corners: measured and not built (a named change that needs new lab baselines).
-- Rubber softening, the step counter and the other Rewind gaps that need more than a declaration: listed, not prepared.
 
 **Seen in passing:** after frames were driven by hand on Liquids, the canvas liquids once threw `IndexSizeError`
 (`drawSparkles`, `render/liquids.js` line 276: a negative radius, -0.012). It is drawing code this stage didn't touch.
