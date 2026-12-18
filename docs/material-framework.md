@@ -311,7 +311,10 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    - new kinds of matter;
    - electricity (asked about 2026-12-18, not decided): it needs a "conducts" property for every kind, state
      that Rewind and saves carry, and pair rules, so it fits after stages 1 and 2 and best after 4, as the first
-     new thing built on the framework. It doesn't need the drawing or the speed stages.
+     new thing built on the framework. It doesn't need the drawing or the speed stages. **Chosen by the user
+     2026-12-18 ("start with electricity"); designed in `docs/electricity.md`** (three models measured, a
+     recommended first version, questions for the user). `conducts` is on every kind and the electricity lab's
+     prototype is built; nothing that happens changed.
 7. **Only if phones still fall short:** the core in WebAssembly, or the simulation in a worker.
 
 ## Risks
