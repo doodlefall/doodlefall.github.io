@@ -8,7 +8,7 @@ that liquids behave like liquids, cost less, and can be many more.
 ## Status (2026-12-18)
 
 - **Prototype built, apart from the game:** `js/dev/liquidlab/` (`solver.js`, `scenes.js`, `lab.js`, `compare.js`) and
-  the page `dev/liquidlab.html`. Water against fixed shapes, in script, in flat typed arrays. Uncommitted.
+  the page `dev/liquidlab.html`. Water against fixed shapes, in script, in flat typed arrays.
 - **Nothing in the game uses it.** Every stage below is still to do.
 
 ## Why, and what the prototype showed

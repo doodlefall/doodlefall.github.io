@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid lab: a particle liquid after LiquidFun</title>
+<style>
+    html, body { margin: 0; background: #0f172a; color: #e2e8f0; font: 14px/1.4 system-ui, sans-serif; }
+    #bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; background: #1e293b; }
+    #bar label { display: flex; gap: 6px; align-items: center; }
+    select, button, input { font: inherit; color: inherit; background: #334155; border: 1px solid #475569; border-radius: 6px; padding: 3px 8px; }
+    input[type=number] { width: 4.5em; }
+    #stats { margin-left: auto; font-variant-numeric: tabular-nums; color: #94a3b8; }
+    canvas { display: block; width: 100%; height: auto; touch-action: none; background: #0b1220; }
+    p { margin: 8px 12px; color: #94a3b8; max-width: 70em; }
+</style>
+</head>
+<body>
+<div id="bar">
+    <label>Scene <select id="scene"></select></label>
+    <button id="restart">Restart</button>
+    <button id="pause">Pause</button>
+    <label>Pour with the mouse <select id="kind"></select></label>
+    <label>Sub-steps <input id="iterations" type="number" min="1" max="6" value="2"></label>
+    <label>Radius <input id="radius" type="number" min="2" max="12" step="0.5" value="5"></label>
+    <label><input id="blobs" type="checkbox" checked> Blobs</label>
+    <span id="stats"></span>
+</div>
+<canvas id="view" width="1600" height="900"></canvas>
+<p>A lab prototype, apart from the game: drops here are points pushed apart by crowding (LiquidFun's method), not
+Box2D bodies. Drag on the picture to pour. The numbers are the drops, the contacts between them, and the time one
+physics step and one picture take, averaged over the last 60.</p>
+<script type="module">
+import { build } from '../js/dev/liquidlab/lab.js';
+import { SCENES } from '../js/dev/liquidlab/scenes.js';
+import { KINDS, kindIndex } from '../js/dev/liquidlab/solver.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('view'), ctx = canvas.getContext('2d');
+const query = new URLSearchParams(location.search);
+for (const name of Object.keys(SCENES)) $('scene').add(new Option(name, name));
+for (const k of KINDS) $('kind').add(new Option(k.name, k.name));
+if (SCENES[query.get('scene')]) $('scene').value = query.get('scene');
+if (query.get('iterations')) $('iterations').value = query.get('iterations');
+if (query.get('radius')) $('radius').value = query.get('radius');
+
+let run = null, paused = false, pouring = null;
+const times = { step: [], draw: [] };
+
+function restart() {
+    run = build($('scene').value, { iterations: Number($('iterations').value), radius: Number($('radius').value) });
+    times.step.length = times.draw.length = 0;
+    draw();
+}
+
+function draw() {
+    const l = run.liquid;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const blobs = $('blobs').checked, r = l.D * 0.62;
+    for (let k = 0; k < KINDS.length; k++) {
+        ctx.fillStyle = KINDS[k].color;
+        ctx.beginPath();
+        for (let i = 0; i < l.n; i++) {
+            if (l.kind[i] !== k) continue;
+            if (blobs) { ctx.moveTo(l.x[i] + r, l.y[i]); ctx.arc(l.x[i], l.y[i], r, 0, 6.2832); } else ctx.rect(l.x[i] - 2, l.y[i] - 2, 4, 4);
+        }
+        ctx.fill();
+    }
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    for (let p = 0; p < l.shapes; p++) {
+        for (let v = l.pStart[p]; v < l.pStart[p + 1]; v++) (v === l.pStart[p] ? ctx.moveTo : ctx.lineTo).call(ctx, l.PX[v], l.PY[v]);
+        ctx.closePath();
+    }
+    ctx.fill();
+}
+
+function tick() {
+    const l = run.liquid;
+    if (pouring) {
+        const kind = kindIndex($('kind').value);
+        for (let k = 0; k < 4; k++) l.add(pouring.x + (Math.random() - 0.5) * 30, pouring.y + (Math.random() - 0.5) * 30, 0, 1, kind);
+    }
+    const t = performance.now();
+    run.tick();
+    times.step.push(performance.now() - t);
+}
+
+const mean = a => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+function frame() {
+    if (!paused) tick();
+    const t = performance.now();
+    draw();
+    times.draw.push(performance.now() - t);
+    for (const a of [times.step, times.draw]) while (a.length > 60) a.shift();
+    const l = run.liquid;
+    $('stats').textContent = `${l.n} drops · ${l.contacts} contacts · step ${mean(times.step).toFixed(2)} ms · picture ${mean(times.draw).toFixed(2)} ms`;
+    requestAnimationFrame(frame);
+}
+
+const at = e => {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * canvas.width, y: ((e.clientY - r.top) / r.height) * canvas.height };
+};
+canvas.addEventListener('pointerdown', e => { pouring = at(e); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (pouring) pouring = at(e); });
+canvas.addEventListener('pointerup', () => { pouring = null; });
+canvas.addEventListener('pointercancel', () => { pouring = null; });
+$('restart').onclick = restart;
+$('scene').onchange = restart;
+$('iterations').onchange = restart;
+$('radius').onchange = restart;
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; };
+
+restart();
+requestAnimationFrame(frame);
+// For the console, where frames may not run: lab.step(600); lab.draw()
+window.lab = { get run() { return run; }, restart, draw, step(n = 1) { for (let i = 0; i < n; i++) tick(); draw(); return run.liquid.n; } };
+</script>
+</body>
+</html>
