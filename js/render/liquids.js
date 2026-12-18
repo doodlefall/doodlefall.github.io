@@ -269,7 +269,8 @@ function drawSparkles(list, look) {
     const now = performance.now() / 1000;
     for (const b of list) {
         if (b.id % 5 !== 0 || b.customMeta.ghost) continue;
-        const phase = (now * 0.8 + (b.id % 17) / 17) % 1;
+        let phase = (now * 0.8 + (b.id % 17) / 17) % 1;
+        if (phase < 0) phase += 1; // (the labs stop the clock at a time before 0: % keeps the sign, and the radius would be < 0)
         const r = b.circleRadius * (look.bubbles ? 0.35 + phase * 0.4 : 0.3);
         ctx.globalAlpha = (1 - phase) * (look.bubbles ? 0.7 : 0.9);
         ctx.beginPath();
