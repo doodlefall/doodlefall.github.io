@@ -292,6 +292,9 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    is: the one-read contact pass and `weakestCut` first, each measured on the phone, and reads by index
    wherever stage 2 has already put the state into arrays. It is not a reason to move state into arrays by
    itself.
+   **Measured and designed 2026-12-18 ("Stage 5: speed in script (design)"). Half one built: the contacts read
+   from Box2D's structs in place, no rebuilt file needed ("Stage 5 results"). Half two (active lists, reads by
+   index, lighter snapshots, `weakestCut`) waits for stage 4, whose files it lives in.**
 6. **Changes to what happens,** each offered on its own:
    - small pieces on the cell model (one model; the whole-body paths go);
    - one acid model (metal's pits become eaten cells);
@@ -1741,12 +1744,189 @@ code.
   (the simulation's own reads of it are timing, sound and scorch marks). Shapes and Ropes repeat. The labs pin the
   clock, so their scenes repeat. Not a drawing leak: it happens in a page where nothing has been drawn.
 
+## Stage 5: speed in script (design)
+
+Written 2026-12-18, from the code at `5d6cc72` (stages 0b to 3 in), before the code. The reactions stage (4) runs
+beside this one and is taking `materials.js`, `burning.js`, `fuels.js`, `fluids.js`, `acid.js`, `glassworks.js`,
+`etch-effects.js`, `grid.js` and `js/matter/` apart, so the stage comes in two halves: what lives elsewhere now,
+what lives in those files once stage 4 is on `main`.
+
+### The profile
+
+This PC, the app's Browser pane hidden. `js/dev/steplab.js` (new, below) builds a scene as the labs do (the four
+Benchmarks scenes stepped 10 s, the fire lab's at 20 s), then steps it 300 steps three times. `passes()` times each
+pass of `physicsStep` directly: a copy of its calls in its order (`sameAsLoop()` checks the copy against `loop.js`),
+with Box2D's parts from `stepTimes` in `box2d/step.js`. ms a step, the lowest and highest of the three rounds:
+
+| Scene (bodies) | A step | Box2D's step | Writing back | Passing in | Contact events | `stepMaterials` | Rewind snapshot | Gas | Other passes |
+|---|---|---|---|---|---|---|---|---|---|
+| Shapes, `avalanche` (539) | 0.85–0.87 | 0.53–0.55 | 0.09–0.10 | 0.03 | 0.003–0.005 | 0.06 | 0.025 | 0 | toys 0.02–0.03 |
+| Liquids, `flood` (1,574) | 2.2–2.5 | 1.41–1.68 | 0.24 | 0.07–0.08 | 0.006–0.022 | 0.20 | 0.074 | 0 | toys 0.06–0.07 |
+| Ropes, `ropes` (1,150) | 0.69–0.71 | 0.22–0.23 | 0.11 | 0.05 | 0.002–0.006 | 0.06 | 0.056 | 0 | joints 0.02, toys 0.04–0.05 |
+| Fire, `inferno` (754) | 1.9–2.8 | 0.71–0.88 | 0.17–0.20 | 0.06–0.08 | 0.035–0.07 | 0.48–1.03 | 0.09–0.11 | 0.09 | soaking 0.07, crumbs 0.04–0.07 |
+| `pile-lava` at 20 s (850) | 3.4–3.6 | 0.97–1.05 | 0.18–0.20 | 0.09–0.10 | 0.05 | 1.49–1.64 | 0.19–0.20 | 0.13–0.17 | toys 0.08, crumbs 0.06–0.07 |
+| `bigwood` at 20 s (394) | 0.85–0.96 | 0.26–0.34 | 0.06–0.07 | 0.02 | 0.07–0.09 | 0.15–0.20 | 0.035–0.044 | 0.04–0.05 | soaking 0.03 |
+
+"Toys" is the balloons' lift, magnets, fans and dispensers: each a walk over every body, each step, which finds
+nothing to do in these scenes.
+
+**Inside `stepMaterials`** (`split()`: the browser's profiler, which samples only every 16 ms here, so 2,400 steps a
+scene and shares rather than exact figures; ms a step):
+
+- `pile-lava`: the pair pass (`eachContact(touchPair)` and what it calls) 0.41, of which reading the contacts'
+  manifolds (`readManifold`, through `contact.depth` and `contact.point`) 0.16; the fuels' own step 0.19; fires
+  burning 0.13; radiant heat 0.07; heat flows 0.05; the rest under 0.02 each.
+- `inferno`: the pair pass 0.19 (manifolds 0.07), the fuels 0.09, sparks 0.05, radiant heat 0.03.
+- `bigwood`: the pair pass 0.09 (manifolds 0.06); outside it, reading the contact events 0.09 and the impacts 0.08
+  (lava drops landing).
+
+**The Rewind snapshot** (`snapshots()`: one snapshot, the history full, the median of 9 rounds of 60; ms a snapshot,
+taken every second step):
+
+| Scene | A snapshot | The material group (`materials.js`) | The moving numbers (`rewind.js`) | Dispensers | Gas |
+|---|---|---|---|---|---|
+| `avalanche` | 0.035 | 0.025 | 0.005 | 0.005 | 0 |
+| `flood` | 0.107 | 0.082 | 0.010 | 0.015 | 0 |
+| `ropes` | 0.127 | 0.120 | about 0 | 0.012 | 0 |
+| `inferno` | 0.107 | 0.088 | 0.006 | 0.008 | 0.005 |
+| `pile-lava` | 0.27 | 0.223 | 0.032 | 0.010 | 0.005 |
+| `bigwood` | 0.038 | 0.028 | 0.004 | 0.003 | 0.003 |
+
+What the 300 snapshots hold: in `pile-lava` 55 MB of material rows (26 float64 numbers for each of about 886 bodies
+with a material, every snapshot), 6.6 MB of moving numbers and 4.3 MB of body lists; only 44% of the material rows
+hold anything but empty values. In Liquids 11 MB of moving numbers and 0.75 MB of material; in Fire 4.5 and 8.9 MB.
+
+### What the shipped WebAssembly file can do for contacts
+
+There is no bulk read of contacts in it. Its own fast paths (`csrc/hotpaths.cpp` upstream, read here from the names
+the file registers) are `BodyStateBuffer`, `b2Body_GetStateInto`, `b2World_GetBodyMoveEventsInto`,
+`b2PogoJoint_GetStateInto` and a debug-draw buffer; for contacts it has only the ordinary bindings:
+`b2World_GetContactEvents`, `b2Contact_GetData` (one contact), `b2Shape_GetContactData` and `b2Body_GetContactData`.
+
+But the time is not in those calls. It is in what the bindings do around them: every manifold point is a copy made
+and freed (`GetPoint`), every field and vector a call of its own, every begin event a copy. The structs they copy lie
+in the WebAssembly heap, at an address the handle holds, so after the one call that hands a contact's data (or the
+step's events) over, everything can be read from the heap in place. A prototype on all 2,117 contacts of `pile-lava`
+read every manifold both ways: the same numbers to the bit, 1.8 to 1.9 µs a contact through the bindings' fields, 0.4
+to 0.6 µs from the heap, and the one `b2Contact_GetData` call alone 0.4 to 0.5 µs. So:
+
+- **No rebuilt file.** Reading in place gets nearly all of what one read of every contact would: what is left is the
+  one call a manifold, about 0.04 ms a step in `pile-lava` on this PC. Not worth a rebuild; listed below as what a
+  rebuild would still give.
+- The layouts are the shipped file's own (`b2ContactData`, `b2Manifold`, `b2ManifoldPoint`, `b2ContactEvents` and its
+  events), fixed as long as the file is: a new file has to be checked again, and a check that compares every read
+  with the bindings' own fields is part of the work.
+
+### Against the plan's list
+
+| The plan's item | What the profile says | Decision |
+|---|---|---|
+| The one-read contact pass | Manifolds 0.16 ms a step in `pile-lava`, 0.07 in Fire, 0.06 in `bigwood`; events 0.05, 0.035–0.07 and 0.07–0.09. On the phone contacts were 0.1 to 0.75 ms a step | **Built first, half one**, without a rebuild: manifolds and events read in place. Expected: about 0.1 ms off `pile-lava`'s step here, 3 to 4 times less contact reading everywhere |
+| Lighter snapshots | A snapshot is 0.035 to 0.27 ms, 2 to 8% of a step every second step; 80 to 95% of it is the material group in `materials.js`, made from `js/matter/state.js`. `rewind.js`'s own copy is 0.005 to 0.03 | **Half two** (stage 4's files). Rows only for bodies whose material state isn't empty (with a proof that what a restore writes is the same), the body list shared between snapshots while the world is unchanged (as `rewind.js` already does), the arrays of the snapshot that drops off the far end reused. Never float32 for material state: that would change what a restore gives back |
+| Active lists | `stepMaterials` costs 0.06 ms a step in Shapes, which holds no material at all, and 0.2 in Liquids (water only); the toys' walks 0.02 to 0.08 | **Half two**: a tick that only visits what is hot, burning, wet, melting or touching something that is. Must give every rule the bodies in today's order |
+| Reads by index | Stage 0's prototype: 0.14 to 0.21 ms of `pile-lava`'s pair pass. The pair pass is 0.41 ms a step here (with the manifolds, which half one takes) | **Half two**, in the pair rule that two solids touching run (`cover`, `touchFire`, `conduct`) and where the registry already has typed arrays (`numbersOf`, flags). Not a reason to move state into arrays |
+| `weakestCut` kept | Not in the top of any of the six scenes above; the doc's "a third of `bigwood`'s step" was at 30 s with a loaded beam | **Half two**: measured first in the scene and second where it runs, then kept between ticks only if it is that big |
+
+**Found in the profile, cheap, and not changing what happens:**
+
+- **The toys' walks** (balloons' lift in `materials.js`; magnets, fans and dispensers in `js/toys/`): 0.02 to 0.08
+  ms a step in the heavy scenes. A list of the bodies that are toys, kept as the world changes, would make them
+  nearly free, but a body can become a magnet or a fan without the world changing (the Select tool, a level loading),
+  so the list needs care for 1 to 3% of a step. **Not built; listed.** On the phone, at 5 to 10 times the PC's cost,
+  it is 0.15 to 0.5 ms of Liquids' 22 ms step.
+- **Passing in** (`passOnChanges`, 0.03 to 0.10 ms): five comparisons and a function call a body. Not worth it.
+- **The dispensers' snapshot** walks every body looking for one (0.003 to 0.015 ms a snapshot). Too small alone;
+  with the toys' list above if that is built.
+
+### What is checked
+
+After each part, in a freshly loaded, started page with no failed modules: `holelab` `check()` and `checkLevels()`,
+`firelab` `check()`, `checkSolutions()`, `mattercheck` `check()` (all `[]`), and `rewindlab` `check()` the same as
+stage 2's last report field by field (`dev/lab/rewind-stage2-renames.json`). For the contacts also
+`steplab.contactReads(scene)`: after every step, the game's list of touching things (each contact's id, bodies and
+parts, in order) against a shadow list kept the old way from the events read field by field, and every manifold
+against one read through `GetPoint`, bit for bit. Speed: old and new code in turns in one tab (`steplab.turns()`,
+two copies under `dev/lab/`), several rounds, with the spread.
+
+## Stage 5 results (2026-12-18)
+
+### Half one: what doesn't touch the reaction code
+
+**The contacts read in place: built** (`js/physics/box2d/contacts.js`). No rebuilt file.
+- `readManifold` makes the one `b2Contact_GetData` call it made before and reads the normal, the point count and
+  each point's anchor and separation from the heap at the copy's address, instead of `manifold.normal`,
+  `GetPoint(i)` (a copy each) and each field through the bindings. `readContactEvents` makes its one
+  `b2World_GetContactEvents` call and reads the begin and end events from Box2D's own arrays, instead of a copied
+  begin event each with its ids taken field by field. A contact's id is built as the same plain object the
+  bindings gave. Sensor events are left as they were (a few at most a step).
+- The layouts are written down in `contacts.js` and checked against the bindings' own fields by
+  `steplab.contactReads()`.
+
+**The same contacts, in the same order, with the same numbers:**
+- `steplab.contactReads(scene)` (300 steps, then 600 checked step by step) in `pile-lava`, `bigwood`, Fire, Liquids,
+  Shapes, Ropes, `campfire`, `tower`, `acid-gate` and `glass-lava`: 7.2 million contact reads and 25,000 events, no
+  difference. (Its first version read the old way after the whole step instead of when the game reads, and found
+  the same "difference" in the old code: the passes after Box2D's step add end events when they take a body out. It
+  now reads when the game does.)
+- The five checks `[]` and `rewindlab` equal to stage 2's report, field by field and scene by scene (237 scenes, 21
+  clean, 57 with the same continuation).
+- By hand in the page: Rewind held back 30 snapshots in Fire then resumed, a slow replay then resumed (the
+  contact list against the old read after each: 1,512 and 1,286 contacts, none off); 200 bodies taken out of
+  `pile-lava` mid-scene (none left in the list); Go, Retry and Go again in three levels; a glass block dropped on
+  stone (it broke in six where it hit, the impact's point on the stone's top). No errors.
+
+**What it saved, on this PC** (the old code at `5d6cc72` and the new, each under `dev/lab/`, built the same scene and
+stepped in turns, 60 steps at a time, 8 rounds; the lowest and highest round):
+
+| Scene | Reading every contact's manifold once, old | New | The step's event read, old | New |
+|---|---|---|---|---|
+| `pile-lava` (about 2,100 contacts) | 3.4–4.8 ms | 1.1–1.5 | 0.008–0.025 ms a step | 0.003–0.013 |
+| `bigwood` | 0.9–1.1 | 0.3–0.5 | 0.007–0.018 | 0–0.010 |
+| Fire (`inferno`) | 2.6–3.2 | 0.8–1.4 | 0.007–0.025 | 0.003–0.010 |
+| Liquids (`flood`) | 7.1–8.3 | 2.5–2.8 | 0.005–0.038 | 0.002–0.010 |
+
+The game reads a manifold only where a rule asks for the depth or the point: in `pile-lava` that was 0.16 ms a step,
+so about 0.11 ms comes off its 3.4 to 3.6 ms step, plus a few hundredths in the events; Fire and `bigwood` about 0.05.
+The whole step moves less than its own noise between rounds (`pile-lava` 2.26–2.56 ms against 2.29–2.66 in the
+copies, which run as a game not started, so without fuels and impact rules). On the phone, where contacts were 0.1
+to 0.75 ms a step, the same three to four times less is 0.1 to 0.5 ms a step.
+
+**Lighter Rewind snapshots in `rewind.js`: nothing worth doing there.** Its own copy (the moving numbers) is 0.005 to
+0.03 ms a snapshot and already reuses the arrays of the snapshot that drops off. The cost and the memory are the
+material group's, in `materials.js` (half two).
+
+**New dev tool: `js/dev/steplab.js`** (the game doesn't load it): `passes()`, `split()`, `snapshots()`,
+`contactReads()`, `turns()`, as used above. `firelab.step(n, stepper)` takes the stepper the tool times with.
+
+### Not built, and why
+
+- **A rebuilt Box2D file to read every contact in one call:** the one call a manifold left is about 0.5 µs, 0.04 ms a
+  step in `pile-lava` on this PC. Not worth a toolchain and a second build to keep the same to the bit.
+- **The toys' walks** (balloons, magnets, fans, dispensers: 0.02 to 0.08 ms a step in heavy scenes), **passing in**
+  (0.03 to 0.10) and **the dispensers' snapshot** (0.003 to 0.015 a snapshot): see the design; small, and the toys'
+  list needs care. Listed for later.
+
+### Half two: waiting for stage 4
+
+Active lists, reads by index in the pair rule, the material snapshot made lighter and `weakestCut` kept all live in
+the files stage 4 is rewriting. They are designed above and are built on stage 4's layout once it is on `main`.
+
+### What to measure on the phone
+
+- The contact read, old and new: `steplab.turns('pile-lava')` and `turns('inferno')` with the two copies served from
+  the PC, thermal status and speed caps logged (the phone baseline's rules).
+- `steplab.passes()` on the four Benchmarks and `pile-lava`, to have the same split of a step on the phone (the
+  phone's table above has only Box2D's parts and "the game's own passes").
+- `steplab.snapshots()` in the four Benchmarks: Rewind is "cheap" by the PC's numbers only (open question 3).
+
 ## Open questions
 
 1. The aim on the phone: a steady 60 frames a second, or its screen's 120?
 2. The one-read contact pass is still in stage 5. Should it move up next to the write-back fix (stage 0b), if both
    turn out to need the rebuilt Box2D file? Contacts are small on the phone (0.1 to 0.75 ms a step), so there is
-   little speed in it; it would only save a second rebuild.
+   little speed in it; it would only save a second rebuild. **Answered by stage 5 (2026-12-18): no rebuild was
+   needed.** The contacts are read from Box2D's own structs in the heap after the one call each already made
+   ("Stage 5 results").
 3. **Decided 2026-12-18: Rewind stays.** The user's words: "rewind can stay if its cheap to have". It is cheap by
    what has been measured: a snapshot every second step costs 0.013 ms a step in Shapes, 0.035 in Liquids, 0.048 in
    Ropes and 0.043 in Fire on the PC after stage 2 (with the code before it, in pages loaded the same way: 0.013,

@@ -2,7 +2,7 @@
 // comes off when they stop (or when either body leaves the world), and a sensor overlap the same way. The
 // game reads them through js/physics/contacts.js, as under Matter.
 import { box2d as B } from './load.js';
-import { b2 } from './world.js';
+import { b2, heap32 } from './world.js';
 
 // A contact's index1 → { gen, id, a, b, recA, recB, partA, partB }: the contact (its generation tells a
 // reused index apart), the game's two bodies, their Box2D records when it began (a body that left the
@@ -34,6 +34,37 @@ const contact = {
     }
 };
 
+// ---- Box2D's structs read where they lie ------------------------------------------------------------
+// The contact data and the events are read from the WebAssembly heap in place, after the one call that hands them
+// over, instead of field by field through the bindings: each field read that way is a call, and each point or event
+// a copy made and freed (a manifold took 1.9 µs that way on the PC, 0.5 µs now, nearly all of it the one call).
+// The numbers are the same: Box2D's own float32 and ints. The layouts are those of the shipped file
+// (vendor/box2d3-wasm, 7.0.1), in 4-byte words, checked against the bindings' own fields by js/dev/steplab.js
+// contactReads(); a new file must be checked again.
+// - b2ContactData: the contact's id (3 words), the shapes' ids (2 and 2), then its manifold: the normal (2), the
+//   rolling impulse (1), two points of 11 words (anchorA (2), anchorB (2), separation, ...), the point count.
+// - b2ContactEvents: where the begin, end and hit events are, then how many of each. A begin or end event is
+//   7 words: shape A's id (index1, then world and generation in one word), shape B's, the contact's id (index1,
+//   world and padding, generation).
+const MANIFOLD = 7, POINT_AT = 3, POINT_SIZE = 11, SEPARATION = 4, POINT_COUNT = 25;
+const EVENT_SIZE = 7, SHAPE_B = 2, CONTACT = 4;
+let heapF32 = null, heapI32 = null, heapU16 = null, heapI16 = null;
+// Current views of the heap. Any call into Box2D can grow it, which empties the old views.
+function views() {
+    if (heapF32 === null || heapF32.length === 0) {
+        heapF32 = heap32();
+        heapI32 = new Int32Array(heapF32.buffer);
+        heapU16 = new Uint16Array(heapF32.buffer);
+        heapI16 = new Int16Array(heapF32.buffer);
+    }
+}
+
+// A contact's id as the bindings give it, from an event at word k
+function contactIdAt(k) {
+    const c = k + CONTACT;
+    return { index1: heapI32[c], world0: heapU16[(c + 1) * 2], padding: heapI16[(c + 1) * 2 + 1], generation: heapI32[c + 2] >>> 0 };
+}
+
 // Reads the touching points of contact entry e: into out.depthNow (the deepest overlap, px) and
 // out.pointNow (the first point), and the normal from a to b into normalNow. The point is a new object each
 // time, as the game may keep it past the call (materials.js keeps where glass was hit, and breaks it there
@@ -47,21 +78,28 @@ function readManifold(e, out) {
     normalNow.y = 0;
     if (!e.id || !B.b2Contact_IsValid(e.id)) return;
     const data = B.b2Contact_GetData(e.id); // a copy: deleted below
-    const m = data.manifold; // references into data: not deleted
-    const n = m.normal;
-    normalNow.x = n.x;
-    normalNow.y = n.y;
-    for (let i = 0; i < m.pointCount; i++) {
-        const p = m.GetPoint(i); // a copy
-        if (-p.separation > out.depthNow) out.depthNow = -p.separation;
+    views();
+    const m = (data.$$.ptr >> 2) + MANIFOLD;
+    normalNow.x = heapF32[m];
+    normalNow.y = heapF32[m + 1];
+    const count = heapI32[m + POINT_COUNT];
+    for (let i = 0; i < count; i++) {
+        const p = m + POINT_AT + i * POINT_SIZE;
+        const separation = heapF32[p + SEPARATION];
+        if (-separation > out.depthNow) out.depthNow = -separation;
         if (i === 0) {
-            const anchor = p.anchorA;
-            out.pointNow = { x: e.a.position.x + anchor.x, y: e.a.position.y + anchor.y };
+            out.pointNow = { x: e.a.position.x + heapF32[p], y: e.a.position.y + heapF32[p + 1] };
             out.hasPoint = true;
         }
-        p.delete();
     }
     data.delete();
+}
+
+// For the check in js/dev/steplab.js: what the game reads of contact entry e
+export function manifoldOf(e) {
+    const out = { fetched: false, depthNow: 0, pointNow: null, hasPoint: false };
+    readManifold(e, out);
+    return { depth: out.depthNow, point: out.hasPoint ? out.pointNow : null, normal: { x: normalNow.x, y: normalNow.y } };
 }
 
 function fetchContact(c) {
@@ -112,27 +150,30 @@ export function onBox2DImpact(fn) {
 
 // After each step: the contacts and sensor overlaps that began and ended, then the impacts
 export function readContactEvents() {
-    const ev = B.b2World_GetContactEvents(b2.world);
-    for (let i = 0; i < ev.endCount; i++) {
-        const id = ev.GetEndEvent(i).contactId;
-        const e = touching.get(id.index1);
-        if (e && e.gen === id.generation) touching.delete(id.index1);
+    const ev = B.b2World_GetContactEvents(b2.world); // a copy of the counts and where the events are: deleted below
+    views();
+    const h = ev.$$.ptr >> 2;
+    const begins = heapI32[h] >> 2, ends = heapI32[h + 1] >> 2;
+    const beginCount = heapI32[h + 3], endCount = heapI32[h + 4];
+    ev.delete();
+    for (let i = 0, k = ends; i < endCount; i++, k += EVENT_SIZE) {
+        const index1 = heapI32[k + CONTACT];
+        const e = touching.get(index1);
+        if (e && e.gen === heapI32[k + CONTACT + 2] >>> 0) touching.delete(index1);
     }
     begun.length = 0;
-    for (let i = 0; i < ev.beginCount; i++) {
-        const event = ev.GetBeginEvent(i);
-        const shapeA = event.shapeIdA, shapeB = event.shapeIdB, id = event.contactId;
-        event.delete();
-        const a = b2.shapeOwner[shapeA.index1], b = b2.shapeOwner[shapeB.index1];
+    for (let i = 0, k = begins; i < beginCount; i++, k += EVENT_SIZE) {
+        const shapeA = heapI32[k], shapeB = heapI32[k + SHAPE_B];
+        const a = b2.shapeOwner[shapeA], b = b2.shapeOwner[shapeB];
         if (!a || !b) continue;
+        const id = contactIdAt(k);
         const e = {
             gen: id.generation, id, a, b, recA: a._b2, recB: b._b2,
-            partA: b2.shapePart[shapeA.index1], partB: b2.shapePart[shapeB.index1]
+            partA: b2.shapePart[shapeA], partB: b2.shapePart[shapeB]
         };
         touching.set(id.index1, e);
         begun.push(e);
     }
-    ev.delete();
 
     const sv = B.b2World_GetSensorEvents(b2.world);
     for (let i = 0; i < sv.endCount; i++) {

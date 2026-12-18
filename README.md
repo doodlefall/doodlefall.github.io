@@ -217,6 +217,13 @@ profiler). `compare(name, seconds, { newLab, oldLab })` steps two copies of the 
 turns, with Box2D's part of the step; `compareFrames(name, seconds, a, b)` draws each step's frame two ways in
 the page's own code (`setLiquidRenderer('auto', ['tar'])` draws a kind on the canvas).
 
+`js/dev/steplab.js` splits a physics step (material framework, stage 5): `await sl.passes('inferno')` times each pass of
+`physicsStep` and Box2D's parts directly (a Benchmarks scene or a fire lab scene), `split(name)` samples what is inside
+them with the profiler, `snapshots(name)` times a Rewind snapshot part by part, and `turns(name)` steps two copies of
+the code under `dev/lab/` (`s5old`, `s5new` by default) in turns. `contactReads(name)` checks the contacts the game
+reads from Box2D's structs in place (`box2d/contacts.js`) against the same read through the bindings' fields, step by
+step (`[]` in `diffs` is right): run it after replacing the Box2D file.
+
 `js/dev/simcheck.js` is for changes to the physics that should only make it faster. It builds the benchmark
 scenes and every preset the same way each time and gives each a fingerprint: a hash of every body's
 position, angle and speed, to the last bit, after each 100 steps. Such a change must leave every fingerprint

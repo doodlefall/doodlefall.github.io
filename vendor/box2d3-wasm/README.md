@@ -14,4 +14,6 @@ rather than from a CDN, so the game doesn't depend on one being up.
   `const box2d = await Box2DFactory()`. The loader finds the `.wasm` next to its own file.
 
 To update, replace the three files with the same ones from a newer version of the package, and change the
-version above.
+version above. `js/physics/box2d/contacts.js` reads contact data and events from the heap by this file's struct
+layouts: run `(await import('/js/dev/steplab.js')).contactReads('pile-lava')` (and a few other scenes) after
+replacing it; every `diffs` must be `[]`.

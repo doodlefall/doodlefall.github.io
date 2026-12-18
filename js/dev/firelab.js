@@ -1297,12 +1297,13 @@ export async function build(name) {
     return { about: SCENES[name].about, events: made.events.map(e => `${e.at} s: ${e.what}`), watch: Object.keys(made.watch) };
 }
 
-// n physics steps of the scene built last, its events on time
-export function step(n = 1) {
-    for (let i = 0; i < n; i++) stepOnce();
+// n physics steps of the scene built last, its events on time (stepper: what steps the world, physicsStep unless a
+// timing tool hands in its own: js/dev/steplab.js)
+export function step(n = 1, stepper = physicsStep) {
+    for (let i = 0; i < n; i++) stepOnce(stepper);
 }
 
-function stepOnce() {
+function stepOnce(stepper = physicsStep) {
     const c = current;
     if (c) {
         while (c.events.length > 0 && c.events[0].at * 60 <= c.steps) c.events.shift().run();
@@ -1312,7 +1313,7 @@ function stepOnce() {
         }
         c.steps++;
     }
-    physicsStep();
+    stepper();
 }
 
 // For the Rewind check (rewindlab.js): where the scene built last stands (its step count, the torches still held

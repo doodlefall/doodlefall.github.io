@@ -219,7 +219,11 @@ Stage 1 did: compat's `Engine.update` steps Box2D, and `worldClear` forgets Box2
   then all of them in one call from a `BodyStateBuffer`, where each body's slot is its place in `b2.bodies`:
   the same numbers, a tenth of the time). **`contacts.js`:** begin and
   end touch events and sensor events keep the list of what touches, for `eachContact`; `depth` and `point`
-  are read from Box2D only when asked. Impacts for `onImpact` come from begin-touch events, with the speeds
+  are read from Box2D only when asked. Since 2026-12-18 (material framework, stage 5) the manifold and the
+  begin and end events are read from Box2D's structs in the heap, after the one call that hands them over,
+  rather than field by field through the bindings (a manifold 1.9 µs to 0.5 µs on the PC; the same numbers). The
+  layouts are the shipped file's: `js/dev/steplab.js` `contactReads()` checks them, and must be run again after
+  the file is replaced. Impacts for `onImpact` come from begin-touch events, with the speeds
   from before the step, as Matter's `collisionStart` had them.
 - [x] **`body.js` and `joints.js`:** as described under "The body wrapper" (as built). Shapes live in
   `body.js`: a circle is a true circle; a polygon of up to 8 corners is one hull, a bigger one a fan of hulls;
