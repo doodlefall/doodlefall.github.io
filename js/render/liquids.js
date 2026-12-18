@@ -117,6 +117,13 @@ function fit(c, w, h) {
     if (c.height < h) c.height = h;
 }
 
+// These canvases only grow, so past the part a group uses lies what an earlier group (or frame) left. Stretching or
+// shrinking a part of one with smoothing reads a little past its edge, which drew that leftover as a thin line down
+// the edge of a glow (another liquid's colour, even): so each is cleared whole before it is used.
+function clearAll(c, g) {
+    g.clearRect(0, 0, c.width, c.height);
+}
+
 // Colour and light the field (src: its pixels) into out: w x h pixels of cell world units each, from (x0, y0) in the
 // world; murk (acid only): the grid of how murky it is (liquid-looks.js murkField) or null
 function shade(kind, src, out, w, h, cell, x0, y0, murk) {
@@ -206,7 +213,7 @@ function drawLiquid(kind, list) {
     if (!outImg || outImg.width !== w || outImg.height !== h) outImg = surfaceCtx.createImageData(w, h);
     shade(kind, src, new Uint32Array(outImg.data.buffer), w, h, cell, x0, y0, kind === 'acid' ? murkNow : null);
     fit(surface, w, h);
-    surfaceCtx.clearRect(0, 0, w, h);
+    clearAll(surface, surfaceCtx);
     surfaceCtx.putImageData(outImg, 0, 0);
 
     // 3. Onto the world: a glow under acid and lava, then the surface, then grains, bubbles or embers
@@ -217,7 +224,7 @@ function drawLiquid(kind, list) {
         const gw = Math.max(1, Math.ceil(w / GLOW_SHRINK));
         const gh = Math.max(1, Math.ceil(h / GLOW_SHRINK));
         fit(glow, gw, gh);
-        glowCtx.clearRect(0, 0, gw, gh);
+        clearAll(glow, glowCtx);
         glowCtx.imageSmoothingEnabled = true;
         glowCtx.imageSmoothingQuality = 'medium';
         glowCtx.drawImage(surface, 0, 0, w, h, 0, 0, gw, gh);

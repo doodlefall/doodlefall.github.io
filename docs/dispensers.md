@@ -151,8 +151,9 @@ streams for six settings: within 10 px after 55 steps, except small drops shot s
 1500 live dispensed drops (`meta.dispensed`), then every dispenser waits.
 **Speed** (`bench.js`'s new `dispensers` scene: six pouring, 600 drops): building the blobs 0.02 ms, the six tanks
 0.35 ms, liquids on the graphics card 1.4 ms with or without the blobs. The canvas fallback takes 15 to 23 ms there,
-as in the old `pour` scene: streams spread over the whole screen. Both renderers look alike. Seen in passing, not
-from this change: the canvas fallback draws faint vertical lines at the edge of a lava stream's glow.
+as in the old `pour` scene: streams spread over the whole screen. Both renderers look alike. Seen in passing and
+fixed since: the canvas fallback drew faint vertical lines down the edge of a glow, from what an earlier group of
+drops had left on its reused canvases (`liquids.js` now clears them whole).
 **Not done:** the sound; a sloped top on a grain heap (it lies flat).
 
 ## Testing
