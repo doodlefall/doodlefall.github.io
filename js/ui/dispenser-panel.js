@@ -1,7 +1,8 @@
 // The dispenser controls: what it pours, drop volume, rate and capacity. Built here once (makeDispenserControls)
 // and used in the Dispenser tool's panel for the dispensers it will make (state.dispenserKind, dispenserVolume,
-// dispenserRate, dispenserCapacity) and in the Select tool's panel for dispensers already placed
-// (ui/select-panel.js). Whether it is fixed is the tool panel's own toggle and the Select panel's Fixed in place.
+// dispenserRate, dispenserCapacity), in the Select tool's panel for dispensers already placed
+// (ui/select-panel.js), and in the level editor's settings for the dispenser a level hands its player
+// (ui/screens/editor.js). Whether it is fixed is the tool panel's own toggle and the Select panel's Fixed in place.
 import { state } from '../core/state.js';
 import { FLUID_HINTS, FLUID_TYPES } from '../physics/fluids.js';
 import { DISPENSER_KINDS, DISPENSER_LIMITS } from '../toys/dispensers.js';
@@ -107,6 +108,14 @@ export function dispenserSettingsSource(get, set) {
             if (KEYS[field]) set(KEYS[field], value);
         }
     };
+}
+
+// What the controls are set to, in a few words: for where they are folded away, and a level's brief
+export function dispenserInWords(now) {
+    const type = FLUID_TYPES[now.kind] || FLUID_TYPES.water;
+    const words = [`${type.label}, ${Math.round(now.capacity)} drops at ${Math.round(now.rate)}/s`];
+    if (Math.abs(now.volume - DISPENSER_LIMITS.volume.plain) > 1e-9) words.push(`${now.volume.toFixed(1)}x drops`);
+    return words.join(', ');
 }
 
 let toolControls = null;

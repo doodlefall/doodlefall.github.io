@@ -11,6 +11,8 @@ import { resetMaterialState } from '../physics/materials.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
+import { FLUID_TYPES } from '../physics/fluids.js';
+import { PLAIN_DISPENSER_SETTINGS } from '../toys/dispensers.js';
 import { PLAIN_HOLE_SETTINGS } from '../toys/holes/core.js';
 import { bringBackEatenFixed, forgetFixedSwaps } from '../toys/holes/ground.js';
 import { showToast } from '../ui/toast.js';
@@ -31,7 +33,7 @@ const LEVEL_TOOL_DEFAULTS = {
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true,
-    dispenserKind: 'water', dispenserVolume: 1, dispenserRate: 15, dispenserCapacity: 120, dispenserFixed: true,
+    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true,
     gravityDir: 'down'
 };
 let sandboxToolSettings = null;
@@ -223,6 +225,13 @@ export function retryChallenge() {
     c.feed = beginFeeding(c.feed); // the holes are empty again: the count starts over
     updateChallengeHud();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));
+}
+
+// "lava, 60 drops at 15/s": what the player's dispenser pours in the level open now
+function dispenserBrief() {
+    const kind = FLUID_TYPES[state.dispenserKind] ? FLUID_TYPES[state.dispenserKind].label.toLowerCase() : 'water';
+    const big = Math.abs(state.dispenserVolume - PLAIN_DISPENSER_SETTINGS.dispenserVolume) > 1e-9 ? `, ${state.dispenserVolume.toFixed(1)}x drops` : '';
+    return `${kind}, ${Math.round(state.dispenserCapacity)} drops at ${Math.round(state.dispenserRate)}/s${big}`;
 }
 
 function toolLabel(tool) {
@@ -433,8 +442,10 @@ export function updateChallengeHud() {
         : `Level ${c.index + 1}/${CHALLENGES.length}: ${c.level.title}  ${difficultyStars(c.level)}`;
     const tools = c.tools ? ` Tools: ${c.tools.map(toolLabel).join(', ')}.` : '';
     const liquid = state.fluidLimit > 0 && (!c.tools || c.tools.includes('fluid')) ? ` Liquid: ${state.fluidLimit} drops a pour.` : '';
+    // The player can't see the Dispenser tool's panel in a level: say what it pours where the level lists it
+    const dispenser = c.tools && c.tools.includes('dispenser') ? ` Dispenser: ${dispenserBrief()}.` : '';
     const hint = document.getElementById('challengeHint');
-    hint.textContent = (c.level.hint + tools + liquid).trim();
+    hint.textContent = (c.level.hint + tools + liquid + dispenser).trim();
     hint.title = hint.textContent;
     // Pieces: filled dots are left to use; the ones past par are rimmed in red (using them loses par's star)
     const pieces = document.getElementById('challengePieces');

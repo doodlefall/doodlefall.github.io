@@ -18,6 +18,8 @@ import { setEditorSaver } from '../../scene/serialize.js';
 import { goTo, renameBase } from '../screens.js';
 import { openLevelPlay } from './custom-play.js';
 import { PLAIN_HOLE_SETTINGS, holeInWords, makeHoleControls, settingsSource } from '../hole-panel.js';
+import { dispenserInWords, dispenserSettingsSource, makeDispenserControls } from '../dispenser-panel.js';
+import { PLAIN_DISPENSER_SETTINGS } from '../../toys/dispensers.js';
 import { SHAPE_CHOICES } from '../shape-picker.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
@@ -231,6 +233,16 @@ function settingsHtml(game) {
                     </div>
                     <span data-feed-help class="text-[10px] leading-snug text-zinc-500"></span>
                 </div>
+                <details data-dispenser-section class="group">
+                    <summary class="flex items-center justify-between gap-3 list-none [&::-webkit-details-marker]:hidden cursor-pointer text-xs font-semibold text-zinc-300">
+                        <span class="shrink-0">The player's dispenser</span>
+                        <span class="flex items-center gap-1 min-w-0 font-normal text-zinc-400">
+                            <span data-dispenser-summary class="truncate"></span>${icon('chevron-down', 'w-3.5 h-3.5 shrink-0 transition-transform group-open:rotate-180')}
+                        </span>
+                    </summary>
+                    <div data-dispenser-controls class="flex flex-col gap-2 mt-2 p-2.5 rounded-xl bg-black/30 border border-white/5"></div>
+                    <span class="block mt-1.5 text-[10px] leading-snug text-zinc-500">What the Dispenser tool makes for the player. The dispensers you place yourself keep what you gave them (select one to change it).</span>
+                </details>
                 <div data-gun-section class="flex flex-col gap-1.5">
                     <div class="flex justify-between items-center">
                         <span class="text-xs font-semibold text-zinc-300">The player's hole gun: power</span>
@@ -425,6 +437,7 @@ export const editorScreen = {
                 const has = tool => any || meta.tools.includes(tool);
                 modal.querySelector('[data-hole-section]').classList.toggle('hidden', !has('blackhole'));
                 modal.querySelector('[data-gun-section]').classList.toggle('hidden', !has('holegun'));
+                modal.querySelector('[data-dispenser-section]').classList.toggle('hidden', !has('dispenser'));
                 modal.querySelector('[data-shape-section]').classList.toggle('hidden', !has('shape'));
                 modal.querySelector('[data-liquid-section]').classList.toggle('hidden', !has('fluid'));
                 const shapes = levelShapes(meta.toolSettings);
@@ -492,6 +505,25 @@ export const editorScreen = {
             // Folded away until asked for, unless this level has set its holes up
             modal.querySelector('[data-hole-section]').open = Object.keys(PLAIN_HOLE_SETTINGS)
                 .some(key => key !== 'gunPower' && meta.toolSettings && key in meta.toolSettings);
+            // The dispenser the player's Dispenser tool makes: the tool's own controls, kept in the level's tool
+            // settings only where they differ from a plain one (water, 15 a second, 120 drops)
+            const dispenserSetting = key => (meta.toolSettings && key in meta.toolSettings ? meta.toolSettings[key] : PLAIN_DISPENSER_SETTINGS[key]);
+            const keepDispenserSetting = (key, value) => {
+                const next = { ...(meta.toolSettings || {}) };
+                if (value === PLAIN_DISPENSER_SETTINGS[key]) delete next[key];
+                else next[key] = key === 'dispenserCapacity' ? Math.round(value) : value;
+                meta.toolSettings = Object.keys(next).length > 0 ? next : null;
+                showDispenser();
+                scheduleSave();
+            };
+            const dispensers = dispenserSettingsSource(dispenserSetting, keepDispenserSetting);
+            const showDispenser = () => {
+                modal.querySelector('[data-dispenser-summary]').textContent = dispenserInWords(dispensers.read());
+            };
+            makeDispenserControls(modal.querySelector('[data-dispenser-controls]'), dispensers);
+            showDispenser();
+            modal.querySelector('[data-dispenser-section]').open = Object.keys(PLAIN_DISPENSER_SETTINGS)
+                .some(key => meta.toolSettings && key in meta.toolSettings);
             // What the level's black holes (and the player's) must eat: kept in meta.feed, the way
             // challenges/feeding.js reads it, or left out for a level without a rule
             const feedKind = modal.querySelector('[data-feed-kind]');

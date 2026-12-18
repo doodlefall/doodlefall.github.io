@@ -46,7 +46,7 @@ const FAMILY_SPACES = {
     path: { lo: [0, 0, 24, -PI / 2, -0.6], hi: [W, H, 420, PI / 2, 0.6], floor: [6, 6, 6, 0.04, 0.03], nudge: [6, 6, 8, 0.05, 0.04] },
     // x, y
     point: { lo: [0, 0], hi: [W, H], floor: [6, 6], nudge: [6, 6] },
-    // x, y, the way it blows
+    // x, y, the way it blows (a dispenser: pours)
     fan: { lo: [0, 0, -PI], hi: [W, H, PI], floor: [6, 6, 0.05], nudge: [6, 6, 0.05] },
     // orange x, y, blue x, y
     clicks: { lo: [0, 0, 0, 0], hi: [W, H, W, H], floor: [6, 6, 6, 6], nudge: [6, 6, 6, 6] }
@@ -131,7 +131,7 @@ function randomPiece(tool, rand, ctx, o) {
     }
     if (ctx.path.length > 0 && rand() < o.nearPath) {
         // a little below the path: where a piece would catch the ball
-        [v[0], v[1]] = near(ctx.path, 70, 50, FAMILY[tool] === 'point' || tool === 'fan' ? 0 : 30);
+        [v[0], v[1]] = near(ctx.path, 70, 50, FAMILY[tool] === 'point' || FAMILY[tool] === 'fan' ? 0 : 30);
     }
     if (tool === 'portal' && rand() < 0.5) [v[2], v[3]] = near([ctx.goalAbove], 60, 40);
     if (s.lo.length >= 4 && (FAMILY[tool] === 'ends' || FAMILY[tool] === 'path')) {

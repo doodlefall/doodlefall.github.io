@@ -764,7 +764,8 @@ level's own pieces at the top of the toolbar:
 draws (pick more than one and the player chooses between them in the level, on a row of buttons beside the
 toolbar's Shape button), the liquid's flow (how much pours at a time) and how much one pour holds (a counter by
 the pointer shows the drops left while the player pours), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
-(kind, strength, spin, behaviours) and hole gun are like, and what the black holes must eat: at least or no more
+(kind, strength, spin, behaviours), hole gun and dispenser (what it pours, drop size, rate and tank; the level's brief
+names it for the player) are like, and what the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
 the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only

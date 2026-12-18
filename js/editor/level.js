@@ -16,6 +16,7 @@ import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES, applyMaterial } from '../physics/materials.js';
 import { TRAIT_NAMES } from '../toys/holes/core.js';
+import { DISPENSER_KINDS, DISPENSER_LIMITS } from '../toys/dispensers.js';
 import { overlapsScene } from '../physics/overlap.js';
 import { clearCanvas } from '../scene/editing.js';
 import { deserializeScene, serializeScene } from '../scene/serialize.js';
@@ -42,6 +43,8 @@ export function defaultMeta() {
     return { title: 'Untitled level', hint: '', pieces: 3, par: 2, tools: null, toolSettings: null, gravityDir: 'down' };
 }
 
+const within = (v, { min, max }) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
 // The tool settings a level may fix (the inspector is hidden in levels): each key's check
 const TOOL_SETTINGS = {
     material: v => typeof v === 'string' && !!MATERIALS[v],
@@ -59,7 +62,12 @@ const TOOL_SETTINGS = {
     brushSize: v => typeof v === 'number' && Number.isFinite(v) && v >= 4 && v <= 60,
     singleShapeType: v => SHAPE_TYPES.includes(v), // the shape the Shape tool starts with
     // The shapes the player may pick between (two or more; with one, singleShapeType says which)
-    shapeTypes: v => Array.isArray(v) && v.length > 1 && v.every(t => SHAPE_TYPES.includes(t)) && new Set(v).size === v.length
+    shapeTypes: v => Array.isArray(v) && v.length > 1 && v.every(t => SHAPE_TYPES.includes(t)) && new Set(v).size === v.length,
+    // The player's dispenser: what it pours, and its drop size, rate and tank (toys/dispensers.js)
+    dispenserKind: v => DISPENSER_KINDS.includes(v),
+    dispenserVolume: v => within(v, DISPENSER_LIMITS.volume),
+    dispenserRate: v => within(v, DISPENSER_LIMITS.rate),
+    dispenserCapacity: v => Number.isInteger(v) && within(v, DISPENSER_LIMITS.capacity)
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)

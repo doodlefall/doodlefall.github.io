@@ -9,7 +9,7 @@
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
 //              jelly                                            between them (a jelly shorter than 26 px is a block)
 //   a point    blackhole, magnet, bomb        [x, y]            a click (a bomb also turns gravity on: Go)
-//   a fan      fan                            [x, y, angle]     pressed at x, y, dragged the way it blows
+//   a fan      fan, dispenser                 [x, y, angle]     pressed at x, y, dragged the way it blows (or pours)
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
 // capture() turns the pieces the player has drawn in the level open now back into actions (the recorder).
 import { state } from '../../core/state.js';
@@ -49,7 +49,15 @@ export function capture() {
         }
         const b = bodies[0];
         const m = b.customMeta || {};
-        if (m.isStroke && b.isStatic && m.localPoints.length === 2) {
+        // (fans, dispensers and magnets are rectangles: before the Shape tool's own)
+        const pose = () => (!b.isStatic && state.initialSnapshots.get(b.id)) || { x: b.position.x, y: b.position.y, angle: b.angle };
+        if (m.fan || m.dispenser) {
+            const p = pose();
+            actions.push({ tool: m.fan ? 'fan' : 'dispenser', args: [r1(p.x), r1(p.y), Math.round(p.angle * 1000) / 1000] });
+        } else if (m.magnet) {
+            const p = pose();
+            actions.push({ tool: 'magnet', args: [r1(p.x), r1(p.y)] });
+        } else if (m.isStroke && b.isStatic && m.localPoints.length === 2) {
             const [p, q] = strokePoints(b);
             actions.push({ tool: 'wall', args: [r1(p.x), r1(p.y), r1(q.x), r1(q.y)] });
         } else if (m.isStroke && !b.isStatic) {

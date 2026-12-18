@@ -34,6 +34,14 @@ export const DISPENSER_LIMITS = {
 // The settings a dispenser is made with: what the panel changes and a save, a copy or an undo keeps. The rest of
 // meta.dispenser is how far it has poured, and size is the Select tool's.
 export const DISPENSER_FIELDS = ['kind', 'volume', 'rate', 'capacity'];
+// The Dispenser tool's settings as a level hands them to its player unless it says otherwise (challenges/
+// challenge.js), and as the level editor leaves them out of a level's toolSettings
+export const PLAIN_DISPENSER_SETTINGS = {
+    dispenserKind: 'water',
+    dispenserVolume: DISPENSER_LIMITS.volume.plain,
+    dispenserRate: DISPENSER_LIMITS.rate.plain,
+    dispenserCapacity: DISPENSER_LIMITS.capacity.plain
+};
 
 // How the nozzle points: the way of the drag, or straight down for a click
 export function dispenserAngle(from, to) {

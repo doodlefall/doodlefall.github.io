@@ -114,6 +114,30 @@ const TEMPLATES = {
             ],
             pickups: rand() < 0.7 ? [{ x: r1(gx - between(rand, 100, 300)), y: r1((gy + fy) / 2) }] : []
         };
+    },
+    // The ball rests in a dip on a high shelf behind a low lip; past the lip a ramp runs down to the goal, over
+    // spikes. Nothing moves until something pushes the ball over the lip: a dispenser's stream, a fan, a bomb.
+    nudge(rand) {
+        const sy = between(rand, 260, 420), bx = between(rand, 220, 480), lip = between(rand, 10, 22);
+        const rampEnd = bx + between(rand, 420, 700), gy = Math.min(760, sy + between(rand, 220, 380));
+        const goal = { x: r1(Math.min(1400, rampEnd + 20)), y: r1(gy), w: 110, h: 44 };
+        const tools = pick(rand, [['dispenser'], ['dispenser'], ['fan'], ['bomb'], ['dispenser', 'wall']]);
+        return {
+            tools,
+            // A dispenser of water or sand, enough to keep pushing for a few seconds
+            toolSettings: tools.includes('dispenser')
+                ? { dispenserKind: pick(rand, ['water', 'sand']), dispenserRate: 40, dispenserCapacity: 200 }
+                : null,
+            goal,
+            bodies: [
+                stroke([[bx - 170, sy - 50], [bx - 30, sy], [bx + 30, sy], [bx + 80, sy - lip]]), // the dip and its lip
+                stroke([[bx + 80, sy - lip], [goal.x - 10, goal.y + 40]]), // the ramp down
+                cup(goal, ['right']),
+                spikes(bx + 120, 1540, 860),
+                ball(bx, sy - 24)
+            ],
+            pickups: rand() < 0.7 ? [{ x: r1((bx + goal.x) / 2), y: r1((sy + gy) / 2 - between(rand, 30, 90)) }] : []
+        };
     }
 };
 export const TEMPLATE_NAMES = Object.keys(TEMPLATES);
@@ -124,7 +148,7 @@ export function makeTemplate(name, rand, id = `tpl-${name}`) {
         version: 4, frame: 'world', exact: true,
         level: {
             id, title: name[0].toUpperCase() + name.slice(1), hint: '', difficulty: 2, pieces: 3, par: 2,
-            tools: t.tools, toolSettings: null, gravityDir: 'down', goal: t.goal, pickups: t.pickups
+            tools: t.tools, toolSettings: t.toolSettings || null, gravityDir: 'down', goal: t.goal, pickups: t.pickups
         },
         bodies: t.bodies, constraints: [], jellies: [], thrusters: [], attractors: [], portals: []
     };

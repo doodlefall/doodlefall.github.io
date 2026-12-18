@@ -9,7 +9,7 @@
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
 //              jelly                                            between them (a jelly shorter than 26 px is a block)
 //   a point    blackhole, magnet, bomb        [x, y]            a click (a bomb also turns gravity on: Go)
-//   a fan      fan                            [x, y, angle]     pressed at x, y, dragged the way it blows
+//   a fan      fan, dispenser                 [x, y, angle]     pressed at x, y, dragged the way it blows (or pours)
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
 import { state } from '../core/state.js';
 import { CENTRE_DRAWN } from '../physics/factories.js';
@@ -22,7 +22,7 @@ export const FAMILY = {
     shape: 'box',
     freehand: 'path', fluid: 'path', spray: 'path', chain: 'path', jelly: 'path',
     blackhole: 'point', magnet: 'point', bomb: 'point',
-    fan: 'fan',
+    fan: 'fan', dispenser: 'fan',
     portal: 'clicks'
 };
 

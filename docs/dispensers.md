@@ -4,7 +4,7 @@ A plan, 2026-12-18, for the dispenser work that is in the working tree but not c
 and its hooks in the pointer, the loop, the toolbar and its panel, render/workshop.js, serialize, rewind, blast,
 swap and the level editor's tool list.
 
-**Where it stands:** stage 1 is built (2026-12-18). Stages 2 and 3 are not, and the open questions are still open.
+**Where it stands:** stages 1 and 2 are built (2026-12-18). Stage 3 is not, and the open questions are still open.
 
 ## Where it stands
 
@@ -92,6 +92,15 @@ live tank (part-poured), a capacity raised mid-run, and Wood on a dispenser and 
 - **Level AI.** `FAMILY.dispenser = 'fan'` (a point and an angle, the same as a fan) in `solutions.js`, and the solver
   and templates may pick it. `checkSolutions()` stays `[]`, and one generated level with a dispenser ("fill the cup",
   "put the fire out") proves it end to end.
+
+**As built:** `TOOL_SETTINGS` in `editor/level.js` has the four keys, within `DISPENSER_LIMITS`;
+`PLAIN_DISPENSER_SETTINGS` in `toys/dispensers.js` is what a level hands out unless it says otherwise. The editor's
+Settings has a folding "The player's dispenser" section with the shared controls (open when the level sets any of
+them, shown only while the level allows the tool); only what differs from plain is kept. The brief adds
+"Dispenser: lava, 120 drops at 40/s." when the level lists the tool. A designer's dispenser needed nothing new:
+checked in a played level that it starts full, pours on Go, and comes back full with its drops gone on Retry, as the
+player's does. The level AI: see its doc (the dispenser plays as a fan does; a new nudge template that it solves).
+Checked: holelab `check()` and `checkLevels()`, `firelab.check()` and `checkSolutions()` all `[]`.
 
 ## Stage 3: looks and effects
 
