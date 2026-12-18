@@ -50,6 +50,7 @@ export const PROPERTIES = {
 
     // ---- Electricity (docs/electricity.md) ---------------------------------------------------------------------
     conducts: p('number', 'solid plain drop', "how well it carries electricity, against metal's 1 (0: it insulates). A wet thing carries it by its water too (docs/electricity.md)", { required: 'solid plain drop' }),
+    blowsAt: p('number', S, 'heat at which a thin piece of it (6 px or less) carrying a current melts through, as a fuse does (physics/electricity.js)'),
 
     // ---- Fire (physics/materials.js, burning.js) ---------------------------------------------------------------
     ignite: p('number', S, 'its lighting point', { record: S }),

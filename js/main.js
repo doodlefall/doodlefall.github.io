@@ -11,6 +11,7 @@ import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
 import { initGas } from './physics/gas.js';
 import { initFuels } from './physics/fuels.js';
+import { initElectricity } from './physics/electricity.js';
 import { initMaterials } from './physics/materials.js';
 import { initMatter } from './matter/registry.js';
 import { initLiquids } from './render/liquids.js';
@@ -78,6 +79,7 @@ initClipboard();
 initCollisions();
 initGas(blast); // (hydrogen goes off with the bomb's blast, small)
 initFuels();
+initElectricity();
 initUiBindings();
 initSolutionButton();
 initPerfMeter();

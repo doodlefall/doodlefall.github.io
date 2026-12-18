@@ -1,0 +1,734 @@
+// Electricity (docs/electricity.md): current and resistance. While a source (a battery) is in the world, every
+// materials tick (materials.js, after the heat flows) this module
+//   1. makes the circuit from what touches: every conducting body is a node, a two-ended body (a battery) two; every
+//      two conductors touching (contacts), joined (joints) or fixed side by side is a branch of conductance
+//      1 / (contact + half of each body's resistance), a body's resistance its length over its width and conducts;
+//   2. joins the branches into groups (union-find, the lower root winning) and solves each group that holds a source:
+//      Jacobi-preconditioned conjugate gradients in float64, started from each body's potential at the last tick
+//      (volts), within a budget of branch-visits a tick (the same on every device), skipped when nothing changed;
+//   3. heats what carries a current by I² R (a thin wire most), melts a thin metal piece through past its blowsAt,
+//      and sets amps on every body a current runs through (drawing, sound, the level AI).
+// It keeps nothing between ticks but volts, volts2 and amps on the bodies (js/matter/state.js, Rewind's 'electric'
+// group). No random numbers. Without a source it costs one test a tick.
+import { Composite, Constraint, world, worldSources } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { idOf, kindOf, numbersOf } from '../matter/registry.js';
+import { rewindGroup } from '../matter/state.js';
+import { MATERIALS } from '../matter/tables.js';
+import { contactPoints, eachContact, touchingAny } from './contacts.js';
+import { along, cutAcross, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
+import { cellPoint, gridOf, syncGrid } from './grid.js';
+import { applyMaterial, fixedLinks, setElectricHooks, takeAway } from './materials.js';
+import { heatStoreOf, thicknessOf } from './heat.js';
+import { sparkBurst } from './sparks.js';
+
+// ---- Numbers ----------------------------------------------------------------------------------------------------
+const R_CONTACT = 0.1; // the resistance where two things touch, against a compact piece of metal's 1
+export const BATTERY_V = 6; // a battery of strength 1 pushes this many volts (the game's own units)
+const BATTERY_R = 40; // and has this much resistance inside it: about a wire's, so a thin wire, not a thick one, takes
+// most of a short circuit's heat (with a battery that holds its volts whatever is drawn, every wire of one length heats alike)
+const TERMINAL = 0.25; // a battery's ends are its outer quarter at each end along its length; the middle insulates
+export const FULL_AMPS = BATTERY_V / BATTERY_R; // what a short draws from a strength-1 battery (drawing, sound)
+const BUDGET = 6000; // branch-visits of the solve a tick, over every live circuit
+const TOLERANCE = 1e-6; // a solve is finished at this residual against what drives it
+const KH = 0.07; // heat a tick from I² R, against a 40x40 block of wood's heat store
+const TAU = 90; // ticks: a current heats a body towards its heating a tick times this, no further (what it sheds),
+// so a thick wire on a strength-1 battery settles warm and a thin short one blows in under 2 s
+const THIN = 6.5; // px: a metal piece this thin or thinner melts through past its blowsAt while a current runs
+const STATIC_EVERY = 15; // ticks between looks for fixed conductors against a fixed battery
+
+const CONDUCTS = numbersOf('conducts');
+
+// How well a body carries a current (0: not at all). Stage 1: solids only (drops and wet things: stage 3)
+function conductsOf(b) {
+    const m = b.customMeta;
+    if (!m || m.consumed || m.isFluid || !m.material) return 0;
+    const c = CONDUCTS[idOf(m.material)];
+    return c > 0 ? c : 0;
+}
+
+// A body's resistance from one end to the other: its length over its width, over conducts
+function resistanceOf(b, c) {
+    const t = Math.max(1, thicknessOf(b));
+    return Math.max(0.05, b.area / (t * t)) / c;
+}
+
+const isSource = b => !!(b.customMeta && b.customMeta.battery && !b.customMeta.consumed);
+
+// Which end of a two-ended body (its long axis) a world point is on: 1 the + end, -1 the − end, 0 neither
+function endOf(b, x, y) {
+    const len = b.customMeta.battery.length || 56;
+    const c = Math.cos(b.angle);
+    const s = Math.sin(b.angle);
+    const along = (x - b.position.x) * c + (y - b.position.y) * s;
+    if (along > len * TERMINAL) return 1;
+    if (along < -len * TERMINAL) return -1;
+    return 0;
+}
+
+// ---- The graph, made again each tick ----------------------------------------------------------------------------
+const nodeOf = new Map(); // body -> its node (a battery: its + node; its − node is the next), -1: it doesn't conduct
+let nodeBody = []; // node -> body
+let nodeEnd = []; // node -> 0 for a plain conductor, 1 / -1 for a source's + / − end
+let parent = new Int32Array(256);
+let nodes = 0;
+let eA = new Int32Array(1024), eB = new Int32Array(1024);
+let eG = new Float64Array(1024), eRa = new Float64Array(1024), eRb = new Float64Array(1024);
+let edges = 0;
+let nodeR = new Float64Array(256); // node -> its body's resistance (0: a source's end)
+let nodeAmps = new Float64Array(256), nodeHeat = new Float64Array(256); // node -> the current through it, the heat it gets
+const sources = []; // the sources met this tick, in the world's order: [body, + node, − node]
+
+function grow(old, Make, n) {
+    const out = new Make(Math.max(n, old.length * 2));
+    out.set(old);
+    return out;
+}
+
+function addNode(b, end) {
+    const i = nodes++;
+    if (i >= parent.length) {
+        parent = grow(parent, Int32Array, i + 1);
+        nodeR = grow(nodeR, Float64Array, i + 1);
+        nodeAmps = grow(nodeAmps, Float64Array, i + 1);
+        nodeHeat = grow(nodeHeat, Float64Array, i + 1);
+    }
+    parent[i] = i;
+    nodeR[i] = 0;
+    nodeBody[i] = b;
+    nodeEnd[i] = end;
+    return i;
+}
+
+// b's node (a source: its + end's), made the first time b is met this tick; -1 for a body that doesn't conduct
+// (kept too: one look-up a body a tick, whatever it touches)
+function nodeFor(b) {
+    let i = nodeOf.get(b);
+    if (i !== undefined) return i;
+    if (isSource(b)) {
+        i = addNode(b, 1);
+        addNode(b, -1);
+        join(i, i + 1); // (its two ends are one circuit through its inside)
+        sources.push([b, i, i + 1]);
+    } else {
+        const c = conductsOf(b);
+        if (c > 0) {
+            i = addNode(b, 0);
+            nodeR[i] = resistanceOf(b, c);
+        } else i = -1;
+    }
+    nodeOf.set(b, i);
+    return i;
+}
+
+function find(i) {
+    while (parent[i] !== i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    return i;
+}
+
+function join(i, j) {
+    const ri = find(i);
+    const rj = find(j);
+    if (ri !== rj) parent[ri < rj ? rj : ri] = ri < rj ? ri : rj;
+}
+
+// One branch per two nodes, however many contacts they touch by (a body is often several shapes in the engine)
+const edgeKeys = new Set();
+
+function addEdge(i, j) {
+    const lo = i < j ? i : j;
+    const hi = i < j ? j : i;
+    const key = hi < 32768 ? lo * 32768 + hi : lo * 1073741824 + hi; // (a small integer while it can be: faster)
+    if (edgeKeys.has(key)) return;
+    edgeKeys.add(key);
+    if (edges >= eA.length) {
+        eA = grow(eA, Int32Array, edges + 1);
+        eB = grow(eB, Int32Array, edges + 1);
+        eG = grow(eG, Float64Array, edges + 1);
+        eRa = grow(eRa, Float64Array, edges + 1);
+        eRb = grow(eRb, Float64Array, edges + 1);
+    }
+    const ra = nodeR[i];
+    const rb = nodeR[j];
+    eA[edges] = i;
+    eB[edges] = j;
+    eRa[edges] = ra;
+    eRb[edges] = rb;
+    eG[edges] = 1 / (R_CONTACT + 0.5 * ra + 0.5 * rb);
+    edges++;
+    join(i, j);
+}
+
+// A branch between a and b meeting them at world point (x, y), which picks a source's end (none on its casing)
+function branch(a, b, x, y) {
+    let i = nodeFor(a);
+    if (i < 0) return;
+    let j = nodeFor(b);
+    if (j < 0) return;
+    if (nodeEnd[i] !== 0) {
+        if (nodeEnd[j] !== 0) return; // (two batteries end to end: not in this stage)
+        const end = endOf(a, x, y);
+        if (end === 0) return;
+        if (end === -1) i++;
+    } else if (nodeEnd[j] !== 0) {
+        const end = endOf(b, x, y);
+        if (end === 0) return;
+        if (end === -1) j++;
+    }
+    addEdge(i, j);
+}
+
+const pts = [0, 0, 0, 0];
+function visitContact(a, b, contact) {
+    if (contact.sensor) return;
+    const i = nodeFor(a);
+    if (i < 0) return;
+    const j = nodeFor(b);
+    if (j < 0) return;
+    const sa = nodeEnd[i] !== 0;
+    const sb = nodeEnd[j] !== 0;
+    if (!sa && !sb) {
+        addEdge(i, j);
+        return;
+    }
+    // A source: which of its ends each touching point is on (a bar across both ends: two branches, one each)
+    const count = contactPoints(contact, pts);
+    if (count === 0) {
+        const other = sa ? b : a;
+        branch(a, b, other.position.x, other.position.y);
+        return;
+    }
+    const s = sa ? a : b;
+    branch(a, b, pts[0], pts[1]);
+    if (count === 2 && endOf(s, pts[2], pts[3]) !== endOf(s, pts[0], pts[1])) branch(a, b, pts[2], pts[3]);
+}
+
+// Fixed conductors against a fixed source's ends (two fixed bodies never touch in Box2D), looked for every few ticks:
+// each part of a fixed conductor whose box reaches the source's box meets the ends that box spans along the source's
+// length (near enough for fixed things: a stroke across both ends meets both)
+let fixedPairs = [];
+let fixedStale = true; // (look again next tick: the world was put back, or a fixed piece blew)
+const REACH = 3; // px
+function findFixedPairs(all, srcs) {
+    fixedPairs = [];
+    for (const s of srcs) {
+        if (!s.isStatic) continue;
+        const sb = s.bounds;
+        const len = s.customMeta.battery.length || 56;
+        const c = Math.cos(s.angle);
+        const sn = Math.sin(s.angle);
+        for (const b of all) {
+            if (b === s || !b.isStatic || conductsOf(b) === 0) continue;
+            if (b.bounds.min.x > sb.max.x + REACH || b.bounds.max.x < sb.min.x - REACH) continue;
+            if (b.bounds.min.y > sb.max.y + REACH || b.bounds.max.y < sb.min.y - REACH) continue;
+            let plus = false;
+            let minus = false;
+            for (const part of b.parts.length > 1 ? b.parts.slice(1) : [b]) {
+                const x0 = Math.max(part.bounds.min.x, sb.min.x - REACH), x1 = Math.min(part.bounds.max.x, sb.max.x + REACH);
+                const y0 = Math.max(part.bounds.min.y, sb.min.y - REACH), y1 = Math.min(part.bounds.max.y, sb.max.y + REACH);
+                if (x0 > x1 || y0 > y1) continue;
+                let lo = Infinity;
+                let hi = -Infinity;
+                for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+                    const along = (x - s.position.x) * c + (y - s.position.y) * sn;
+                    if (along < lo) lo = along;
+                    if (along > hi) hi = along;
+                }
+                if (hi > len * TERMINAL) plus = true;
+                if (lo < -len * TERMINAL) minus = true;
+            }
+            const at = len * (0.5 + TERMINAL) * 0.5; // (the middle of an end)
+            if (plus) fixedPairs.push([s, b, s.position.x + c * at, s.position.y + sn * at]);
+            if (minus) fixedPairs.push([s, b, s.position.x - c * at, s.position.y - sn * at]);
+        }
+    }
+}
+
+// ---- The solve ---------------------------------------------------------------------------------------------------
+let local = new Int32Array(256);
+let V = new Float64Array(256), Rr = new Float64Array(256), Pp = new Float64Array(256), AP = new Float64Array(256);
+let Dg = new Float64Array(256), Bs = new Float64Array(256);
+const signatures = new Map(); // a live group's first source -> [signature, finished]
+
+function sized(n) {
+    if (local.length >= n) return;
+    const k = n * 2;
+    local = new Int32Array(k);
+    V = new Float64Array(k);
+    Rr = new Float64Array(k);
+    Pp = new Float64Array(k);
+    AP = new Float64Array(k);
+    Dg = new Float64Array(k);
+    Bs = new Float64Array(k);
+}
+
+const voltsOf = i => {
+    const m = nodeBody[i].customMeta;
+    const v = nodeEnd[i] === -1 ? m.volts2 : m.volts;
+    return typeof v === 'number' ? v : NaN;
+};
+
+// The solve's residual and search direction at node i, carried between ticks on the body (NaN: none)
+function cgOf(i) {
+    const m = nodeBody[i].customMeta;
+    const r = nodeEnd[i] === -1 ? m.cgR2 : m.cgR;
+    const p = nodeEnd[i] === -1 ? m.cgP2 : m.cgP;
+    cgPair[0] = typeof r === 'number' ? r : NaN;
+    cgPair[1] = typeof p === 'number' ? p : NaN;
+    return cgPair;
+}
+const cgPair = [0, 0];
+
+function setCg(i, r, p) {
+    const m = nodeBody[i].customMeta;
+    if (nodeEnd[i] === -1) {
+        m.cgR2 = r;
+        m.cgP2 = p;
+    } else {
+        m.cgR = r;
+        m.cgP = p;
+    }
+}
+
+function setVolts(i, v) {
+    const m = nodeBody[i].customMeta;
+    if (nodeEnd[i] === -1) m.volts2 = v;
+    else m.volts = v;
+}
+
+// Solves one live group (its root) within budget branch-visits; returns what it spent. ground: the node held at 0.
+// resume: the circuit is the one the last tick's solve of it didn't finish, so its conjugate gradients carry on from
+// the residual and direction kept on the bodies (restarted every tick, they would crawl: a heap of 600 pieces was at
+// 1e-2 after 24 s); else it starts afresh from the potentials kept (volts)
+function solveGroup(root, ground, budget, groupEdges, resume) {
+    // Number the group's free nodes; the ground is held at 0
+    let n = 0;
+    for (let i = 0; i < nodes; i++) local[i] = find(i) === root && i !== ground ? n++ : -1;
+    for (let k = 0; k < n; k++) {
+        Dg[k] = 0;
+        Bs[k] = 0;
+    }
+    for (let i = 0; i < nodes; i++) {
+        const l = local[i];
+        if (l < 0) continue;
+        const v = voltsOf(i);
+        V[l] = v === v ? v : 0;
+    }
+    for (const e of groupEdges) {
+        const la = local[eA[e]];
+        const lb = local[eB[e]];
+        if (la >= 0) Dg[la] += eG[e];
+        if (lb >= 0) Dg[lb] += eG[e];
+    }
+    // Each source: its inside conductance between its ends, and its push (a current from − to +)
+    for (const [b, plus, minus] of sources) {
+        if (find(plus) !== root) continue;
+        const g = 1 / BATTERY_R;
+        const push = (BATTERY_V * (b.customMeta.battery.strength || 1)) / BATTERY_R;
+        const lp = local[plus];
+        const lm = local[minus];
+        if (lp >= 0) {
+            Dg[lp] += g;
+            Bs[lp] += push;
+        }
+        if (lm >= 0) {
+            Dg[lm] += g;
+            Bs[lm] -= push;
+        }
+    }
+    const inside = [];
+    for (const [, plus, minus] of sources) if (find(plus) === root) inside.push([local[plus], local[minus]]);
+    const apply = (x, out) => {
+        for (let k = 0; k < n; k++) out[k] = Dg[k] * x[k];
+        for (const e of groupEdges) {
+            const la = local[eA[e]];
+            const lb = local[eB[e]];
+            if (la >= 0 && lb >= 0) {
+                out[la] -= eG[e] * x[lb];
+                out[lb] -= eG[e] * x[la];
+            }
+        }
+        for (const [lp, lm] of inside) {
+            if (lp >= 0 && lm >= 0) {
+                out[lp] -= x[lm] / BATTERY_R;
+                out[lm] -= x[lp] / BATTERY_R;
+            }
+        }
+    };
+    const visits = groupEdges.length + inside.length + n;
+    let rz = 0;
+    let rr = 0;
+    let bb = 0;
+    let spent = 0;
+    if (resume) {
+        for (let i = 0; i < nodes && resume; i++) {
+            const l = local[i];
+            if (l < 0) continue;
+            const [r, p] = cgOf(i);
+            if (r !== r || p !== p) resume = false;
+            Rr[l] = r;
+            Pp[l] = p;
+        }
+    }
+    if (resume) {
+        for (let k = 0; k < n; k++) {
+            rz += (Rr[k] * Rr[k]) / (Dg[k] || 1);
+            rr += Rr[k] * Rr[k];
+            bb += Bs[k] * Bs[k];
+        }
+    } else {
+        apply(V, AP);
+        spent = visits;
+        for (let k = 0; k < n; k++) {
+            Rr[k] = Bs[k] - AP[k];
+            Pp[k] = Rr[k] / (Dg[k] || 1);
+            rz += Rr[k] * Pp[k];
+            rr += Rr[k] * Rr[k];
+            bb += Bs[k] * Bs[k];
+        }
+    }
+    const goal = TOLERANCE * TOLERANCE * (bb || 1);
+    while (rr > goal && spent + visits <= budget) {
+        apply(Pp, AP);
+        spent += visits;
+        let pap = 0;
+        for (let k = 0; k < n; k++) pap += Pp[k] * AP[k];
+        if (!(pap > 0)) break;
+        const alpha = rz / pap;
+        rr = 0;
+        for (let k = 0; k < n; k++) {
+            V[k] += alpha * Pp[k];
+            Rr[k] -= alpha * AP[k];
+            rr += Rr[k] * Rr[k];
+        }
+        let rzNew = 0;
+        for (let k = 0; k < n; k++) {
+            AP[k] = Rr[k] / (Dg[k] || 1);
+            rzNew += Rr[k] * AP[k];
+        }
+        const beta = rzNew / rz;
+        rz = rzNew;
+        for (let k = 0; k < n; k++) Pp[k] = AP[k] + beta * Pp[k];
+    }
+    for (let i = 0; i < nodes; i++) {
+        const l = local[i];
+        if (l >= 0) {
+            setVolts(i, V[l]);
+            setCg(i, Rr[l], Pp[l]);
+        } else if (i === ground) setVolts(i, 0);
+    }
+    electricStats.residual = Math.sqrt(rr / (bb || 1));
+    return { spent, finished: rr <= goal };
+}
+
+// ---- Each tick ---------------------------------------------------------------------------------------------------
+let carrying = new Set(); // bodies with amps last tick
+const blowing = new Set(); // thin pieces hot enough to melt through this tick (reactionsRunning: a short heating)
+export const electricStats = { ticks: 0, solved: 0, visits: 0, live: 0, nodes: 0, branches: 0, changed: 0, unfinished: 0, residual: 0 };
+
+function clearCarrying() {
+    for (const b of carrying) if (b.customMeta) b.customMeta.amps = 0;
+    carrying = new Set();
+}
+
+// Does a source touch a conductor, by a contact or a joint? (The engine's own list for each source: a few µs each, where
+// a walk over every contact in a big scene would cost a tenth of a millisecond)
+const conducting = o => isSource(o) || conductsOf(o) > 0;
+function sourceTouches(srcs) {
+    for (const s of srcs) if (touchingAny(s, conducting)) return true;
+    for (const c of Composite.allConstraints(world)) {
+        const a = c.bodyA;
+        const b = c.bodyB;
+        if (a && b && ((isSource(a) && conductsOf(b) > 0) || (isSource(b) && conductsOf(a) > 0))) return true;
+    }
+    return false;
+}
+
+// materials.js, every materials tick, after the heat flows (handed over by initElectricity: setElectricity)
+export function stepElectricity(all) {
+    const srcs = worldSources();
+    if (srcs.size === 0) {
+        if (carrying.size > 0) clearCarrying();
+        blowing.clear();
+        return;
+    }
+    // (on the same ticks on every run, as materials.js finds its fixed links, and at once after a change)
+    if ((state.stepCounter >> 1) % STATIC_EVERY === 0 || fixedStale) {
+        findFixedPairs(all, srcs);
+        fixedStale = false;
+    }
+    // A first look, cheap: does any battery touch a conductor (by a contact, a joint or a fixed pair)? If none does,
+    // nothing carries a current and the rest is skipped (a battery lying alone beside a big heap costs no more)
+    if (fixedPairs.length === 0 && !sourceTouches(srcs)) {
+        if (carrying.size > 0) clearCarrying();
+        blowing.clear();
+        return;
+    }
+    electricStats.ticks++;
+    nodeOf.clear();
+    sources.length = 0;
+    nodes = 0;
+    edges = 0;
+    edgeKeys.clear();
+    // Branches: contacts, joints, fixed pairs
+    eachContact(visitContact);
+    for (const c of Composite.allConstraints(world)) {
+        const a = c.bodyA;
+        const b = c.bodyB;
+        if (!a || !b) continue;
+        const i = nodeFor(a);
+        if (i < 0) continue;
+        const j = nodeFor(b);
+        if (j < 0) continue;
+        if (nodeEnd[i] === 0 && nodeEnd[j] === 0) addEdge(i, j);
+        else {
+            const p = nodeEnd[i] !== 0 ? Constraint.pointAWorld(c) : Constraint.pointBWorld(c);
+            branch(a, b, p.x, p.y);
+        }
+    }
+    for (const [s, b, x, y] of fixedPairs) {
+        if (!s.customMeta.consumed && !b.customMeta.consumed) branch(s, b, x, y);
+    }
+    // (fixed conductors side by side: the heat model's own list, materials.js)
+    for (const [a, b] of fixedLinks()) {
+        if (!a.customMeta.consumed && !b.customMeta.consumed) branch(a, b, 0, 0);
+    }
+    // The sources not touching anything are still nodes (so their ends are kept at 0 current)
+    for (const s of srcs) nodeFor(s);
+    sources.sort((p, q) => p[1] - q[1]);
+    // Groups that hold a source, each with its branches
+    const groupEdges = new Map();
+    const groundOf = new Map();
+    for (const [, plus, minus] of sources) {
+        const r = find(plus);
+        if (!groundOf.has(r)) groundOf.set(r, minus);
+        if (!groupEdges.has(r)) groupEdges.set(r, []);
+    }
+    for (let e = 0; e < edges; e++) {
+        const list = groupEdges.get(find(eA[e]));
+        if (list) list.push(e);
+    }
+    sized(nodes + 1);
+    let budget = BUDGET;
+    electricStats.live = groundOf.size;
+    electricStats.nodes = nodes;
+    electricStats.branches = edges;
+    for (const [root, ground] of groundOf) {
+        const list = groupEdges.get(root);
+        const sig = signatureOf(root, list);
+        const was = signatures.get(nodeBody[ground]);
+        if (was && was[0] === sig && was[1]) continue;
+        const same = !!was && was[0] === sig;
+        if (same) electricStats.unfinished++;
+        else electricStats.changed++;
+        if (budget <= 0) continue;
+        const { spent, finished } = solveGroup(root, ground, budget, list, same);
+        budget -= spent;
+        electricStats.solved++;
+        electricStats.visits += spent;
+        signatures.set(nodeBody[ground], [sig, finished]);
+    }
+    // Currents, heat, amps
+    const now = new Set();
+    for (let i = 0; i < nodes; i++) {
+        nodeAmps[i] = 0;
+        nodeHeat[i] = 0;
+    }
+    for (let e = 0; e < edges; e++) {
+        if (!groundOf.has(find(eA[e]))) continue;
+        const i = eA[e];
+        const j = eB[e];
+        const va = voltsOf(i), vb = voltsOf(j);
+        const I = eG[e] * ((va === va ? va : 0) - (vb === vb ? vb : 0));
+        const half = Math.abs(I) * 0.5;
+        nodeAmps[i] += half;
+        nodeAmps[j] += half;
+        nodeHeat[i] += I * I * 0.5 * eRa[e];
+        nodeHeat[j] += I * I * 0.5 * eRb[e];
+    }
+    // A source carries what goes through it: the current along its inside
+    for (const [b, plus, minus] of sources) {
+        if (!groundOf.has(find(plus))) continue;
+        const vp = voltsOf(plus), vm = voltsOf(minus);
+        const I = (BATTERY_V * (b.customMeta.battery.strength || 1) - ((vp === vp ? vp : 0) - (vm === vm ? vm : 0))) / BATTERY_R;
+        b.customMeta.amps = Math.abs(I);
+        now.add(b);
+    }
+    for (let i = 0; i < nodes; i++) {
+        if (nodeEnd[i] !== 0 || !(nodeAmps[i] > 0)) continue;
+        const b = nodeBody[i];
+        b.customMeta.amps = nodeAmps[i];
+        now.add(b);
+    }
+    for (const b of carrying) if (!now.has(b) && b.customMeta) b.customMeta.amps = 0;
+    carrying = now;
+    blowing.clear();
+    for (let i = 0; i < nodes; i++) if (nodeHeat[i] > 0 && nodeEnd[i] === 0) heat(nodeBody[i], nodeHeat[i]);
+}
+
+// What the group's circuit is: its branches and their conductances, its sources' strengths. The same whatever order
+// the branches come in (after Rewind the engine may hand the contacts over in another order)
+function signatureOf(root, list) {
+    let x = 0;
+    let y = 0;
+    for (const e of list) {
+        let a = nodeBody[eA[e]].id * 4 + nodeEnd[eA[e]] + 1;
+        let b = nodeBody[eB[e]].id * 4 + nodeEnd[eB[e]] + 1;
+        if (a > b) [a, b] = [b, a];
+        const g = Math.round(eG[e] * 1e6);
+        const k = Math.imul(a ^ Math.imul(b, 0x9e3779b1), 0x85ebca77) ^ g;
+        x = (x + k) | 0;
+        y ^= Math.imul(k ^ (k >>> 15), 0x2c1b3c6d);
+    }
+    for (const [b, plus] of sources) if (find(plus) === root) x = (x + Math.imul(b.id, 31) + Math.round((b.customMeta.battery.strength || 1) * 1e6)) | 0;
+    return `${list.length}:${x}:${y}`;
+}
+
+// The heat a current makes in b this tick (I² R), by its heat store; a thin metal piece past its blowsAt melts through
+function heat(b, power) {
+    const m = b.customMeta;
+    const mat = MATERIALS[m.material];
+    if (!mat || !(power > 0)) return;
+    const d = (KH * power) / Math.max(1e-6, heatStoreOf(b, mat)) - (m.heat || 0) / TAU;
+    if (!(d > 0)) return;
+    m.heat = Math.min(1.5, (m.heat || 0) + d);
+    if (gridOf(b)) syncGrid(b);
+    else m.hottest = Math.max(m.heat, m.hottest || 0);
+    const blowsAt = kindOf(m.material).blowsAt;
+    if (blowsAt > 0 && (m.hottest || m.heat) >= blowsAt && thicknessOf(b) <= THIN) blow(b);
+}
+
+// A thin piece melts through where it is hottest (its hottest cell, or its middle while its heat is even): a gap
+// as long as it is thick goes there, and the two pieces either side stay, as hot metal gives way (solids.js). A piece
+// under six times as long as it is thick melts away (so the bits of a wire that fall back across a battery don't
+// part again and again). Sparks fly from the spot.
+function blow(b) {
+    blowing.add(b);
+    snaps++;
+    if (b.isStatic) fixedStale = true;
+    const m = b.customMeta;
+    const t = thicknessOf(b);
+    const span = spanOf(b, m, t * 6);
+    let at = null;
+    const g = gridOf(b);
+    if (g) {
+        let best = -1;
+        let hot = -1;
+        for (let q = 0; q < g.n; q++) {
+            const c = g.idx[q];
+            if (g.heat[c] > hot) {
+                hot = g.heat[c];
+                best = c;
+            }
+        }
+        if (best >= 0) at = cellPoint(b, best);
+    }
+    if (span && span.hi - span.lo >= t * 6) {
+        const sAt = Math.max(span.lo + t * 1.5, Math.min(span.hi - t * 1.5, at ? along(span, at) : (span.lo + span.hi) / 2));
+        const cut = cutAcross(b, span, [sAt - t / 2, sAt + t / 2], 0, false);
+        if (cut) {
+            // (the pieces of a stroke are made as plain strokes: they are given its material again, as in solids.js)
+            if (span.pts) {
+                cut.pieces.forEach(piece => {
+                    applyMaterial(piece, m.material);
+                    piece.customMeta.color = m.color;
+                });
+            }
+            const p = span.pts ? strokeAt(span.pts, sAt) : pointAlong(b, span, sAt);
+            sparkBurst(p.x, p.y, 6);
+            swapIn(b, [cut.pieces[0], cut.pieces[2]], [], false, takeAway);
+            return;
+        }
+    }
+    sparkBurst(b.position.x, b.position.y, 6);
+    takeAway([b]);
+}
+
+// What the current is doing, for its sound (audio/electric-sound.js, by way of materials.js electricNow): null with no
+// battery in the world, else how much flows (0 to 1: every battery's current over what a short would draw from a
+// strength-1 one, at most 1) and how many pieces have melted through so far (a count for the sound only: nothing in
+// the simulation reads it)
+let snaps = 0;
+const nowOut = { level: 0, snaps: 0 };
+export function electricNow() {
+    const srcs = worldSources();
+    if (srcs.size === 0) return null;
+    let amps = 0;
+    for (const s of srcs) amps += s.customMeta.amps || 0;
+    nowOut.level = Math.min(1, amps / FULL_AMPS);
+    nowOut.snaps = snaps;
+    return nowOut;
+}
+
+// The bodies a current ran through at the last tick, for drawing (render/workshop.js drawCurrents): read it, don't
+// change it
+export function liveBodies() {
+    return carrying;
+}
+
+// Is a current heating something to melting (the level AI waits for it: materials.js reactionsRunning)?
+export function electricityRunning() {
+    return blowing.size > 0;
+}
+
+// ---- Rewind and Retry ---------------------------------------------------------------------------------------------
+export function electricSnapshot() {
+    if (worldSources().size === 0 && carrying.size === 0) return null;
+    const sigs = [...signatures];
+    const group = rewindGroup('electric');
+    const out = [];
+    for (const b of Composite.allBodies(world)) {
+        const m = b.customMeta;
+        if (!m || (m.volts === undefined && m.volts2 === undefined && !m.amps)) continue;
+        const v = new Array(group.size);
+        group.keep(m, v, 0);
+        out.push([b, v]);
+    }
+    return { bodies: out, sigs };
+}
+
+export function restoreElectricSnapshot(snap) {
+    const group = rewindGroup('electric');
+    for (const b of Composite.allBodies(world)) {
+        const m = b.customMeta;
+        if (m && (m.volts !== undefined || m.volts2 !== undefined || m.amps)) group.blank(m);
+    }
+    carrying = new Set();
+    signatures.clear();
+    fixedStale = true;
+    if (snap) {
+        for (const [ground, was] of snap.sigs) signatures.set(ground, was.slice());
+        for (const [b, v] of snap.bodies) {
+            if (!b.customMeta) continue;
+            group.putBack(b.customMeta, v, 0);
+            if (b.customMeta.amps) carrying.add(b);
+        }
+    }
+}
+
+// Retry and a cleared canvas
+export function resetElectricity() {
+    for (const b of Composite.allBodies(world)) {
+        const m = b.customMeta;
+        if (!m) continue;
+        delete m.volts;
+        delete m.volts2;
+        delete m.cgR;
+        delete m.cgP;
+        delete m.cgR2;
+        delete m.cgP2;
+        if (m.amps) m.amps = 0;
+    }
+    carrying = new Set();
+    blowing.clear();
+    signatures.clear();
+    fixedStale = true;
+}
+
+// Start-up (main.js): hands the materials step its hooks
+export function initElectricity() {
+    setElectricHooks({ step: stepElectricity, running: electricityRunning, reset: resetElectricity, now: electricNow });
+}

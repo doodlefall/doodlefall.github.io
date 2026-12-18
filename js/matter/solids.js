@@ -85,6 +85,7 @@ export const SOLIDS = {
     metal: {
         phase: 'solid',
         conducts: 1, // the conductor: every other value is against it
+        blowsAt: 1, // a thin wire melts through at about 1,000 °C (copper melts at 1,085)
         tidal: 3.5,
         hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid etches it where it lies: it pits, wears thin and gives way, fizzing hydrogen that burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,

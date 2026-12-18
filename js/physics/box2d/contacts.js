@@ -95,6 +95,48 @@ function readManifold(e, out) {
     data.delete();
 }
 
+// Every touching point (up to two) of the contact eachBox2DContact's fn was just handed, into out as
+// [x0, y0, x1, y1]; returns how many. For electricity (physics/electricity.js), where a bar lying across both
+// ends of a battery touches it at two points in one contact. A call into Box2D: read it only where it matters.
+export function contactPointsOf(c, out) {
+    const e = c.entry;
+    if (c.sensor || !e || !e.id || !B.b2Contact_IsValid(e.id)) return 0;
+    const data = B.b2Contact_GetData(e.id); // a copy: deleted below
+    views();
+    const m = (data.$$.ptr >> 2) + MANIFOLD;
+    const count = Math.min(2, heapI32[m + POINT_COUNT]);
+    for (let i = 0; i < count; i++) {
+        const p = m + POINT_AT + i * POINT_SIZE;
+        out[i * 2] = e.a.position.x + heapF32[p];
+        out[i * 2 + 1] = e.a.position.y + heapF32[p + 1];
+    }
+    data.delete();
+    return count;
+}
+
+// fn(other) for each thing touching body now (a whole body), until fn returns true; returns whether one did. Box2D's own
+// list for the one body (its touching contacts only): about 5 µs on the PC, so for a few bodies, where a walk over every
+// contact would cost more (electricity.js: does a battery touch anything that conducts?)
+export function someTouching(body, fn) {
+    const rec = body._b2;
+    if (!rec || !rec.id) return false;
+    const cap = B.b2Body_GetContactCapacity(rec.id);
+    if (cap === 0) return false;
+    const list = B.b2Body_GetContactData(rec.id, cap); // (copies: deleted below)
+    let hit = false;
+    for (let i = 0; i < list.length; i++) {
+        const d = list[i];
+        if (!hit) {
+            const a = b2.shapeOwner[d.shapeIdA.index1];
+            const z = b2.shapeOwner[d.shapeIdB.index1];
+            const other = a === body ? z : a;
+            if (other && other !== body && fn(other)) hit = true;
+        }
+        d.delete();
+    }
+    return hit;
+}
+
 // For the check in js/dev/steplab.js: what the game reads of contact entry e
 export function manifoldOf(e) {
     const out = { fetched: false, depthNow: 0, pointNow: null, hasPoint: false };

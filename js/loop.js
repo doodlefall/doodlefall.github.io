@@ -1,4 +1,5 @@
 // The fixed-timestep physics step and the render loop.
+import { electricSoundFrame } from './audio/electric-sound.js';
 import { fireSoundFrame } from './audio/fire-sound.js';
 import { pourSoundFrame } from './audio/pour-sound.js';
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
@@ -15,7 +16,7 @@ import { stepEtch } from './physics/etch.js';
 import { crushCrumbs } from './physics/fracture.js';
 import { stepGas } from './physics/gas.js';
 import { stepBlasts } from './physics/blast.js';
-import { applyBalloonLift, burningBodies, stepMaterials } from './physics/materials.js';
+import { applyBalloonLift, burningBodies, electricNow, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
 import { drawKeptBackdrop, keepBackdrop } from './render/backdrop-cache.js';
@@ -218,6 +219,7 @@ export function renderLoop(now) {
     }
     fireSoundFrame(burningBodies()); // (silent while paused, rewinding or behind a menu)
     pourSoundFrame(pouringNow()); // (the same)
+    electricSoundFrame(electricNow()); // (the same)
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
     if (state.challenge && frameCounter % 6 === 0) updateChallengeClock();
 

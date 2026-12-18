@@ -9,6 +9,8 @@ import { blows } from '../tools/hammer.js';
 import { sizeOf } from '../toys/dispensers.js';
 import { FAN_H, FAN_W } from '../toys/fans.js';
 import { MAGNET_H, MAGNET_W } from '../toys/magnets.js';
+import { BATTERY_H, BATTERY_W } from '../toys/battery.js';
+import { FULL_AMPS, liveBodies } from '../physics/electricity.js';
 
 const TAU = Math.PI * 2;
 
@@ -55,6 +57,7 @@ function drawRings(list, color, grow) {
 // Over everything (loop.js)
 export function drawWorkshop() {
     const t = performance.now();
+    if (liveBodies().size > 0) drawCurrents(t);
     if (state.torchAt) for (const p of state.torchAt) drawFlame(p, torchRadius(), t);
     if (blows.length || holes.length) {
         ctx.save();
@@ -186,6 +189,99 @@ export function drawFan(b, meta) {
         ctx.lineWidth = 1.5;
         roundRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 6);
         ctx.stroke();
+    }
+    ctx.restore();
+}
+
+// A battery: a dark cell with a copper + end (red band) and a − end (grey band); while a current runs, its ends glow
+// and a small spark of light runs along its label
+// ---- Electricity ------------------------------------------------------------------------------------------------
+const LIVE = 0.002; // amps: less than this draws as no current
+const MOST_DRAWN = 300; // live bodies drawn at most a frame (a live heap of metal: the first ones)
+
+// A current running through a thing: pale dashes crawling along it (a stroke's middle line, else its outline),
+// brighter with more current. Over the bodies on the canvas, as for either way of drawing them; only the bodies a
+// current ran through at the last tick (physics/electricity.js liveBodies)
+function drawCurrents(t) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.setLineDash([4, 9]);
+    ctx.lineDashOffset = -t / 22;
+    ctx.lineCap = 'round';
+    let n = 0;
+    for (const b of liveBodies()) {
+        const m = b.customMeta;
+        if (!m || m.consumed || m.battery || !(m.amps > LIVE)) continue;
+        if (++n > MOST_DRAWN) break;
+        const share = Math.min(1, m.amps / FULL_AMPS);
+        ctx.strokeStyle = `rgba(254,240,138,${(0.3 + 0.6 * share).toFixed(3)})`;
+        ctx.lineWidth = 1.2 + share;
+        ctx.beginPath();
+        if (m.isStroke && m.localPoints && m.localPoints.length >= 2) {
+            const c = Math.cos(b.angle);
+            const s = Math.sin(b.angle);
+            m.localPoints.forEach((p, i) => {
+                const x = b.position.x + p.x * c - p.y * s;
+                const y = b.position.y + p.x * s + p.y * c;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+        } else if (b.circleRadius) {
+            ctx.arc(b.position.x, b.position.y, b.circleRadius * 0.7, 0, TAU);
+        } else {
+            for (const part of b.parts.length > 1 ? b.parts.slice(1) : [b]) {
+                const v = part.vertices;
+                ctx.moveTo(v[0].x, v[0].y);
+                for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+                ctx.closePath();
+            }
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+export function drawBattery(b, meta) {
+    const w = BATTERY_W;
+    const h = BATTERY_H;
+    const amps = meta.amps || 0;
+    const t = performance.now();
+    ctx.save();
+    ctx.translate(b.position.x, b.position.y);
+    ctx.rotate(b.angle);
+    // The casing
+    ctx.fillStyle = '#27272a';
+    roundRect(-w / 2, -h / 2, w, h, 5);
+    ctx.fill();
+    // The ends: + (red, right) and − (grey, left), each its outer quarter
+    const q = w * 0.25;
+    ctx.fillStyle = '#dc2626';
+    roundRect(w / 2 - q, -h / 2, q, h, 5);
+    ctx.fill();
+    ctx.fillStyle = '#71717a';
+    roundRect(-w / 2, -h / 2, q, h, 5);
+    ctx.fill();
+    // The nub on the + end
+    ctx.fillStyle = '#d4d4d8';
+    ctx.fillRect(w / 2 - 2, -h * 0.22, 4, h * 0.44);
+    // The signs
+    ctx.fillStyle = '#fafafa';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', w / 2 - q / 2 - 1, 0.5);
+    ctx.fillText('\u2212', -w / 2 + q / 2, 0.5);
+    // Its strength as bars on the label
+    const bars = Math.max(1, Math.min(3, Math.round(meta.battery.strength || 1)));
+    ctx.fillStyle = amps > LIVE ? '#fde047' : '#52525b';
+    for (let k = 0; k < bars; k++) ctx.fillRect(-6 + k * 5, -3, 3, 6);
+    // Live: the ends glow, more with more current
+    if (amps > LIVE) {
+        const glow = Math.min(1, 0.25 + (0.75 * amps) / FULL_AMPS) * (0.85 + 0.15 * Math.sin(t / 60));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(253,224,71,${(0.35 * glow).toFixed(3)})`;
+        roundRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 7);
+        ctx.fill();
     }
     ctx.restore();
 }

@@ -45,7 +45,8 @@ export const REWIND_GROUPS = {
     molten: 'drops of molten glass (physics/glassworks.js glassSnapshot)',
     dispenser: 'every dispenser (toys/dispensers.js dispenserSnapshot)',
     motion: 'every loose body and the fixed ones that come and go, as float32 (toys/rewind.js)',
-    cells: 'the cells of every body that holds them (physics/grid.js gridSnapshot)'
+    cells: 'the cells of every body that holds them (physics/grid.js gridSnapshot)',
+    electric: 'every body a current has reached (physics/electricity.js electricSnapshot)'
 };
 
 // Retry's groups (and a cleared canvas's), by who they are set on
@@ -229,6 +230,17 @@ export const FIELDS = {
     magnet: f('meta', 'object', 'magnets', 'its magnet', { load: 'carried' }),
     fan: f('meta', 'object', 'fans', 'its fan', { load: 'carried' }),
     dispenser: f('meta', 'object', 'dispensers', 'its dispenser (the fields below)', { load: 'carried' }),
+    battery: f('meta', 'object', 'batteries', 'its battery: strength, length (docs/electricity.md)', { load: 'carried' }),
+    // ---- Electricity (physics/electricity.js) --------------------------------------------------------------------
+    volts: f('meta', 'number', 'bodies a current has reached', 'its potential at the last solve (a battery: its + end); the next solve starts from it', {
+        rewind: { electric: 'or none' }, save: 'runtime' }),
+    volts2: f('meta', 'number', 'batteries a current has reached', 'its − end\'s potential at the last solve', { rewind: { electric: 'or none' }, save: 'runtime' }),
+    amps: f('meta', 'number', 'bodies a current has reached', 'the current through it this tick', { rewind: { electric: 'number' }, save: 'runtime' }),
+    cgR: f('meta', 'number', 'bodies a current has reached', 'the solve\'s residual at it, carried to the next tick while its circuit is unchanged and unsolved', {
+        rewind: { electric: 'or none' }, save: 'runtime' }),
+    cgP: f('meta', 'number', 'bodies a current has reached', 'the solve\'s search direction at it (the same)', { rewind: { electric: 'or none' }, save: 'runtime' }),
+    cgR2: f('meta', 'number', 'batteries a current has reached', 'cgR at its − end', { rewind: { electric: 'or none' }, save: 'runtime' }),
+    cgP2: f('meta', 'number', 'batteries a current has reached', 'cgP at its − end', { rewind: { electric: 'or none' }, save: 'runtime' }),
     airFriction: f('meta', 'number', ANY, 'its own drag in the air', { load: 'after material' }),
 
     // ---- A dispenser (customMeta.dispenser) -----------------------------------------------------------------------

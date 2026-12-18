@@ -111,6 +111,11 @@ export const TOOL_META = {
         desc: 'Drag across the place where two things meet to weld them together there.',
         cursor: 'crosshair'
     },
+    battery: {
+        title: 'Battery',
+        desc: 'Click to place a battery. Touch its + end and its − end with metal to close a circuit: the current heats the wire, a thin one glows and melts through like a fuse.',
+        cursor: 'crosshair'
+    },
     magnet: {
         title: 'Magnet',
         desc: 'Click to place a magnet that pulls metal, and only metal (Shift-click: one that pushes). A loose one on a rope or a car picks up scrap. Red-hot metal isn’t pulled.',
@@ -206,6 +211,7 @@ export function selectTool(toolName) {
     togglePanel('holeGunOptions', toolName === 'holegun');
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('magnetOptions', toolName === 'magnet');
+    togglePanel('batteryOptions', toolName === 'battery');
     togglePanel('fanOptions', toolName === 'fan');
     togglePanel('dispenserOptions', toolName === 'dispenser');
     togglePanel('noteOptions', toolName === 'note');

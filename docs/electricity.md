@@ -397,13 +397,17 @@ by resistance (C) if wanted.
 
 - **A node** is one potential. Every conducting body is one node: a metal stroke, a block, a drop of water, a wet plank.
   A body with two ends (a battery, a lamp, a motor, a generator, an electromagnet) is two nodes, its + and − ends (or its
-  two contacts); which end a contact touches is where the contact's point lies along the body's long axis (for a fixed
-  pair, which has no contact point, the end nearer the other body).
+  two contacts); which end a contact touches is where the contact's point lies along the body's long axis (its outer
+  quarter at each end; the middle is casing and insulates). A contact with a source reads both its touching points
+  (`contactPoints`): a bar lying across both ends of a battery is one contact with a point on each end, two branches.
+  A fixed conductor against a fixed source, which has no contact, meets the ends its parts' boxes span along the
+  source's length.
 - **A branch** joins two nodes, with a conductance:
   - two conductors touching (`eachContact`), two joined by a joint (a weld, pin or rod: joined bodies never collide, so
-    joints are walked too), and two fixed ones close together (`findStaticLinks`' list): `1 / (contact + ½ R(a) + ½
-    R(b))`, where a body's resistance `R = length / (conducts x thickness)` (a stroke: its length and thickness; a compact
-    shape or a drop: about `1 / conducts`) and `contact` a small fixed resistance;
+    joints are walked too), and two fixed ones close together (the heat model's own list, `materials.js fixedLinks()`):
+    `1 / (contact + ½ R(a) + ½ R(b))`, where a body's resistance `R = area / (conducts x thickness²)`, its length over
+    its thickness for a stroke, about `1 / conducts` for a compact shape, and `contact` 0.1. One branch for two nodes,
+    however many contacts they touch by (a body is often two shapes in Box2D);
   - inside a device, between its two ends: its own resistance (a lamp's filament, a motor's winding);
   - inside a source: the source as a current pushed from its − end to its + end with its internal conductance beside
     it (a battery's strength and resistance; a generator's strength follows how fast it turns).
@@ -414,17 +418,33 @@ by resistance (C) if wanted.
   electromagnet's pull).
 - **Which groups are solved:** the pass joins the branches into groups (union-find, the lower root winning); only a
   group holding a source is live and solved. A group with no source carries nothing and costs only its share of the
-  walk. Each live group's reference (0 V) is the − end of its first source in the world's order.
+  walk. A source's two ends are one group (joined through its inside). Each live group's reference (0 V) is the − end
+  of its source met first (nodes are numbered in the order first met: contacts, then joints, then fixed pairs).
+- **Heat (stage 1's numbers):** a battery of strength s pushes `6 s` volts through 40 of its own resistance: about a
+  wire's, so a short's heat goes to the thin wire, not the thick one. (With a source that held its volts whatever was
+  drawn, every wire of one length would heat alike, thick or thin.) A current heats a body by `0.07 x I² R` over its
+  heat store a tick, towards that a tick times 90 ticks and no further (what it sheds); it never cools anything. At
+  strength 1 a short thin arch (4 px, 120 px of wire) blows in about 2.5 s, a 240 px one glows orange (0.7) and holds,
+  a thick one (14 px) settles warm (0.34); at strength 2 thick wires go white-hot and thin ones blow in about a second.
+- **Blowing:** a metal piece 6.5 px thick or thinner whose heat passes its kind's `blowsAt` (metal: 1) melts through at
+  its hottest spot: a gap as long as it is thick (`cutAcross`, as hot metal gives way), the two pieces either side
+  staying, with sparks (`sparkBurst`) and a snap. A piece under six times as long as it is thick melts away instead.
 
 ### The solve
 
 - Jacobi-preconditioned conjugate gradients on each live group, in float64, **started from each body's potential at the
   last tick** (`volts`, kept on the body), stopped at a relative residual of 1e-6 or when **the tick's budget** is spent:
   6,000 branch-visits a tick over all live groups (an iteration visits each branch of its group once). A solve that
-  isn't finished carries on next tick from where it stopped.
+  isn't finished carries on next tick from where it stopped: its residual and search direction are kept on the
+  bodies too (`cgR`, `cgP`, and `cgR2`, `cgP2` for a source's − end), so a big heap converges over a few ticks rather
+  than starting again each tick (a settled 600-piece live heap: about 2 s after it stops moving, then no more solves).
 - **Skipped** when a live group is the same as the tick before (the same branches with the same conductances, the same
   sources' strengths: a signature of them) and its last solve finished. A circuit at rest costs the walk and the
-  signature, nothing more.
+  signature, nothing more. The signature doesn't depend on the order the contacts come in (a sum and a xor of each
+  branch's hash), since the engine reorders its contacts as bodies sleep and wake.
+- **A first look before the walk:** each tick it asks the engine for each battery's own contacts (and reads the joints
+  and the fixed pairs); if no battery touches anything that conducts, nothing else runs. A battery lying alone in a big
+  scene costs about nothing.
 - **The same on every run and every device:** the branches are read in the engine's contact order, the joints in the
   world's order; nodes are numbered in the order first met; the budget counts branch-visits, not milliseconds, so every
   device does the same iterations; only + − x / on float64, which JavaScript does alike everywhere; no random numbers.
@@ -459,12 +479,19 @@ and 0; ms a tick, median of 60 ticks):
 
 ### State (`js/matter/state.js`)
 
-- `volts`, `volts2` (a two-ended body's second end): the solve's start. Rewind `material: 'number'` (so a restore
-  carries on exactly), `save: 'runtime'`, Retry 0.
-- `amps`: the current through a body this tick. The same declarations.
-- The toys' settings, carried on load: `battery` (strength), `lamp`, `generator`, and `electric` on a magnet or a pin
-  joint's motor.
-- The heat a current makes is `heat`; a blown fuse is a body taken out or broken (Rewind brings it back).
+- `volts`, `volts2` (a two-ended body's second end): the solve's start. Rewind group `electric` (`'or none'`: a body
+  a current never reached has none), `save: 'runtime'`.
+- `cgR`, `cgP`, `cgR2`, `cgP2`: an unfinished solve's state (above), the same group and save as `volts`.
+- `amps`: the current through a body at the last tick. Rewind group `electric`, `save: 'runtime'`.
+- `battery` (`{ strength, length }`), carried on load. Later stages: `lamp`, `generator`, and `electric` on a magnet or a
+  pin joint's motor.
+- Rewind's snapshot keeps the `electric` group of every body a current has reached (`electricSnapshot`); a restore
+  clears the solve's signatures and looks for fixed pairs again, so it carries on as the first run did. Retry and a
+  cleared canvas take `volts` away (`resetElectricity`).
+- The heat a current makes is `heat`; a blown wire is a body taken out and replaced by its pieces (Rewind brings it
+  back).
+- The fire lab's fingerprint adds every body's `volts`, `volts2` and `amps` when some body has them, and nothing when
+  none has, so every baseline taken before electricity still holds.
 
 ## The plan
 
@@ -507,3 +534,32 @@ the labs don't reach.
 - **Checks** in a freshly loaded page with no failed modules: `holelab` `check()` and `checkLevels()`, `firelab`
   `check()`, `checkSolutions()`, `mattercheck` `check()`: all `[]` (79 s).
 - **Not measured:** the prototype on the phone; the joint walk with conducting joints (Ropes' links are plain).
+
+### Stage 1: battery, wires, heat, fuses, hum, looks (2026-12-18)
+
+- **Built:** `js/physics/electricity.js` (the graph, the solve, heat, blowing), `js/toys/battery.js` and the Battery
+  tool (strength slider 0.5–2, fixed or loose), `blowsAt` on metal (`js/matter/solids.js`, a property in the schema),
+  `js/audio/electric-sound.js` (a hum that follows the current, a snap when a wire blows; oscillators only, no
+  `Math.random`), the current's look in `js/render/workshop.js` (pale dashes running along each live body, over both
+  renderers) and the battery's glow. `materials.js` runs it after the heat flows (`setElectricHooks`).
+- **Calibration at strength 1:** a 4 px wire 40 px high blows in about 2 s; a 4 px wire 240 px long holds near 0.7
+  heat; a 14 px wire settles near 0.3. At strength 2 a thick wire glows white and a thin one blows in about a second.
+- **The lab:** 14 scenes in `js/dev/eleclab.js` (the five prototype heaps; short, long and thick arches; a loose
+  battery on a fixed plate; a fixed wire on a fixed battery; current through joints; a rolling ball closing a switch; a
+  fuse under paper under TNT; a 600-piece live heap). Baseline `dev/lab/elecbaseline.json`; `check()` `[]` in the same
+  tab and after a reload.
+- **Cost on the PC:** with no battery the pass costs nothing (it never runs). A battery touching nothing: ~0 ms.
+  A settled 600-piece live metal heap: 0.26 ms a tick for the walk (1,500 contacts), no solves. While a heap that size
+  is still moving the solve spends its whole budget (6,000 branch-visits, about 0.4 ms). The phone is 10–30× slower,
+  so a live heap of hundreds of pieces would cost it several ms a tick: the budget (and whether to cap a live group's
+  size) is the user's to set after the phone test.
+- **Checks** on the final code, in a freshly loaded page with no failed modules: `holelab` `check()` and
+  `checkLevels()`, `firelab` `check()`, `checkSolutions()`, `mattercheck` (page and Node), the electricity lab: all
+  `[]` (92 s). `namechecks` 63. `rewindlab` on the 9 live scenes: no electric field left unrestored, nothing
+  unexplained. The four Benchmarks timed in turns against the code before (ms a step, old / new): avalanche
+  0.625–0.668 / 0.633–0.678, flood 2.108–2.298 / 2.125–2.358, ropes 0.487–0.615 / 0.492–0.552, inferno 1.555–1.957 /
+  1.527–1.99: unchanged.
+- **By hand:** placed a battery with the tool and drew a metal wire over it (0.11 A, warms); Rewind brings heat back
+  and the current carries on; save and load keep the battery (strength, fixed) and the circuit runs again on play;
+  drawn with WebGL and on the canvas, at High and Low graphics, without errors. Not reached: Retry in a level (no level
+  has a battery until stage 6).

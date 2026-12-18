@@ -46,7 +46,14 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/audio/`: `audio.js` holds the Tone.js sounds (chimes, the bomb, the acid hiss, the holes' drone); `fire-sound.js`
   is the sound of fire: a crackle that grows with what burns, a roar for a big fire, pops from wood and coal, and
   the sizzle of water on heat, measured from the burning bodies 8 times a second and scheduled ahead on the audio
-  clock. It moves nothing and uses its own random numbers.
+  clock. It moves nothing and uses its own random numbers. `electric-sound.js` is electricity's hum and the snap of a
+  wire melting through: oscillators only (Tone's noise would draw `Math.random`).
+- `js/physics/electricity.js`: electricity (`docs/electricity.md`). While a battery is in the world, every materials
+  tick it makes the circuit from what touches (contacts, joints, fixed things side by side), solves each circuit
+  holding a battery for its potentials and currents (conjugate gradients within a fixed budget a tick, skipped while
+  nothing changed), heats what a current runs through by `I² R` and melts thin metal through. Without a battery it
+  costs one test a tick. `js/toys/battery.js` makes the battery body (drawn by `js/render/workshop.js`, with the
+  dashes crawling along live wires); `js/dev/eleclab.js` is its lab, against `dev/lab/elecbaseline.json`.
 - `js/physics/gas.js`: the gas field (steam, smoke, soot, fumes, hydrogen) on a 12 px grid: it rises against gravity,
   gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
   near fire (hydrogen). `js/physics/acid.js`: what acid does to what it eats: fumes, hydrogen from metal,
@@ -85,8 +92,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   `docs/select-editing.md`), and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
-  `js/render/workshop.js`). Magnets, fans and liquid dispensers are bodies with their own effects:
-  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/dispensers.js` (drawn by `js/render/dispensers.js`).
+  `js/render/workshop.js`). Magnets, fans, batteries and liquid dispensers are bodies with their own effects:
+  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/battery.js`, `js/toys/dispensers.js` (drawn by
+  `js/render/dispensers.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -165,6 +173,9 @@ start-up check says what a new kind is missing.
   (`js/physics/materials.js`). A new one is a function there and the name on the kind.
 - **What a reaction leaves**, and the most of it the world holds, is read from `js/matter/products.js`: change a
   product's kind or a budget there.
+- **Electricity**: every solid, plain body and drop needs `conducts` (metal 1, 0 for what insulates; the start-up
+  check says when it is missing). A solid that should melt through as a fuse when a current heats it thin gets
+  `blowsAt`. `js/physics/electricity.js` reads both from the registry.
 
 `js/dev/mattercheck.js` (`check()`, `[]` is right) and `python dev/namechecks.py` (how many places still test a
 kind by its name) are the checks; the labs under Testing in `CLAUDE.md` show that nothing moved.
@@ -447,6 +458,14 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Magnet**: click to place one; Shift-click for one that pushes. It pulls metal only, harder the nearer, and not
   metal glowing past its Curie point (about 770 °C). Its panel sets the strength and whether it is fixed; a loose
   one is pulled back as hard, so on a rope or a car it picks scrap up.
+- **Battery**: click to place one (under More tools). Its right end (red, +) and left end (grey, −) are its outer
+  quarters; the middle is casing and insulates. Draw metal (or charcoal) from one end to the other and a current runs
+  through it: dashes crawl along the wire, the battery's bars light and it hums. The current heats what it runs
+  through, and a thin wire most: on a strength-1 battery a short thin wire glows and melts through in a couple of
+  seconds with a snap and sparks (opening the circuit), a long thin one glows orange, a thick one only warms. Its panel
+  sets the strength (more volts: everything hotter) and whether it is fixed; a loose one can be carried, knocked and
+  dropped like anything else. Wires touching, pinned or welded together, and fixed wires drawn onto each other, all
+  carry it. What it heats lights paper, melts things and sets off TNT as heat from anything else would.
 - **Fan**: drag to place one blowing the way of the drag. The wind pushes things by their size, not their weight,
   so paper, balloons, drops and sand fly; it blows smoke and steam along, and a loose fan is pushed back, so one on
   a car or a raft drives it. Its panel sets the power and whether it is fixed.

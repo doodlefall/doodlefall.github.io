@@ -20,15 +20,16 @@
 //   - changes: how often the set of conducting pairs differs from the last tick's (what a scheme kept up by Box2D's
 //     begin and end events would rebuild for).
 // Each pass runs REPS times a tick and is timed together; ms are per tick (a tick is every second step).
-import { Composite, world } from '../core/engine.js';
+import { Composite, world, worldAdd } from '../core/engine.js';
 import { eachContact } from '../physics/contacts.js';
 import { idOf, numbersOf } from '../matter/registry.js';
+import { makeBattery } from '../toys/battery.js';
 import * as fire from './firelab.js';
 
 const REPS = 40;
 const BASELINE_FILE = 'elecbaseline.json';
 const SECONDS = 20;
-const { box, shape, drops, seeded, FLOOR } = fire.kit;
+const { box, shape, stroke, drops, link, seeded, FLOOR } = fire.kit;
 
 // ---- Scenes ------------------------------------------------------------------------------------------------
 // A pile of count small mixed shapes (14-18 px, turned at random) in staggered rows, as the fire lab's pile-lava,
@@ -47,7 +48,111 @@ function pile(rand, count, pick) {
     }
 }
 
+// A battery (js/toys/battery.js) at (x, y), fixed unless told, its + end to the right
+function battery(x, y, strength = 1, fixed = true, angle = 0) {
+    const b = makeBattery({ x, y }, angle, strength, fixed);
+    worldAdd(b);
+    return b;
+}
+
+// A line of points through the corners, a point every 6 px (a stroke as the brush would draw it)
+function path(corners) {
+    const pts = [];
+    for (let k = 0; k + 1 < corners.length; k++) {
+        const [x0, y0] = corners[k];
+        const [x1, y1] = corners[k + 1];
+        const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6));
+        for (let i = 0; i < n; i++) pts.push([x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]);
+    }
+    pts.push(corners[corners.length - 1]);
+    return pts;
+}
+
+const TOP = FLOOR - 22; // the top of a battery lying on the floor (it is 22 px tall)
+
+// A metal arch thickness t, height h, standing on the two ends of a battery lying on the floor at x
+function arch(x, t, h, fixed = false) {
+    const y = TOP - t / 2 - 0.5;
+    return stroke(path([[x + 21, y], [x + 21, y - h], [x - 21, y - h], [x - 21, y]]), t, 'metal', fixed);
+}
+
 const SCENES = {
+    'elec-short-thin': {
+        about: 'a thin metal arch (4 px) across a fixed battery: a short circuit; the wire glows and blows in about 2 s',
+        build() {
+            battery(800, FLOOR - 11);
+            arch(800, 4, 40);
+        }
+    },
+    'elec-short-thick': {
+        about: 'a thick metal arch (14 px) across a fixed battery: it warms and settles there',
+        build() {
+            battery(800, FLOOR - 11);
+            arch(800, 14, 20);
+        }
+    },
+    'elec-long-thin': {
+        about: 'a tall thin arch (4 px, 240 px of wire) on a battery: it glows orange and holds',
+        build() {
+            battery(800, FLOOR - 11);
+            arch(800, 4, 100);
+        }
+    },
+    'elec-loose': {
+        about: 'a loose battery of strength 2 dropped on a fixed metal plate (shorted through it), a metal ball rolling onto the plate',
+        build() {
+            box(800, FLOOR - 7, 240, 14, 'metal', true);
+            battery(790, FLOOR - 60, 2, false, 0.2);
+            shape('circle', 600, FLOOR - 60, 24, 24, 'metal');
+        }
+    },
+    'elec-fixed-wire': {
+        about: 'a fixed battery in the air with a fixed thin wire drawn across both its ends: it blows into fixed pieces',
+        build() {
+            battery(800, 600);
+            stroke(path([[766, 588], [834, 588]]), 4, 'metal', true);
+        }
+    },
+    'elec-joint': {
+        about: 'a bar on each end of a battery, and a third above held to both by rigid links: the links carry the current (joined things never touch)',
+        build() {
+            battery(800, FLOOR - 11);
+            box(866, FLOOR - 11, 12, 22, 'stone', true);
+            box(734, FLOOR - 11, 12, 22, 'stone', true);
+            const y = TOP - 4.5;
+            const a = stroke(path([[815, y], [870, y]]), 8, 'metal');
+            const b = stroke(path([[730, y], [785, y]]), 8, 'metal');
+            const c = stroke(path([[776, y - 14], [824, y - 14]]), 8, 'metal');
+            const rel = (body, x, yy) => ({ x: x - body.position.x, y: yy - body.position.y });
+            worldAdd([link(a, rel(a, 820, y), c, rel(c, 820, y - 14), 14, 1), link(b, rel(b, 780, y), c, rel(c, 780, y - 14), 14, 1)]);
+        }
+    },
+    'elec-switch': {
+        about: 'a metal ball rolls down a fixed wire from a battery and closes the circuit against a hanging wire from its other end',
+        build() {
+            battery(800, FLOOR - 11);
+            stroke(path([[1050, TOP - 43], [812, TOP - 3]]), 6, 'metal', true);
+            stroke(path([[780, TOP - 3], [780, TOP - 120], [900, TOP - 120], [900, TOP - 36]]), 6, 'metal', true);
+            shape('circle', 1030, TOP - 70, 28, 28, 'metal');
+        }
+    },
+    'elec-fuse-tnt': {
+        about: 'a short through a thin arch lights a paper strip lying on it, and the burning paper sets off the TNT block on it',
+        build() {
+            battery(800, FLOOR - 11);
+            arch(800, 4, 40);
+            const paperY = TOP - 40 - 2 - 6 - 0.5;
+            box(800, paperY, 60, 12, 'paper');
+            box(800, paperY - 6 - 15.5, 30, 30, 'tnt');
+        }
+    },
+    'elec-live-pile': {
+        about: '600 small metal pieces falling on a fixed battery: a live heap, the solve at its budget (the worst case)',
+        build(rand) {
+            battery(800, FLOOR - 11);
+            pile(rand, 600, () => 'metal');
+        }
+    },
     'elec-metal-pile': {
         about: '600 small metal pieces dropped in a heap: every touching pair conducts (the prototype\'s worst case for solids)',
         build(rand) {

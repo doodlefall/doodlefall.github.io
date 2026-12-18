@@ -238,7 +238,19 @@ export function burningBodies() {
 
 // Is anything still burning, a fuse lit or ice melting? (the level AI waits for these before calling a run over)
 export function reactionsRunning() {
-    return burning.size > 0 || fuses.size > 0 || melting.size > 0;
+    return burning.size > 0 || fuses.size > 0 || melting.size > 0 || (electric !== null && electric.running());
+}
+
+// physics/electricity.js's hooks, handed over at start-up (initElectricity), as the fuels' are: { step, running, reset }.
+// Without them (a copy of the code that never started) there is no electricity.
+let electric = null;
+export function setElectricHooks(hooks) {
+    electric = hooks;
+}
+
+// What the current is doing, for its sound (loop.js hands it to audio/electric-sound.js): null with no electricity
+export function electricNow() {
+    return electric !== null ? electric.now() : null;
 }
 
 // A body put back in the world by Undo (scene/editing.js) carries on as it left: burning, its fuse lit, melting. (It
@@ -1432,6 +1444,12 @@ function findStaticLinks(all) {
     return links;
 }
 
+// The fixed material bodies touching or nearly touching, as last found: [a, b, { point }] (electricity.js reads them:
+// two fixed conductors side by side carry a current)
+export function fixedLinks() {
+    return staticLinks;
+}
+
 // Which way hot air rises this tick (heat.js upward(): null with no gravity)
 let upNow = null;
 const upVec = { x: 0, y: -1 };
@@ -1863,6 +1881,7 @@ export function stepMaterials() {
     eachContact(touchPair);
     touching = null;
     applyFlows(all);
+    if (electric !== null) electric.step(all); // (a current's heat goes through this tick's lighting: docs/electricity.md)
     if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
     // Heat spreads inside each thing that holds cells (grid.js)
     stepGrids(conductOfBody, DT, all);
@@ -2188,6 +2207,7 @@ export function resetMaterialState(bodies) {
     state.pendingPop.clear();
     clearGas();
     resetAcid();
+    if (electric !== null) electric.reset();
     const reset = retryOf('material'); // (what it sets: js/matter/state.js)
     bodies.forEach(b => {
         const meta = b.customMeta;

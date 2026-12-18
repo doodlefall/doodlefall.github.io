@@ -1386,7 +1386,32 @@ function fingerprint() {
         h2 = Math.imul(h2 + bytes[i], 0x85ebca6b) ^ (h2 >>> 13);
     }
     const hex = h => (h >>> 0).toString(16).padStart(8, '0');
-    return `${all.length}:${hex(h1)}${hex(h2)}`;
+    return `${all.length}:${hex(h1)}${hex(h2)}${electricPrint(all)}`;
+}
+
+// A world a current has reached adds its bodies' volts and amps (physics/electricity.js), to the last bit; one it
+// hasn't adds nothing, so every fingerprint taken before electricity stays as it was
+function electricPrint(all) {
+    let any = false;
+    for (const b of all) {
+        const m = b.customMeta;
+        if (m && (m.volts !== undefined || m.volts2 !== undefined || m.amps)) {
+            any = true;
+            break;
+        }
+    }
+    if (!any) return '';
+    const values = new Float64Array(all.length * 3);
+    for (let i = 0; i < all.length; i++) {
+        const m = all[i].customMeta || {};
+        values[i * 3] = typeof m.volts === 'number' ? m.volts : -1e9;
+        values[i * 3 + 1] = typeof m.volts2 === 'number' ? m.volts2 : -1e9;
+        values[i * 3 + 2] = m.amps || 0;
+    }
+    const bytes = new Uint8Array(values.buffer);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
+    return `:e${(h >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 // Runs fn with the saved game, settings and floor put back afterwards. The menu's live scene drops shapes

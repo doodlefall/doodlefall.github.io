@@ -25,21 +25,49 @@ startBox2D(engine);
 // world last changed. things: a body, a joint, or a list of them, mixed.
 let worldChanges = 0;
 
+// The sources of electricity in the world (a battery: customMeta.battery), kept here because things come and go only
+// through these: physics/electricity.js runs only while there is one (docs/electricity.md)
+const sources = new Set();
+function noteSources(things, add) {
+    if (!things) return;
+    if (Array.isArray(things)) {
+        for (let i = 0; i < things.length; i++) noteSources(things[i], add);
+        return;
+    }
+    if (things.type === 'composite') {
+        noteSources(things.bodies, add);
+        noteSources(things.composites, add);
+        return;
+    }
+    const m = things.customMeta;
+    if (m && m.battery) {
+        if (add) sources.add(things);
+        else sources.delete(things);
+    }
+}
+
+export function worldSources() {
+    return sources;
+}
+
 export function worldAdd(things) {
     Composite.add(world, things);
     box2dAdded(things);
+    noteSources(things, true);
     worldChanges++;
 }
 
 export function worldRemove(things) {
     Composite.remove(world, things);
     box2dRemoved(things);
+    noteSources(things, false);
     worldChanges++;
 }
 
 // Takes everything out
 export function worldClear() {
     Composite.clear(world, false);
+    sources.clear();
     box2dCleared();
     worldChanges++;
 }

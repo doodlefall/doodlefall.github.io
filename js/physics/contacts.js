@@ -1,7 +1,7 @@
 // The things touching just now, and how hard things hit as they meet. This is the one place the rest of the
 // game reads them from, so it doesn't depend on how the physics engine keeps them (Box2D's events, read in
 // box2d/contacts.js).
-import { eachBox2DContact, onBox2DImpact } from './box2d/contacts.js';
+import { contactPointsOf, eachBox2DContact, onBox2DImpact, someTouching } from './box2d/contacts.js';
 
 // fn(a, b, contact) for each two things touching after the last step. a and b are whole bodies, never a
 // part of one. contact.depth: how far they overlap (px); contact.point: a point where they touch, or null;
@@ -9,6 +9,18 @@ import { eachBox2DContact, onBox2DImpact } from './box2d/contacts.js';
 // same on every run. The record is reused for every pair: read it during the call, don't keep it.
 export function eachContact(fn) {
     eachBox2DContact(fn);
+}
+
+// Every point (up to two) where the two things of the contact eachContact's fn was just handed touch, into out as
+// [x0, y0, x1, y1]; returns how many. Costs a read from the engine: for the few contacts that need it.
+export function contactPoints(contact, out) {
+    return contactPointsOf(contact, out);
+}
+
+// fn(other) for each thing touching body now, until fn returns true; returns whether one did. For a few bodies: it asks
+// the engine about each one (a walk over every contact costs less once there are many)
+export function touchingAny(body, fn) {
+    return someTouching(body, fn);
 }
 
 // fn(a, b, impact) each time two things start to touch, with the speeds they had going in. a and b are whole

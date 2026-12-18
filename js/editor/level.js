@@ -30,7 +30,7 @@ export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
 // What a level may allow the player (grab and eraser are always free)
 export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
-    'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'fan', 'dispenser', 'portal', 'note', 'car'
+    'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'battery', 'fan', 'dispenser', 'portal', 'note', 'car'
 ];
 // What the Shape tool draws (physics/factories.js createPrimitiveShape); a level may allow some of them
 export const SHAPE_TYPES = ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'];

@@ -299,6 +299,13 @@ export function initUiBindings() {
     document.getElementById('magnetFixedToggle').addEventListener('change', e => {
         state.magnetFixed = e.target.checked;
     });
+    document.getElementById('batteryStrengthSlider').addEventListener('input', e => {
+        state.batteryStrength = parseFloat(e.target.value);
+        document.getElementById('batteryStrengthVal').textContent = `${state.batteryStrength.toFixed(1)}x`;
+    });
+    document.getElementById('batteryFixedToggle').addEventListener('change', e => {
+        state.batteryFixed = e.target.checked;
+    });
     document.getElementById('fanPowerSlider').addEventListener('input', e => {
         state.fanPower = parseFloat(e.target.value);
         document.getElementById('fanPowerVal').textContent = `${state.fanPower.toFixed(1)}x`;

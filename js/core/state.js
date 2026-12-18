@@ -108,6 +108,8 @@ export const state = {
     weldStart: null, // where the welder's drag began (tools/welder.js)
     fanStart: null, // where a fan is being placed (toys/fans.js)
     magnetStrength: 1,
+    batteryStrength: 1,
+    batteryFixed: true,
     magnetFixed: true,
     fanPower: 1,
     fanFixed: true,
