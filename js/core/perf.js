@@ -48,7 +48,7 @@ export function perfFrame(frameMs, steps, bodies) {
         `liquids ${ms(avg('liquids'))} ms   ${notes.liquids || 'none'}`,
         `drawing ${ms(Math.max(0, avg('draw') - avg('liquids')))} ms   everything else (backdrop ${notes.backdrop || 'drawn'})`,
         `bodies ${shown.bodies}   drops ${notes.drops || 0}`,
-        `canvas ${notes.canvas || ''}`
+        `canvas ${notes.canvas || ''}   ${notes.scene || ''}`
     ].join('\n');
     notes.liquids = '';
     notes.drops = 0;

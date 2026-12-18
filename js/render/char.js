@@ -177,7 +177,7 @@ function strokeChecks(path, meta, rand) {
 }
 
 // The body's cracks, made when first needed and again only if its size changes
-function cracksOf(b, meta, e) {
+export function cracksOf(b, meta, e) {
     const key = meta.isStroke ? `s${meta.thickness}:${meta.localPoints.length}` : `${Math.round(e.w)}:${Math.round(e.h)}`;
     const have = kept.get(b);
     if (have && have.key === key) return have.path;
@@ -227,10 +227,10 @@ function flareOf(meta) {
 }
 
 // Coal's fissures open, widen and flare (its crackPattern: js/matter/solids.js)
-const fissures = meta => kindOf(meta.material).crackPattern === 'fissures';
+export const fissures = meta => kindOf(meta.material).crackPattern === 'fissures';
 
 // Coal heating up before it lights (or warm after water put it out): its fissures open and glow dull red, 0 to 1
-function heatingOf(meta) {
+export function heatingOf(meta) {
     return fissures(meta) && !meta.burning ? Math.max(0, Math.min(1, ((meta.heat || 0) - 0.35) / 0.4)) : 0;
 }
 
@@ -242,9 +242,8 @@ function strokeCracks(path, meta, b, char, width) {
     if (meta.burning) {
         const opens = fissures(meta);
         const flare = opens ? flareOf(meta) : 0;
-        const glow = crackGlow(b, meta, char) + flare * 0.6;
         ctx.lineWidth = opens ? width * (1 + char + flare) : width;
-        ctx.strokeStyle = emberColor(glow, Math.min(1, 0.4 + 0.6 * glow));
+        ctx.strokeStyle = crackColor(b, meta, char, flare);
     } else {
         ctx.lineWidth = width * 1.2;
         ctx.strokeStyle = `rgba(6,4,3,${Math.min(0.92, 0.2 + char).toFixed(3)})`;
@@ -252,12 +251,23 @@ function strokeCracks(path, meta, b, char, width) {
     ctx.stroke(path);
 }
 
+// The colour of a burning body's cracks this frame (flare: coal's pop, 0 to 1)
+export function crackColor(b, meta, char, flare = 0) {
+    const glow = crackGlow(b, meta, char) + flare * 0.6;
+    return emberColor(glow, Math.min(1, 0.4 + 0.6 * glow));
+}
+
+// The dark laid over all of a charred body (null: none)
+export function charWash(meta, char) {
+    return char > 0 ? `rgba(22,15,11,${((meta.burning ? 0.6 : 0.72) * char).toFixed(3)})` : null;
+}
+
 // A solid body, in its own frame, clipped to its outline (e: its extent there)
 export function drawCharSolid(b, meta, e, char) {
     const heating = heatingOf(meta);
     if (char <= 0 && !meta.burning && heating <= 0) return;
     if (char > 0) {
-        ctx.fillStyle = `rgba(22,15,11,${((meta.burning ? 0.6 : 0.72) * char).toFixed(3)})`;
+        ctx.fillStyle = charWash(meta, char);
         ctx.fillRect(e.minX, e.minY, e.w, e.h);
     }
     if (meta.ghost) {
@@ -278,6 +288,11 @@ export function drawCharSolid(b, meta, e, char) {
     strokeCracks(cracksOf(b, meta, e), meta, b, char, 1.4);
 }
 
+// How wide the cracks along a drawn line t wide are drawn (a solid body's: 1.4)
+export function strokeCrackWidth(t) {
+    return Math.min(1.5, Math.max(0.8, t * 0.12));
+}
+
 // A drawn line, in its own frame: trace is a function that traces its middle line again
 export function drawCharStroke(b, meta, char, trace) {
     if (char <= 0 && !meta.burning) return;
@@ -285,12 +300,12 @@ export function drawCharStroke(b, meta, char, trace) {
     if (char > 0) {
         trace();
         ctx.lineWidth = t;
-        ctx.strokeStyle = `rgba(22,15,11,${((meta.burning ? 0.6 : 0.72) * char).toFixed(3)})`;
+        ctx.strokeStyle = charWash(meta, char);
         ctx.stroke();
     }
     if (depthOf(meta, char) < 0.05 || lowGraphics()) return;
     const cap = ctx.lineCap;
     ctx.setLineDash([]);
-    strokeCracks(cracksOf(b, meta, null), meta, b, char, Math.min(1.5, Math.max(0.8, t * 0.12)));
+    strokeCracks(cracksOf(b, meta, null), meta, b, char, strokeCrackWidth(t));
     ctx.lineCap = cap;
 }

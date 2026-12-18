@@ -109,7 +109,12 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/render/`: everything drawn on the canvas; `js/loop.js`: the physics step and render loop. The liquid
   surface is drawn by the graphics card (`liquids-gl.js`, WebGL) and put on the canvas by `liquids.js`, which
   also draws it itself where WebGL is missing; both take the look from `liquid-looks.js`. Every kind of liquid
-  is drawn by the graphics card (eleven, in three field pictures). The backdrop and
+  is drawn by the graphics card (eleven, in three field pictures). Everything WebGL draws shares one context
+(`scene-gl.js`): the liquids, the holes' lens and the bodies. A body whose look doesn't change from frame to frame
+is painted once into a kept picture by the same code that draws it on the canvas, and drawn from it by the graphics
+card with the others in a few calls (`bodies-gl.js`). Bodies with a changing look (hot, burning, wet, etched) are
+still drawn on the canvas, in their turn. Where WebGL is missing or its context is lost, the canvas draws
+everything; `setSceneRenderer('canvas')` forces that. The backdrop and
   the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
   `resolution.js` sets how sharp the canvas is.
 - `js/core/perf.js`: the frame meter; `js/dev/`: benchmark scenes and the physics checker, which the game
@@ -253,6 +258,14 @@ fire lab scene with the clock and the random numbers pinned, `pic.compare(a, b, 
 of differing pixels and the largest difference, `await pic.selfTest()` proves it (a scene against itself, and
 against a changed one) and `await pic.repeats()` lists the scenes that don't draw the same twice. Take the two
 pictures of a comparison one straight after the other.
+
+`js/dev/drawlab.js` is the drawing's test bench (`docs/material-framework.md`, stage 3). It times frames with the
+graphics card made to finish each one: the canvas's paths are drawn by the browser after the script has run, so the
+script's own clock misses most of a frame's cost. `await dl.parts(scene)` splits a Benchmarks or fire lab scene's
+frame into bodies, liquids, gas, flames and sparks, at High and Low. `await dl.pair(scene)` compares the bodies drawn
+on the canvas and with WebGL, one picture straight after the other. `await dl.checks()` runs the five checks a
+drawing change must leave at `[]`. To compare speed in one tab, switch the WebGL bodies off and on in turns:
+`(await import('/js/render/bodies-gl.js')).setGlBodies(false)`.
 
 `js/dev/pairproto.js` is a throwaway from the material framework's stage 0: the rule for two solids touching,
 as the game runs it and on typed arrays, timed on a running fire lab scene (`await pp.measure('pile-lava', 20)`;

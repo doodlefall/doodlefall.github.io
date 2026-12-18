@@ -7,7 +7,9 @@
 //   3. the surface: each kind cut off at the level, coloured by how deep it is and lit, one over the other (acid
 //      from lime to murky olive by a small picture of the world's murk: liquid-looks.js murkField)
 // render/liquids.js draws the picture onto the canvas, and draws the liquids itself where WebGL is missing.
+// The context is the scene's (scene-gl.js), shared with the rest of what WebGL draws.
 import { WORLD, view } from '../core/view.js';
+import { fitScene, sceneGl } from './scene-gl.js';
 import {
     BLOB, FEATHER, GLOW_ALPHA, GLOW_SHRINK, GL_LAYERS, GL_ORDER, HALF, HEIGHT, LEVEL, LIGHT, LOOKS, MAX_SCREEN_DENSITY, MURK_CELL,
     MURK_H, MURK_W, RIM
@@ -188,9 +190,10 @@ ${GL_ORDER.map(i => (i === GLOW_FIRST ? `${GLOW_UNDER}\n` : '') + layerLine(i)).
     gl_FragColor = c;
 }`;
 
-let canvas = null;
+let canvas = null; // the scene's
 let gl = null;
-let status = 'new'; // 'new' (not set up, or the context came back), 'ready', 'lost' or 'none' (no WebGL here)
+let built = -1; // the scene context's generation r was made in
+let failed = -1; // ...and the one setting up failed in (it isn't tried again in that one)
 let r = null; // programs, buffers and pictures, while ready
 let verts = new Float32Array(FLOATS_PER_DROP * 512);
 const onePixel = new Uint8Array(4);
@@ -276,21 +279,6 @@ function looksTo(p) {
 }
 
 function setUp() {
-    if (!canvas) {
-        canvas = document.createElement('canvas');
-        canvas.addEventListener('webglcontextlost', e => {
-            e.preventDefault();
-            status = 'lost';
-            r = null;
-        });
-        canvas.addEventListener('webglcontextrestored', () => { status = 'new'; });
-        // No software WebGL: drawing on the canvas is the better fallback
-        gl = canvas.getContext('webgl', {
-            alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
-            failIfMajorPerformanceCaveat: true
-        });
-        if (!gl) throw new Error('no WebGL');
-    }
     const shared = ['u_field', 'u_field2', 'u_field3', 'u_second', 'u_third', 'u_texel', 'u_slope', 'u_rim[0]', 'u_body[0]', 'u_core[0]',
         'u_shading[0]', 'u_glowScale', 'u_murk', 'u_murkOn', 'u_murkRim', 'u_murkBody', 'u_murkCore'];
     r = {
@@ -312,23 +300,27 @@ function setUp() {
     if (r.glow) looksTo(r.glow);
     looksTo(r.surface);
     gl.uniform1i(r.surface.u_glow, 1);
-    gl.disable(gl.DEPTH_TEST);
-    gl.clearColor(0, 0, 0, 0);
     if (gl.isContextLost()) throw new Error('context lost');
 }
 
 function ready() {
-    if (status === 'new') {
+    const scene = sceneGl();
+    if (!scene) return false;
+    if (built !== scene.generation) {
+        if (failed === scene.generation) return false;
+        gl = scene.gl;
+        canvas = scene.canvas;
         try {
             setUp();
-            status = 'ready';
+            built = scene.generation;
         } catch (e) {
             console.warn('Liquids are drawn on the canvas instead of with WebGL:', e.message);
-            status = gl && gl.isContextLost() ? 'lost' : 'none';
+            failed = scene.generation;
             r = null;
+            return false;
         }
     }
-    return status === 'ready' && !gl.isContextLost();
+    return true;
 }
 
 function drawScreen() {
@@ -404,10 +396,7 @@ export function renderLiquidsGl(byKind, murk = null) {
         return out;
     }
 
-    if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-    }
+    const H = fitScene(w, h); // (the picture is the canvas's top left w x h)
     const gw = Math.ceil(w / GLOW_SHRINK);
     const gh = Math.ceil(h / GLOW_SHRINK);
     gl.activeTexture(gl.TEXTURE0);
@@ -480,16 +469,36 @@ export function renderLiquidsGl(byKind, murk = null) {
 
     // 3. The surface
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
+    gl.viewport(0, H - h, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x0, h - y1, out.w, out.h);
+    gl.scissor(x0, H - y1, out.w, out.h);
     shared(r.surface);
     gl.uniform2f(r.surface.u_glowTexel, 1 / gw, 1 / gh);
     gl.uniform1f(r.surface.u_glowAlpha, glows ? GLOW_ALPHA : 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, r.glowPicture.texture);
     drawScreen();
+    // Where the picture ends at its bottom or right edge and the canvas goes on, its edge again one pixel past it,
+    // as if the canvas ended there: copying the picture onto the game's canvas blends in the pixels just past it
+    // (the same picture drawn one pixel lower or further right, so each pixel there is its neighbour to the bit)
+    const below = y1 === h && H > h;
+    const right = x1 === w && canvas.width > w;
+    if (below) {
+        gl.viewport(0, H - h - 1, w, h);
+        gl.scissor(x0, H - h - 1, out.w, 1);
+        drawScreen();
+    }
+    if (right) {
+        gl.viewport(1, H - h, w, h);
+        gl.scissor(w, H - y1, 1, out.h);
+        drawScreen();
+    }
+    if (below && right) {
+        gl.viewport(1, H - h - 1, w, h);
+        gl.scissor(w, H - h - 1, 1, 1);
+        drawScreen();
+    }
     gl.disable(gl.SCISSOR_TEST);
     return out;
 }
@@ -501,5 +510,5 @@ export function warmUpLiquidsGl() {
 
 // For timing (dev/bench.js): wait until the graphics card has finished what renderLiquidsGl asked for
 export function finishLiquidsGl() {
-    if (status === 'ready') gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+    if (r && sceneGl()) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
 }

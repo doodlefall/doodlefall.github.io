@@ -1357,6 +1357,292 @@ The dev server sometimes drops one of the ~110 level requests a page load makes,
 labs' loads had left (Windows' TIME_WAIT) had cleared, about two minutes without loading: a reload then started the game
 again.
 
+## Stage 3: WebGL drawing (design)
+
+Written 2026-12-18, from the code at `35b2ea4`, before the code.
+
+### What draws today, and what it costs
+
+A frame (`loop.js` `renderLoop`) is drawn on one 2D canvas, in this order: the bars, backdrop and terrain (kept as a
+picture between the frames that change them, `backdrop-cache.js`), black holes' wells and portals, goals, jellies,
+then `render/bodies.js` `drawPhysicsBodies`: motion trails, scenery, every body one by one (`drawRigidBody`: magnets,
+fans, dispensers, cars, spikes, notes and plain shapes in `bodies.js` itself; bodies with a material in
+`render/materials.js`), the liquids, the drops left over (grains, and every drop at Low graphics), gas, flames, sparks
+and the F3 cells. After the bodies: pickups, the editor's marks, joints and thrusters, particles, the laser, the
+workshop tools, the holes (`holes.js`, whose lens in `holes-lens.js` copies the canvas into WebGL and bends it),
+previews, the selection and blast rings.
+
+A body with a material (`materials.js` `drawSolid`, `drawStroke`) is, each frame and in this order: its outline
+filled; its painter's pattern clipped to it, in its own frame (`PAINTERS`: grain, sheen, speckles, checks, frost,
+panes, rules, flecks, band, gloss; at High only); acid's pits (`etch-look.js`); char: cell by cell
+(`burn-look.js`: blocks, crack pictures made in script, ash, glow) or as a whole (`char.js`: darkening and crack
+lines); wet as a dark wash; heat as a whole (metal's dark and glow, others' red) or cell by cell (`cells.js`
+`drawCellGlow`: a picture of the cells made in script each frame, stretched over the body); metal's halo
+(`lighter`); TNT's fuse flash; the outline stroked; a fresh crack's flash; a ball's spoke; a balloon's knot. The
+painter's pattern is made each frame again from the body's own seeded random numbers, so it is the same every
+frame.
+
+**Two WebGL contexts already:** the liquids (`liquids-gl.js`) and the holes' lens (`holes-lens.js`), each on its
+own canvas, each copied onto the 2D canvas with `drawImage`.
+
+**Measured** (2026-12-18, this PC: RTX 4090, Chrome, the app's Browser pane, canvas 1536 x 1152;
+`js/dev/drawlab.js` `parts()`: each scene stepped 10 s (fire lab scenes 20 s), then frames drawn with the world
+paused, the graphics card made to finish every frame, ms a frame; "solids" is all of `drawPhysicsBodies` less the
+four parts beside it):
+
+| Scene (bodies) | Frame, High | Solids and strokes, one by one | Liquids | Gas | Flames | Sparks | Frame, Low | Solids, Low |
+|---|---|---|---|---|---|---|---|---|
+| Shapes, `avalanche` (537 plain shapes) | 6.5 | 6.0 | | | | | 6.1 | 6.3 |
+| Liquids, `flood` (1,567, mostly drops) | 1.6 | 0.6 | 0.5 | | | | 2.0 | 1.5 |
+| Ropes, `ropes` (1,148: 748 plain and 396 wooden links) | 8.3 | 6.8 | | | | | 5.3 | 3.5 |
+| Fire, `inferno` (647) | 11.4 | 9.8 | 0.5 | 0.25 | 1.0 | 0.14 | 3.6 | 2.3 |
+| `pile-lava` at 20 s | 24.5 | 21.6 | 0.3 | 0.24 | 1.1 | 0.11 | 9.1 | 7.6 |
+| `bigwood` at 20 s | 5.5 | 3.2 | 0.7 | 0.38 | 1.3 | | 2.1 | 0.9 |
+| `campfire` at 20 s | 2.9 | 1.5 | 0.4 | 0.12 | 0.7 | 0.13 | 1.0 | 0.4 |
+
+- **The solids drawn one by one are 75 to 90% of every frame but Liquids'**, at High and at Low.
+- **Most of it is not the script.** The game's own script is 0.7 ms of Shapes' frame and about 5 of
+  `pile-lava`'s; the rest (5.7 and 18 ms) is the browser turning the canvas's paths, clips and state changes into
+  pixels, which the script's clock doesn't see: in the profile it is the wait for the finished frame. The figures
+  in "Where the time goes" (6.2 ms for `pile-lava`'s frame) were the script's alone. In play the two run side by
+  side, so a frame takes about the longer of the two: `pile-lava` can't draw faster than about 40 a second here.
+- Plain shapes cost as much as material ones (Shapes: 537 plain bodies, 11 µs each): it is the count of separate
+  paths and fills, not the look.
+- Flames are about 1 ms, gas and sparks a few tenths, liquids half a millisecond (already WebGL).
+
+### The parts, in order
+
+The audit changes the order inside the stage: the bodies are nearly all of it, so they come first and in steps,
+split by what makes a body's look change from frame to frame. Flames and gas come after and are measured again
+then. Each part ends with the five checks, `piclab` and `drawlab` before and after, and can be committed by
+itself.
+
+**A. One scene context.** `render/scene-gl.js` owns one offscreen canvas and one WebGL context for the whole
+scene. The liquids and the holes' lens draw through it (each sets all the state it needs at every draw, since
+they no longer own the context). The canvas is sized to the world's picture, and a user draws into part of it.
+- **Lost context:** on `webglcontextlost` everything that uses it says "not now" and the canvas draws as today; on
+  `webglcontextrestored` each user builds its programs and textures again on first use, and the bodies' kept
+  pictures are painted again.
+- **The fallback is forceable:** `setSceneRenderer('canvas')` (and back with `'auto'`), as `setLiquidRenderer` is
+  for the liquids today.
+- The F2 meter shows which renderer drew.
+
+Expected gain: none on the PC; one context on a phone. Check: liquids and holes pictures the same to the bit as
+before (the same shaders on a different canvas).
+
+**B. Bodies whose look doesn't change: kept pictures.** A body is painted once, by today's own drawing code, into
+a picture in its own frame, kept in an atlas (texture pages of 2048 x 2048, packed in shelves), and drawn each
+frame as one quad (two triangles) turned and moved to where the body is; all of them in a few calls, into the scene
+context, and the result put on the canvas with one `drawImage` where the bodies are drawn today.
+- **Painted by the same code.** `core/canvas.js`'s `ctx` becomes a binding that can point at another 2D context
+  for a while (`drawingOn(pictureCtx, fn)`), so `drawRigidBody` paints the picture with the same lines it draws
+  the canvas with, under a transform that puts the body in the picture at rest. No painter is rewritten.
+- **Kept until it changes:** the picture's key is the body's outline in its own frame (its local corners, to
+  1/64 px), its colour, material and the fields its drawing reads (thickness, points, frayed ends, rough outline,
+  cell outline, ice's melt, paper's wet lines, obsidian, leaf, note, chime), whether it is fixed, the graphics
+  quality and the canvas pixels to a world unit. A changed key paints it again.
+- **Which bodies:** this part takes only the bodies whose look is still: no heat to draw, not burning or
+  charred, not wet, not etched, no fuse, flash or crack flash running, not the golden ball (it pulses). Everything
+  else is drawn on the canvas exactly as today. To keep the order bodies are drawn in, the list is cut into runs
+  of the kept and the not kept, each run drawn in turn; past a few runs (a scene where they alternate a lot), the
+  not kept are drawn after the kept, which only shows where two of them overlap.
+- **No triangles for the outline**, against the plan's sketch: the picture's own edge is the outline, as the
+  canvas anti-aliases it, with strokes' round ends, broken pieces' rough edges and cell outlines included for
+  free. Triangles would only save atlas room on long thin things drawn at a slant; a body whose picture would be
+  over 1024 texels a side is drawn on the canvas instead.
+- **New pictures per frame are capped** (a preset of 1,000 bodies would otherwise paint them all in one frame); the
+  rest are drawn on the canvas until their turn, which looks the same.
+- **What can differ from today:** the picture is resampled (bilinear) when the body isn't at a whole canvas pixel
+  of where it was painted or is turned, so edges and one-pixel specks are a little softer. A fixed body is painted
+  at its own fraction of a pixel and is not resampled. The tolerance for `piclab` is measured from exactly that:
+  the canvas's own picture of a scene against the same picture moved by a fraction of a pixel and turned through a
+  kept picture on the canvas (no WebGL), so it is the resampling alone.
+
+Expected gain: Shapes, Ropes and the cold bodies of the fire scenes, which is most of their 6 to 22 ms.
+
+**C. Changing looks in the shader.** Each picture is split in three, in the same atlas place on three pages: the
+inside (fill, painter, pits), its mask (the outline's coverage, which the canvas clips to) and the edge (outline,
+spoke). The shader lays on the inside, in today's order, what changes from frame to frame, from per-body numbers
+worked out by today's functions: the melt fade, the char wash, the wet wash, metal's dark and glow and other heat's
+red, the fuse flash; then the edge; then, adding light, metal's halo (its coverage a fourth picture) and a crack's
+flash. Same-first: the colours are today's (`metalGlowRGBA`, `heatColor`, `wetShade`), so the sums are canvas
+compositing written out. A light that adds is written as premultiplied colour with no alpha, which adds on the
+scene canvas and adds again when copied onto the 2D canvas, as `lighter` does.
+
+**D. Cells.** What is drawn cell by cell: the cells' heat glow (`drawCellGlow`), burning in cells (`burn-look.js`:
+blocks, ash, glow, crack pictures) and acid's dark round eaten cells. Following the stage 2 recommendation, the
+cells stay where they are: at upload the active grids' planes (from `CELL_PLANES`: heat, fuel, wet, eaten, and the
+state) are packed into one texture, a rectangle a grid, and the shader works the colours out. The cell colour
+functions move to the shader with the canvas copies kept as the fallback. Crack pictures (`crackTile`: a quarter of
+`bigwood`'s frame in script) become a function in the shader. Cell pages are built only if packing is measured too
+slow, and only after the user says yes. Measured before it is built: what is left of the fire scenes' frames after
+C.
+
+**E. Flames, sparks and gas** in the scene context: the flame field `fire.js` works out in script stays (it is
+script work on a coarse grid, the same on every device) and is uploaded as a texture, with the colour tables
+(`FLAME_TABLES`) as a small texture, instead of being drawn in the canvas cell by cell; sparks as points; gas's
+field uploaded and blurred in the shader. Measured first: 0.7 to 1.3 ms of a frame on the PC.
+
+**F. The rest:** drops at Low graphics and grains, motion trails, the knot, spikes and notes' text. And the fallback
+cut to the Low look (decided 2026-12-18): this changes what a player without WebGL sees at High, so it is listed as
+a named change to make once every look is in WebGL, not made in this stage.
+
+### What is checked, and how
+
+- After every part, in a freshly loaded and started page with no failed modules: `holelab` `check()` and
+  `checkLevels()`, `firelab` `check()`, `checkSolutions()`, `mattercheck` `check()`, all `[]`. Drawing must not
+  change what happens. Two things drawing writes today stay written once a frame whoever draws: a fresh crack's
+  `crackFlash` and a note's `flash` fade as they are drawn, so a body with either running is drawn on the canvas.
+- `piclab`: the scene renderer forced to the canvas, then auto, one picture straight after the other (with a
+  throwaway picture first), for the Benchmarks scenes and fire lab scenes, compared within the measured tolerance.
+- `drawlab`: `parts()` and `times()` with the scene renderer on the canvas and on WebGL in the same tab, in turns.
+- By hand: tools, Rewind, Retry, level select, the editor, resizing (the canvas and the atlas's pixels to a world
+  unit change), Low and High, F2, `WEBGL_lose_context` (lose it and restore it) and the forced fallback.
+
+### Not changed in this stage
+
+- **The liquids' twelve layers.** Adding a kind of drop still needs a fourth field picture in `liquids-gl.js`. One
+  context makes no texture unit scarcer, but the shader is written for three pictures by hand; making its source
+  from the number of layers is a small change best made with the next kind of drop.
+- **The simulation and the cells' storage** (stage 2's recommendation stands).
+
+## Stage 3 results (in progress, 2026-12-18)
+
+Nothing committed yet. Parts A, B and C are built and checked; D to F are not.
+
+**Part A, one scene context: done.** `render/scene-gl.js` owns the one WebGL context. `liquids-gl.js` and
+`holes-lens.js` draw through it. The lens has a uniform of its own for the height of the canvas it draws on, since its
+picture's size and the canvas's are no longer the same. The liquids lay their picture's last row and column again one
+pixel past it, because `drawImage` from part of a canvas blends in the pixel just past the part it copies.
+`setSceneRenderer('canvas')` forces the canvas for everything, and `loseScene()` and `restoreScene()` lose and get back
+the context. The F2 meter names the renderer.
+- Pictures of 13 scenes (liquids of every look, the hole lens, gas, fire) against the old code, each set in a freshly
+  loaded page: the same to the bit, except one row at the bottom edge of the liquids' picture (1 of 255).
+- Losing the context: liquids go to the canvas and come back once it is restored.
+- The five checks: `[]`.
+
+**Part B, bodies with a still look from kept pictures: built.** `render/bodies-gl.js`; `core/canvas.js`'s `ctx` can
+point at another context for a while (`drawingOn`). Changes to the design, found while building:
+- A run of fewer than 8 kept bodies is drawn on the canvas instead. Copying a large picture for a few bodies cost
+  about 1 ms in Fire.
+- The labs' preset pictures start the step counter at 0 (`holelab` `reset()`). Without it, two takes of Liquids
+  differed in the world itself, not in the drawing.
+
+Measured in one tab, the GL bodies off and on in turns (`setGlBodies`), three rounds, ms a frame with the card
+finishing it:
+
+| Scene | Before | After |
+|---|---|---|
+| Shapes (`avalanche`) | 6.2 to 6.5 | 0.7 to 1.1 |
+| Liquids (`flood`) | 1.5 to 1.6 | 1.5 to 1.6 |
+| Ropes (`ropes`) | 7.9 to 8.3 | 2.2 to 2.4 |
+| Fire (`inferno`) | 12.8 to 13.1 | 12.9 to 13.0 (every body there is hot or burning: part C) |
+| `pile-lava` at 20 s | 23.9 to 24.4 | 9.5 to 10.0 |
+| `bigwood` at 20 s | 5.1 to 5.9 | 5.1 to 6.1 |
+| `campfire` at 20 s | 2.7 to 3.1 | 2.8 to 2.9 |
+
+The picture against the canvas's (`drawlab.pair`: only the bodies' renderer switched; the share of pixels that
+differ by more than 0, 16, 32 and 64 of 255, and the largest difference):
+
+| Scene | > 0 | > 16 | > 32 | > 64 | largest |
+|---|---|---|---|---|---|
+| Shapes | 7.1% | 0.84% | 0.08% | 0 | 65 |
+| Ropes | 6.6% | 0.75% | 0.05% | 0 | 49 |
+| Liquids | 0 | 0 | 0 | 0 | 0 |
+| `pile-lava` | 10.5% | 0.66% | 0.02% | 0 | 63 |
+| `bridge` | 0.6% | 0.04% | 0 | 0 | 38 |
+| `tower` | 0.56% | 0.02% | 0 | 0 | 39 |
+| `campfire` | 0.11% | 0 | 0 | 0 | 16 |
+| `glass-lava`, `acid-gate` | 0 | 0 | 0 | 0 | 0 |
+| Fire (`inferno`) | 0 | 0 | 0 | 0 | 0 |
+
+- What differs is where pictures are resampled: edges and thin painter lines (wood grain) of moving or turned bodies
+  come out about half a pixel softer (looked at in the difference pictures). Resting bodies differ by at most 16 to
+  39: the small canvas is drawn by the processor and the game's by the graphics card, and they anti-alias a little
+  differently.
+- **The tolerance stated:** under 0.5% of the picture differing by more than 32, under 0.1% by more than 64, and a
+  mean difference under 1. Every scene passes.
+- Fire first differed (0.15% by more than 64, in patches by the burning piles). The cause, found in part C: the
+  pictures that bodies burning in their cells are drawn through (`cells.js` `pic`, `burn-look.js` `scratch`) only
+  grow, and what an earlier body left in them shows along a later one's bottom and right edges. So that picture
+  depends on the order bodies are drawn in, and painting kept pictures changes the order. `pair` takes a throwaway
+  of each first, which mostly hides it (named change C1 below removes it).
+- The five checks with part B: `[]`.
+
+**Part C, changing looks laid over kept pictures: built.** A body that is hot, wet, burning (not in its cells) or
+has a lit fuse keeps three pictures side by side, painted by the canvas's own code (`render/materials.js`
+`paintingPart`). The first is its inside: fill, pattern, acid's marks, and the char once the fire is out. The second
+is a mask: red where the colours go (its outline), green half of hot metal's halo, blue its cracks. The third is its
+outline and spoke. Each frame `changingLook` works out the colours with the functions the canvas uses: char,
+glowing cracks, wet, hot metal's dark and glow, the glow of anything else hot, the halo and the fuse's flash. They go
+with the body's corners, and the shader lays them over its inside in the canvas's order. The halo is added as light,
+with no alpha, as the canvas's `lighter` does. Still drawn on the canvas: coal heating up or burning (its fissures
+widen as it heats), bodies hot or burning in their cells (part D), acid's bites, ghost logs, melting ice, wet paper,
+melting, and a balloon's knot. Found while building:
+- When the atlas was full, a page was started over during a frame, and the bodies already queued from it that frame
+  showed the new pictures painted over theirs (stray dots). A page used this frame is no longer started over, and a
+  page that is started over is cleared, since a picture's edge is sampled half a texel past it.
+- `drawlab.looks()` is a new test: pile-lava's heap with its bodies given, in turn, hot metal, wet, a fuse on and
+  off, fire, heat, char after the fire, wet and hot together, or nothing. It is only drawn, at a pinned clock.
+- `pair` also reports `noise`, how much two canvas takes differ, and compares with the nearer one.
+
+Measured in one tab, the GL bodies off and on in turns, three rounds, ms a frame with the card finishing it:
+
+| Scene | Before (canvas) | After part B | After part C |
+|---|---|---|---|
+| Fire (`inferno`) | 10.9 to 11.5 | about the same | 9.3 to 9.6 |
+| `pile-lava` at 20 s | 21.8 to 22.5 | 9.5 to 10.0 | 2.0 to 3.3 |
+| `bigwood` at 20 s | 2.8 to 3.3 | | 2.8 to 3.3 |
+| `campfire` at 20 s | 2.4 to 3.0 | | 2.1 to 2.2 |
+
+(The canvas numbers are lower than part B's table: that was measured in an earlier page.) What Fire still costs:
+of its 165 bodies with a material, 102 are drawn from pictures. Of the 62 left, the 26 hot or burning in their cells
+cost about 5 to 6 ms, and the 36 lumps of coal heating up about 1 ms. Flames are about 1 ms.
+
+The picture against the canvas's (share of pixels differing by more than 32 and 64, and the largest difference):
+
+| Scene | > 32 | > 64 | largest |
+|---|---|---|---|
+| Shapes | 0.082% | 0 | 65 |
+| Ropes | 0.05% | 0 | 51 |
+| Liquids | 0.002% | 0 | 49 |
+| `pile-lava` | 0.035% | 0 | 78 |
+| `pile-lava` at Low | 0.038% | 0 | 72 |
+| `bigwood`, `campfire`, `tower`, `bridge`, `metal-glow`, `hot-beam`, `paper-fuse` | 0 to 0.001% | 0 | 0 to 39 |
+| `looks()` | 0.26% | 0.05% (worst seen 0.08%) | 236 |
+| `looks()` at Low | 0.18% | 0.037% | 230 |
+| Fire (`inferno`) | 0.01% | 0 (0.18% on the first pair after other scenes: C1) | 53 |
+
+- In `looks()` the largest differences are sparks (drawn with chance). The rest are edges of moving bodies, softer
+  by resampling, most of all the white-hot rims of hot metal.
+- Many fire lab scenes come out at 0 because their bodies hold cells or come in runs of fewer than 8.
+- Fire's first pair after other scenes: canvas takes match each other, and the WebGL take differs by the burning piles.
+  With the two scratch pictures cleared before each body (tried, then put back), it is 0.011% and 0. So it is the
+  drawing order through those pictures, not part C.
+- Checked by script, with errors caught (none): a lost and restored context while layered bodies are shown,
+  zoomed and panned views (scales 0.6 and 1.37: at most 0.002% by more than 64), the pane resized to 768 x 1024, levels
+  0, 3 and 7 with Retry and a Rewind (all 0), the level editor, Low and High graphics, and the F2 meter (it names
+  `webgl`, or `canvas (forced)`). Not checked: the tools used with a real pointer, and the level select screen by eye.
+- The five checks with part C: `[]`.
+
+### Named fix made in stage 3
+
+- **F1. Acid's bubbles no longer throw with the labs' stopped clock.** The `IndexSizeError` seen in stage 2
+  (`drawSparkles`, `render/liquids.js`, radius -0.012) is reproduced. holelab, levelcheck and the level AI's harness
+  stop `performance.now()` at -1e12, and `%` keeps the sign in JavaScript, so a bubble's phase came out below 0. For a
+  drop whose id is a multiple of 5 and 2 more than a multiple of 17, with radius 4.2, that makes the radius -0.012353,
+  and `arc` throws (with the canvas and with WebGL). The phase is now wrapped into 0 to 1. The game's clock never goes
+  below 0, so what the game draws is unchanged to the bit; only the labs' stopped-clock frames now draw instead of
+  throwing.
+
+### Named changes found in stage 3, not made
+
+- **C1. The cell and burn-look pictures start clean for each body.** `cells.js` `pic` and `burn-look.js` `scratch`
+  only grow, and what an earlier body left there shows along a later one's bottom and right edges (their own comments
+  say so). Clearing the part used before each body would remove that seam. The picture would then no longer depend
+  on drawing order, so the WebGL and canvas pictures of Fire would match on the first take too. It changes what is
+  seen (a seam goes), so it waits for a yes.
+
 ## Open questions
 
 1. The aim on the phone: a steady 60 frames a second, or its screen's 120?

@@ -16,6 +16,7 @@ import { state } from '../core/state.js';
 import { view } from '../core/view.js';
 import { TAU } from '../toys/common.js';
 import { horizonOf, lookSizeOf, spinOf } from '../toys/holes/size.js';
+import { fitScene, sceneGl } from './scene-gl.js';
 
 // How strongly a black hole bends the picture: its Einstein radius, in horizons (size.js: horizonOf).
 // What is r px from the hole is drawn about (LENS_STRENGTH * horizon)² / r px further out, and the
@@ -45,13 +46,14 @@ const FRAGMENT = `
 precision highp float;
 uniform sampler2D u_picture;
 uniform vec2 u_size; // the whole picture, px
+uniform float u_top; // the height of the canvas drawn on, px (the picture is drawn at its top left)
 uniform vec2 u_cut; // the part of it that holds this hole's surroundings (from the top left corner), px
 uniform vec2 u_centre; // the hole in it, px from the top left corner
 uniform float u_einstein; // px
 uniform float u_reach; // px
 
 void main() {
-    vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y); // the canvas's y runs down
+    vec2 p = vec2(gl_FragCoord.x, u_top - gl_FragCoord.y); // the canvas's y runs down
     vec2 v = p - u_centre;
     float r = length(v);
     if (r >= u_reach) {
@@ -67,15 +69,16 @@ void main() {
     gl_FragColor = vec4(texture2D(u_picture, at / u_size).rgb, 1.);
 }`;
 
-const UNIFORMS = ['u_picture', 'u_size', 'u_cut', 'u_centre', 'u_einstein', 'u_reach'];
+const UNIFORMS = ['u_picture', 'u_size', 'u_top', 'u_cut', 'u_centre', 'u_einstein', 'u_reach'];
 
 let on = true; // dev: setLens(false) leaves the picture as it is, to compare
 let cut = null; // the canvas around a hole, copied here on its way to the graphics card
 let cutCtx = null;
-let lens = null; // the WebGL canvas the bent picture is drawn on
+let lens = null; // the WebGL canvas the bent picture is drawn on: the scene's (scene-gl.js)
 let gl = null;
-let status = 'new'; // 'new' (not set up, or the context came back), 'ready', 'lost' or 'none' (no WebGL here)
-let at = null; // where the shader's uniforms are, while ready
+let built = -1; // the scene context's generation at was made in
+let failed = -1; // ...and the one setting up failed in (it isn't tried again in that one)
+let at = null; // the program, its buffer and texture, and where the shader's uniforms are, while ready
 const bent = []; // the holes whose surroundings were bent this frame
 const onePixel = new Uint8Array(4);
 
@@ -93,24 +96,10 @@ function compile(type, source) {
 }
 
 function setUp() {
-    if (!lens) {
+    if (!cut) {
         cut = document.createElement('canvas');
         cut.width = cut.height = MIN_SIDE;
         cutCtx = cut.getContext('2d', { alpha: false });
-        lens = document.createElement('canvas');
-        lens.width = lens.height = MIN_SIDE;
-        lens.addEventListener('webglcontextlost', e => {
-            e.preventDefault();
-            status = 'lost';
-            at = null;
-        });
-        lens.addEventListener('webglcontextrestored', () => { status = 'new'; });
-        // No software WebGL: its picture would have to be read back, and the lens is only a look
-        gl = lens.getContext('webgl', {
-            alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
-            failIfMajorPerformanceCaveat: true
-        });
-        if (!gl) throw new Error('no WebGL');
     }
     // The shader works in canvas pixels: with less than full precision the picture would come out in blocks
     const precise = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
@@ -122,48 +111,67 @@ function setUp() {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'program');
     gl.useProgram(program);
-    at = {};
+    at = { program };
     UNIFORMS.forEach(name => { at[name] = gl.getUniformLocation(program, name); });
     gl.uniform1i(at.u_picture, 0);
     // One triangle that covers the whole picture
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    at.buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, at.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    at.texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, at.texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
     if (gl.isContextLost()) throw new Error('context lost');
 }
 
 function ready() {
-    if (status === 'new') {
+    const scene = sceneGl();
+    if (!scene) return false;
+    if (built !== scene.generation) {
+        if (failed === scene.generation) return false;
+        gl = scene.gl;
+        lens = scene.canvas;
         try {
             setUp();
-            status = 'ready';
+            built = scene.generation;
         } catch (e) {
             console.warn('Black holes are drawn without their lens:', e.message);
-            status = gl && gl.isContextLost() ? 'lost' : 'none';
+            failed = scene.generation;
             at = null;
+            return false;
         }
     }
-    return status === 'ready' && !gl.isContextLost();
+    return true;
 }
 
-// Both helper canvases at least w x h
+// The cut canvas at least w x h (the scene's canvas: fitScene)
 function fit(w, h) {
     const side = (have, need) => (have >= need ? have : Math.ceil(need / GROW_BY) * GROW_BY);
     const width = side(cut.width, w);
     const height = side(cut.height, h);
     if (width === cut.width && height === cut.height) return;
-    cut.width = lens.width = width;
-    cut.height = lens.height = height;
+    cut.width = width;
+    cut.height = height;
+}
+
+// Everything the lens draws with, set again at each draw: the context is shared (scene-gl.js)
+function useLens() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(at.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, at.buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, at.texture);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
 }
 
 // Bends the canvas around a hole. Returns false when it didn't (the hole is off the canvas, there are
@@ -182,11 +190,14 @@ function bend(well) {
     const h = Math.min(canvas.height, Math.ceil(cy + reach)) - y0;
     if (w < 2 || h < 2 || bent.length >= MAX_LENSES || !ready()) return false;
     fit(w, h);
+    const H = fitScene(w, h);
+    useLens();
 
     cutCtx.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cut);
-    gl.viewport(0, lens.height - h, w, h); // the picture's top left corner (its y runs up)
-    gl.uniform2f(at.u_size, lens.width, lens.height);
+    gl.viewport(0, H - h, w, h); // the picture's top left corner (its y runs up)
+    gl.uniform2f(at.u_size, cut.width, cut.height);
+    gl.uniform1f(at.u_top, H);
     gl.uniform2f(at.u_cut, w, h);
     gl.uniform2f(at.u_centre, cx - x0, cy - y0);
     gl.uniform1f(at.u_einstein, horizonOf(well) * LENS_STRENGTH * k);
@@ -283,5 +294,5 @@ export const lensFeature = {
 
 // For timing (from the console): wait until the graphics card has finished what the lenses asked for
 export function finishLens() {
-    if (status === 'ready') gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+    if (at && sceneGl()) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
 }

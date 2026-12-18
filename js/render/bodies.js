@@ -17,6 +17,7 @@ import { drawSparks } from './sparks.js';
 import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 import { drawDispenser, pourGhosts } from './dispensers.js';
+import { beginBodies, drawsNothing, flushBodies, forgetGone, keepBody } from './bodies-gl.js';
 import { drawFan, drawMagnet } from './workshop.js';
 
 export function drawPhysicsBodies() {
@@ -57,10 +58,26 @@ export function drawPhysicsBodies() {
         }
     }
 
+    // Bodies whose look doesn't change are drawn by WebGL from kept pictures (render/bodies-gl.js), the rest here, in
+    // their turn: the queued ones are copied onto the canvas before a body drawn here, a few times a frame at most
+    // (then the rest drawn here come after all of them)
+    const gl = beginBodies();
+    let runs = 0;
+    const later = [];
+    const draw = (b, meta, stretch) => {
+        if (gl && keepBody(b, meta, drawRigidBody, stretch)) return;
+        if (gl && runs >= MAX_RUNS) {
+            later.push(b, meta, stretch);
+            return;
+        }
+        if (gl && flushBodies(drawOnCanvas)) runs++;
+        drawOnCanvas(b, meta, stretch);
+    };
+
     // Scenery first (terrain trees), so cars and everything else pass in front of it
     for (let i = 0; i < bodies.length; i++) {
         const meta = bodies[i].customMeta;
-        if (meta && meta.scenery) drawRigidBody(bodies[i], meta);
+        if (meta && meta.scenery) draw(bodies[i], meta, null);
     }
 
     // Draw each rigid body (fluid droplets are drawn together below)
@@ -73,21 +90,13 @@ export function drawPhysicsBodies() {
             droplets.push(b);
             continue;
         }
-
-        const stretch = stretchNearWell(b, meta);
-        if (stretch) {
-            // Close to a black hole things are drawn out along the pull (and squeezed across it)
-            ctx.save();
-            ctx.translate(b.position.x, b.position.y);
-            ctx.rotate(stretch.angle);
-            ctx.scale(1 + stretch.s, 1 / (1 + stretch.s));
-            ctx.rotate(-stretch.angle);
-            ctx.translate(-b.position.x, -b.position.y);
-            drawRigidBody(b, meta);
-            ctx.restore();
-        } else {
-            drawRigidBody(b, meta);
-        }
+        if (drawsNothing(meta)) continue;
+        draw(b, meta, stretchNearWell(b, meta));
+    }
+    if (gl) {
+        flushBodies(drawOnCanvas);
+        for (let i = 0; i < later.length; i += 3) drawOnCanvas(later[i], later[i + 1], later[i + 2]);
+        if (++framesDrawn % 600 === 0) forgetGone(new Set(bodies.map(b => b.id)));
     }
 
     // Water, acid and lava as one liquid surface (low graphics: plain droplets); sand stays as grains
@@ -142,6 +151,25 @@ export function drawPhysicsBodies() {
     drawFires();
     drawSparks(); // (fires' embers and coal's sparks: physics/sparks.js)
     if (cellOverlayOn()) drawCellOverlay(); // (F3: the material grid's cells)
+}
+
+const MAX_RUNS = 4; // times a frame the bodies WebGL drew are copied onto the canvas between bodies drawn here
+let framesDrawn = 0;
+
+function drawOnCanvas(b, meta, stretch) {
+    if (stretch) {
+        // Close to a black hole things are drawn out along the pull (and squeezed across it)
+        ctx.save();
+        ctx.translate(b.position.x, b.position.y);
+        ctx.rotate(stretch.angle);
+        ctx.scale(1 + stretch.s, 1 / (1 + stretch.s));
+        ctx.rotate(-stretch.angle);
+        ctx.translate(-b.position.x, -b.position.y);
+        drawRigidBody(b, meta);
+        ctx.restore();
+    } else {
+        drawRigidBody(b, meta);
+    }
 }
 
 // How far a body is drawn out by the nearest black hole: null when it isn't close to one

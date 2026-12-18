@@ -43,6 +43,7 @@ import { stepPortals } from './toys/portals.js';
 import { REWIND_EVERY_STEPS, recordRewindSnapshot, stepRewindPlayback, updateRewindUi } from './toys/rewind.js';
 import { applyGravityWells, swallowIntoWells } from './toys/wells.js';
 import { drawLoupe, loupeActive } from './ui/loupe.js';
+import { sceneStatus } from './render/scene-gl.js';
 
 // Refresh-rate independent fixed-timestep simulation loop
 const FIXED_DT = 1000 / 60;
@@ -212,6 +213,7 @@ export function renderLoop(now) {
         perfAdd('draw', performance.now() - drawStart);
         perfNote('canvas', `${canvas.width} x ${canvas.height}   sharpness ${view.dpr}`);
         perfNote('backdrop', kept ? 'kept' : 'drawn');
+        perfNote('scene', sceneStatus());
         perfFrame(rawDelta, steps, allBodiesNow.length - arenaBounds.length);
     }
     fireSoundFrame(burningBodies()); // (silent while paused, rewinding or behind a menu)

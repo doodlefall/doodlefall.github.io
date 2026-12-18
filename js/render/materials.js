@@ -11,7 +11,7 @@ import { drawBurnLook } from './burn-look.js';
 import { cellOutline } from './cell-outline.js';
 import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
 import { drawCellGlow, drawEatenDark } from './cells.js';
-import { drawCharSolid, drawCharStroke } from './char.js';
+import { charWash, crackColor, cracksOf, drawCharSolid, drawCharStroke, fissures, heatingOf, strokeCrackWidth } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
 const TAU = Math.PI * 2;
@@ -121,10 +121,15 @@ function fireCell(heat, state) {
 }
 
 // The glow a hot thing gives off around it: metal from cherry red up, brighter the hotter (added light)
-function drawHalo(b, meta, trace, width) {
+function haloColor(meta) {
     const heat = meta.heat || 0;
-    if (!has(meta.material, FLAG.incandescent) || heat < 0.65 || lowGraphics()) return;
-    const glow = metalGlow(heat, Math.min(0.45, (heat - 0.6) * 0.9));
+    if (!has(meta.material, FLAG.incandescent) || heat < 0.65 || lowGraphics()) return null;
+    return metalGlow(heat, Math.min(0.45, (heat - 0.6) * 0.9));
+}
+
+function drawHalo(b, meta, trace, width) {
+    const glow = haloColor(meta);
+    if (!glow) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineJoin = 'round';
@@ -304,6 +309,8 @@ function drawStroke(b, meta, mat, fade) {
     const name = meta.material;
     ctx.translate(b.position.x, b.position.y);
     ctx.rotate(b.angle);
+    if (part === 'aux') return paintStrokeAux(b, meta, t);
+    if (part === 'edge') return; // (a line has no outline)
     const torn = meta.frayed && (meta.frayed[0] || meta.frayed[1]);
     ctx.lineCap = torn ? 'butt' : 'round';
     ctx.lineJoin = 'round';
@@ -372,8 +379,10 @@ function drawStroke(b, meta, mat, fade) {
     ctx.setLineDash([]);
     if (b.isStatic && !see) line(1.5, 'rgba(0,0,0,0.4)', [4, 6]);
     ctx.setLineDash([]);
+    if (part === 'inside' && meta.burning) return;
     // Char: darker, with cracks that glow while it burns
     drawCharStroke(b, meta, charOf(meta, b), () => traceStroke(meta));
+    if (part === 'inside') return;
     traceStroke(meta);
     if (meta.wet > 0.05 && !meta.burning) line(t, wetShade(meta));
     const heat = meta.heat || 0;
@@ -420,8 +429,17 @@ function drawSolid(b, meta, mat, fade) {
     // its own frame.
     const etched = lowGraphics() ? null : meta.pits ? etchedOutline(b, meta) : meta.cellShape ? cellOutline(b) : null;
     const rule = meta.pits ? 'nonzero' : 'evenodd';
-    if (!etched) tracePolygons(b);
     const see = kindOf(name).seeThrough; // (glass, ice)
+    if (part === 'aux') return paintSolidAux(b, meta, etched, rule);
+    if (part !== 'edge') fillSolid(b, meta, fade, name, etched, rule, see);
+    if (part === 'inside') return;
+    ctx.globalAlpha = fade;
+    drawSolidEdge(b, meta, etched, see);
+}
+
+// A solid's fill, pattern, char and the colours laid over it
+function fillSolid(b, meta, fade, name, etched, rule, see) {
+    if (!etched) tracePolygons(b);
     ctx.globalAlpha = fade * (see ? see.shape : 0.94);
     ctx.fillStyle = meta.color;
     if (etched) inFrame(b, () => ctx.fill(etched, rule));
@@ -443,6 +461,10 @@ function drawSolid(b, meta, mat, fade) {
         const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[kindOf(name).painter];
         if (painter) painter(e, rand, meta, b);
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
+        if (part === 'inside' && meta.burning) {
+            ctx.restore();
+            return;
+        }
         // Char: darker, with cracks that glow while it burns
         // (wood, paper, coal and rubber burning in their cells have their own char, cracks and glow, burn-look.js: only acid's
         // blackening here)
@@ -453,6 +475,10 @@ function drawSolid(b, meta, mat, fade) {
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);
             }
         } else drawCharSolid(b, meta, e, charOf(meta, b));
+        if (part === 'inside') {
+            ctx.restore();
+            return;
+        }
         if (meta.wet > 0.05 && !meta.burning) {
             ctx.fillStyle = wetShade(meta);
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
@@ -479,6 +505,11 @@ function drawSolid(b, meta, mat, fade) {
             ctx.fill();
         }
     }
+}
+
+// A solid's outline, and the spoke on a ball
+function drawSolidEdge(b, meta, etched, see) {
+    const name = meta.material;
     // Outline: bright on glass and ice, a light edge on the rest
     if (!etched) tracePolygons(b);
     if (see) {
@@ -782,4 +813,135 @@ export function drawMaterialBody(b, meta, fade) {
     else drawSolid(b, meta, mat, fade);
     ctx.restore();
     return true;
+}
+
+// ---- Its changing look, for the graphics card (render/bodies-gl.js) ----------------------------------------------
+// A body whose look changes from frame to frame only by colours laid over all of it (wet, heat, a fuse, the char
+// and the glowing cracks of a fire) is kept as three pictures painted by the code above, and those colours are laid
+// over them by the graphics card, as above: 'inside' (its fill and pattern, and its char once the fire is out),
+// 'aux' (where the colours go: red its shape, green half its halo, blue its cracks) and 'edge' (its outline and
+// spoke). 'all' draws the whole body, as on the canvas.
+let part = 'all';
+
+export function paintingPart(which, fn) {
+    const was = part;
+    part = which;
+    try {
+        return fn();
+    } finally {
+        part = was;
+    }
+}
+
+// The red, green, blue (0 to 1) and alpha of a colour drawn above as 'rgba(r,g,b,a)' (null: none)
+const parsed = new Map();
+function rgbaOf(css) {
+    if (!css) return null;
+    let c = parsed.get(css);
+    if (!c) {
+        const n = css.slice(css.indexOf('(') + 1, -1).split(',').map(Number);
+        c = [n[0] / 255, n[1] / 255, n[2] / 255, n[3]];
+        if (parsed.size > 4096) parsed.clear();
+        parsed.set(css, c);
+    }
+    return c;
+}
+const alphaOf = css => (css ? rgbaOf(css)[3] : 0);
+
+// What changes in b's look this frame, worked out by the code that draws it above: null when the graphics card can't
+// lay it over kept pictures (acid's bites, a ghost log, melting ice, wet paper, coal heating or burning, cells hot or
+// burnt, a balloon's knot), else { layered (false: one picture of all of it), charIn (the char in the picture, -1
+// none), charA, crack, wetA, darkA, glow, halo, fuseA }, the colours as [r, g, b, a] (the object is reused)
+const look = { layered: false, charIn: -1, charA: 0, crack: null, wetA: 0, darkA: 0, glow: null, halo: null, fuseA: 0 };
+export function changingLook(b, meta) {
+    const name = meta.material;
+    if (meta.pits || meta.blackened > 0 || meta.ghost || meta.iceMelt > 0 || meta.melt > 0) return null;
+    if (has(name, FLAG.knotted)) return null;
+    if (meta.wet > 0 && kindOf(name).painter === 'ruled') return null; // (its ruled lines run as it gets wet)
+    if (heatingOf(meta) > 0 || (meta.burning && fissures(meta))) return null; // (coal's fissures open)
+    const heat = meta.heat || 0;
+    const g = b._grid;
+    if (g && (g.burnt || g.hot > 0.3 || heat > 0.3 || meta.burning)) return null; // (heat shown cell by cell)
+    const stroke = meta.isStroke && meta.localPoints && meta.localPoints.length >= 2;
+    if (meta.fuse > 0 && meta.cellShape && !stroke) return null; // (its fuse's flash isn't its outline's shape)
+    const low = lowGraphics();
+    const char = charOf(meta, b);
+    look.charIn = low || meta.burning ? -1 : char;
+    look.layered = !low && !!(meta.burning || meta.wet > 0.05 || heat > 0.3 || meta.fuse > 0);
+    look.charA = look.wetA = look.darkA = look.fuseA = 0;
+    look.crack = look.glow = look.halo = null;
+    if (!look.layered) return look;
+    if (meta.burning) {
+        look.charA = alphaOf(charWash(meta, char));
+        look.crack = rgbaOf(crackColor(b, meta, char));
+    }
+    if (meta.wet > 0.05 && !meta.burning) look.wetA = alphaOf(wetShade(meta));
+    if (has(name, FLAG.incandescent)) {
+        look.darkA = alphaOf(metalDark(heat));
+        look.glow = rgbaOf(metalGlow(heat));
+        look.halo = rgbaOf(haloColor(meta));
+    } else if (heat > 0.3 && !meta.burning) look.glow = rgbaOf(heatColor(heat, Math.min(stroke ? 0.75 : 0.7, heat - 0.25)));
+    if (!stroke && meta.fuse > 0 && Math.floor(meta.fuse / 6) % 2 === 0) look.fuseA = 0.45;
+    return look;
+}
+
+// The 'aux' picture of a solid: where its colours are laid (its clip), its halo and its cracks
+function paintSolidAux(b, meta, etched, rule) {
+    ctx.fillStyle = '#ff0000';
+    if (etched) inFrame(b, () => ctx.fill(etched, rule));
+    else {
+        tracePolygons(b);
+        ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    if (has(meta.material, FLAG.incandescent)) haloAux(() => tracePolygons(b), 0);
+    if (meta.burning) {
+        ctx.save();
+        if (!etched) {
+            tracePolygons(b);
+            ctx.clip();
+        }
+        ctx.translate(b.position.x, b.position.y);
+        ctx.rotate(b.angle);
+        if (etched) ctx.clip(etched, rule);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#0000ff';
+        ctx.stroke(cracksOf(b, meta, localExtent(b)));
+        ctx.restore();
+    }
+}
+
+// ...and of a line, in its own frame: the colours go along it as wide as it is, with the ends it has then
+function paintStrokeAux(b, meta, t) {
+    const torn = meta.frayed && (meta.frayed[0] || meta.frayed[1]);
+    const sheen = !lowGraphics() && !meta.leaf && kindOf(meta.material).painter === 'sheen'; // (its rivets leave round ends)
+    ctx.lineCap = torn && !sheen ? 'butt' : 'round';
+    ctx.lineJoin = 'round';
+    traceStroke(meta);
+    ctx.lineWidth = t;
+    ctx.strokeStyle = '#ff0000';
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    if (has(meta.material, FLAG.incandescent)) haloAux(() => traceStroke(meta), t);
+    if (meta.burning) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = strokeCrackWidth(t);
+        ctx.strokeStyle = '#0000ff';
+        ctx.stroke(cracksOf(b, meta, null));
+    }
+}
+
+// The halo's two strokes (drawHalo), each at half in green
+function haloAux(trace, width) {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const w of [width + 10, width + 4]) {
+        trace();
+        ctx.lineWidth = w;
+        ctx.strokeStyle = 'rgba(0,255,0,0.5)';
+        ctx.stroke();
+    }
 }
