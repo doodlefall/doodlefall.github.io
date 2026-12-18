@@ -159,13 +159,13 @@ export function moltenTouches(drop, b) {
 export function heatSand(grain, heat) {
     if (heat <= SAND_HOT) return;
     const m = grain.customMeta;
-    m.glassMelt = (m.glassMelt || 0) + (SAND_MELTS * Math.min(1, (heat - SAND_HOT) / SAND_HOT_SPAN));
+    m.sandToGlass = (m.sandToGlass || 0) + (SAND_MELTS * Math.min(1, (heat - SAND_HOT) / SAND_HOT_SPAN));
     m.meltTouch = state.stepCounter;
 }
 
 function sandInLava(grain) {
     const m = grain.customMeta;
-    m.glassMelt = (m.glassMelt || 0) + SAND_MELTS;
+    m.sandToGlass = (m.sandToGlass || 0) + SAND_MELTS;
     m.meltTouch = state.stepCounter;
 }
 
@@ -187,7 +187,7 @@ export function glassTick(b, meta) {
         return true;
     }
     if (kind === 'sand') {
-        if (meta.glassMelt > 0) sandTick(b, meta);
+        if (meta.sandToGlass > 0) sandTick(b, meta);
         return true;
     }
     if (meta.bead) beadsNow++;
@@ -203,8 +203,8 @@ function coolDrop(b, meta) {
 }
 
 function sandTick(b, meta) {
-    if (meta.meltTouch !== state.stepCounter) meta.glassMelt = Math.max(0, meta.glassMelt - SAND_FORGETS);
-    if (meta.glassMelt < 1 || !roomForDrops()) return;
+    if (meta.meltTouch !== state.stepCounter) meta.sandToGlass = Math.max(0, meta.sandToGlass - SAND_FORGETS);
+    if (meta.sandToGlass < 1 || !roomForDrops()) return;
     // It melts where it is, moving as it moved
     if (physicsRandom() < SAND_YIELD) {
         const drop = moltenDrop(b.position.x, b.position.y, (b.circleRadius || 3.6) * SAND_DROP, MOLTEN_HEAT);
@@ -345,7 +345,7 @@ export function meltGlass(b, meta, mat) {
     if (b.isStatic || meta.terrain || meta.carWheel || meta.carLook) return;
     // (one that holds cells is soft by its surface, what touches things, and melts by its cells: stage 5e)
     const heat = b._grid ? surfaceHeat(b) : meta.heat || 0;
-    soften(b, meta, mat, heat >= mat.softens || (!!meta.soft && heat >= mat.softens - SOFT_EASES));
+    soften(b, meta, mat, heat >= mat.softens || (!!meta.glassSoft && heat >= mat.softens - SOFT_EASES));
     if (b._grid) {
         if (roomForDrops()) meltByCells(b, meta, mat);
         return;
@@ -406,8 +406,8 @@ function meltByCells(b, meta, mat) {
 // Soft glass doesn't bounce and grips; hard again, it is as its material is
 function soften(b, meta, mat, soft) {
     // (a piece broken off soft glass has its meta but its material's bounce)
-    if (!!meta.soft === soft && (!soft || b.restitution === 0)) return;
-    meta.soft = soft;
+    if (!!meta.glassSoft === soft && (!soft || b.restitution === 0)) return;
+    meta.glassSoft = soft;
     b.restitution = soft ? 0 : mat.restitution;
     b.friction = soft ? SOFT_FRICTION : mat.friction;
 }
@@ -457,7 +457,7 @@ export function glassSnapshot(all) {
             const v = new Float64Array(group.size);
             v[0] = heatOf(m);
             out.push([b, v]);
-        } else if (m.glassMelt > 0) {
+        } else if (m.glassMelt > 0 || m.sandToGlass > 0) {
             const v = new Float64Array(group.size);
             group.keep(m, v, 0);
             out.push([b, v]);
@@ -480,7 +480,7 @@ export function restoreGlassSnapshot(snap, all) {
             m.heat = was ? was[0] : MOLTEN_HEAT;
             continue;
         }
-        if (m.glassMelt > 0 || was) {
+        if (m.glassMelt > 0 || m.sandToGlass > 0 || was) {
             if (was) group.putBack(m, was, 0);
             else group.blank(m);
         }

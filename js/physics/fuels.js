@@ -357,7 +357,7 @@ function blastOn(d, falloff, heat) {
 function sparkOn(d, heat) {
     const m = d.customMeta;
     const fuel = kindOf(m);
-    if (!fuel || m.burning || m.spent || m.wet > WET) return false;
+    if (!fuel || m.burning || m.burntOut || m.wet > WET) return false;
     if (heat > (m.heat || 0)) m.heat = fuel.sparks ? heat : (m.heat || 0) + (heat - (m.heat || 0)) * TOUCH_TAKES;
     if (!fuel.sparks || heat <= fuel.ignite) return false;
     m.cook = Math.max(m.cook || 0, 2 * fuel.cook); // (twice its share: it lights however much it cools by then)
@@ -581,7 +581,7 @@ function stepDrop(b, i, tick) {
         const soaked = meta.wet > WET;
         const time = DT * bodyTime(b);
         let cook = meta.cook || 0;
-        if (!soaked && !meta.spent) {
+        if (!soaked && !meta.burntOut) {
             if (heat > fuel.ignite) {
                 // A drop buried in a pool gets little air and cooks slowly, unless a flame touches it
                 const air = fuel.airless || !coverAt[i] ? 1 : Math.max(SMOULDER, meta.flame || 0);
@@ -607,12 +607,12 @@ function stepDrop(b, i, tick) {
 // A spent drop (burnt out) that a fire keeps hot counts the time it is tossed about (in a burning heap: it chars
 // away), and keeps what it had while it lies still
 function coolTar(b, meta, heat, time) {
-    if (heat < SET_HEAT || (meta.spent && b.speed >= SET_STILL)) meta.cool = (meta.cool || 0) + time;
-    else if (!meta.spent) meta.cool = 0;
-    const stiff = meta.cool >= SET_STIFF && heat < SET_HEAT;
+    if (heat < SET_HEAT || (meta.burntOut && b.speed >= SET_STILL)) meta.tarCool = (meta.tarCool || 0) + time;
+    else if (!meta.burntOut) meta.tarCool = 0;
+    const stiff = meta.tarCool >= SET_STIFF && heat < SET_HEAT;
     if (!meta.set && heat < SET_HEAT && (b.speed < SET_STILL || stiff)) meta.set = true;
     else if (meta.set && (heat >= SET_HEAT || (b.speed >= SET_STILL * 2 && !stiff))) meta.set = false;
-    if (meta.cool >= TAR_GOES) consumeBodies([b], false);
+    if (meta.tarCool >= TAR_GOES) consumeBodies([b], false);
 }
 
 // Lights a drop of fuel: it burns as long as its kind does, by its size. crowd: the grains of powder burning around
@@ -684,12 +684,12 @@ function burnDrop(b, meta, fuel, i) {
         if (b.speed > 2) sparkTrail(b);
     }
     if (meta.burnLeft > 0) return;
-    // Used up. Tar leaves what it was (spent: it lights no more), which cools and sets.
+    // Used up. Tar leaves what it was (burntOut: it lights no more), which cools and sets.
     meta.burning = false;
     meta.fireStrength = 0;
     meta.fireSize = 0;
     if (meta.fluidKind === 'tar') {
-        meta.spent = true;
+        meta.burntOut = true;
         meta.burnLeft = 0;
         return;
     }
@@ -1120,17 +1120,17 @@ function makeLump(list) {
 function soften(b, meta) {
     const heat = surfaceHeat(b); // (one that holds cells: by its surface, what touches things: stage 5e)
     const soft = Math.max(0, Math.min(1, (heat - SOFT_FROM) / (SOFT_TO - SOFT_FROM)));
-    const was = meta.soft || 0;
+    const was = meta.rubberSoft || 0;
     if (Math.abs(soft - was) < SOFT_STEP && !(soft === 0 && was > 0) && !(soft === 1 && was < 1)) return;
-    if (!meta.softFrom) meta.softFrom = [b.restitution, b.friction, b.frictionStatic];
-    const [bounce, grip, gripStatic] = meta.softFrom;
+    if (!meta.rubberWas) meta.rubberWas = [b.restitution, b.friction, b.frictionStatic];
+    const [bounce, grip, gripStatic] = meta.rubberWas;
     b.restitution = bounce + (Math.min(bounce, SOFT_BOUNCE) - bounce) * soft;
     b.friction = grip * (1 + SOFT_GRIP * soft);
     b.frictionStatic = gripStatic * (1 + SOFT_GRIP * soft);
-    meta.soft = soft;
+    meta.rubberSoft = soft;
     if (soft === 0) {
-        meta.softFrom = null;
-        meta.soft = 0;
+        meta.rubberWas = null;
+        meta.rubberSoft = 0;
     }
 }
 
@@ -1186,9 +1186,14 @@ function reset(bodies) {
         const m = b.customMeta;
         if (!m) continue;
         if (m.fuel) clearDrop(m);
-        if (m.softFrom) {
-            [b.restitution, b.friction, b.frictionStatic] = m.softFrom;
-            m.softFrom = null;
+        if (m.rubberWas) {
+            [b.restitution, b.friction, b.frictionStatic] = m.rubberWas;
+            m.rubberWas = null;
+        }
+        // (etched metal's grip too, as Retry always has put it back: etch-effects.js etchGrip)
+        if (m.etchGripWas) {
+            [b.restitution, b.friction, b.frictionStatic] = m.etchGripWas;
+            m.etchGripWas = null;
         }
         resetBody(m);
     }

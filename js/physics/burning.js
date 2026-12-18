@@ -715,9 +715,9 @@ const EMBER_KICK = 0.25; // they come apart gently, as it settles, not as from a
 
 function crumbleEmber(b, meta) {
     if (b.isStatic || b.area < EMBER_CRUMBLE_AREA || !(meta.burnTotal > 0)) return false;
-    const step = meta.crumbled || 0;
+    const step = meta.coalCrumbled || 0;
     if (step >= EMBER_CRUMBLE_AT.length || meta.burnLeft > EMBER_CRUMBLE_AT[step] * meta.burnTotal) return false;
-    meta.crumbled = step + 1; // (its chunks carry this on: they crumble once more at most)
+    meta.coalCrumbled = step + 1; // (its chunks carry this on: they crumble once more at most)
     const count = Math.max(EMBER_CHUNKS, Math.round(b.area / CHUNK));
     crumbleChar(b, b.position, { count, kick: EMBER_KICK, quiet: true, burnDown: true });
     return true;
@@ -743,9 +743,9 @@ export function liftScrap(b, meta, plume, tick) {
 }
 
 function tearPaper(b, meta) {
-    if (b.isStatic || meta.isStroke || meta.crumbled || b.area < PAPER_TEAR_AREA || !(meta.burnTotal > 0) || burnsInCells(b)) return false; // (a block of it burning in its cells flakes away as they do)
+    if (b.isStatic || meta.isStroke || meta.paperTorn || b.area < PAPER_TEAR_AREA || !(meta.burnTotal > 0) || burnsInCells(b)) return false; // (a block of it burning in its cells flakes away as they do)
     if (meta.burnLeft > PAPER_TEARS_AT * meta.burnTotal) return false;
-    meta.crumbled = 1;
+    meta.paperTorn = 1;
     if (roomForRemains() < PAPER_SCRAPS) return false;
     const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: 1, core: meta.core };
     const pieces = fractureBody(b, b.position, { x: 0, y: 1 }, { quiet: true, count: PAPER_SCRAPS });
@@ -754,7 +754,7 @@ function tearPaper(b, meta) {
     const gl = Math.hypot(g.x, g.y) || 1;
     pieces.forEach(p => {
         const pm = p.customMeta;
-        pm.crumbled = 1;
+        pm.paperTorn = 1;
         pm.shrunk = meta.shrunk;
         p.frictionAir = PAPER_DRAG;
         pm.ashRide = PAPER_RIDE;
@@ -770,16 +770,16 @@ export function crumble(b, meta, mat) {
     if (has(meta.material, FLAG.allChar)) return crumbleEmber(b, meta);
     if (has(meta.material, FLAG.tearsCharred)) return tearPaper(b, meta);
     if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA || b._grid) return false; // (in cells: it burns away as they do)
-    const step = meta.crumbled || 0;
+    const step = meta.coalCrumbled || 0;
     if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;
-    meta.crumbled = step + 1;
+    meta.coalCrumbled = step + 1;
     if (roomForRemains() < CRUMBS) return false;
     const state0 = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: meta.heat, strength: meta.fireStrength, core: meta.core };
     const pieces = fractureBody(b, b.position, { x: 0, y: 1 }, { quiet: true, count: CRUMBS });
     if (pieces.length === 0) return false;
     pieces.forEach(p => {
         p.customMeta.remains = 'coal';
-        p.customMeta.crumbled = step + 1;
+        p.customMeta.coalCrumbled = step + 1;
         p.customMeta.shrunk = meta.shrunk;
         kindle(p, state0);
     });

@@ -611,8 +611,8 @@ function chillUnder(piece) {
         if (!on || !on.customMeta || (on.isStatic && !on.customMeta.crust)) return;
         const meta = on.customMeta;
         if (meta.fluidKind !== 'lava') continue;
-        meta.cool = (meta.cool || 0) + CRUST_QUENCH;
-        if (meta.cool >= 1) harden(on, true);
+        meta.lavaCool = (meta.lavaCool || 0) + CRUST_QUENCH;
+        if (meta.lavaCool >= 1) harden(on, true);
         return;
     }
 }
@@ -705,10 +705,10 @@ function spendLava(lava, want, mat) {
     const meta = lava.customMeta;
     const store = lavaStore(lava);
     const fast = (fluxOf(mat) * (meta.pooled ? POOL_STIRS : 1)) / LAVA_SPENT;
-    const room = Math.min(store * DT * fast - lavaGaveAt[slot], (1 - (meta.cool || 0)) * store);
+    const room = Math.min(store * DT * fast - lavaGaveAt[slot], (1 - (meta.lavaCool || 0)) * store);
     const give = Math.max(0, Math.min(want, room));
     lavaGaveAt[slot] += give;
-    meta.cool = (meta.cool || 0) + give / store;
+    meta.lavaCool = (meta.lavaCool || 0) + give / store;
     return give;
 }
 
@@ -720,7 +720,7 @@ function poolLava(all) {
         const root = lavaRootOf(i);
         const size = lavaSize(all[i]);
         lavaSizeAt[root] += size;
-        lavaSumAt[root] += (meta.cool || 0) * size;
+        lavaSumAt[root] += (meta.lavaCool || 0) * size;
     }
 }
 
@@ -730,14 +730,14 @@ function poolLava(all) {
 function coolLava(b, meta, slot) {
     const near = meta.near || 0;
     meta.near = 0;
-    let cool = meta.cool || 0;
+    let cool = meta.lavaCool || 0;
     const root = lavaRootOf(slot);
     const size = lavaSizeAt[root];
     cool += (lavaSumAt[root] / size - cool) * LAVA_SHARES;
     meta.pooled = size >= POOL_KEEPS;
     if (meta.pooled) cool = Math.max(0, cool - POOL_WARMS);
     else cool += LAVA_COOLS * Math.max(KEPT_COOLS, 1 - near / LAVA_KEEPS);
-    meta.cool = cool;
+    meta.lavaCool = cool;
     if (cool >= 1) harden(b);
 }
 
@@ -1100,7 +1100,7 @@ function lavaOnIce(b, meta, mat, lava, take) {
     if (!meltAt(b, lava.position.x, lava.position.y, melt)) meta.iceMelt = (meta.iceMelt || 0) + melt;
     melting.add(b);
     if (spends && physicsRandom() < ICE_CRUSTS && alive(lava)) {
-        const more = (ICE_KEEPS * (1 - Math.min(1, lava.customMeta.cool || 0)) * lavaStore(lava)) / latent;
+        const more = (ICE_KEEPS * (1 - Math.min(1, lava.customMeta.lavaCool || 0)) * lavaStore(lava)) / latent;
         if (!meltAt(b, lava.position.x, lava.position.y, more)) meta.iceMelt += more;
         const pebble = harden(lava);
         crustOnIce.set(pebble, b);
@@ -1768,10 +1768,10 @@ function radiate(all) {
             const slot = slotOf(src);
             const gave = slot === undefined ? 0 : lavaGaveAt[slot];
             const fast = (meta.pooled ? POOL_STIRS : 1) / LAVA_SPENT;
-            const most = Math.min(RADIANT_EVERY * Math.max(0, store * DT * fast - gave), (1 - (meta.cool || 0)) * store);
+            const most = Math.min(RADIANT_EVERY * Math.max(0, store * DT * fast - gave), (1 - (meta.lavaCool || 0)) * store);
             const share = asked > most ? Math.max(0, most) / asked : 1;
             for (let s = 0; s < shone; s++) hotAt[shineTo[s]] += shineK[s] * share;
-            meta.cool = (meta.cool || 0) + (asked * share) / store;
+            meta.lavaCool = (meta.lavaCool || 0) + (asked * share) / store;
         }
     }
     for (let i = 0; i < targets.length; i++) {
@@ -2087,7 +2087,7 @@ export function materialSnapshot() {
     for (let i = 0; i < all.length; i++) {
         const meta = all[i].customMeta;
         if (!meta) continue;
-        if ((meta.cool > 0 && meta.fluidKind === 'lava') || meta.fluidKind === 'ash') drops++;
+        if ((meta.lavaCool > 0 && meta.fluidKind === 'lava') || meta.fluidKind === 'ash') drops++;
         if (meta.material) n++;
     }
     const bodies = new Array(n);
@@ -2100,7 +2100,7 @@ export function materialSnapshot() {
         const b = all[i];
         const meta = b.customMeta;
         if (!meta) continue;
-        if (meta.cool > 0 && meta.fluidKind === 'lava') {
+        if (meta.lavaCool > 0 && meta.fluidKind === 'lava') {
             lava[d] = b;
             lavaGroup.keep(meta, left, dropRow * d++);
         }

@@ -144,7 +144,7 @@ function serializeBody(b) {
     const hull = hullOf(b, meta);
     if (hull) meta.hull = hull;
     if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
-    const [restitution, friction] = (b.customMeta && b.customMeta.softFrom) || [b.restitution, b.friction]; // (hot rubber: as it was)
+    const [restitution, friction] = (b.customMeta && (b.customMeta.rubberWas || b.customMeta.etchGripWas)) || [b.restitution, b.friction]; // (hot rubber, etched metal: as it was)
     return {
         x: Math.round(b.position.x * 10) / 10,
         y: Math.round(b.position.y * 10) / 10,

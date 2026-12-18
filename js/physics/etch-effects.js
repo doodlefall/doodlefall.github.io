@@ -1,7 +1,7 @@
 // What etching does to how metal holds and grips (physics/etch.js has the pits).
 //   - Grip: etched metal is rough, so it grips more, by how much is etched (etchGrip). It is done as rubber's
-//     softening is (fuels.js soften): the body's own bounce and grip are kept in meta.softFrom while it is
-//     changed, which saving a scene (scene/serialize.js) and Retry (fuels.js) already know to put back.
+//     softening is (fuels.js soften): the body's own bounce and grip are kept in meta.etchGripWas while it is
+//     changed, which saving a scene (scene/serialize.js) and Retry (fuels.js) know to put back.
 //   - Strength: a pit as deep as a beam is thick leaves little of it, and a metal that is eaten away is weak all
 //     over (etchStrength, which solids.js strengthOf multiplies in: so it gives way under a load and its joints
 //     stretch, as hot metal's do).
@@ -32,16 +32,16 @@ function etchGrip(b, meta) {
     if (rough > 0) meta.etchRough = rough;
     else delete meta.etchRough;
     if (rough > 0) {
-        if (!meta.softFrom) meta.softFrom = [b.restitution, b.friction, b.frictionStatic];
-        const [, grip, gripStatic] = meta.softFrom;
+        if (!meta.etchGripWas) meta.etchGripWas = [b.restitution, b.friction, b.frictionStatic];
+        const [, grip, gripStatic] = meta.etchGripWas;
         const most = Math.max(grip, GRIP_ETCHED);
         b.friction = grip + (most - grip) * rough;
         // (it holds on harder from rest in the same proportion)
         b.frictionStatic = gripStatic * (b.friction / grip);
         gripped.add(b);
     } else {
-        if (meta.softFrom) [b.restitution, b.friction, b.frictionStatic] = meta.softFrom;
-        delete meta.softFrom;
+        if (meta.etchGripWas) [b.restitution, b.friction, b.frictionStatic] = meta.etchGripWas;
+        delete meta.etchGripWas;
         gripped.delete(b);
     }
 }

@@ -91,7 +91,9 @@ export const FIELDS = {
         rewind: { material: 'number' }, retry: { material: 0 }, save: 'runtime' }),
     wet: f('meta', 'number', `${MAT}, drops of fuel`, 'how wet it is', {
         rewind: { material: 'number', fuel: 'number, lists' }, retry: { material: 0, fuel: 0 }, save: 'runtime', fingerprint: true }),
-    crumbled: f('meta', 'number', MAT, 'how much of it has crumbled away to ash as it burnt', {
+    coalCrumbled: f('meta', 'number', 'coal, charcoal embers', 'how many steps of crumbling it has been through as it burnt (burning.js crumble)', {
+        rewind: { material: 'number' }, retry: { material: 0 }, save: 'runtime' }),
+    paperTorn: f('meta', 'number', 'paper', 'torn as it burnt (1), so it tears no more (burning.js tearPaper)', {
         rewind: { material: 'number' }, retry: { material: 0 }, save: 'runtime' }),
     ashDue: f('meta', 'number', MAT, 'ash it owes, made a little at a time', {
         rewind: { material: 'number' }, retry: { material: 0 }, save: 'runtime' }),
@@ -118,8 +120,10 @@ export const FIELDS = {
     fireThickOf: f('meta', 'number', MAT, 'the area fireThick was worked out for', { save: 'never' }),
 
     // ---- Lava and ash ---------------------------------------------------------------------------------------------
-    cool: f('meta', 'number', 'lava drops; drops of fuel', 'lava: how far it has cooled towards stone; a drop of fuel: how long it has been cool', {
-        rewind: { lava: 'number', fuel: 'number, lists' }, retry: { material: 0, fuel: 0 }, save: 'runtime' }),
+    lavaCool: f('meta', 'number', 'lava drops', 'how far it has cooled towards stone (0 to 1: it sets at 1)', {
+        rewind: { lava: 'number' }, retry: { material: 0 }, save: 'runtime' }),
+    tarCool: f('meta', 'number', 'tar drops', 'seconds it has been cool (fuels.js coolTar: it sets, and goes at last)', {
+        rewind: { fuel: 'number, lists' }, retry: { fuel: 0 }, save: 'runtime' }),
     pooled: f('meta', 'flag', 'lava drops', 'lying in a pool of lava', {
         restore: { lava: [false, 'all'] }, retry: { material: false }, save: 'runtime' }),
     crust: f('meta', 'flag', 'fixed crust on lava', 'a crust made on a pool of lava (comes and goes with Rewind)', {}),
@@ -131,8 +135,8 @@ export const FIELDS = {
     lean: f('meta', 'number', 'ash drops', 'which way it drifts', { rewind: { ash: 'number' }, save: 'runtime' }),
 
     // ---- Drops of fuel (fuels.js) ---------------------------------------------------------------------------------
-    spent: f('meta', 'flag', FUEL, 'burnt out (a drop of acid: a number, how much of it is used up: below)', {
-        rewind: { fuel: 'flag, lists', acid: 'number' }, retry: { fuel: false, acid: 0 }, save: 'runtime' }),
+    burntOut: f('meta', 'flag', FUEL, 'burnt out (tar: it lights no more)', {
+        rewind: { fuel: 'flag, lists' }, retry: { fuel: false }, save: 'runtime' }),
     flare: f('meta', 'number', FUEL, 'a flare as it catches', { rewind: { fuel: 'number' }, retry: { fuel: 0 }, save: 'runtime' }),
     set: f('meta', 'flag', FUEL, 'set solid (tar)', { rewind: { fuel: 'flag, lists' }, retry: { fuel: false }, save: 'runtime' }),
     acidEaten: f('meta', 'number', FUEL, 'how much acid has eaten of it', { rewind: { fuel: 'number, lists' }, retry: { fuel: 0 } }),
@@ -142,9 +146,11 @@ export const FIELDS = {
     flame: f('meta', 'number', FUEL, 'its flame, drawn', { save: 'runtime' }),
     doused: f('meta', 'number', FUEL, 'put out by water', { save: 'runtime' }),
 
-    // ---- Rubber softening and tar (fuels.js) ----------------------------------------------------------------------
-    soft: f('meta', 'number', 'rubber, glass', 'how soft heat has made it', { retry: { fuelBody: 0 }, save: 'runtime' }),
-    softFrom: f('meta', 'list', 'rubber; etched metal', "rubber: its bounce and grip before it softened; etched metal: before acid roughened it", {
+    // ---- Softening, grip changed for now, and tar (fuels.js, glassworks.js, etch-effects.js) ----------------------
+    rubberSoft: f('meta', 'number', 'rubber', 'how soft heat has made it, 0 to 1', { retry: { fuelBody: 0 }, save: 'runtime' }),
+    glassSoft: f('meta', 'flag', 'glass', 'soft with heat: it stops bouncing and grips (glassworks.js soften)', { retry: { fuelBody: false }, save: 'runtime' }),
+    rubberWas: f('meta', 'list', 'rubber', 'its bounce and grip before it softened', { retry: { fuelBody: 'hook' }, save: 'runtime' }),
+    etchGripWas: f('meta', 'list', 'etched metal', 'its bounce and grip before acid roughened it (etch-effects.js)', {
         retry: { fuelBody: 'hook' }, save: 'runtime' }),
     tarDue: f('meta', 'number', 'rubber', 'tar it owes as it burns', { retry: { fuelBody: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
     tarFrom: f('meta', 'number', 'rubber', 'where its tar comes from', { retry: { fuelBody: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
@@ -158,11 +164,15 @@ export const FIELDS = {
     slagDue: f('meta', 'number', 'metal acid ate', 'slag it owes', { rewind: { eaten: 'number' }, retry: { eaten: 0 }, save: 'runtime' }),
     pits: f('meta', 'list', 'metal acid ate', 'its pits (etch.js)', { rewind: { eaten: 'hook' } }),
     etchShape: f('meta', 'object', 'things acid ate', 'what of its shape acid changed (etch-shape.js)', { rewind: { eaten: 'hook' } }),
+    acidSpent: f('meta', 'number', 'acid drops', 'how much of it is used up by eating (it goes at 1; acid.js spendAcid)', {
+        rewind: { acid: 'number' }, retry: { acid: 0 }, save: 'runtime' }),
     strength: f('meta', 'number', 'acid drops', 'how strong it is still (thinned by water)', {
         rewind: { acid: 'number' }, retry: { acid: 1 }, empty: 1 }),
 
     // ---- Glass and sand melting (glassworks.js) -------------------------------------------------------------------
-    glassMelt: f('meta', 'number', 'sand, glass', 'how far it has melted', { rewind: { melting: 'number' }, retry: { melting: [0, 'if set'] }, save: 'runtime' }),
+    glassMelt: f('meta', 'number', 'glass', 'how far it has melted', { rewind: { melting: 'number' }, retry: { melting: [0, 'if set'] }, save: 'runtime' }),
+    sandToGlass: f('meta', 'number', 'sand', 'how far it is on its way to melting into glass (it melts at 1)', {
+        rewind: { melting: 'number' }, retry: { melting: [0, 'if set'] }, save: 'runtime' }),
     meltDue: f('meta', 'number', 'sand, glass', 'drops of molten glass it owes', { rewind: { melting: 'number' }, retry: { melting: [0, 'if set'] }, save: 'runtime' }),
     chill: f('meta', 'number', 'molten glass drops', 'how fast it is cooling', { save: 'runtime' }),
     moltenNear: f('meta', 'number', 'sand, glass', 'molten glass near it this tick', { save: 'runtime' }),

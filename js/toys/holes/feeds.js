@@ -194,7 +194,8 @@ function build(item, x, y, rand) {
         const drop = makeDrop(item.fluid, x, y, item.r);
         if (!drop) return null;
         if (item.sour) drop.customMeta.sour = true; // thinned acid stays thinned
-        if (item.cool > 0) drop.customMeta.cool = item.cool; // lava is as far cooled as it was
+        // lava is as far cooled as it was, tar as long cool
+        if (item.cool > 0) drop.customMeta[item.fluid === 'tar' ? 'tarCool' : 'lavaCool'] = item.cool;
         return drop;
     }
     if (item.kind === 'blob') return makeBlob(x, y, item.r, item.color);
@@ -423,7 +424,7 @@ export const feedsFeature = {
         const heat = meta.heat || 0;
         const fuse = meta.fuse > 0 ? meta.fuse : 0;
         if (meal.fluid) {
-            enqueue(to, { kind: 'drop', area: meal.area, fluid: meal.material, r: body.circleRadius || 4.2, sour: !!meta.sour, cool: meta.cool || 0 });
+            enqueue(to, { kind: 'drop', area: meal.area, fluid: meal.material, r: body.circleRadius || 4.2, sour: !!meta.sour, cool: (meal.material === 'tar' ? meta.tarCool : meta.lavaCool) || 0 });
         } else if (meta.isJellyNode) {
             const r = Math.max(4, (body.circleRadius || 8) * BLOB_SHARE);
             enqueue(to, { kind: 'blob', area: meal.area, r, color: meal.color });

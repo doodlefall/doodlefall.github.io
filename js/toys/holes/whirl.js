@@ -172,8 +172,8 @@ function beforeStep(bodies) {
             addForce(b, -gx * k, -gy * k);
         }
         if (has(kind, FLAG.hotInWhirl)) {
-            // Close to the core lava doesn't cool (physics/materials.js hardens a drop once cool reaches 1)
-            if (meta.cool > 0 && dist < horizon * HOT_REACH) meta.cool = 0;
+            // Close to the core lava doesn't cool (physics/materials.js hardens a drop once lavaCool reaches 1)
+            if (meta.lavaCool > 0 && dist < horizon * HOT_REACH) meta.lavaCool = 0;
             continue;
         }
         const band = horizon * (BOIL_REACH - 1);

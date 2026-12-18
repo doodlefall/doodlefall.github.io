@@ -17,8 +17,8 @@ export const MAX_SCREEN_DENSITY = 1; // field pixels per CSS pixel, at most: smo
 export const LOOKS = LIQUID_LOOKS; // (each drop's liquidLook, and molten glass's coolLook as moltenGlassCool: js/matter/drops.js)
 
 // ---- Used-up acid ------------------------------------------------------------------------------------------
-// A drop of acid goes from bright lime to murky olive as it is used up (physics/acid.js: customMeta.spent goes from 0
-// to 1 as it eats, strength halves each time water thins it). Each drop has a murk, 0 (fresh) to 1; the surface is
+// A drop of acid goes from bright lime to murky olive as it is used up (physics/acid.js: customMeta.acidSpent goes
+// from 0 to 1 as it eats, strength halves each time water thins it). Each drop has a murk, 0 (fresh) to 1; the surface is
 // coloured by the murk of the drops near each point, from a coarse grid of the world that both renderers read: the
 // graphics card as a texture (liquids-gl.js), the canvas in its pixel loop (liquids.js)
 const MURK_OF_SPENT = 1.5; // murk of a drop per unit of its share eaten (fully murky once two thirds is: a drop is gone at 1)
@@ -31,7 +31,7 @@ const MURK_PAD = Math.ceil(MURK_REACH / MURK_CELL) + 1; // cells: past a drop's 
 const MURK_NONE = 0.01; // murk under this is none: a field of such drops needs no grid
 
 export function acidMurk(meta) {
-    const spent = Math.min(1, meta.spent || 0);
+    const spent = Math.min(1, meta.acidSpent || 0);
     const weak = 1 - Math.min(1, Math.max(0, meta.strength === undefined ? 1 : meta.strength));
     return Math.min(1, spent * MURK_OF_SPENT + weak * MURK_OF_WEAK);
 }

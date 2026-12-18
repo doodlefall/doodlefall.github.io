@@ -78,9 +78,9 @@ export function markEaten(b) {
 // The drop of acid ate area px² of b: it goes once it has eaten its share (b null: area is the share itself)
 export function spendAcid(drop, b, area) {
     const m = drop.customMeta;
-    m.spent = (m.spent || 0) + (b ? area / kindOf(b.customMeta).eats : area);
+    m.acidSpent = (m.acidSpent || 0) + (b ? area / kindOf(b.customMeta).eats : area);
     spending.add(drop);
-    if (m.spent >= 1) state.pendingDissolve.add(drop);
+    if (m.acidSpent >= 1) state.pendingDissolve.add(drop);
 }
 
 // What a drop has eaten spreads through the acid it lies against, as dissolved metal salts do: a pool clouds over
@@ -88,20 +88,20 @@ export function spendAcid(drop, b, area) {
 // a drop is used up (and goes) only by eating: what spreads fills the others no further than SHARED_UP_TO.
 const SHARES = 0.3; // share of the difference between two drops lying against each other that evens out, each pass
 // of soakStep (fluids.js: every 8 steps)
-const SHARED_UP_TO = 0.9; // spent: a drop takes no more than this from the others
+const SHARED_UP_TO = 0.9; // acidSpent: a drop takes no more than this from the others
 
 // Two drops of acid lying against each other (fluids.js soakStep): what they have eaten evens out a little
 export function shareSpent(a, b) {
     const ma = a.customMeta;
     const mb = b.customMeta;
-    const sa = ma.spent || 0;
-    const sb = mb.spent || 0;
+    const sa = ma.acidSpent || 0;
+    const sb = mb.acidSpent || 0;
     const [hi, lo] = sa > sb ? [ma, mb] : [mb, ma];
-    const low = lo.spent || 0;
-    const move = Math.min((((hi.spent || 0) - low) * SHARES) / 2, SHARED_UP_TO - low);
+    const low = lo.acidSpent || 0;
+    const move = Math.min((((hi.acidSpent || 0) - low) * SHARES) / 2, SHARED_UP_TO - low);
     if (!(move > 1e-4)) return;
-    hi.spent -= move;
-    lo.spent = low + move;
+    hi.acidSpent -= move;
+    lo.acidSpent = low + move;
     spending.add(a);
     spending.add(b);
 }
@@ -114,7 +114,7 @@ const ASH_NEUTRALISES = 0.25; // share of a drop of acid a grain of ash uses up
 export function thinAcid(drop) {
     const m = drop.customMeta;
     m.strength = (m.strength || 1) / 2;
-    m.spent = 1 - (1 - (m.spent || 0)) / 2;
+    m.acidSpent = 1 - (1 - (m.acidSpent || 0)) / 2;
     spending.add(drop);
     return m.strength < WEAKEST;
 }
