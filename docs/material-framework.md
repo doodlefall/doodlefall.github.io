@@ -297,7 +297,8 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    itself.
    **Measured and designed 2026-12-18 ("Stage 5: speed in script (design)"). Half one built: the contacts read
    from Box2D's structs in place, no rebuilt file needed ("Stage 5 results"). Half two (active lists, reads by
-   index, lighter snapshots, `weakestCut`) waits for stage 4, whose files it lives in.**
+   index, lighter snapshots, `weakestCut`) waits for stage 4, whose files it lives in. On the phone the contact
+   read is three times faster too.**
 6. **Changes to what happens,** each offered on its own:
    - small pieces on the cell model (one model; the whole-body paths go);
    - one acid model (metal's pits become eaten cells);
@@ -2188,13 +2189,25 @@ material group's, in `materials.js` (half two).
 Active lists, reads by index in the pair rule, the material snapshot made lighter and `weakestCut` kept all live in
 the files stage 4 is rewriting. They are designed above and are built on stage 4's layout once it is on `main`.
 
-### What to measure on the phone
+### On the phone (measured 2026-12-18, after the push)
 
-- The contact read, old and new: `steplab.turns('pile-lava')` and `turns('inferno')` with the two copies served from
-  the PC, thermal status and speed caps logged (the phone baseline's rules).
-- `steplab.passes()` on the four Benchmarks and `pile-lava`, to have the same split of a step on the phone (the
-  phone's table above has only Box2D's parts and "the game's own passes").
-- `steplab.snapshots()` in the four Benchmarks: Rewind is "cheap" by the PC's numbers only (open question 3).
+The live site at `e51a515` on the Honor Magic V2 over USB, thermal status 0 before and after, skin 34.9 °C, the speed
+caps of the phone baseline (2.23 of 3.19 GHz, 1.79 of 2.80, 1.34 of 2.02), the screen at 90 Hz. Chrome there runs the
+game without V8's optimisers (Android Advanced Protection, the user's setting), so a speed-up has to be measured on
+the phone itself.
+
+- **The contact read, old and new, in turns in one tab** (both written out in the page, every one of `pile-lava`'s
+  2,125 contacts at 10 s, 7 rounds each): 17 to 21 µs a contact through the bindings' fields, 5 to 7 µs in place,
+  the same numbers for every contact. Three times faster, as on the PC, and ten times the PC's cost either way: where
+  the game read manifolds for about 0.16 ms of a PC step, that is about 1.6 ms of a phone step, now about 0.5.
+- **A step of `pile-lava` at 10 s on the phone** (`steplab.passes`, 120 steps, two rounds, ms a step): 15.7 to 17.5.
+  Box2D and its bridge 7.8 to 8.0 (its own step 5.0 to 5.1, writing back 2.2, passing in 0.5, the contact events
+  0.08 to 0.10); `stepMaterials` 4.8 to 6.0; the Rewind snapshot 0.82 to 0.88; gas 0.4 to 0.5; the toys' walks
+  0.38 to 0.40 (balloons 0.19 to 0.21, magnets and fans 0.11, dispensers 0.08); soaking 0.1.
+- So on the phone the Rewind snapshot is 5% of the step, as on the PC, and the toys' walks 2.4% (on the PC 2%).
+  Against 60 frames a second (16.7 ms) this scene's step alone is at the limit; against 120 (8.3 ms) far over it.
+
+Not measured on the phone: the other scenes, a warm phone, and `snapshots()` part by part.
 
 ## Open questions
 
