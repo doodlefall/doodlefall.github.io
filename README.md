@@ -112,7 +112,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   is drawn by the graphics card (eleven, in three field pictures). Everything WebGL draws shares one context
 (`scene-gl.js`): the liquids, the holes' lens and the bodies. A body whose look doesn't change from frame to frame
 is painted once into a kept picture by the same code that draws it on the canvas, and drawn from it by the graphics
-card with the others in a few calls (`bodies-gl.js`). Bodies with a changing look (hot, burning, wet, etched) are
+card with the others in a few calls (`bodies-gl.js`). A body that is hot, wet, burning or has a lit fuse keeps three
+pictures (inside, mask, outline), and the colours the canvas would lay over it each frame are laid over them by the
+shader; one hot or burning in its cells sends its cells' pictures (`cells.js` `cellGlowLayer`, `burn-look.js`
+`burnLayers`) with them. The few looks that can't be laid over pictures (acid's bites, melting, coal's fissures) are
 still drawn on the canvas, in their turn. Where WebGL is missing or its context is lost, the canvas draws
 everything; `setSceneRenderer('canvas')` forces that. The backdrop and
   the terrain are kept as a picture between the frames that change them (`backdrop-cache.js`), and
@@ -263,7 +266,9 @@ pictures of a comparison one straight after the other.
 graphics card made to finish each one: the canvas's paths are drawn by the browser after the script has run, so the
 script's own clock misses most of a frame's cost. `await dl.parts(scene)` splits a Benchmarks or fire lab scene's
 frame into bodies, liquids, gas, flames and sparks, at High and Low. `await dl.pair(scene)` compares the bodies drawn
-on the canvas and with WebGL, one picture straight after the other. `await dl.checks()` runs the five checks a
+on the canvas and with WebGL, one picture straight after the other; `await dl.stillPair(scene)` does it for one built
+world, never stepped (a Benchmarks scene doesn't build the same world twice), and `await dl.looks()` for every changing
+look the shader lays over pictures. `await dl.checks()` runs the five checks a
 drawing change must leave at `[]`. To compare speed in one tab, switch the WebGL bodies off and on in turns:
 `(await import('/js/render/bodies-gl.js')).setGlBodies(false)`.
 

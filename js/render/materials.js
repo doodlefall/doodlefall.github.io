@@ -7,10 +7,10 @@ import { FLAG, has, kindOf } from '../matter/registry.js';
 import { BURN_LOOKED, CRACK_FLASHES } from '../matter/tables.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
-import { drawBurnLook } from './burn-look.js';
+import { burnLayers, drawBurnLook } from './burn-look.js';
 import { cellOutline } from './cell-outline.js';
 import { BURNING, GONE, SPENT, burnsInCells } from '../physics/grid.js';
-import { drawCellGlow, drawEatenDark } from './cells.js';
+import { cellGlowLayer, drawCellGlow, drawEatenDark } from './cells.js';
 import { charWash, crackColor, cracksOf, drawCharSolid, drawCharStroke, fissures, heatingOf, strokeCrackWidth } from './char.js';
 import { drawEtchMarks, drawEtchSolid, drawEtchStroke, etchedOutline } from './etch-look.js';
 
@@ -851,32 +851,58 @@ const alphaOf = css => (css ? rgbaOf(css)[3] : 0);
 // What changes in b's look this frame, worked out by the code that draws it above: null when the graphics card can't
 // lay it over kept pictures (acid's bites, a ghost log, melting ice, wet paper, coal heating or burning, cells hot or
 // burnt, a balloon's knot), else { layered (false: one picture of all of it), charIn (the char in the picture, -1
-// none), charA, crack, wetA, darkA, glow, halo, fuseA }, the colours as [r, g, b, a] (the object is reused)
-const look = { layered: false, charIn: -1, charA: 0, crack: null, wetA: 0, darkA: 0, glow: null, halo: null, fuseA: 0 };
+// none), charA, crack, wetA, darkA, glow, halo, fuseA, cells }, the colours as [r, g, b, a] (the object is reused).
+// cells: its cells' pictures when they show (cellHeat): { burn } (render/burn-look.js burnLayers) or { glow }
+// (render/cells.js cellGlowLayer), or null
+const look = { layered: false, charIn: -1, charA: 0, crack: null, wetA: 0, darkA: 0, glow: null, halo: null, fuseA: 0, cells: null };
+// Image data to paint cells into, cleared, one of each size by i (the caller copies it out before asking again)
+const blanks = [];
+function blank(i, w, h) {
+    let d = blanks[i];
+    if (!d || d.width !== w || d.height !== h) d = blanks[i] = new ImageData(w, h);
+    else d.data.fill(0);
+    return d;
+}
+
 export function changingLook(b, meta) {
     const name = meta.material;
     if (meta.pits || meta.blackened > 0 || meta.ghost || meta.iceMelt > 0 || meta.melt > 0) return null;
     if (has(name, FLAG.knotted)) return null;
     if (meta.wet > 0 && kindOf(name).painter === 'ruled') return null; // (its ruled lines run as it gets wet)
-    if (heatingOf(meta) > 0 || (meta.burning && fissures(meta))) return null; // (coal's fissures open)
+    // (coal's fissures open; not over one burning in its cells, which has its own char)
+    if (heatingOf(meta) > 0 || (meta.burning && fissures(meta) && !(CHAR_LOOK.has(name) && burnsInCells(b)))) return null;
     const heat = meta.heat || 0;
     const g = b._grid;
-    if (g && (g.burnt || g.hot > 0.3 || heat > 0.3 || meta.burning)) return null; // (heat shown cell by cell)
     const stroke = meta.isStroke && meta.localPoints && meta.localPoints.length >= 2;
-    if (meta.fuse > 0 && meta.cellShape && !stroke) return null; // (its fuse's flash isn't its outline's shape)
     const low = lowGraphics();
+    // Heat shown cell by cell (cellHeat): all of it but a fire that chars it as a whole; never at Low
+    const byCells = !!g && !(meta.burning && !burnsInCells(b));
+    const cellsShow = !low && byCells && (g.burnt || g.hot > 0.3 || heat > 0.3 || meta.burning);
+    if (cellsShow && stroke) return null; // (a line's cells are cut to its parts and the round ends it is drawn with)
+    if (meta.fuse > 0 && meta.cellShape && !stroke) return null; // (its fuse's flash isn't its outline's shape)
     const char = charOf(meta, b);
     look.charIn = low || meta.burning ? -1 : char;
-    look.layered = !low && !!(meta.burning || meta.wet > 0.05 || heat > 0.3 || meta.fuse > 0);
+    look.layered = !low && !!(meta.burning || meta.wet > 0.05 || heat > 0.3 || meta.fuse > 0 || cellsShow);
     look.charA = look.wetA = look.darkA = look.fuseA = 0;
-    look.crack = look.glow = look.halo = null;
+    look.crack = look.glow = look.halo = look.cells = null;
     if (!look.layered) return look;
-    if (meta.burning) {
+    if (meta.burning && !(CHAR_LOOK.has(name) && burnsInCells(b))) { // (one burning in its cells has its own char)
         look.charA = alphaOf(charWash(meta, char));
         look.crack = rgbaOf(crackColor(b, meta, char));
     }
     if (meta.wet > 0.05 && !meta.burning) look.wetA = alphaOf(wetShade(meta));
-    if (has(name, FLAG.incandescent)) {
+    if (cellsShow) {
+        if (look.charA > 0 || look.crack) return null; // (a char over all of it as well: the canvas)
+        const cells = burnsInCells(b) && CHAR_LOOK.has(name) ? { burn: burnLayers(b, name, state.stepCounter / 60, blank) }
+            : { glow: cellGlowLayer(b, burnsInCells(b) ? fireCell : has(name, FLAG.incandescent) ? metalCell : hotCell, (w, h) => blank(4, w, h)) };
+        const got = 'burn' in cells ? cells.burn : cells.glow;
+        if (got === null) return null; // (no cells after all: drawn as a whole, on the canvas)
+        if (got) look.cells = cells;
+    }
+    if (byCells) {
+        // (its heat is in its cells: no dark or glow over all of it, only hot metal's halo)
+        look.halo = has(name, FLAG.incandescent) ? rgbaOf(haloColor(meta)) : null;
+    } else if (has(name, FLAG.incandescent)) {
         look.darkA = alphaOf(metalDark(heat));
         look.glow = rgbaOf(metalGlow(heat));
         look.halo = rgbaOf(haloColor(meta));

@@ -36,13 +36,27 @@ export function startCellsOver() {
 // drawn stroke's round ends), and the smoothing would fade the last cells into nothing.
 const PAD = 2;
 export function drawCellGlow(b, colorOf) {
+    const L = cellGlowLayer(b, colorOf, (w, h) => picture(w, h).createImageData(w, h));
+    if (L === null) return false;
+    if (!L) return true;
+    const { img, w, h0, x, y, cell } = L;
+    picture(w, h0).putImageData(img, 0, 0);
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(pic, 0, 0, w, h0, x, y, w * cell, h0 * cell);
+    ctx.imageSmoothingEnabled = smooth;
+    return true;
+}
+
+// b's cells as a picture one pixel a cell (image data from image(w, h)) and where it goes in b's frame: null when b
+// holds no cells, false when none is hot enough to show. The graphics card draws it too (render/bodies-gl.js).
+export function cellGlowLayer(b, colorOf, image = (w, h) => new ImageData(w, h)) {
     const g = gridShape(b);
-    if (!g) return false;
+    if (!g) return null;
     const { cols, rows, mask, heat } = g;
     const w = cols + PAD * 2;
     const h0 = rows + PAD * 2;
-    const pc = picture(w, h0);
-    const img = pc.createImageData(w, h0);
+    const img = image(w, h0);
     const d = img.data;
     let any = false;
     for (let c = 0; c < cols * rows; c++) {
@@ -67,7 +81,7 @@ export function drawCellGlow(b, colorOf) {
         d[o + 3] = Math.round(col[3] * 255);
         any = true;
     }
-    if (!any) return true;
+    if (!any) return false;
     // The border: each row's ends as its edge cells, then the rows above and below as the edge rows
     for (let j = PAD; j < PAD + rows; j++) {
         const row = j * w * 4;
@@ -80,12 +94,7 @@ export function drawCellGlow(b, colorOf) {
         d.copyWithin(k * w * 4, PAD * w * 4, (PAD + 1) * w * 4);
         d.copyWithin((PAD + rows + k) * w * 4, (PAD + rows - 1) * w * 4, (PAD + rows) * w * 4);
     }
-    pc.putImageData(img, 0, 0);
-    const smooth = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(pic, 0, 0, w, h0, g.x0 - PAD * g.cell, g.y0 - PAD * g.cell, w * g.cell, h0 * g.cell);
-    ctx.imageSmoothingEnabled = smooth;
-    return true;
+    return { img, w, h0, x: g.x0 - PAD * g.cell, y: g.y0 - PAD * g.cell, cell: g.cell };
 }
 
 // Darkens b round the cells acid has eaten out of it (g.eaten), in its own frame (clipped to its outline): rgb, most

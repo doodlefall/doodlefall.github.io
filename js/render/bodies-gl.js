@@ -30,9 +30,11 @@ const PAD = 3; // texels of clear room round a picture, inside its place in the 
 const MARGIN = 4; // world units past a body's outline that its picture takes in (outline strokes, spikes' tips)
 const NEW_MOST = 48; // pictures painted in one frame at most; the rest are drawn on the canvas until their turn
 const RESET_EVERY = 30; // frames: a full atlas starts a page over at most this often
-const FLOATS = 21; // a corner: x, y in the scene's pixels, u, v, alpha, then its colours (a_look, a_crack, a_glow, a_halo)
+const FLOATS = 25; // a corner: x, y in the scene's pixels, u, v, alpha, then its colours (a_look, a_crack, a_glow, a_halo, a_tile)
+const CELLS_MOST = 1024; // texels: the side of the picture this frame's cells are put in (part D)
+const TILES_MOST = 1024; // texels: the side of the atlas of the burn look's crack tiles
 const NO_LOOK = { layered: false, charIn: -1 }; // (a body without a material)
-const FEWEST = 8; // a run of fewer queued bodies is drawn on the canvas instead: copying the picture costs more
+let fewest = 8; // a run of fewer queued bodies is drawn on the canvas instead: copying the picture costs more
 
 const VERTEX = `
 attribute vec2 a_pos;
@@ -42,6 +44,7 @@ attribute vec4 a_look;
 attribute vec4 a_crack;
 attribute vec4 a_glow;
 attribute vec4 a_halo;
+attribute vec4 a_tile;
 uniform vec2 u_size;
 varying vec2 v_uv;
 varying float v_alpha;
@@ -49,8 +52,10 @@ varying vec4 v_look;
 varying vec4 v_crack;
 varying vec4 v_glow;
 varying vec4 v_halo;
+varying vec4 v_tile;
 void main() {
     v_uv = a_uv;
+    v_tile = a_tile;
     v_alpha = a_alpha;
     v_look = a_look;
     v_crack = a_crack;
@@ -72,6 +77,15 @@ varying vec4 v_look; // the next picture's offset in u (0: one picture), the cha
 varying vec4 v_crack; // the glowing cracks' colour and alpha
 varying vec4 v_glow; // heat's glow
 varying vec4 v_halo; // hot metal's halo, as light added (rgb times its alpha, twice), and the fuse's white
+// Cells (part D): v_tile.x < 0, their glow (render/cells.js); v_tile.z > 0, the burn look (render/burn-look.js), its
+// crack tiles at v_tile.xy in u_tiles, v_tile.z by |v_tile.w| texels, the ash over it all when v_tile.w < 0. Then
+// v_crack is (cell texels a unit of uv, where uv 0 falls among this frame's cells), v_glow (cell texels a texel of the
+// burn look, its pictures' corner, the step from one of its four pictures to the next) and v_look.yw the tiles' shift
+uniform sampler2D u_cells;
+uniform sampler2D u_tiles;
+uniform float u_cellSide;
+uniform float u_tileSide;
+varying vec4 v_tile;
 vec4 over(vec4 top, vec4 under) {
     return top + (1. - top.a) * under;
 }
@@ -81,11 +95,53 @@ void main() {
         vec4 aux = texture2D(u_page, v_uv + vec2(v_look.x, 0.));
         vec4 edge = texture2D(u_page, v_uv + vec2(2. * v_look.x, 0.));
         float m = aux.r;
-        c = over(vec4(vec3(22., 15., 11.) / 255., 1.) * (v_look.y * m), c);
-        c = over(vec4(v_crack.rgb, 1.) * (v_crack.a * aux.b), c);
+        bool cells = v_tile.x < 0. || v_tile.z > 0.;
+        if (!cells) {
+            c = over(vec4(vec3(22., 15., 11.) / 255., 1.) * (v_look.y * m), c);
+            c = over(vec4(v_crack.rgb, 1.) * (v_crack.a * aux.b), c);
+        }
         c = over(vec4(vec3(15., 23., 42.) / 255., 1.) * (v_look.z * m), c);
-        c = over(vec4(vec3(41., 37., 36.) / 255., 1.) * (v_look.w * m), c);
-        c = over(vec4(v_glow.rgb, 1.) * (v_glow.a * m), c);
+        if (cells) {
+            vec2 cq = v_uv * v_crack.x + v_crack.yz;
+            vec4 first = texture2D(u_cells, cq / u_cellSide);
+            if (v_tile.z <= 0.) c = over(first * m, c);
+            else {
+                // The burn look: each of its cell pictures stretched to texels of v_glow.x cells, cut by the tiles,
+                // then stretched to the screen (both smoothly, as the canvas draws it: four texels of it a pixel)
+                bool ash = v_tile.w < 0.;
+                vec2 tsize = vec2(v_tile.z, abs(v_tile.w));
+                if (!ash) c = over(first * m, c);
+                float rr = v_glow.x;
+                vec2 wq = (cq - v_glow.yz) / rr - 0.5;
+                vec2 t0 = floor(wq);
+                vec2 f = wq - t0;
+                vec4 ch = vec4(0.);
+                vec4 fa = vec4(0.);
+                vec4 cr = vec4(0.);
+                for (int k = 0; k < 4; k++) {
+                    vec2 o = vec2(float(k - 2 * (k / 2)), float(k / 2));
+                    vec2 t = t0 + o;
+                    float wgt = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y);
+                    vec2 cc = (t + 0.5) * rr + v_glow.yz;
+                    vec2 tt = floor(mod(t + v_look.yw, tsize)) + 0.5;
+                    float charA = texture2D(u_cells, (cc + vec2(v_glow.w, 0.)) / u_cellSide).a;
+                    vec4 face = texture2D(u_cells, (cc + vec2(2. * v_glow.w, 0.)) / u_cellSide);
+                    vec4 crack = texture2D(u_cells, (cc + vec2(3. * v_glow.w, 0.)) / u_cellSide);
+                    vec4 charTile = texture2D(u_tiles, (v_tile.xy + tt) / u_tileSide);
+                    float faceCut = texture2D(u_tiles, (v_tile.xy + vec2(tsize.x, 0.) + tt) / u_tileSide).a;
+                    float crackCut = texture2D(u_tiles, (v_tile.xy + vec2(2. * tsize.x, 0.) + tt) / u_tileSide).a;
+                    ch += wgt * charTile * charA; // ('source-in': the tile where the char is)
+                    fa += wgt * face * faceCut; // ('destination-in': the glow where the tile lets it through)
+                    cr += wgt * crack * crackCut;
+                }
+                c = over(ch * m, c);
+                c = min(c + (fa + cr) * m, 1.); // (added light, as 'lighter')
+                if (ash) c = over(first * m, c);
+            }
+        } else {
+            c = over(vec4(vec3(41., 37., 36.) / 255., 1.) * (v_look.w * m), c);
+        }
+        if (v_tile.x >= 0. && v_tile.z <= 0.) c = over(vec4(v_glow.rgb, 1.) * (v_glow.a * m), c);
         vec4 top = over(edge, vec4(v_halo.a * m));
         c = vec4(top.rgb + (1. - top.a) * (c.rgb + v_halo.rgb * aux.g), top.a + (1. - top.a) * c.a);
     }
@@ -134,12 +190,27 @@ function setUp() {
         a_crack: gl.getAttribLocation(program, 'a_crack'),
         a_glow: gl.getAttribLocation(program, 'a_glow'),
         a_halo: gl.getAttribLocation(program, 'a_halo'),
+        a_tile: gl.getAttribLocation(program, 'a_tile'),
+        u_cells: gl.getUniformLocation(program, 'u_cells'),
+        u_tiles: gl.getUniformLocation(program, 'u_tiles'),
+        u_cellSide: gl.getUniformLocation(program, 'u_cellSide'),
+        u_tileSide: gl.getUniformLocation(program, 'u_tileSide'),
+        cells: null,
+        tiles: null,
         u_size: gl.getUniformLocation(program, 'u_size'),
         u_page: gl.getUniformLocation(program, 'u_page'),
         side: Math.min(PAGE_MOST, gl.getParameter(gl.MAX_TEXTURE_SIZE))
     };
     pages = [];
     kept.clear();
+    const side = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    r.cells = { texture: texture(gl.LINEAR), side: Math.min(CELLS_MOST, side), x: 0, y: 0, h: 0, stage: null, rows: 0 };
+    r.cells.stage = new Uint8Array(r.cells.side * r.cells.side * 4);
+    r.tiles = { texture: texture(gl.NEAREST), side: Math.min(TILES_MOST, side), x: 0, y: 0, h: 0, at: new Map() };
+    for (const t of [r.cells, r.tiles]) {
+        gl.bindTexture(gl.TEXTURE_2D, t.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.side, t.side, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
     if (gl.isContextLost()) throw new Error('context lost');
 }
 
@@ -163,6 +234,31 @@ function ready() {
 }
 
 // ---- The atlas ---------------------------------------------------------------------------------------------------
+
+function texture(filter) {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+}
+
+// Room for w x h texels in a texture filled in rows (this frame's cells, or the tiles): { x, y }, or null
+function shelf(t, w, h) {
+    if (t.x + w > t.side) {
+        t.y += t.h;
+        t.x = 0;
+        t.h = 0;
+    }
+    if (w > t.side || t.y + h > t.side) return null;
+    const at = { x: t.x, y: t.y };
+    t.x += w;
+    t.h = Math.max(t.h, h);
+    return at;
+}
 
 function newPage() {
     const texture = gl.createTexture();
@@ -362,9 +458,11 @@ function paint(b, meta, draw, scale, m, look) {
 // ---- A frame -----------------------------------------------------------------------------------------------------
 
 let on = true;
-// For comparing (from the console): false draws every body on the canvas, the rest of the scene as it is
-export function setGlBodies(to) {
+// For comparing (from the console): false draws every body on the canvas, the rest of the scene as it is. fewest: the
+// fewest queued bodies a run is drawn with (1 makes a scene of a few bodies use WebGL, to compare its pictures)
+export function setGlBodies(to, { fewest: least = 8 } = {}) {
     on = !!to;
+    fewest = least;
 }
 
 // Starts a frame's bodies: true when WebGL draws kept bodies this frame (else every body goes to the canvas)
@@ -373,6 +471,9 @@ export function beginBodies() {
     if (!on || !ready()) return false;
     frameNo++;
     paintedNow = 0;
+    const cl = r.cells;
+    cl.stage.fill(0, 0, cl.rows * cl.side * 4); // (last frame's cells)
+    cl.x = cl.y = cl.h = cl.rows = 0;
     const m = ctx.getTransform();
     if (m.b !== 0 || m.c !== 0) return false; // (the world is never turned on the canvas)
     const cw = ctx.canvas.width;
@@ -475,6 +576,11 @@ export function keepBody(b, meta, draw, stretch) {
         }
         colours[15] = look.fuseA;
     }
+    if (look.cells && !cellsOf(look.cells, k)) { // (no room for its cells this frame: on the canvas)
+        bodiesGlStats.kept--;
+        bodiesGlStats.onCanvas++;
+        return false;
+    }
     let o = count * 6 * FLOATS;
     corner(x0, y0, k.x, k.y, o);
     corner(x1, y0, k.x + k.w, k.y, o + FLOATS);
@@ -487,11 +593,74 @@ export function keepBody(b, meta, draw, stretch) {
     return true;
 }
 
+// Puts b's cells this frame (render/materials.js changingLook: look.cells) among the frame's cells and sets the colours
+// that say where they are (the fragment shader: v_tile); false when there's no room
+function cellsOf(cells, k) {
+    const cl = r.cells;
+    const side = r.side;
+    const L = cells.burn || cells.glow;
+    const n = cells.burn ? 4 : 1;
+    const rw = cells.burn ? L.rw : L.w;
+    const rh = cells.burn ? L.rh : L.h0;
+    const step = rw + 2; // (a texel of nothing round each picture, as the canvas's pictures have past their edge)
+    const at = shelf(cl, step * n, rh + 2);
+    if (!at) return false;
+    const imgs = cells.burn ? L.imgs : [L.img];
+    for (let i = 0; i < n; i++) {
+        const d = imgs[i].data;
+        for (let j = 0; j < rh; j++) {
+            cl.stage.set(d.subarray(j * rw * 4, (j + 1) * rw * 4), ((at.y + 1 + j) * cl.side + at.x + i * step + 1) * 4);
+        }
+    }
+    cl.rows = Math.max(cl.rows, at.y + rh + 2);
+    // A cell texel at uv: uv * side is the picture's texel, (that - its corner - b's middle in it) / scale is b's frame
+    const a = side / (k.scale * L.cell);
+    colours[4] = a;
+    colours[5] = at.x + 1 - (k.x + k.ox) / (k.scale * L.cell) - L.x / L.cell;
+    colours[6] = at.y + 1 - (k.y + k.oy) / (k.scale * L.cell) - L.y / L.cell;
+    if (!cells.burn) {
+        colours[16] = -1;
+        return true;
+    }
+    const t = tileAt(L.k);
+    if (!t) return false;
+    colours[1] = ((L.i0 * L.cell) % L.k.wx) / L.px;
+    colours[3] = ((L.j0 * L.cell) % L.k.wy) / L.px;
+    colours[8] = L.px / L.cell;
+    colours[9] = at.x + 1;
+    colours[10] = at.y + 1;
+    colours[11] = step;
+    colours[16] = t.x;
+    colours[17] = t.y;
+    colours[18] = L.k.tw;
+    colours[19] = L.look.ash ? -L.k.th : L.k.th;
+    return true;
+}
+
+// Where the burn look's tiles (render/burn-look.js tileOf: the char, the faces' cut, the cracks' cut) lie in the tiles'
+// texture, put there the first time; null when it's full
+function tileAt(tile) {
+    const ts = r.tiles;
+    let t = ts.at.get(tile.key);
+    if (t !== undefined) return t;
+    t = shelf(ts, tile.tw * 3, tile.th);
+    ts.at.set(tile.key, t);
+    if (!t) return null;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, ts.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    tile.pics.forEach((p, i) => gl.texSubImage2D(gl.TEXTURE_2D, 0, t.x + i * tile.tw, t.y, gl.RGBA, gl.UNSIGNED_BYTE, p));
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    return t;
+}
+
 // Draws the queued bodies and copies them onto the canvas; false when there were none. A few are drawn on the canvas
 // instead, with onCanvas(b, meta, stretch).
 export function flushBodies(onCanvas) {
     if (!batch.on || !(batch.maxX > batch.minX)) return false;
-    if (batch.queued.length < FEWEST * 3) {
+    if (batch.queued.length < fewest * 3) {
         const q = batch.queued.slice();
         startBatch();
         for (let i = 0; i < q.length; i += 3) onCanvas(q[i], q[i + 1], q[i + 2]);
@@ -512,13 +681,28 @@ export function flushBodies(onCanvas) {
         gl.useProgram(r.program);
         gl.uniform2f(r.u_size, w, h);
         gl.uniform1i(r.u_page, 0);
+        gl.uniform1i(r.u_cells, 1);
+        gl.uniform1i(r.u_tiles, 2);
+        gl.uniform1f(r.u_cellSide, r.cells.side);
+        gl.uniform1f(r.u_tileSide, r.tiles.side);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, r.cells.texture);
+        if (r.cells.rows > 0) {
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, r.cells.side, r.cells.rows, gl.RGBA, gl.UNSIGNED_BYTE,
+                r.cells.stage.subarray(0, r.cells.rows * r.cells.side * 4));
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        }
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, r.tiles.texture);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindBuffer(gl.ARRAY_BUFFER, r.buffer);
         gl.enableVertexAttribArray(0);
         gl.enableVertexAttribArray(r.a_uv);
         gl.enableVertexAttribArray(r.a_alpha);
-        const looks = [r.a_look, r.a_crack, r.a_glow, r.a_halo];
+        const looks = [r.a_look, r.a_crack, r.a_glow, r.a_halo, r.a_tile];
         for (const a of looks) gl.enableVertexAttribArray(a);
         gl.activeTexture(gl.TEXTURE0);
         for (let p = 0; p < pages.length; p++) {

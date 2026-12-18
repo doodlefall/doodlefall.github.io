@@ -234,7 +234,9 @@ export const LIQUID_SCENES = ['oil-slick', 'oil-water', 'acid', 'sand-lava', 'gl
     'pile-lava', 'campfire', 'tar-wood', 'powder-heap', 'etch-tub'];
 
 // A Benchmarks scene's picture, as piclab takes a fire lab scene's: the clock and random numbers pinned, 60 frames
-// drawn after the last steps, the canvas copied (piclab.grab)
+// drawn after the last steps, the canvas copied (piclab.grab). The steps and the frames each take their random numbers
+// from a stream of their own, so the world drawn is the same however many the drawing takes (etch marks, sparks, and
+// on the canvas more than with WebGL)
 export async function presetPicture(name, steps = 600, { setup = null, undo = null } = {}) {
     const pic = await import('./piclab.js');
     let clock = 0;
@@ -246,9 +248,12 @@ export async function presetPicture(name, steps = 600, { setup = null, undo = nu
         startCellsOver();
         startBurnLookOver();
         await build(name, steps - 60);
-        Math.random = seeded(SEED + 1);
+        const stepping = seeded(SEED + 1);
+        const drawing = seeded(SEED + 2);
         for (let i = 1; i <= 60; i++) {
+            Math.random = stepping;
             physicsStep();
+            Math.random = drawing;
             clock = i * (1000 / 60);
             frame();
         }
@@ -263,14 +268,15 @@ export async function presetPicture(name, steps = 600, { setup = null, undo = nu
 // The same scene with the bodies drawn on the canvas and with WebGL (the rest of the scene as it is; whole: the scene
 // renderer forced to the canvas instead, liquids and all), one straight after the other (a throwaway first), compared
 // at a few tolerances, with noise: how much two canvas takes differ by more than 32 (fire scenes carry drawing state
-// from take to take); saveAs: write the picture of where they differ by more than 32 to dev/lab/<saveAs>.png
-export async function pair(name, seconds = 10, { saveAs = null, whole = false } = {}) {
+// from take to take); saveAs: write the picture of where they differ by more than 32 to dev/lab/<saveAs>.png. fewest:
+// the fewest bodies WebGL draws a run with (1: a scene of a few bodies is drawn with it too, as the game wouldn't)
+export async function pair(name, seconds = 10, { saveAs = null, whole = false, fewest = 8 } = {}) {
     const pic = await import('./piclab.js');
     const { setSceneRenderer } = await import('../render/scene-gl.js');
     const { setGlBodies } = await import('../render/bodies-gl.js');
-    const set = mode => (whole ? setSceneRenderer(mode) : setGlBodies(mode === 'auto'));
+    const set = mode => (whole ? setSceneRenderer(mode) : setGlBodies(mode === 'auto', { fewest }));
     const take = mode => {
-        const opts = { setup: () => set(mode), undo: () => set('auto') };
+        const opts = { setup: () => set(mode), undo: () => (whole ? setSceneRenderer('auto') : setGlBodies(true)) };
         return PRESETS.includes(name) ? presetPicture(name, Math.round(seconds * 60), opts) : pic.picture(name, seconds, opts);
     };
     await take('auto'); // (throwaways of both: some drawing is different the first time it is done in a page)
@@ -292,6 +298,43 @@ export async function pair(name, seconds = 10, { saveAs = null, whole = false } 
     }
     if (saveAs) await pic.saveDiff(near, b, saveAs, { tolerance: 32 });
     return out;
+}
+
+// One built world drawn on the canvas and with WebGL in turn, never stepped, at a pinned clock (frames drawn each time,
+// as pictures are painted 48 a frame): what pair measures, for a Benchmarks scene, which doesn't build the same world
+// twice. noise: two canvas takes of it (the flames move on from frame to frame). fewest: as for pair
+export async function stillPair(name, steps = 600, { frames = 30, saveAs = null, fewest = 8 } = {}) {
+    const pic = await import('./piclab.js');
+    const { setGlBodies } = await import('../render/bodies-gl.js');
+    await build(name, steps);
+    const clock = 1234;
+    performance.now = () => clock;
+    const was = Math.random;
+    Math.random = seeded(SEED + 2);
+    const take = on => {
+        setGlBodies(on, { fewest });
+        for (let i = 0; i < frames; i++) frame();
+        return pic.grab();
+    };
+    try {
+        take(true);
+        const a = take(false);
+        const b = take(true);
+        const a2 = take(false);
+        const out = { scene: name, noise: `${(pic.compare(a, a2, { tolerance: 32 }).share * 100).toFixed(3)}%` };
+        const near = pic.compare(a2, b, { tolerance: 32 }).share < pic.compare(a, b, { tolerance: 32 }).share ? a2 : a;
+        for (const t of [0, 16, 32, 64]) {
+            const c = pic.compare(near, b, { tolerance: t });
+            out[`t${t}`] = `${(c.share * 100).toFixed(3)}%`;
+            if (t === 0) out.largest = c.largest;
+        }
+        if (saveAs) await pic.saveDiff(near, b, saveAs, { tolerance: 32 });
+        return out;
+    } finally {
+        delete performance.now;
+        Math.random = was;
+        setGlBodies(true);
+    }
 }
 
 // Every changing look the graphics card lays over kept pictures (render/materials.js changingLook), against the

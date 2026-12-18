@@ -153,7 +153,7 @@ function tileOf(name, along, px) {
     // (as patterns for the work pictures, which are drawn a texel to a pixel)
     const ctxW = scratchPicture(7, 1, 1).getContext('2d');
     const [charPat, facePat, crackPat] = pics.map(p => ctxW.createPattern(p, 'repeat'));
-    t = { px, tw, th, wx: tw * px, wy: th * px, charPat, facePat, crackPat };
+    t = { px, tw, th, wx: tw * px, wy: th * px, charPat, facePat, crackPat, pics, key };
     tiles.set(key, t);
     return t;
 }
@@ -230,10 +230,56 @@ function glowRGB(heat, d, o) {
 // Draws b's burning look in its own frame (the caller has moved to it and clipped to it). name: its material.
 // time: seconds of game time, for the flicker. Returns false when it holds no cells.
 export function drawBurnLook(b, name, time) {
+    const L = burnLayers(b, name, time, (i, w, h) => scratchPicture(i, w, h).getContext('2d').createImageData(w, h));
+    if (L === null) return false;
+    if (!L) return true;
+    const { imgs, any, x, y, w, hgt, px, k, i0, j0, rw, rh, look, cell } = L;
+    const pics = [0, 1, 2, 3].map(i => scratchPicture(i, rw, rh));
+    const ow = Math.ceil(w / px);
+    const oh = Math.ceil(hgt / px);
+    const smooth = ctx.imageSmoothingEnabled;
+    const op = ctx.globalCompositeOperation;
+    ctx.imageSmoothingEnabled = true;
+    for (let i = 0; i < 4; i++) if (any[i]) pics[i].getContext('2d').putImageData(imgs[i], 0, 0);
+    // Wood browning: as it is, under the char (coal's ash: over it all, below)
+    if (any[0] && !look.ash) ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
+    // The char, the glow of its faces and the glow of its cracks: each its cells' values stretched smoothly to texels,
+    // cut by the tiles of the blocks, which start at the corner of its cells (a piece remade from them keeps their cracks)
+    const shift = new DOMMatrix([1, 0, 0, 1, -((i0 * cell) % k.wx) / px, -((j0 * cell) % k.wy) / px]);
+    const layer = (i, cut, how, add) => {
+        const wp = scratchPicture(4 + i, ow, oh);
+        const wc = wp.getContext('2d');
+        wc.imageSmoothingEnabled = true;
+        wc.globalCompositeOperation = 'copy';
+        wc.drawImage(pics[i], 0, 0, rw, rh, 0, 0, w / px, hgt / px);
+        wc.globalCompositeOperation = how;
+        cut.setTransform(shift);
+        wc.fillStyle = cut;
+        wc.fillRect(0, 0, ow, oh);
+        ctx.globalCompositeOperation = add ? 'lighter' : 'source-over';
+        ctx.drawImage(wp, 0, 0, ow, oh, x, y, ow * px, oh * px);
+    };
+    if (any[1]) layer(1, k.charPat, 'source-in', false);
+    if (any[2]) layer(2, k.facePat, 'destination-in', true);
+    if (any[3]) layer(3, k.crackPat, 'destination-in', true);
+    // (coal's and charcoal's ash: a film over it all, the glow showing dimmed through it)
+    if (any[0] && look.ash) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
+    }
+    ctx.globalCompositeOperation = op;
+    ctx.imageSmoothingEnabled = smooth;
+    return true;
+}
+
+// The four pictures of b's burning look this frame, one pixel a cell (brown or ash, char, the faces' glow, the cracks'
+// glow, as image data from image(i, w, h)), and where they go: null when it holds no cells, false when none of them
+// lies in its outline. The graphics card draws them too (render/bodies-gl.js).
+export function burnLayers(b, name, time, image = (i, w, h) => new ImageData(w, h)) {
     const g = gridShape(b);
-    if (!g) return false;
+    if (!g) return null;
     const sp = spanOf(g);
-    if (!sp) return true;
+    if (!sp) return false;
     // (a texel about a pixel of the screen, as zoomed now: a power of 2 px, so zooming a little makes no new pictures)
     const m = ctx.getTransform();
     const screen = Math.hypot(m.a, m.b) || 1;
@@ -253,8 +299,7 @@ export function drawBurnLook(b, name, time) {
     const [i0, j0, i1, j1] = sp;
     const rw = i1 - i0 + 1;
     const rh = j1 - j0 + 1;
-    const pics = [0, 1, 2, 3].map(i => scratchPicture(i, rw, rh));
-    const imgs = pics.map(p => p.getContext('2d').createImageData(rw, rh));
+    const imgs = [0, 1, 2, 3].map(i => image(i, rw, rh));
     const [brown, char, face, crack] = imgs.map(i => i.data);
     const any = [false, false, false, false];
     for (let j = j0; j <= j1; j++) {
@@ -343,41 +388,5 @@ export function drawBurnLook(b, name, time) {
     }
     const x = g.x0 + i0 * g.cell;
     const y = g.y0 + j0 * g.cell;
-    const w = rw * g.cell;
-    const hgt = rh * g.cell;
-    const ow = Math.ceil(w / px);
-    const oh = Math.ceil(hgt / px);
-    const smooth = ctx.imageSmoothingEnabled;
-    const op = ctx.globalCompositeOperation;
-    ctx.imageSmoothingEnabled = true;
-    for (let i = 0; i < 4; i++) if (any[i]) pics[i].getContext('2d').putImageData(imgs[i], 0, 0);
-    // Wood browning: as it is, under the char (coal's ash: over it all, below)
-    if (any[0] && !look.ash) ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
-    // The char, the glow of its faces and the glow of its cracks: each its cells' values stretched smoothly to texels,
-    // cut by the tiles of the blocks, which start at the corner of its cells (a piece remade from them keeps their cracks)
-    const shift = new DOMMatrix([1, 0, 0, 1, -((i0 * g.cell) % k.wx) / px, -((j0 * g.cell) % k.wy) / px]);
-    const layer = (i, cut, how, add) => {
-        const wp = scratchPicture(4 + i, ow, oh);
-        const wc = wp.getContext('2d');
-        wc.imageSmoothingEnabled = true;
-        wc.globalCompositeOperation = 'copy';
-        wc.drawImage(pics[i], 0, 0, rw, rh, 0, 0, w / px, hgt / px);
-        wc.globalCompositeOperation = how;
-        cut.setTransform(shift);
-        wc.fillStyle = cut;
-        wc.fillRect(0, 0, ow, oh);
-        ctx.globalCompositeOperation = add ? 'lighter' : 'source-over';
-        ctx.drawImage(wp, 0, 0, ow, oh, x, y, ow * px, oh * px);
-    };
-    if (any[1]) layer(1, k.charPat, 'source-in', false);
-    if (any[2]) layer(2, k.facePat, 'destination-in', true);
-    if (any[3]) layer(3, k.crackPat, 'destination-in', true);
-    // (coal's and charcoal's ash: a film over it all, the glow showing dimmed through it)
-    if (any[0] && look.ash) {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(pics[0], 0, 0, rw, rh, x, y, w, hgt);
-    }
-    ctx.globalCompositeOperation = op;
-    ctx.imageSmoothingEnabled = smooth;
-    return true;
+    return { imgs, any, x, y, w: rw * g.cell, hgt: rh * g.cell, px, k, i0, j0, rw, rh, look, cell: g.cell };
 }
