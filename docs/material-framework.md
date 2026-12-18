@@ -298,7 +298,9 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    **Measured and designed 2026-12-18 ("Stage 5: speed in script (design)"). Half one built: the contacts read
    from Box2D's structs in place, no rebuilt file needed ("Stage 5 results"). On the phone the contact read is
    three times faster too. Half two, on stage 4's layout: the material snapshot keeps only the rows that hold
-   something (Rewind's history 55 to 24 MB in `pile-lava`); active lists, reads by index and `weakestCut` to come.**
+   something (Rewind's history 55 to 24 MB in `pile-lava`); active lists, reads by index and `weakestCut` kept were
+   measured and not built (a cold scene's cost is the contact walk; 0.1 ms in `pile-lava` at most; `weakestCut` is
+   0.014 ms a step at most now).**
 6. **Changes to what happens,** each offered on its own:
    - small pieces on the cell model (one model; the whole-body paths go);
    - one acid model (metal's pits become eaten cells);
@@ -2224,8 +2226,46 @@ moving the kept ones down: 0.28 to 0.31 ms in `pile-lava`; the test as a second 
 and were dropped. Kept for the memory: 30 MB less to hold and to collect in the heaviest scene, which the timing of
 one snapshot doesn't show.
 
-Not measured yet: the same on the phone (it was asleep; it runs without V8's optimisers, where a plain loop costs
-more, so it may differ). Still to build: active lists, reads by index in the pair rule, `weakestCut` kept.
+Not measured: the same on the phone (it was asleep, and stayed so; it runs without V8's optimisers, where a plain
+loop costs more, so it may differ).
+
+**Active lists: measured, not built.** `stepMaterials` timed pass by pass (a copy under `dev/lab/` with a lap after
+each pass, 300 steps, 3 rounds, ms a step) shows the per-body walks are not where a cold scene's time goes:
+
+| Scene | Begin (scratch, slots) | The pairs (with fixed links) | Radiant heat | The body loop | Everything else |
+|---|---|---|---|---|---|
+| Shapes (`avalanche`, nothing of a material) | 0.003–0.004 | 0.016–0.018 | under 0.001 | under 0.003 | under 0.003 |
+| Liquids (`flood`) | 0.006–0.008 | 0.107–0.113 | 0.002–0.004 | 0.019–0.021 | about 0.01 |
+| Ropes | 0.005–0.010 | 0.001–0.002 | 0.002–0.006 | 0.014–0.020 | about 0.01 |
+| `pile-lava` | 0.005–0.008 | 0.27–0.33 | 0.06–0.20 | 0.06–0.10 | burning 0.04–0.09, flows 0.02–0.06, sparks 0.02 |
+
+The cost in Shapes and Liquids is the walk over the contacts: 1,276 contacts in `avalanche`, all thing on thing, and
+4,018 in `flood`, 3,762 of them water on water. Visiting one costs about 25 ns (the map of contacts and the check that
+both bodies are still the ones Box2D knows), and finding the two kinds about 22 ns more; there is no rule for most of
+them. Visiting fewer would mean knowing the kinds without reading the bodies, kinds kept on the contact, which change
+when a body does (lava hardening, the Select tool): new state to keep right, for 0.02 to 0.1 ms a step on this PC. The
+body loops a list of active bodies would shorten are 0.02 ms a step or less in the cold scenes. Listed, not built.
+
+**Reads by index in the pair rule: measured, not built.** Stage 0's prototype (`js/dev/pairproto.js`) run again on
+stage 4's code, `pile-lava` 20 s: the two versions agree to the bit on every pair (fingerprint `944:9e17a7beca6a8380`
+at the end, as before); today's rule 0.355 ms a tick (180 ns a pair), the same on arrays by slot 0.054, filling
+those arrays from the bodies every tick 0.109. With state left where it lives the arrays have to be filled each
+tick, so the saving is 0.096 ms a step in `pile-lava`, under 3% of its step, and nothing in the other scenes (in
+`bigwood` 2 pairs a tick are two solids; in `flood` 12). The filling is a walk over every body, a cost in the scenes
+with many bodies and few solid pairs, and a plain loop of the kind that costs most on the phone. Not built. The
+prototype is on the live site, so `await (await import('/js/dev/pairproto.js')).measure('pile-lava', 20)` on the
+phone would settle it there.
+
+**`weakestCut` kept: measured, not built.** Calls counted and timed in the copy, 2,400 steps from the start of each
+fire lab scene with cells: `stack` 2,072 calls, 0.014 ms a step; `tower` 670, 0.002; `cell-snap` 395, 0.003;
+`campfire` 320, 0.001; `shelf` 6; `bigwood`, `bigcoal`, `cell-shelf` and `plank-front` none. The profiler doesn't find
+it in `bigwood` at 30 s either. About 7 µs a call and a call a step at most: the "third of `bigwood`'s step" stage 0
+saw is gone. Nothing to keep between ticks.
+
+**Not measured on the phone in half two:** the lighter snapshot (it was asleep), and the prototype above.
+
+**Changes to what happens:** none made, and none found that stage 5 would need. Everything built is the same to the
+bit.
 
 ### On the phone (measured 2026-12-18, after the push)
 
