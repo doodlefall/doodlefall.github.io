@@ -339,7 +339,8 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   is and refill it; acid and lava don't eat it. The tank shows what is left as liquid that lies level and sloshes
   when knocked; a liquid leaves the nozzle as one jet, grains as a trickle. A light on the tank shows green while
   it pours, amber while it waits for physics and red once empty. While placing one, a dotted arc shows where the
-  stream will go. At most 1500 dispensed drops are in the world at once: past that, dispensers wait.
+  stream will go. With sound on, a pour trickles (water bright, oil thicker, lava a deep glug, sand a dry hiss).
+  At most 1500 dispensed drops are in the world at once: past that, dispensers wait.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made

@@ -120,6 +120,12 @@ export function streamSpeed(d) {
 
 // The newest drops a dispenser poured, newest first (for its look: they may have gone since)
 const streams = new WeakMap();
+
+// What poured at the last step, for its sound (audio/pour-sound.js): { kind, rate, volume } a dispenser that still
+// had some left and wasn't held back by MOST_LIVE. Empty once none pours.
+const NONE = Object.freeze([]);
+let flowing = NONE;
+export const pouringNow = () => flowing;
 export function streamOf(b) {
     return streams.get(b) || null;
 }
@@ -139,6 +145,7 @@ export function applyDispensers(all) {
             (taps || (taps = [])).push(all[i]);
         }
     }
+    flowing = NONE;
     if (!taps) return;
     for (const b of taps) {
         const d = b.customMeta.dispenser;
@@ -146,6 +153,7 @@ export function applyDispensers(all) {
             d.carry = 0;
             continue;
         }
+        if (live < MOST_LIVE && d.rate > 0) (flowing === NONE ? (flowing = []) : flowing).push({ kind: kindOf(d.kind), rate: d.rate, volume: d.volume || 1 });
         const perStep = Math.min(MOST_PER_STEP, Math.max(0, d.rate || 0) / STEP_RATE);
         d.carry = Math.min(MOST_PER_STEP, Math.max(0, d.carry || 0) + perStep);
         let n = 0;

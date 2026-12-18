@@ -1,4 +1,5 @@
-// Tone.js sound: collision chimes, notes, bomb boom, acid hiss and the menus' clicks (fire's own: fire-sound.js).
+// Tone.js sound: collision chimes, notes, bomb boom, acid hiss and the menus' clicks (fire's own: fire-sound.js;
+// dispensers pouring: pour-sound.js).
 import { settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 

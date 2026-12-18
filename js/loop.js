@@ -1,5 +1,6 @@
 // The fixed-timestep physics step and the render loop.
 import { fireSoundFrame } from './audio/fire-sound.js';
+import { pourSoundFrame } from './audio/pour-sound.js';
 import { checkChallengeGoal, updateChallengeClock } from './challenges/challenge.js';
 import { canvas, ctx } from './core/canvas.js';
 import { Composite, Engine, engine, world } from './core/engine.js';
@@ -29,7 +30,7 @@ import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawLaser } from './render/laser.js';
 import { drawWorkshop } from './render/workshop.js';
 import { torchStep } from './tools/blowtorch.js';
-import { applyDispensers } from './toys/dispensers.js';
+import { applyDispensers, pouringNow } from './toys/dispensers.js';
 import { applyFans } from './toys/fans.js';
 import { applyMagnets } from './toys/magnets.js';
 import { drawInteractivePreviews, drawParticles } from './render/overlays.js';
@@ -214,6 +215,7 @@ export function renderLoop(now) {
         perfFrame(rawDelta, steps, allBodiesNow.length - arenaBounds.length);
     }
     fireSoundFrame(burningBodies()); // (silent while paused, rewinding or behind a menu)
+    pourSoundFrame(pouringNow()); // (the same)
     if (state.timePaused || frameCounter % 10 === 0) updateRewindUi(false);
     if (state.challenge && frameCounter % 6 === 0) updateChallengeClock();
 

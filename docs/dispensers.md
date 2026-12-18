@@ -4,8 +4,7 @@ A plan, 2026-12-18, for the dispenser work that is in the working tree but not c
 and its hooks in the pointer, the loop, the toolbar and its panel, render/workshop.js, serialize, rewind, blast,
 swap and the level editor's tool list.
 
-**Where it stands:** stages 1, 2 and 3 are built (2026-12-18), but not the optional sound. The open questions are
-still open.
+**Where it stands:** stages 1, 2 and 3 are built (2026-12-18), the sound too. The open questions are still open.
 
 ## Where it stands
 
@@ -154,7 +153,15 @@ streams for six settings: within 10 px after 55 steps, except small drops shot s
 as in the old `pour` scene: streams spread over the whole screen. Both renderers look alike. Seen in passing and
 fixed since: the canvas fallback drew faint vertical lines down the edge of a glow, from what an earlier group of
 drops had left on its reused canvases (`liquids.js` now clears them whole).
-**Not done:** the sound; a sloped top on a grain heap (it lies flat).
+**Sound** (`audio/pour-sound.js`, built after): one shared voice set, as the fire's. Liquids: pink noise through a
+band-pass that jumps about (the burble), and plinks (a sine sweeping up) at random times; water at 1100 Hz, acid
+1500 with a fizz, oil 520, lava 210 with slow low plinks. Grains: a pattering high-passed hiss (sand, gunpowder,
+softer ash). Louder with the flow (drops a second by size, half the loudest at 30), the kinds mixed by their share
+of it; per-kind gains even them out (measured at the output, one dispenser at 30 a second: 0.02 to 0.03 for most,
+lava 0.018, ash 0.013; three at once no louder than one at 60). Silent when sound is off, physics off or paused,
+behind a menu or hidden, and once nothing pours. `loop.js` hands it `pouringNow()`: importing the dispensers from the
+sound module changed the order modules load in and broke `terrain/build.js`.
+**Not done:** a sloped top on a grain heap (it lies flat).
 
 ## Testing
 
