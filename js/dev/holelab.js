@@ -45,8 +45,24 @@ const PLAIN = '#38bdf8';
 
 // ---- Building by hand ------------------------------------------------------------------------------
 
+// The labs only mean something in a page where the game has started: js/main.js hooks the fuels, the gas and the
+// impacts into the physics as it runs (initFuels, initGas, initCollisions). When one of its modules fails to load
+// (a request to the dev server that timed out), the page stays on its "Loading…" cover, yet the labs can still
+// be imported from the console, and every scene then runs without tar, cinders, burning drops and impacts:
+// pile-lava peaks at 906 bodies instead of 944 (docs/material-framework.md, "The 906 against 944 oddity").
+// The first screen sets state.mode, after main.js's start-up calls. A copy of the code under dev/lab/<name>/
+// (firespeed.js compare) is let through: its modules are only ever imported, so it always runs this way, and
+// two copies compared with each other are at least on the same terms.
+const COPY = import.meta.url.includes('/dev/lab/');
+export function gameStarted() {
+    if (!COPY && state.mode === null) {
+        throw new Error('The game has not started in this page (js/main.js did not run: state.mode is null). Reload it and run again');
+    }
+}
+
 // An empty sandbox with gravity off. The page's own loop stops stepping: only step() moves time.
 export function reset() {
+    gameStarted();
     state.menuPaused = true;
     setNextId(FIRST_ID);
     clearCanvas(true);
@@ -298,7 +314,8 @@ function levelsWithHoles() {
     return found;
 }
 
-function buildScene(name) {
+// (exported for the Rewind check: rewindlab.js)
+export function buildScene(name) {
     const [kind, scene] = name.split(':');
     setNextId(FIRST_ID);
     clearCanvas(true);
@@ -347,6 +364,7 @@ function fingerprintOf(name) {
 
 // Runs scenes without leaving a trace: the saved game, progress and settings are put back afterwards
 function untouched(fn) {
+    gameStarted();
     const kept = {};
     for (let i = 0; i < localStorage.length; i++) kept[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
     const paused = state.menuPaused;

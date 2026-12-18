@@ -194,6 +194,13 @@ function scratchPicture(i, w, h) {
     return c;
 }
 
+// The scratch pictures as in a page just opened. The game doesn't call this: it is for the picture lab
+// (js/dev/piclab.js). The pictures only grow, and what a bigger body left in them shows along the bottom and right
+// edges of a smaller body's burnt look, so a scene drawn after another one comes out a little different there
+export function startBurnLookOver() {
+    scratch.length = 0;
+}
+
 // The cells a grid's outline takes up, as [i0, j0, i1, j1] (a piece remade from a body keeps the body's whole layout of
 // cells, most of it empty): worked out once per grid
 const spans = new WeakMap(); // mask -> span

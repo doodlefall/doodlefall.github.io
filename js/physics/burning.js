@@ -850,6 +850,7 @@ export function restoreLetGo(mark) {
 export function forgetLetGo() {
     letGo.length = 0;
     letGoNow = 0;
+    shrinkTick = -1; // (a world started over can count its ticks from 0 again: the test benches do)
 }
 
 // ---- Cutting along a long thing: the fire front, and snapping under load ------------------------------------

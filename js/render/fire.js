@@ -1030,3 +1030,18 @@ export function drawFires() {
     ctx.restore();
     if (!glowing && count === 0) prevBoxes = [];
 }
+
+// The flames as in a page just opened: no heat, no sparks, the flicker and the drawing's random numbers at their
+// start. The game doesn't call this: it is for the picture lab (js/dev/piclab.js), whose pictures of a burning
+// scene have to come out the same every time
+export function startFlamesOver() {
+    seed = 0x2545f491;
+    tick = 0;
+    lastNow = 0;
+    C = 0; // (the next fire lays the grid again, in new arrays)
+    cap = 0;
+    prevBoxes = [];
+    glowing = false;
+    dying = 0;
+    sparks.n = 0;
+}

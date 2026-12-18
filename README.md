@@ -174,7 +174,23 @@ the presets, a set of black hole scenes and every level with a hole against a sa
 they still move exactly as before, and `checkLevels()` the levels without a hole. `takeBaseline()` and
 `saveBaseline()` take the baseline (`simbaseline.json`), `takeLevelBaseline()` and `saveLevelBaseline()` the
 levels' (`levelbaseline.json`). Under `dev/serve.py`, screenshots and the baselines are kept in `dev/lab/`,
-which git leaves out: each machine takes its own.
+which git leaves out: each machine takes its own. The labs throw in a page where the game has not started
+(`js/main.js` did not run): a fire burns differently there.
+
+`js/dev/rewindlab.js` checks Rewind in every scene of the fire lab and the hole lab: `await rw.check()` steps
+each to a moment, restores a snapshot twice, steps on from each, and lists the fields that did not come back
+and the scenes whose two runs parted (`rw.scene(name)` for one, `rw.saveReport('<label>')` writes
+`dev/lab/rewind-<label>.json`).
+
+`js/dev/piclab.js` compares what the canvas shows, pixel by pixel: `await pic.picture(scene, seconds)` draws a
+fire lab scene with the clock and the random numbers pinned, `pic.compare(a, b, { tolerance })` gives the share
+of differing pixels and the largest difference, `await pic.selfTest()` proves it (a scene against itself, and
+against a changed one) and `await pic.repeats()` lists the scenes that don't draw the same twice. Take the two
+pictures of a comparison one straight after the other.
+
+`js/dev/pairproto.js` is a throwaway from the material framework's stage 0: the rule for two solids touching,
+as the game runs it and on typed arrays, timed on a running fire lab scene (`await pp.measure('pile-lava', 20)`;
+`pp.today(...)` gives what the game's own pass costs). Its numbers are in `docs/material-framework.md`.
 
 `js/dev/compare.js` measures what a player sees: how hard glass must be hit to break, how high a jelly
 bounces, how far each car drives and brakes, how a sand pile stands, and more. `await cmp.run()` saves the

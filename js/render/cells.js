@@ -21,6 +21,14 @@ function picture(cols, rows) {
     return picCtx;
 }
 
+// The scratch picture as in a page just opened. The game doesn't call this: it is for the picture lab
+// (js/dev/piclab.js). The picture only grows, and what a bigger body left in it shows along the bottom and right
+// edges of a smaller body's glow, so a scene drawn after another one comes out a little different there
+export function startCellsOver() {
+    pic = null;
+    picCtx = null;
+}
+
 // Draws b's cells in its own frame (the caller has moved to it and clipped to its outline): colorOf(heat) gives
 // [r, g, b, a] (a 0..1) or null for a cell too cool to show. Returns false when b holds no cells (draw it as a whole).
 // The picture runs PAD cells past the grid on every side, as its edge cells: the outline can reach past the grid (a

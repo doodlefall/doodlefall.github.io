@@ -46,7 +46,7 @@ import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, setGravityState } from '../scene/simulation.js';
 import { buildCar, carDefaults } from '../tools/car.js';
 import { addWell, makeWell } from '../toys/holes/core.js';
-import { frame, shot } from './holelab.js';
+import { frame, gameStarted, shot } from './holelab.js';
 
 export { frame };
 
@@ -1276,6 +1276,7 @@ function buildNow(name) {
     const scene = SCENES[name];
     if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(SCENES).join(', ')}`);
     if (!fileScene(name)) throw new Error(`No dev/lab file for ${name} here`);
+    gameStarted(); // (a page whose main.js didn't run burns without its fuels: holelab.js)
     seedPhysicsRandom(SEED);
     emptyWorld();
     const made = scene.build(seeded(SEED)) || {};
@@ -1311,6 +1312,19 @@ function stepOnce() {
         c.steps++;
     }
     physicsStep();
+}
+
+// For the Rewind check (rewindlab.js): where the scene built last stands (its step count, the torches still held
+// and the events still to come), and that put back, so the same steps can be stepped twice
+export function harnessMark() {
+    return current ? { steps: current.steps, holds: current.holds.map(h => [...h]), events: [...current.events] } : null;
+}
+
+export function harnessRestore(mark) {
+    if (!current || !mark) return;
+    current.steps = mark.steps;
+    current.holds = mark.holds.map(h => [...h]);
+    current.events = [...mark.events];
 }
 
 // An empty sandbox again, and the physics' random numbers back on Math.random
@@ -1691,5 +1705,5 @@ export async function check(names = null) {
     return all.filter(name => now[name] !== baseline.scenes[name]);
 }
 
-// The fingerprints of the scenes now, to compare runs by hand
-export { fingerprints };
+// The fingerprints of the scenes now, to compare runs by hand; and the world's fingerprint as it stands (rewindlab.js)
+export { fingerprints, fingerprint };
