@@ -1,10 +1,17 @@
 # Electricity
 
-Status: design, 2026-12-18. Electricity is the first change to what happens built on the material framework (stage 6
-of `docs/material-framework.md`), chosen by the user on 2026-12-18: "start with electricity". What it should do in the
-game is the user's call. This file gives the options with their costs, a recommended first version, and the questions
-only the user can answer. Built so far: the `conducts` property on every kind and the lab's prototype (last section).
-They change nothing that happens.
+Status: design, 2026-12-18; the user's answers came the same day (below), and it is being built in the stages of
+"The plan". This file first gives the audit and the three models as they were offered with their costs, then what was
+chosen and how it is built.
+
+**The user's answers (2026-12-18, as chosen):**
+1. Where it comes from: **battery, zap tool and generator**, all three.
+2. What it does: **heat and melt** (wires glow, thin metal melts through like a fuse), **sparks ignite** (a spark across a
+   gap lights wood, fuel, gunpowder, TNT and gas), **water conducts** (a pool goes live, wet wood conducts where dry
+   wood doesn't), **powered things** (lamps, motors that spin, electromagnets). All four.
+3. The model: **current and resistance**: current splits between paths by resistance, so thin wires heat more (model C
+   below; the closed loop without sums was recommended, and this was chosen knowing it is the heaviest).
+4. Where and when: **the sandbox and a few new campaign levels built around it, published when checked.**
 
 ## What it must not break
 
@@ -351,7 +358,7 @@ wants series and parallel. A is a subset of B (one pole), and survives as the za
 - **By hand:** placing a battery and a lamp with the real tools, wires drawn with the pointer, Rewind and Retry with a
   live circuit, save and load, Low and High, the canvas fallback (`setSceneRenderer('canvas')`), a lost context.
 
-## The recommended first version
+## The recommended first version (before the answers: superseded by "The plan")
 
 **B, with a battery, lamps, hot wires, fuses and break sparks:**
 
@@ -370,7 +377,7 @@ Each part ends with the checks above and a local commit.
 exact path through a loop (no heat in dead ends); keeping the graph between ticks if the phone needs it; current split
 by resistance (C) if wanted.
 
-## Questions for the user
+## Questions for the user (asked 2026-12-18, answered above)
 
 1. **The model:** a closed loop between two poles (B, recommended), live on touch (A), or current split by resistance
    (C, with series and parallel, at about 15 times the cost)? Or no circuits at all: only a Zap tool?
@@ -383,6 +390,110 @@ by resistance (C) if wanted.
 6. **Should a rope of metal beads conduct?** Today a rope's beads have no material, so ropes never carry current.
 7. **Publishing:** push each checked part (it goes live at doodlefall.github.io), or hold it on this PC until the user
    has tried it?
+
+## The chosen design: current and resistance (2026-12-18)
+
+### The circuit as the game sees it
+
+- **A node** is one potential. Every conducting body is one node: a metal stroke, a block, a drop of water, a wet plank.
+  A body with two ends (a battery, a lamp, a motor, a generator, an electromagnet) is two nodes, its + and − ends (or its
+  two contacts); which end a contact touches is where the contact's point lies along the body's long axis (for a fixed
+  pair, which has no contact point, the end nearer the other body).
+- **A branch** joins two nodes, with a conductance:
+  - two conductors touching (`eachContact`), two joined by a joint (a weld, pin or rod: joined bodies never collide, so
+    joints are walked too), and two fixed ones close together (`findStaticLinks`' list): `1 / (contact + ½ R(a) + ½
+    R(b))`, where a body's resistance `R = length / (conducts x thickness)` (a stroke: its length and thickness; a compact
+    shape or a drop: about `1 / conducts`) and `contact` a small fixed resistance;
+  - inside a device, between its two ends: its own resistance (a lamp's filament, a motor's winding);
+  - inside a source: the source as a current pushed from its − end to its + end with its internal conductance beside
+    it (a battery's strength and resistance; a generator's strength follows how fast it turns).
+- **What it gives:** the potential at every node; the current along every branch, `g x (V(a) − V(b))`; the current
+  through each body (half the sum of its branches' currents); the heat a current makes in a body, `I² x R` shared out
+  over its branches by their half-resistances (so a thin long wire carrying a loop's current heats most, a thick bar
+  barely, a body in a dead end not at all); the power through each device (a lamp's brightness, a motor's speed, an
+  electromagnet's pull).
+- **Which groups are solved:** the pass joins the branches into groups (union-find, the lower root winning); only a
+  group holding a source is live and solved. A group with no source carries nothing and costs only its share of the
+  walk. Each live group's reference (0 V) is the − end of its first source in the world's order.
+
+### The solve
+
+- Jacobi-preconditioned conjugate gradients on each live group, in float64, **started from each body's potential at the
+  last tick** (`volts`, kept on the body), stopped at a relative residual of 1e-6 or when **the tick's budget** is spent:
+  6,000 branch-visits a tick over all live groups (an iteration visits each branch of its group once). A solve that
+  isn't finished carries on next tick from where it stopped.
+- **Skipped** when a live group is the same as the tick before (the same branches with the same conductances, the same
+  sources' strengths: a signature of them) and its last solve finished. A circuit at rest costs the walk and the
+  signature, nothing more.
+- **The same on every run and every device:** the branches are read in the engine's contact order, the joints in the
+  world's order; nodes are numbered in the order first met; the budget counts branch-visits, not milliseconds, so every
+  device does the same iterations; only + − x / on float64, which JavaScript does alike everywhere; no random numbers.
+- **It follows the bodies:** the graph is made again every tick from the contacts while a source is in the world, so a
+  body that moves, breaks (its pieces keep its kind, and start from its potential), burns (wood to charcoal changes
+  `conducts`), melts away, is eaten or gets wet is simply what the next tick's contacts and properties say. The only
+  memory is each body's `volts` (the solve's start) and `amps` (what it carried: drawing, sound, the level AI).
+
+Measured on this PC (`eleclab.solveBench`: the poles the two conductors farthest apart in the biggest group, held at 1
+and 0; ms a tick, median of 60 ticks):
+
+| Scene (live group) | An iteration | From nothing to 1e-9 | Warm to 1e-6: settled / moving | 20 iterations a tick (residual it holds) |
+|---|---|---|---|---|
+| `elec-metal-pile`, 600 pieces, 1,400 branches | 0.009 ms | 1.6 ms (170) | 0 iterations / 1.3 ms (135) | 0.3 ms (1e-4 to 7e-4) |
+| `elec-metal-pile-big`, 1,200 pieces, 2,970 branches | 0.018 | 4.1 (223) | / 2.9 (162) | 0.5 (1e-4 to 2e-3) |
+| `elec-water`, 983 drops, 2,700 branches | 0.017 | 3.0 (180) | 0 / 2.1 (129) | 0.5 (4e-6 to 3e-3) |
+
+- An iteration is about 6 ns a branch here; the walk and the groups (above) come on top, 0.1 to 0.2 ms a tick for such a
+  group.
+- A warm start makes a circuit at rest free, but a moving pile or pool still needs most of a full solve each tick, so
+  the budget is what bounds the cost.
+- **On the phone (reasoned, not measured):** script runs 10 to 30 times slower there than here (N2), so the budget of
+  6,000 branch-visits (0.04 ms here) is about 0.4 to 1.2 ms a tick there, the walk and groups of a live 1,000-body group
+  1 to 4 ms. A circuit drawn by hand (a battery, a few strokes, a lamp: tens of branches) costs a few hundredths of a
+  millisecond on either.
+- **Where the limit is, and what the game does there (a decision for the user):** with 6,000 a tick, a circuit of up to
+  about 300 branches solves exactly within a tick (most solves need 20 to 60 iterations); a live pile of 600 metal pieces
+  or a pool of 1,000 drops gets about 2 to 4 iterations a tick, so after a change its currents take about half a second
+  to a second to settle (they move smoothly towards the answer, never jump); a group of 5,000 branches or more settles
+  over several seconds. A bigger budget settles them faster and costs the phone more; it can't depend on the device,
+  or play would differ between devices.
+
+### State (`js/matter/state.js`)
+
+- `volts`, `volts2` (a two-ended body's second end): the solve's start. Rewind `material: 'number'` (so a restore
+  carries on exactly), `save: 'runtime'`, Retry 0.
+- `amps`: the current through a body this tick. The same declarations.
+- The toys' settings, carried on load: `battery` (strength), `lamp`, `generator`, and `electric` on a magnet or a pin
+  joint's motor.
+- The heat a current makes is `heat`; a blown fuse is a body taken out or broken (Rewind brings it back).
+
+## The plan
+
+Each stage is finished, checked and playable by itself, then published (pushed after the checks, on exactly what is
+pushed): no tool that does nothing yet and no half-drawn look.
+
+1. **Battery, wires, heat and fuses.** The pass and the solve (`js/physics/electricity.js`); the Battery tool and body
+   (two ends, strength, fixed); metal and charcoal conduct; a current heats what it runs through by `I² R`, so a thin
+   wire glows and a short circuit heats fast; thin metal past its `blowsAt` melts through and the circuit opens; a hum
+   while current flows. Looks: live wires with a faint moving glow (WebGL), the heat glow bodies already have, the
+   battery's ends. (Heat and melting come with the battery: a battery and wires that only looked live would be a tool
+   that does nothing yet.)
+2. **Sparks and the zap tool.** A spark where a carrying contact breaks, and an arc across a small gap between two
+   conductors far enough apart in potential; sparks light what sparks light today. The Zap tool: a bolt from above to
+   the point, a jolt through what it strikes to the ground (anything touching the world's floor or a fixed body), heat
+   and sparks along it.
+3. **Water and wet things.** Water, acid, lava and molten glass drops join circuits, and a wet body conducts by its
+   water. A live pool.
+4. **Powered things.** Lamps (light by power; a little heat), motors (a pin joint set to electric turns with the power
+   through it), electromagnets (a magnet set to electric pulls by its current).
+5. **The generator.** A wheel on a pin that makes a voltage by how fast it turns (a water wheel, a falling weight on a
+   rope, a car).
+6. **Levels.** A few campaign levels built around it, made in the level editor, each with a saved solution (a proposal
+   of how many and what each teaches comes before they are built).
+
+After each: the five checks `[]`, the electricity lab against its own baseline, `rewindlab` clean for its scenes,
+`namechecks` not higher, the four Benchmarks' step times unchanged (old and new in turns in one tab), and by hand what
+the labs don't reach.
+
 
 ## Built so far (2026-12-18)
 

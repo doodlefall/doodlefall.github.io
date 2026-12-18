@@ -289,6 +289,148 @@ function split(p, q) {
     return { n: n + 2, iterations: it, residual: Math.sqrt(rr / (bb || 1)), current };
 }
 
+// The solve as the game would run it (docs/electricity.md, "The solve"): the poles' group, each pair a branch of
+// conductance 1 / (contact + half of each body's resistance), the poles held at 1 and 0, Jacobi-preconditioned CG
+// started from the potentials of the last solve (warm: body id -> volts) and stopped after maxIt iterations or a
+// residual of tol. Returns { n, iterations, residual } and fills warm with this solve's potentials.
+const R_CONTACT = 0.1;
+function solve(p, q, warm, maxIt, tol) {
+    const ip = nodeOf.get(p.id);
+    const iq = nodeOf.get(q.id);
+    const root = find(ip);
+    if (local.length < nodes) {
+        local = new Int32Array(nodes * 2);
+        V = new Float64Array(nodes * 2);
+        R = new Float64Array(nodes * 2);
+        P = new Float64Array(nodes * 2);
+        AP = new Float64Array(nodes * 2);
+        D = new Float64Array(nodes * 2);
+    }
+    let n = 0;
+    for (let i = 0; i < nodes; i++) local[i] = find(i) === root && i !== ip && i !== iq ? n++ : -1;
+    const gOf = e => 1 / (R_CONTACT + 0.5 / conductsOf(nodeBody[edgeA[e]]) + 0.5 / conductsOf(nodeBody[edgeB[e]]));
+    const G = new Float64Array(edges);
+    for (let e = 0; e < edges; e++) G[e] = gOf(e);
+    D.fill(0, 0, n);
+    const B = new Float64Array(n);
+    for (let i = 0; i < nodes; i++) {
+        const l = local[i];
+        if (l >= 0) {
+            const w = warm.get(nodeBody[i].id);
+            V[l] = w === undefined ? 0.5 : w;
+        }
+    }
+    for (let e = 0; e < edges; e++) {
+        const a = edgeA[e], b = edgeB[e], g = G[e], la = local[a], lb = local[b];
+        if (la >= 0) D[la] += g;
+        if (lb >= 0) D[lb] += g;
+        if (la >= 0 && b === ip) B[la] += g;
+        if (lb >= 0 && a === ip) B[lb] += g;
+    }
+    const apply = (x, out) => {
+        for (let i = 0; i < n; i++) out[i] = D[i] * x[i];
+        for (let e = 0; e < edges; e++) {
+            const la = local[edgeA[e]], lb = local[edgeB[e]];
+            if (la >= 0 && lb >= 0) {
+                out[la] -= G[e] * x[lb];
+                out[lb] -= G[e] * x[la];
+            }
+        }
+    };
+    apply(V, AP);
+    let rz = 0, bb = 0, rr = 0;
+    for (let i = 0; i < n; i++) {
+        R[i] = B[i] - AP[i];
+        P[i] = R[i] / (D[i] || 1);
+        rz += R[i] * P[i];
+        rr += R[i] * R[i];
+        bb += B[i] * B[i];
+    }
+    let it = 0;
+    while (it < maxIt && rr > tol * tol * (bb || 1)) {
+        apply(P, AP);
+        let pap = 0;
+        for (let i = 0; i < n; i++) pap += P[i] * AP[i];
+        if (!(pap > 0)) break;
+        const alpha = rz / pap;
+        let rzNew = 0;
+        rr = 0;
+        for (let i = 0; i < n; i++) {
+            V[i] += alpha * P[i];
+            R[i] -= alpha * AP[i];
+            rr += R[i] * R[i];
+        }
+        for (let i = 0; i < n; i++) {
+            AP[i] = R[i] / (D[i] || 1);
+            rzNew += R[i] * AP[i];
+        }
+        const beta = rzNew / rz;
+        rz = rzNew;
+        for (let i = 0; i < n; i++) P[i] = AP[i] + beta * P[i];
+        it++;
+    }
+    for (let i = 0; i < nodes; i++) if (local[i] >= 0) warm.set(nodeBody[i].id, V[local[i]]);
+    return { n: n + 2, iterations: it, residual: Math.sqrt(rr / (bb || 1)) };
+}
+
+// The solve over ticks of a scene: cold (from nothing, to 1e-9), warm (from last tick's potentials, to 1e-6), and
+// a fixed budget a tick (budget iterations, carried on next tick). ms a tick and ms an iteration.
+export async function solveBench(name, { settle = 1, ticks = 100, budget = 20 } = {}) {
+    register();
+    await fire.build(name);
+    try {
+        fire.step(settle * 60);
+        // the poles: the two conductors farthest apart in x in the biggest group
+        fullPass([]);
+        const count = new Map();
+        for (let i = 0; i < nodes; i++) count.set(find(i), (count.get(find(i)) || 0) + 1);
+        let big = -1;
+        for (const [r, c] of count) if (big < 0 || c > count.get(big)) big = r;
+        let lo = null, hi = null;
+        for (let i = 0; i < nodes; i++) {
+            if (find(i) !== big) continue;
+            const b = nodeBody[i];
+            if (!lo || b.position.x < lo.position.x) lo = b;
+            if (!hi || b.position.x > hi.position.x) hi = b;
+        }
+        const pq = [lo, hi];
+        const warm = new Map();
+        const budgeted = new Map();
+        const t = { cold: [], coldIt: [], warm: [], warmIt: [], bud: [], budRes: [], perIt: [], n: [] };
+        for (let k = 0; k < ticks; k++) {
+            fire.step(2);
+            fullPass([pq[0]]);
+            if (!closed(pq[0], pq[1])) continue;
+            let t0 = performance.now();
+            const c = solve(pq[0], pq[1], new Map(), 2000, 1e-9);
+            const coldMs = performance.now() - t0;
+            t.cold.push(coldMs);
+            t.coldIt.push(c.iterations);
+            t.perIt.push(coldMs / Math.max(1, c.iterations));
+            t.n.push(c.n);
+            t0 = performance.now();
+            const w = solve(pq[0], pq[1], warm, 2000, 1e-6);
+            t.warm.push(performance.now() - t0);
+            t.warmIt.push(w.iterations);
+            t0 = performance.now();
+            const b = solve(pq[0], pq[1], budgeted, budget, 1e-6);
+            t.bud.push(performance.now() - t0);
+            t.budRes.push(b.residual);
+        }
+        return {
+            scene: name, settle, group: median(t.n),
+            'cold ms (median)': r4(median(t.cold)), 'cold iterations (median)': median(t.coldIt),
+            'ms an iteration (median)': r4(median(t.perIt)),
+            'warm to 1e-6 ms (median, most)': `${r4(median(t.warm))}, ${r4(Math.max(0, ...t.warm))}`,
+            'warm iterations (median, most)': `${median(t.warmIt)}, ${Math.max(0, ...t.warmIt)}`,
+            [`budget ${budget} ms (median)`]: r4(median(t.bud)),
+            'budget residual (median, last)': `${median(t.budRes).toExponential(2)}, ${(t.budRes[t.budRes.length - 1] || 0).toExponential(2)}`
+        };
+    } finally {
+        fire.done();
+    }
+}
+
 // A signature of the set of conducting pairs this tick (after fullPass), to count the ticks it changes
 function signature() {
     let h = edges;
