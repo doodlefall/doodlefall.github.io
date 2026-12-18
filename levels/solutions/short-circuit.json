@@ -1,0 +1,11 @@
+{
+  "level": "short-circuit",
+  "levelHash": "5e421c23",
+  "found": "human",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 186,
+  "actions": [
+    {"tool":"battery","args":[800,233]}
+  ]
+}

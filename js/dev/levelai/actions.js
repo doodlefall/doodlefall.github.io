@@ -8,7 +8,8 @@
 //                                                               middle, let go where its corners reach)
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
 //              jelly                                            between them (a jelly shorter than 26 px is a block)
-//   a point    blackhole, magnet, bomb        [x, y]            a click (a bomb also turns gravity on: Go)
+//   a point    blackhole, magnet, bomb,       [x, y]            a click (a bomb or a zap also turns gravity on: Go)
+//              battery, lamp, zap
 //   a fan      fan, dispenser                 [x, y, angle]     pressed at x, y, dragged the way it blows (or pours)
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
 // capture() turns the pieces the player has drawn in the level open now back into actions (the recorder).
@@ -54,9 +55,9 @@ export function capture() {
         if (m.fan || m.dispenser) {
             const p = pose();
             actions.push({ tool: m.fan ? 'fan' : 'dispenser', args: [r1(p.x), r1(p.y), Math.round(p.angle * 1000) / 1000] });
-        } else if (m.magnet) {
+        } else if (m.magnet || m.battery || m.lamp) {
             const p = pose();
-            actions.push({ tool: 'magnet', args: [r1(p.x), r1(p.y)] });
+            actions.push({ tool: m.magnet ? 'magnet' : m.battery ? 'battery' : 'lamp', args: [r1(p.x), r1(p.y)] });
         } else if (m.isStroke && b.isStatic && m.localPoints.length === 2) {
             const [p, q] = strokePoints(b);
             actions.push({ tool: 'wall', args: [r1(p.x), r1(p.y), r1(q.x), r1(q.y)] });

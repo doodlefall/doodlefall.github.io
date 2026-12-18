@@ -69,7 +69,10 @@ const TOOL_SETTINGS = {
     dispenserKind: v => DISPENSER_KINDS.includes(v),
     dispenserVolume: v => within(v, DISPENSER_LIMITS.volume),
     dispenserRate: v => within(v, DISPENSER_LIMITS.rate),
-    dispenserCapacity: v => Number.isInteger(v) && within(v, DISPENSER_LIMITS.capacity)
+    dispenserCapacity: v => Number.isInteger(v) && within(v, DISPENSER_LIMITS.capacity),
+    // The player's battery (docs/electricity.md): how strong, and whether it is fixed where it is placed
+    batteryStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 3,
+    batteryFixed: v => typeof v === 'boolean'
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)

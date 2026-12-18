@@ -21,7 +21,7 @@ export const FAMILY = {
     wall: 'ends', note: 'ends', joint: 'ends',
     shape: 'box',
     freehand: 'path', fluid: 'path', spray: 'path', chain: 'path', jelly: 'path',
-    blackhole: 'point', magnet: 'point', bomb: 'point',
+    blackhole: 'point', magnet: 'point', bomb: 'point', battery: 'point', lamp: 'point', zap: 'point',
     fan: 'fan', dispenser: 'fan',
     portal: 'clicks'
 };

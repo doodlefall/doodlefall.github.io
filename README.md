@@ -114,7 +114,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   that come out of a hole. A hole without a behaviour does exactly what holes always did: every behaviour that
   touches the physics acts only on holes that have it. `js/render/holes.js` draws the holes and
   `holes-lens.js` bends the picture around them (WebGL); feeding goals are in `js/challenges/feeding.js`.
-- `levels/`: the campaign's one hundred levels, one JSON file each (see Editing the campaign's levels);
+- `levels/`: the campaign's levels, one JSON file each (see Editing the campaign's levels);
   `js/challenges/levels.js` lists them in play order.
 - `js/challenges/`: challenge mode, level packs, progress and scoring; `kit.js` makes the golden ball, spikes and
   crates.
@@ -823,7 +823,7 @@ on the way down.
 
 ## Challenges
 
-Play (on the main menu) has one hundred and ten puzzles: get the golden ball into the goal with a limited number of
+Play (on the main menu) has one hundred and fourteen puzzles: get the golden ball into the goal with a limited number of
 pieces. They come in twenty-two packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
 total, then 8 more for each pack after that, up to 164 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
@@ -866,6 +866,9 @@ The next ten packs each build on one more part of the game:
 - **Odd Jobs**: one more of everything. Drill your own floor so a hopper's sand tips a lever slowly enough,
   drive a jelly raft over lava with a loose fan, carry fire across a canal on an oil slick, bore a tunnel with a
   ground-eating hole without breaching a pocket of lava, and weld a magnet to a car to fetch a bucket.
+- **Live Wires**: electricity. Close a circuit with a battery so a thin wire melts under the ball, set a wooden
+  gate alight with a bolt from the sky, pour water to carry a battery's current the last stretch, and power an
+  electromagnet that lifts a plug out of the ball's way.
 
 A level shows nothing but the tools it allows, plus Go (gravity), Restart and Pause in the top-right corner.
 

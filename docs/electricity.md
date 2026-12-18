@@ -643,3 +643,26 @@ the labs don't reach.
 - **Lab:** `elec-generator` (a metal wheel spun at 0.3 rad a step on a generator pin to a fixed metal arm, with a
   fixed lamp touching its rim and the arm: the lamp lights to 0.88 and dims as the wheel slows). The old 23 scenes
   matched before the baseline took it in. Save and load keep the generator joint, and it comes back into the set.
+
+### Stage 6: the levels (2026-12-19)
+
+A new pack, **Live Wires** (the campaign's 23rd, opening at 172 stars, levels 111 to 114), one level for each of the
+things electricity does that changes how a level plays. Each has a saved solution (`levels/solutions/<id>.json`),
+and none is solved with no pieces.
+
+- **Short Circuit** (2 stars, Battery): the ball lies on a thin metal wire across two metal ledges, whose metal rails
+  stop 24 px apart above. A battery placed across the gap (anywhere within 18 px of its middle) closes the circuit,
+  and the wire (strength 2.5: 0.12 A) melts through in about 3 s and drops the ball into the cup.
+- **Lightning Strike** (2 stars, Zap): a wooden gate sits in a funnel with the ball on it. A bolt on the gate sets it
+  alight (wood doesn't conduct: the strike heats the spot), and it burns through in about 15 s.
+- **Wet Wire** (3 stars, Water, at most 200 drops): the same wire, wired to a fixed battery standing on the rim of a
+  stone tub, the other rail ending 32 px from the battery's end inside the tub. Water poured into the tub carries the
+  current the last stretch (0.1 A through about 170 live drops), and the wire melts in about 5 s. A roof over the
+  battery sends water poured on it into the tub, so it doesn't short the battery outside the wire.
+- **Pull the Plug** (3 stars, Battery): the ball rolls down a slope into a metal plug standing in a slot. An
+  electromagnet hangs above it, its wires stopping at a gap; a battery across the gap powers it, it lifts the plug,
+  and the ball rolls on into the goal.
+
+The level AI's solution player and recorder know the Battery, Lamp and Zap (a click each). Its runs wait while a
+thin piece is still warming towards melting through (`electricityRunning`), so a wire heating up isn't taken for
+a level at rest.

@@ -1,0 +1,11 @@
+{
+  "level": "lightning-strike",
+  "levelHash": "70e738cd",
+  "found": "human",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 898,
+  "actions": [
+    {"tool":"zap","args":[800,481]}
+  ]
+}

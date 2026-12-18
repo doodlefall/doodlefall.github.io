@@ -32,6 +32,7 @@ export const FULL_AMPS = BATTERY_V / BATTERY_R; // what a short draws from a str
 const BUDGET = 6000; // branch-visits of the solve a tick, over every live circuit
 const TOLERANCE = 1e-6; // a solve is finished at this residual against what drives it
 const KH = 0.07; // heat a tick from I² R, against a 40x40 block of wood's heat store
+const WARMING = 2e-4; // heat a tick: a thin piece warming faster than this is still on its way to melting through
 const TAU = 90; // ticks: a current heats a body towards its heating a tick times this, no further (what it sheds),
 // so a thick wire on a strength-1 battery settles warm and a thin short one blows in under 2 s
 // ---- The generator (stage 5) ----
@@ -479,6 +480,8 @@ function solveGroup(root, ground, budget, groupEdges, resume) {
 // ---- Each tick ---------------------------------------------------------------------------------------------------
 let carrying = new Set(); // bodies with amps last tick
 const blowing = new Set(); // thin pieces hot enough to melt through this tick (reactionsRunning: a short heating)
+let warming = false; // a thin piece that can melt through still warming up this tick (reactionsRunning too: the level
+// AI's run waits for it, so a wire heating up on a level isn't taken for one at rest)
 export const electricStats = { ticks: 0, solved: 0, visits: 0, live: 0, nodes: 0, branches: 0, changed: 0, unfinished: 0, residual: 0 };
 
 function clearCarrying() {
@@ -657,6 +660,7 @@ export function stepElectricity(all) {
         if (carrying.size > 0) clearCarrying();
         genAmps.clear();
         blowing.clear();
+        warming = false;
         held.length = 0;
         arcs.length = 0;
         return;
@@ -672,6 +676,7 @@ export function stepElectricity(all) {
         genAmps.clear();
         if (carrying.size > 0) clearCarrying();
         blowing.clear();
+        warming = false;
         return;
     }
     electricStats.ticks++;
@@ -798,6 +803,7 @@ export function stepElectricity(all) {
     for (const b of carrying) if (!now.has(b) && b.customMeta) b.customMeta.amps = 0;
     carrying = now;
     blowing.clear();
+    warming = false;
     for (let i = 0; i < nodes; i++) if (nodeHeat[i] > 0 && nodeEnd[i] === 0) heat(nodeBody[i], nodeHeat[i]);
 }
 
@@ -827,10 +833,12 @@ function heat(b, power) {
     const d = (KH * power) / Math.max(1e-6, heatStoreOf(b, mat)) - (m.heat || 0) / TAU;
     if (!(d > 0)) return;
     m.heat = Math.min(1.5, (m.heat || 0) + d);
+    const thin = thicknessOf(b) <= THIN;
+    if (thin && d > WARMING && kindOf(m.material).blowsAt > 0) warming = true;
     if (gridOf(b)) syncGrid(b);
     else m.hottest = Math.max(m.heat, m.hottest || 0);
     const blowsAt = kindOf(m.material).blowsAt;
-    if (blowsAt > 0 && (m.hottest || m.heat) >= blowsAt && thicknessOf(b) <= THIN) blow(b);
+    if (blowsAt > 0 && (m.hottest || m.heat) >= blowsAt && thin) blow(b);
 }
 
 // A thin piece melts through where it is hottest (its hottest cell, or its middle while its heat is even): a gap
@@ -997,7 +1005,7 @@ export function liveBodies() {
 
 // Is a current heating something to melting (the level AI waits for it: materials.js reactionsRunning)?
 export function electricityRunning() {
-    return blowing.size > 0;
+    return blowing.size > 0 || warming;
 }
 
 // ---- Rewind and Retry ---------------------------------------------------------------------------------------------
@@ -1052,6 +1060,7 @@ export function resetElectricity() {
     }
     carrying = new Set();
     blowing.clear();
+    warming = false;
     signatures.clear();
     fixedStale = true;
     held = [];

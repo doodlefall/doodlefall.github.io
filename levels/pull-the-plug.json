@@ -1,0 +1,31 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "pull-the-plug",
+    "title": "Pull the Plug",
+    "hint": "An electromagnet pulls only while a current runs through its coil.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["battery"],
+    "toolSettings": {"batteryStrength":2,"batteryFixed":true},
+    "gravityDir": "down",
+    "goal": {"x":900,"y":394,"w":90,"h":60},
+    "pickups": []
+  },
+  "bodies": [
+    {"x":806.2,"y":431.5,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#38bdf8","isStroke":true,"thickness":12,"localPoints":[{"x":-246.185,"y":-91.51534},{"x":-18.18496,"y":28.48466},{"x":-18.18496,"y":54.48466},{"x":5.815042,"y":54.48466},{"x":5.815042,"y":28.48466},{"x":193.815,"y":28.48466},{"x":193.815,"y":-51.51534}]}},
+    {"x":800,"y":455,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.06,"density":0.0066,"meta":{"color":"#94a3b8","shapeKind":"rectangle","width":12,"height":50,"material":"metal"}},
+    {"x":580,"y":328,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}},
+    {"x":800,"y":340,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#ef4444","shapeKind":"rectangle","width":48,"height":30,"magnet":{"pull":true,"strength":2,"electric":true}}},
+    {"x":764,"y":287,"angle":0,"isStatic":true,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#94a3b8","isStroke":true,"thickness":8,"localPoints":[{"x":15.01129,"y":52.98805},{"x":-3.988712,"y":52.98805},{"x":-3.988712,"y":-47.01195},{"x":24.01129,"y":-47.01195}],"material":"metal"}},
+    {"x":836,"y":287,"angle":0,"isStatic":true,"restitution":0.1,"friction":0.3,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#94a3b8","isStroke":true,"thickness":8,"localPoints":[{"x":-15.01129,"y":52.98805},{"x":3.988712,"y":52.98805},{"x":3.988712,"y":-47.01195},{"x":-24.01129,"y":-47.01195}],"material":"metal"}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

@@ -112,6 +112,10 @@ import hotCrossing from '../../levels/hot-crossing.json' with { type: 'json' };
 import greaseFire from '../../levels/grease-fire.json' with { type: 'json' };
 import tunnelBoring from '../../levels/tunnel-boring.json' with { type: 'json' };
 import towTruck from '../../levels/tow-truck.json' with { type: 'json' };
+import shortCircuit from '../../levels/short-circuit.json' with { type: 'json' };
+import lightningStrike from '../../levels/lightning-strike.json' with { type: 'json' };
+import wetWire from '../../levels/wet-wire.json' with { type: 'json' };
+import pullThePlug from '../../levels/pull-the-plug.json' with { type: 'json' };
 
 export * from './kit.js';
 
@@ -128,7 +132,8 @@ export const LEVEL_FILES = [
     overTheHills, duneBuggy, blackIce, bridgeOut, tunnelVision, stuntPark, rampBuilder, portalDrive, volcanoRun,
     demolitionDerby, bucketLine, rube, fireEscape, spaceStation, theWorks, dinnerBell, cleanCut, roundAndRound,
     slowBurn, nightFerry, swingShift, curiePoint, coldWeld, tailwind, scrapCrane,
-    hourglass, hotCrossing, greaseFire, tunnelBoring, towTruck
+    hourglass, hotCrossing, greaseFire, tunnelBoring, towTruck,
+    shortCircuit, lightningStrike, wetWire, pullThePlug
 ];
 
 // Each level's settings: id (keys the saved progress), title, hint, difficulty (1-5), pieces, par, tools,
