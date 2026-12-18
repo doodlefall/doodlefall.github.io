@@ -201,8 +201,6 @@ export function drawFan(b, meta) {
 const LIVE = 0.002; // amps: less than this draws as no current
 const MOST_DRAWN = 300; // live bodies drawn at most a frame (a live heap of metal: the first ones)
 
-// A current running through a thing: pale dashes crawling along it (a stroke's middle line, else its outline),
-// brighter with more current. Over the bodies on the canvas, as for either way of drawing them; only the bodies a
 // A jagged line from (x0, y0) to (x1, y1) in pieces about every px apart, each corner pushed aside by up to jag px.
 // The jag comes from a hash of seed and the corner, not a random number: drawing takes none of the simulation's
 function jagged(x0, y0, x1, y1, every, jag, seed) {
@@ -265,6 +263,11 @@ function drawBolts() {
     ctx.restore();
 }
 
+const MOST_DROPS = 600; // live drops drawn at most (render/liquids draws the drops themselves)
+const liveDrops = [];
+
+// A current running through a thing: pale dashes crawling along it (a stroke's middle line, else its outline),
+// brighter with more current. Over the bodies on the canvas, as for either way of drawing them; only the bodies a
 // current ran through at the last tick (physics/electricity.js liveBodies)
 function drawCurrents(t) {
     ctx.save();
@@ -273,9 +276,14 @@ function drawCurrents(t) {
     ctx.lineDashOffset = -t / 22;
     ctx.lineCap = 'round';
     let n = 0;
+    liveDrops.length = 0;
     for (const b of liveBodies()) {
         const m = b.customMeta;
         if (!m || m.consumed || m.battery || !(m.amps > LIVE)) continue;
+        if (m.isFluid) {
+            if (liveDrops.length < MOST_DROPS) liveDrops.push(b);
+            continue;
+        }
         if (++n > MOST_DRAWN) break;
         const share = Math.min(1, m.amps / FULL_AMPS);
         ctx.strokeStyle = `rgba(254,240,138,${(0.3 + 0.6 * share).toFixed(3)})`;
@@ -303,6 +311,19 @@ function drawCurrents(t) {
         ctx.stroke();
     }
     ctx.restore();
+    // Drops carrying a current: a twinkle of pale blue in each (a live pool shimmers), brighter the more it carries
+    ctx.setLineDash([]);
+    const tick = Math.floor(t / 70);
+    for (const b of liveDrops) {
+        const m = b.customMeta;
+        let h = Math.imul(b.id * 374761393 + tick * 668265263, 0x27d4eb2d);
+        h = ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+        const share = Math.min(1, (m.amps * 8) / FULL_AMPS);
+        ctx.fillStyle = `rgba(207,250,254,${((0.15 + 0.55 * share) * (0.4 + 0.6 * h)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(b.position.x, b.position.y, (m.radius || 4) * 0.55, 0, TAU);
+        ctx.fill();
+    }
 }
 
 export function drawBattery(b, meta) {

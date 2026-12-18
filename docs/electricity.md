@@ -586,3 +586,18 @@ the labs don't reach.
   pole melts through), `elec-zap-chain` (ball and block carry it to the floor; the plank struck at 2 s burns). The
   baseline was taken again: `elec-loose` and `elec-live-pile` changed by design (their parting contacts now spark,
   and sparks draw on the simulation's random numbers); the other 12 matched before it was taken.
+
+### Stage 3: water and wet things (2026-12-18)
+
+- **Drops conduct** by their own kind's `conducts` (water 0.05, acid 0.3, lava 0.1, molten glass 0.05; oil, gunpowder
+  and the rest none): a drop is a node like any body, its resistance a round piece's (π/4 over `conducts`). A drop
+  takes no heat from the current (drops keep no heat of their own but fuel's), so a live pool doesn't boil.
+- **A wet body conducts by its water:** `max(its own conducts, wet × water's)`, with wet read in tenths so a drying
+  body doesn't make its circuit solved again every tick. A soaked wooden plank across a battery carries a little,
+  warms, dries itself out and stops.
+- **Looks:** each live drop twinkles pale blue (a hash of its id and the time, not a random number), at most 600 a
+  frame; a live wet body gets the dashes any live body has.
+- **Lab:** `elec-pool` (a battery under 400 water drops: 0.08 A through 224 of them), `elec-wet-wood` (soaked and dry
+  planks side by side), `elec-acid` (120 acid drops: 0.13 A). The old 17 scenes matched before the baseline was taken
+  again with these three. The pass on the settled pool costs 0.16 ms a tick on the PC.
+- The Zap goes through water too: drops conduct, so a strike on a pool runs through the drops to the floor.

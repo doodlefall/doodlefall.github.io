@@ -39,12 +39,22 @@ const STATIC_EVERY = 15; // ticks between looks for fixed conductors against a f
 
 const CONDUCTS = numbersOf('conducts');
 
-// How well a body carries a current (0: not at all). Stage 1: solids only (drops and wet things: stage 3)
+// How well a body carries a current (0: not at all): a drop by its own kind (water a little, acid well, lava some), a
+// solid by its kind or, wet, by the water in it as water does, whichever is more. (Wet is read in tenths, so a body
+// drying doesn't make its circuit solved again every tick.)
+const WET_CONDUCTS = Math.max(0, CONDUCTS[idOf('water')] || 0);
 function conductsOf(b) {
     const m = b.customMeta;
-    if (!m || m.consumed || m.isFluid || !m.material) return 0;
+    if (!m || m.consumed) return 0;
+    if (m.isFluid) {
+        const c = CONDUCTS[idOf(m.fluidKind)];
+        return c > 0 ? c : 0;
+    }
+    if (!m.material) return 0;
     const c = CONDUCTS[idOf(m.material)];
-    return c > 0 ? c : 0;
+    const own = c > 0 ? c : 0;
+    const wet = m.wet > 0.05 ? (Math.round(m.wet * 10) / 10) * WET_CONDUCTS : 0;
+    return own > wet ? own : wet;
 }
 
 // A body's resistance from one end to the other: its length over its width, over conducts

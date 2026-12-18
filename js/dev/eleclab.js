@@ -177,6 +177,36 @@ const SCENES = {
             };
         }
     },
+    'elec-pool': {
+        about: 'a fixed battery on the floor of a stone tub, 400 water drops poured over it: the current runs through the water between its ends',
+        build() {
+            box(800, FLOOR - 6, 280, 12, 'stone', true);
+            box(666, FLOOR - 70, 12, 140, 'stone', true);
+            box(934, FLOOR - 70, 12, 140, 'stone', true);
+            battery(800, FLOOR - 23);
+            drops(680, FLOOR - 60, 400, 'water', 26);
+        }
+    },
+    'elec-wet-wood': {
+        about: 'two fixed batteries, each with a wooden plank across its ends: the soaked one (left) carries a little current and warms, the dry one none',
+        build() {
+            battery(650, FLOOR - 11);
+            battery(950, FLOOR - 11);
+            const wet = stroke(path([[620, TOP - 3.5], [680, TOP - 3.5]]), 6, 'wood');
+            stroke(path([[920, TOP - 3.5], [980, TOP - 3.5]]), 6, 'wood');
+            wet.customMeta.wet = 1;
+        }
+    },
+    'elec-acid': {
+        about: 'a fixed battery in a stone cup, 120 acid drops over it: acid carries a current well, and eats what it can',
+        build() {
+            box(800, FLOOR - 6, 140, 12, 'stone', true);
+            box(736, FLOOR - 40, 12, 80, 'stone', true);
+            box(864, FLOOR - 40, 12, 80, 'stone', true);
+            battery(800, FLOOR - 23);
+            drops(748, FLOOR - 50, 120, 'acid', 12);
+        }
+    },
     'elec-live-pile': {
         about: '600 small metal pieces falling on a fixed battery: a live heap, the solve at its budget (the worst case)',
         build(rand) {

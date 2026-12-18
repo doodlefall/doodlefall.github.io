@@ -51,7 +51,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/physics/electricity.js`: electricity (`docs/electricity.md`). While a battery is in the world, every materials
   tick it makes the circuit from what touches (contacts, joints, fixed things side by side), solves each circuit
   holding a battery for its potentials and currents (conjugate gradients within a fixed budget a tick, skipped while
-  nothing changed), heats what a current runs through by `I² R` and melts thin metal through; things carrying a
+  nothing changed), heats what a current runs through by `I² R` and melts thin metal through (drops conduct by their kind, wet things by their water); things carrying a
   current that part throw sparks, and an arc holds across a narrow gap for a moment. Without a battery it costs one
   test a tick. It also does the Zap tool's strike (`zapAt`: the jolt down to the ground; `js/toys/zap.js` is the tool).
   `js/toys/battery.js` makes the battery body (drawn by `js/render/workshop.js`, with the dashes crawling along live
@@ -465,8 +465,8 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   the way by how thin it is: a thin pole or wire melts through, a thick ball only warms. Paper and wood struck catch
   fire. Like the Bomb it starts a paused world, and costs a piece in a level.
 - **Battery**: click to place one (under More tools). Its right end (red, +) and left end (grey, −) are its outer
-  quarters; the middle is casing and insulates. Draw metal (or charcoal) from one end to the other and a current runs
-  through it: dashes crawl along the wire, the battery's bars light and it hums. The current heats what it runs
+  quarters; the middle is casing and insulates. Draw metal (or charcoal) from one end to the other, or pour water or
+  acid over it (drops conduct, and so does anything wet), and a current runs through it: dashes crawl along the wire, the battery's bars light and it hums. The current heats what it runs
   through, and a thin wire most: on a strength-1 battery a short thin wire glows and melts through in a couple of
   seconds with a snap and sparks (opening the circuit), a long thin one glows orange, a thick one only warms. Its panel
   sets the strength (more volts: everything hotter) and whether it is fixed; a loose one can be carried, knocked and
