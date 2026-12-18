@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "portal-relay",
+    "title": "Portal Relay",
+    "hint": "The level's own portals send the ball onto the spikes. Change where it lands.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["wall"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":646,"y":605,"w":108,"h":44},
+    "pickups": [{"x":830,"y":435}]
+  },
+  "bodies": [
+    {"x":420,"y":360,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-50,"y":-15},{"x":50,"y":15}]}},
+    {"x":910,"y":695,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-120,"y":0},{"x":120,"y":0}],"hazard":true}},
+    {"x":490,"y":695,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-120,"y":0},{"x":120,"y":0}],"hazard":true}},
+    {"x":700,"y":639.9,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-60,"y":-44.87211},{"x":-60,"y":15.12789},{"x":60,"y":15.12789},{"x":60,"y":-44.87211}]}},
+    {"x":395,"y":323,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": [
+    {"a":{"x":530,"y":555},"b":{"x":900,"y":345},"r":34}
+  ]
+}

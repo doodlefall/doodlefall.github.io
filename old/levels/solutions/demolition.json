@@ -1,0 +1,13 @@
+{
+  "level": "demolition",
+  "levelHash": "e84db2d0",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 163,
+  "robustness": 1,
+  "sims": 260,
+  "actions": [
+    {"tool":"bomb","args":[393.1,405.2]}
+  ]
+}

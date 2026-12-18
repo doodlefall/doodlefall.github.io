@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "bank-shot",
+    "title": "Bank Shot",
+    "hint": "The ball drops straight down. Catch it and send it right.",
+    "difficulty": 2,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["wall"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":854,"y":595,"w":110,"h":46},
+    "pickups": [{"x":640,"y":455}]
+  },
+  "bodies": [
+    {"x":415,"y":320,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-45,"y":-15},{"x":45,"y":15}]}},
+    {"x":595,"y":685,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-225,"y":0},{"x":225,"y":0}],"hazard":true}},
+    {"x":909,"y":627.7,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-79.04376,"y":-42.72416},{"x":-59.04376,"y":17.27584},{"x":60.95624,"y":17.27584},{"x":60.95624,"y":-52.72416}]}},
+    {"x":390,"y":283,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

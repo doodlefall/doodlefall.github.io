@@ -1,0 +1,13 @@
+{
+  "level": "kit-car",
+  "levelHash": "d6a5b058",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 234,
+  "robustness": 0.77,
+  "sims": 261,
+  "actions": [
+    {"tool":"joint","args":[512.3,592.1,558.9,594.7]}
+  ]
+}

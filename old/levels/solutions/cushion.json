@@ -1,0 +1,13 @@
+{
+  "level": "cushion",
+  "levelHash": "4c5ad6ee",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 479,
+  "robustness": 0.8,
+  "sims": 251,
+  "actions": [
+    {"tool":"jelly","args":[396.3,585.2,456,494.7,562.7,475.2]}
+  ]
+}

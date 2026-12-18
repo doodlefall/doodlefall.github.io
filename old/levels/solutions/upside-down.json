@@ -1,0 +1,13 @@
+{
+  "level": "upside-down",
+  "levelHash": "ef7be153",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 326,
+  "robustness": 1,
+  "sims": 462,
+  "actions": [
+    {"tool":"wall","args":[623.9,439.5,796,422.6]}
+  ]
+}

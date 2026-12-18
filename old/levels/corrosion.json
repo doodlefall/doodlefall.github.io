@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "corrosion",
+    "title": "Corrosion",
+    "hint": "The ball sits on a stack of crates. Get it down to the bottom of the shaft.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["fluid"],
+    "toolSettings": {"fluidType":"acid"},
+    "gravityDir": "down",
+    "goal": {"x":670,"y":585,"w":60,"h":42},
+    "pickups": [{"x":700,"y":605}]
+  },
+  "bodies": [
+    {"x":700,"y":482.4,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-38,"y":-187.417},{"x":-38,"y":152.583},{"x":38,"y":152.583},{"x":38,"y":-187.417}]}},
+    {"x":700,"y":610,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00088,"meta":{"color":"#b45309","shapeKind":"rectangle","width":56,"height":34,"isGate":true,"fragile":4,"material":"wood"}},
+    {"x":700,"y":575,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00088,"meta":{"color":"#b45309","shapeKind":"rectangle","width":56,"height":34,"isGate":true,"fragile":4,"material":"wood"}},
+    {"x":700,"y":542,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

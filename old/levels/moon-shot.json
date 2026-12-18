@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "moon-shot",
+    "title": "Moon Shot",
+    "hint": "Draw a plank under the floating ball and fly it up the shaft with rockets pointing up. Steer for the ledge.",
+    "difficulty": 4,
+    "pieces": 4,
+    "par": 3,
+    "tools": ["shape","thruster"],
+    "toolSettings": {"material":"wood","singleShapeType":"rectangle","thrusterAuto":true,"thrustPower":1.6},
+    "gravityDir": "down",
+    "goal": {"x":897,"y":373,"w":96,"h":55},
+    "pickups": [{"x":700,"y":395}]
+  },
+  "bodies": [
+    {"x":709.2,"y":484.5,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-79.21542,"y":-219.4578},{"x":-79.21542,"y":160.5422},{"x":60.78458,"y":160.5422},{"x":60.78458,"y":-139.4578},{"x":170.7846,"y":-119.4578}]}},
+    {"x":952.4,"y":405.7,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-62.42491,"y":-40.67499},{"x":-62.42491,"y":29.32501},{"x":47.57509,"y":29.32501},{"x":47.57509,"y":-80.67499}]}},
+    {"x":700,"y":595,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

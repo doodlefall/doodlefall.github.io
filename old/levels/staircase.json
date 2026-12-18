@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "staircase",
+    "title": "Staircase",
+    "hint": "Four chimes down a staircase with gaps between. Bridge them with note bars and ring every step.",
+    "difficulty": 2,
+    "pieces": 4,
+    "par": 3,
+    "tools": ["note"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":952,"y":613,"w":82,"h":55},
+    "pickups": [{"x":590,"y":425}]
+  },
+  "bodies": [
+    {"x":435,"y":380,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(100, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":-45,"y":-5},{"x":45,"y":5}],"note":"C4","chime":true,"chimeOrder":0}},
+    {"x":590,"y":450,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(140, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":-40,"y":-5},{"x":40,"y":5}],"note":"E4","chime":true,"chimeOrder":0}},
+    {"x":740,"y":520,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(160, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":-40,"y":-5},{"x":40,"y":5}],"note":"G4","chime":true,"chimeOrder":0}},
+    {"x":890,"y":590,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(200, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":-40,"y":-5},{"x":40,"y":5}],"note":"C5","chime":true,"chimeOrder":0}},
+    {"x":1000.7,"y":641.2,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-55.65311,"y":-36.18778},{"x":-55.65311,"y":33.81222},{"x":39.34689,"y":33.81222},{"x":39.34689,"y":-86.18778}]}},
+    {"x":700,"y":717,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-330,"y":0},{"x":330,"y":0}],"hazard":true}},
+    {"x":410,"y":355,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

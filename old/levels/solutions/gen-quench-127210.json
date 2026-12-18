@@ -1,0 +1,18 @@
+{
+ "level": "gen-quench-127210",
+ "actions": [
+  {
+   "tool": "fluid",
+   "args": [
+    519.6,
+    499.6,
+    573.6,
+    385.9,
+    698.6,
+    400.4
+   ]
+  }
+ ],
+ "pieces": 1,
+ "robustness": 0.8
+}

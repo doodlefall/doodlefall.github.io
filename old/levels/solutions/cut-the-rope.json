@@ -1,0 +1,13 @@
+{
+  "level": "cut-the-rope",
+  "levelHash": "eccdc47c",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 402,
+  "robustness": 1,
+  "sims": 257,
+  "actions": [
+    {"tool":"fluid","args":[758.9,527.5,753.2,451.6,801.2,392.5]}
+  ]
+}

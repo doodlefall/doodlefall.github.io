@@ -1,0 +1,14 @@
+{
+  "level": "acid-crossing",
+  "levelHash": "f61316b2",
+  "found": "solver",
+  "pieces": 2,
+  "pickups": 1,
+  "steps": 483,
+  "robustness": 0.83,
+  "sims": 4987,
+  "actions": [
+    {"tool":"jelly","args":[428.2,283.7,407.6,140.8,431,-1.6]},
+    {"tool":"jelly","args":[625.6,519,699.4,485.4,768.8,443.5]}
+  ]
+}

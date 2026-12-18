@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "drum-roll",
+    "title": "Drum Roll",
+    "hint": "Ring the high chime on the right, then the low one, then drop into the cup. Your walls are rubber.",
+    "difficulty": 4,
+    "pieces": 4,
+    "par": 3,
+    "tools": ["wall","note"],
+    "toolSettings": {"material":"rubber"},
+    "gravityDir": "down",
+    "goal": {"x":377,"y":623,"w":96,"h":65},
+    "pickups": [{"x":760,"y":435}]
+  },
+  "bodies": [
+    {"x":850,"y":345,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(160, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":0,"y":-50},{"x":0,"y":50}],"note":"G4","chime":true,"chimeOrder":0}},
+    {"x":690,"y":655,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(100, 85%, 60%)","isStroke":true,"thickness":14,"localPoints":[{"x":-50,"y":0},{"x":50,"y":0}],"note":"C4","chime":true,"chimeOrder":0}},
+    {"x":425,"y":671.2,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-55,"y":-56.22874},{"x":-55,"y":23.77126},{"x":55,"y":23.77126},{"x":55,"y":-56.22874}]}},
+    {"x":450,"y":245,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

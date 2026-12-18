@@ -1,0 +1,13 @@
+{
+  "level": "bounce-house",
+  "levelHash": "7a0e62a6",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 324,
+  "robustness": 0.83,
+  "sims": 733,
+  "actions": [
+    {"tool":"wall","args":[432.7,392.4,773,407.5]}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "bucket-line",
+    "title": "Bucket Line",
+    "hint": "Float the raft up the well, then give the ball a rope to roll down to the cup.",
+    "difficulty": 3,
+    "pieces": 3,
+    "par": 2,
+    "tools": ["fluid","chain"],
+    "toolSettings": {"fluidType":"water","chainAnchor":true},
+    "gravityDir": "down",
+    "goal": {"x":857,"y":583,"w":96,"h":56},
+    "pickups": [{"x":680,"y":495}]
+  },
+  "bodies": [
+    {"x":443.7,"y":523.1,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-43.65123,"y":-208.0722},{"x":-43.65123,"y":101.9278},{"x":76.34877,"y":101.9278},{"x":76.34877,"y":-48.07221}]}},
+    {"x":465,"y":391,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-65,"y":-26},{"x":65,"y":26}]}},
+    {"x":460,"y":610,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00088,"meta":{"color":"#b45309","shapeKind":"rectangle","width":90,"height":14,"material":"wood"}},
+    {"x":780,"y":717,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-250,"y":-1.136868e-13},{"x":250,"y":-1.136868e-13}],"hazard":true}},
+    {"x":914,"y":612.8,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-63.97813,"y":-37.84362},{"x":-63.97813,"y":32.15638},{"x":46.02187,"y":32.15638},{"x":46.02187,"y":-87.84362}]}},
+    {"x":450,"y":587,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

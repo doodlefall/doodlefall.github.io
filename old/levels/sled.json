@@ -1,0 +1,33 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "sled",
+    "title": "Sled",
+    "hint": "The rocket sled fires on Go, with the ball aboard. Build it a ramp to jump the spike pit.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["wall"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":947,"y":645,"w":96,"h":57},
+    "pickups": [{"x":740,"y":535}]
+  },
+  "bodies": [
+    {"x":515,"y":645,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-145,"y":0},{"x":145,"y":0}]}},
+    {"x":740,"y":710,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#ef4444","isStroke":true,"thickness":12,"localPoints":[{"x":-70,"y":0},{"x":70,"y":0}],"hazard":true}},
+    {"x":875,"y":645,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-55,"y":0},{"x":55,"y":0}]}},
+    {"x":1005.8,"y":676.4,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-65.84456,"y":-31.35656},{"x":-65.84456,"y":32.64344},{"x":44.15544,"y":32.64344},{"x":44.15544,"y":-91.35656}]}},
+    {"x":440,"y":630,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.05,"density":0.00088,"meta":{"color":"#b45309","material":"wood","hull":[[{"x":-40,"y":0},{"x":40,"y":0},{"x":40,"y":10},{"x":-40,"y":10}],[{"x":-40,"y":-23},{"x":-32,"y":-23},{"x":-32,"y":5},{"x":-40,"y":5}],[{"x":32,"y":-23},{"x":40,"y":-23},{"x":40,"y":5},{"x":32,"y":5}]]}},
+    {"x":440,"y":615,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [
+    {"bodyIdx":4,"localPos":{"x":-40,"y":0},"localDir":{"x":1,"y":0},"power":1.2,"autoFire":true,"color":"#f97316"}
+  ],
+  "attractors": [],
+  "portals": []
+}

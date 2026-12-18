@@ -1,0 +1,13 @@
+{
+  "level": "big-crunch",
+  "levelHash": "6ec20d24",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 2,
+  "steps": 158,
+  "robustness": 1,
+  "sims": 212,
+  "actions": [
+    {"tool":"blackhole","args":[845.5,539.3]}
+  ]
+}

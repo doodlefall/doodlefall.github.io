@@ -1,0 +1,31 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "lever",
+    "title": "Lever",
+    "hint": "Draw a lever over the post, its low end under the ball. The stone lands on its high end.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["freehand"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":937,"y":557,"w":106,"h":61},
+    "pickups": [{"x":890,"y":455}]
+  },
+  "bodies": [
+    {"x":650,"y":625,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":-280,"y":0},{"x":280,"y":0}]}},
+    {"x":700,"y":598,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":20,"localPoints":[{"x":0,"y":19},{"x":0,"y":-19}]}},
+    {"x":875,"y":609,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":0,"y":8},{"x":0,"y":-8}]}},
+    {"x":993.7,"y":593.4,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-63.6776,"y":-58.40331},{"x":-63.6776,"y":31.59669},{"x":56.3224,"y":31.59669},{"x":56.3224,"y":-78.40331}]}},
+    {"x":570,"y":295,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"rectangle","width":46,"height":46,"material":"stone","acidProof":true}},
+    {"x":830,"y":555,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

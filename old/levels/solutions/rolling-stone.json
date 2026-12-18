@@ -1,0 +1,13 @@
+{
+  "level": "rolling-stone",
+  "levelHash": "d9c1eb68",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 200,
+  "robustness": 1,
+  "sims": 273,
+  "actions": [
+    {"tool":"freehand","args":[547.1,212.3,517.6,351.7,547.1,491.1]}
+  ]
+}

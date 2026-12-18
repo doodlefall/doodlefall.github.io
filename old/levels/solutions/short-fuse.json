@@ -1,0 +1,13 @@
+{
+  "level": "short-fuse",
+  "levelHash": "d685093a",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 1200,
+  "robustness": 1,
+  "sims": 410,
+  "actions": [
+    {"tool":"shape","args":[704.6,129.4,174.4,127.2]}
+  ]
+}

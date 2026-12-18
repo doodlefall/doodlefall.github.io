@@ -1,0 +1,13 @@
+{
+  "level": "quench",
+  "levelHash": "dcb9ed28",
+  "found": "solver",
+  "pieces": 1,
+  "pickups": 1,
+  "steps": 292,
+  "robustness": 0.57,
+  "sims": 241,
+  "actions": [
+    {"tool":"fluid","args":[588.3,34.5,730.9,153,905.9,91.7]}
+  ]
+}

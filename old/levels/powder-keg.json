@@ -1,0 +1,36 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "powder-keg",
+    "title": "Powder Keg",
+    "hint": "Heat lights a fuse, and a blast sets off the next. The ball waits on a wooden lid.",
+    "difficulty": 4,
+    "pieces": 1,
+    "par": 1,
+    "tools": ["fluid"],
+    "toolSettings": {"fluidType":"lava"},
+    "gravityDir": "down",
+    "goal": {"x":797,"y":495,"w":186,"h":133},
+    "pickups": [{"x":950,"y":385}]
+  },
+  "bodies": [
+    {"x":570,"y":475,"angle":0,"isStatic":true,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.08,"meta":{"color":"#78716c","isStroke":true,"thickness":14,"localPoints":[{"x":-190,"y":0},{"x":190,"y":0}],"material":"stone","acidProof":true}},
+    {"x":420,"y":449,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00154,"meta":{"color":"#dc2626","shapeKind":"rectangle","width":36,"height":36,"material":"tnt"}},
+    {"x":525,"y":449,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00154,"meta":{"color":"#dc2626","shapeKind":"rectangle","width":36,"height":36,"material":"tnt"}},
+    {"x":630,"y":449,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00154,"meta":{"color":"#dc2626","shapeKind":"rectangle","width":36,"height":36,"material":"tnt"}},
+    {"x":735,"y":449,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00154,"meta":{"color":"#dc2626","shapeKind":"rectangle","width":36,"height":36,"material":"tnt"}},
+    {"x":917.3,"y":535.1,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#a78bfa","isStroke":true,"thickness":14,"localPoints":[{"x":-127.2871,"y":-50.09407},{"x":-127.2871,"y":99.90593},{"x":72.71291,"y":99.90593},{"x":72.71291,"y":-240.0941}]}},
+    {"x":790,"y":360,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":16,"localPoints":[{"x":0,"y":-95},{"x":0,"y":95}]}},
+    {"x":979,"y":485,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"#818cf8","isStroke":true,"thickness":14,"localPoints":[{"x":-11,"y":0},{"x":11,"y":0}]}},
+    {"x":882,"y":469,"angle":0,"isStatic":false,"restitution":0.2,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00088,"meta":{"color":"#b45309","shapeKind":"rectangle","width":190,"height":16,"material":"wood"}},
+    {"x":820,"y":443,"angle":0,"isStatic":false,"restitution":0.1,"friction":0.6,"group":0,"circleRadius":null,"frictionStatic":0.6,"slop":0.06,"density":0.00154,"meta":{"color":"#dc2626","shapeKind":"rectangle","width":36,"height":36,"material":"tnt"}},
+    {"x":940,"y":446,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}}
+  ],
+  "constraints": [],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}
