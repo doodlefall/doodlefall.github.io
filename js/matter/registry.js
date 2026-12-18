@@ -14,6 +14,7 @@ import { PROPERTIES } from './schema.js';
 import { SOLIDS } from './solids.js';
 import { DROPS } from './drops.js';
 import { GASES } from './gases.js';
+import { BUDGETS, PRODUCTS } from './products.js';
 
 export const PHASES = ['solid', 'plain', 'drop', 'gas'];
 const DEFS = { ...SOLIDS, ...DROPS, ...GASES };
@@ -169,6 +170,9 @@ export function registryFaults() {
             layers.set(layer, look);
         }
     }
+    // What reactions leave, and their budgets (products.js)
+    for (const [what, kind] of Object.entries(PRODUCTS)) if (!ID.has(kind)) fault(`PRODUCTS.${what}`, `${kind} is no kind`);
+    for (const [what, n] of Object.entries(BUDGETS)) if (!(Number.isInteger(n) && n > 0)) fault(`BUDGETS.${what}`, `${n} is no whole number above 0`);
     return faults;
 }
 

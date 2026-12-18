@@ -20,6 +20,7 @@ import { MATERIALS, takeAway } from './materials.js';
 import { makeFluidDrop } from './fluids.js';
 import { ACID_EATS } from '../matter/tables.js';
 import { retryOf, rewindGroup } from '../matter/state.js';
+import { BUDGETS, PRODUCTS } from '../matter/products.js';
 import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
 import { baseArea, etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
 import { emitGas } from './gas.js';
@@ -40,7 +41,7 @@ const SHRINK_STEP = 0.08; // it is made smaller once it is due to lose this shar
 const SHRINKS_AT_ONCE = 6; // things made smaller in one step at most
 const SLAG_GRAIN = 260; // px² eaten (by the material's slag) for each grain: a 40x40 block of metal leaves 7
 const SLAG_R = 3.2; // px (sand's are 3.6)
-const SLAG_CAP = 160; // grains of slag in the world at most
+const SLAG_CAP = BUDGETS.slag; // grains of slag in the world at most
 const SLAG_AT_ONCE = 4; // grains a thing leaves in one step at most (the rest later)
 // Hydrogen coming off metal that is being eaten lifts the slag lying near it: a push, not a gas (the bubbles drawn
 // are etch-fizz.js's)
@@ -188,7 +189,7 @@ function roomForSlag() {
 }
 
 function makeSlag(x, y, out) {
-    const grain = makeFluidDrop(x, y, 'slag', SLAG_R);
+    const grain = makeFluidDrop(x, y, PRODUCTS.slag, SLAG_R);
     grain.customMeta.derived = true;
     grain.customMeta.wasConsumed = true;
     out.push(grain);

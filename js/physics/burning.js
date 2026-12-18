@@ -30,12 +30,14 @@ import { BURNING, SPENT, adoptCells, burnsInCells, cellChunks, cellPieces, crack
 import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
 import { FLAG, has } from '../matter/registry.js';
+import { BUDGETS, PRODUCTS } from '../matter/products.js';
 import { physicsRandom } from './random.js';
 
 // ---- Budgets ---------------------------------------------------------------------------------------------
-const REMAINS_CAP = 40; // bodies fires have left (embers, crumbs, lumps) in the world at most: past it, embers give
+const EMBER = PRODUCTS.ember; // what a body that leaves charcoal burns down to (embers, crumbs, lumps)
+const REMAINS_CAP = BUDGETS.remains; // bodies fires have left (embers, crumbs, lumps) in the world at most: past it, embers give
 // their fuel to one nearby (it glows longer) or are left as ash. Each is a body more for the physics to move.
-const ASH_CAP = 90; // grains of ash alive at most: a fire leaves no more until some have faded...
+const ASH_CAP = BUDGETS.ash; // grains of ash alive at most: a fire leaves no more until some have faded...
 const ASH_CROWDED = 0.75; // ...and past this share of that they fade twice as fast
 
 // Counted by materials.js each tick (noteRemains, ageAsh): what is in the world now, and what was last tick
@@ -148,7 +150,7 @@ const CHIP_CINDERS = 2; // cinders a corner falls as, at most
 // Makes b `keep` times its area (its size then `shrunk`: shrinkBurning): a corner off and the rest all round, as a new
 // body in its place. Returns true when it did (b is out of the world then), false when b isn't such a piece.
 function chipCorner(b, meta, mat, keep, shrunk, consume) {
-    if (mat.leaves !== 'charcoal' || has(meta.material, FLAG.allChar) || b.parts.length > 1 || b.circleRadius || meta.isStroke) return false;
+    if (mat.leaves !== EMBER || has(meta.material, FLAG.allChar) || b.parts.length > 1 || b.circleRadius || meta.isStroke) return false;
     if (b.isStatic || b.area < CHIP_FROM || !((meta.fireStrength || 0) >= CHIP_AIR)) return false;
     const poly = b.vertices.map(v => ({ x: v.x, y: v.y }));
     if (poly.length < 4) return false;
@@ -185,7 +187,7 @@ function chipCorner(b, meta, mat, keep, shrunk, consume) {
     const piece = bodyFromPolys([cut], b);
     madeLike(piece, b);
     const pm = piece.customMeta;
-    attachRough(piece, [cut], [{ nx, ny, c: tip - lo }], BREAK_STYLES.charcoal, rng(b.id * 1.37 + state.stepCounter), !!meta.rough);
+    attachRough(piece, [cut], [{ nx, ny, c: tip - lo }], BREAK_STYLES[EMBER], rng(b.id * 1.37 + state.stepCounter), !!meta.rough);
     pm.crackFlash = 0;
     const chip = polyArea(round) - polyArea(cut);
     const burnt = area - polyArea(round);
@@ -431,7 +433,7 @@ function emberNear(x, y) {
     const look = list => {
         for (const e of list) {
             const m = e.customMeta;
-            if (m.consumed || m.remains !== 'charcoal' || !m.burning) continue;
+            if (m.consumed || m.remains !== EMBER || !m.burning) continue;
             const d = (e.position.x - x) ** 2 + (e.position.y - y) ** 2;
             if (d < bestD) {
                 bestD = d;
@@ -493,13 +495,13 @@ function makeEmbers(b, meta) {
         const polys = group.map(p => scalePoly(p, k, about)).filter(p => polyArea(p) > 2);
         if (polys.length === 0) continue;
         const ember = bodyFromPolys(polys, b);
-        ember.customMeta = { color: MATERIALS.charcoal.color, derived: true, wasConsumed: true, remains: 'charcoal' };
-        applyMaterial(ember, 'charcoal');
-        attachRough(ember, polys, [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
+        ember.customMeta = { color: MATERIALS[EMBER].color, derived: true, wasConsumed: true, remains: EMBER };
+        applyMaterial(ember, EMBER);
+        attachRough(ember, polys, [], BREAK_STYLES[EMBER], rand, true); // crumbly all round
         ember.customMeta.crackFlash = 0;
         if (ghost) ember.customMeta.ghost = true;
         // (a ghost glows as long as the embers it stands for would: no longer for being one thick piece)
-        const burnTotal = ghost ? MATERIALS.charcoal.burnTime * Math.min(thicknessOf(ember), Math.sqrt(EMBER_SIZE)) : 0;
+        const burnTotal = ghost ? MATERIALS[EMBER].burnTime * Math.min(thicknessOf(ember), Math.sqrt(EMBER_SIZE)) : 0;
         kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core, burnTotal, burnLeft: burnTotal });
         fresh.push(ember);
         made += ember.area;
@@ -514,7 +516,7 @@ function makeLump(b) {
         ? Bodies.circle(b.position.x, b.position.y, b.circleRadius, { collisionFilter: { ...b.collisionFilter } })
         : bodyFromPolys(polysOf(b), b);
     if (b.circleRadius) carryMotion(b, lump);
-    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: 'tar' };
+    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: PRODUCTS.lump };
     lump.friction = 0.9;
     lump.frictionStatic = 1;
     lump.restitution = 0.05;
@@ -534,8 +536,8 @@ export function setMelter(fn) {
 export function burnOut(b, mat) {
     const meta = b.customMeta;
     let kept = 0;
-    if (mat.leaves === 'charcoal') kept = makeEmbers(b, meta);
-    else if (mat.leaves === 'tar') kept = (melter && melter(b)) || makeLump(b); // (no room for more tar: a lump)
+    if (mat.leaves === EMBER) kept = makeEmbers(b, meta);
+    else if (mat.leaves === PRODUCTS.lump) kept = (melter && melter(b)) || makeLump(b); // (no room for more tar: a lump)
     else if (mat.leaves === 'lump') kept = makeLump(b);
     oweAsh(b, meta, mat, b.area - kept, true);
 }
@@ -580,7 +582,7 @@ export function charBlow(b, at = null) {
     if (meta.brokeAt !== undefined && state.stepCounter - meta.brokeAt < BROKE_RESTS && state.stepCounter >= meta.brokeAt) return 0;
     if (burnsInCells(b)) {
         const mat = MATERIALS[meta.material];
-        if (!mat || mat.leaves !== 'charcoal') return 0;
+        if (!mat || mat.leaves !== EMBER) return 0;
         const cut = weakestCut(b, at || b.position);
         if (!cut) return 0;
         const sound = cut.sound / cut.across;
@@ -591,7 +593,7 @@ export function charBlow(b, at = null) {
     if (has(meta.material, FLAG.allChar)) blow = meta.ghost ? GHOST_BLOW : CHARCOAL_BLOW;
     else {
         const mat = MATERIALS[meta.material];
-        if (!mat || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return 0;
+        if (!mat || mat.leaves !== EMBER || !(meta.burnTotal > 0)) return 0;
         const char = 1 - Math.max(0, meta.burnLeft) / meta.burnTotal;
         if (char < CHAR_FROM) return 0;
         blow = Math.max(CHARCOAL_BLOW, CHAR_BLOW * ((1 - char) / (1 - CHAR_FROM)) ** 2);
@@ -607,7 +609,7 @@ function gritFrom(b, spots, area, at, hot, out, most = CINDERS_MOST, burn = 0) {
     const grit = area * GRIT_SHARE;
     const n = Math.max(1, Math.min(most, Math.round(grit / (Math.PI * 2.4 * 2.4))));
     const r = Math.max(CINDER_R[0], Math.min(CINDER_R[1], Math.sqrt(grit / n / Math.PI)));
-    const lit = cinderMaker && hot >= MATERIALS.charcoal.ignite;
+    const lit = cinderMaker && hot >= MATERIALS[EMBER].ignite;
     const g = engine.gravity;
     const gl = Math.hypot(g.x, g.y) || 1;
     let made = 0;
@@ -650,7 +652,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, b
     let small = [];
     if (b.area >= CHUNK_LEAST * 2 && n >= 2) {
         // (charred wood checks along its cracks, into blocks; charcoal is crumbly through)
-        const style = has(meta.material, FLAG.charChecks) ? BREAK_STYLES.char : BREAK_STYLES.charcoal;
+        const style = has(meta.material, FLAG.charChecks) ? BREAK_STYLES.char : BREAK_STYLES[EMBER];
         const res = breakPattern(b, at, { x: 0, y: 1 }, rand, n, style);
         lines = res.lines;
         for (const p of res.polys) (polyArea(p) >= CHUNK_LEAST ? big : small).push(p);
@@ -674,10 +676,10 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, b
     });
     const made = [];
     if (meta.ghost) for (let i = 0; i < GHOST_PUFF; i++) spawnAsh(b, true, made); // (its coat of ash falls)
-    const chunks = big.length > 0 ? piecesOf(b, big, lines, rand, BREAK_STYLES.charcoal) : [];
+    const chunks = big.length > 0 ? piecesOf(b, big, lines, rand, BREAK_STYLES[EMBER]) : [];
     const burn = { burnLeft: meta.burnLeft, burnTotal: meta.burnTotal, heat: hot, strength: 1, core: meta.core };
     chunks.forEach((p, i) => {
-        attachRough(p, [big[i]], [], BREAK_STYLES.charcoal, rand, true); // (crumbled all round)
+        attachRough(p, [big[i]], [], BREAK_STYLES[EMBER], rand, true); // (crumbled all round)
         const pm = p.customMeta;
         pm.brokeAt = state.stepCounter;
         pm.shrunk = meta.shrunk;
@@ -700,7 +702,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, b
     consumeBodies([b], true);
     if (made.length > 0) worldAdd(made);
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
-    breakDebris('charcoal', at, meta.ghost ? GHOST_DUST : MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
+    breakDebris(EMBER, at, meta.ghost ? GHOST_DUST : MATERIALS[EMBER].color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
     playFxNote(hot >= mat.ignite ? 'E3' : 'B3', quiet ? 0.12 : 0.3, 70);
     return chunks;
 }
@@ -1189,7 +1191,7 @@ export function snapUnderLoad(b, meta, mat, load, at, consume) {
         crumbleChar(b, at, { kick: 0.3, quiet: true });
         return true;
     }
-    if (b.isStatic || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return false; // (a fixed thing holds)
+    if (b.isStatic || mat.leaves !== EMBER || !(meta.burnTotal > 0)) return false; // (a fixed thing holds)
     const char = 1 - meta.burnLeft / meta.burnTotal;
     if (char < SNAP_CHAR || !(load > 0)) return false;
     // (a beam at least SNAP_ASPECT times as long as it is thick)
@@ -1316,8 +1318,8 @@ const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 const COAL_CRUMB = 0.5;
 function embersFromCells(b, meta, mat, cells, cell2, last) {
     const coal = has(meta.material, FLAG.crumbsOfItself); // (coal)
-    if ((mat.leaves !== 'charcoal' && !coal) || cells.length === 0 || b.isStatic) return 0;
-    const into = coal ? meta.material : 'charcoal';
+    if ((mat.leaves !== EMBER && !coal) || cells.length === 0 || b.isStatic) return 0;
+    const into = coal ? meta.material : EMBER;
     const unit = coal ? EMBER_SIZE * COAL_CRUMB : EMBER_SIZE;
     const yieldShare = (mat.shrinksTo || 1) * EMBER_SHARE;
     meta.charDue = (meta.charDue || 0) + cells.length * cell2 * yieldShare;
@@ -1392,7 +1394,7 @@ function embersFromCells(b, meta, mat, cells, cell2, last) {
         const ember = bodyFromPolys([poly], b);
         ember.customMeta = { color: MATERIALS[into].color, derived: true, wasConsumed: true, remains: into };
         applyMaterial(ember, into);
-        attachRough(ember, [poly], [], BREAK_STYLES.charcoal, rand, true); // crumbly all round
+        attachRough(ember, [poly], [], BREAK_STYLES[EMBER], rand, true); // crumbly all round
         ember.customMeta.crackFlash = 0;
         kindle(ember, { heat: meta.heat, strength: meta.fireStrength, core: meta.core });
         fresh.push(ember);
@@ -1431,7 +1433,7 @@ export function breakInCells(b, at, { kick: push = 1, quiet = false, stress = fa
     }
     if (hot) burstSparks(at.x, at.y, 10, ['#f97316', '#fde047', '#78350f'], 2.5);
     const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y);
-    breakDebris('charcoal', at, MATERIALS.charcoal.color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
+    breakDebris(EMBER, at, MATERIALS[EMBER].color, null, Math.min(1.4, 0.4 + size / 90) * (quiet ? 0.35 : 1));
     playFxNote(hot ? 'E3' : 'B3', quiet ? 0.12 : 0.3, 70);
     return pieces;
 }
@@ -1442,7 +1444,7 @@ export function breakInCells(b, at, { kick: push = 1, quiet = false, stress = fa
 const SNAP_TURN = 1.2; // radians: the cut may lean this far either way off straight across...
 const SNAP_SHIFT = 2; // ...and lie up to this many cells either side of the load
 function snapInCells(b, meta, mat, load, at, consume) {
-    if (b.isStatic || mat.leaves !== 'charcoal' || !(load > 0)) return false;
+    if (b.isStatic || mat.leaves !== EMBER || !(load > 0)) return false;
     const thick = thicknessOf(b);
     const span = spanOf(b, meta, Math.max(SNAP_LEAST, thick * SNAP_ASPECT));
     if (!span || span.pts) return null; // (a stroke snaps as before)

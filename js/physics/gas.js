@@ -18,6 +18,7 @@ import {
     SMOKES as KIND_SMOKES
 } from '../matter/tables.js';
 import { FLAG, has } from '../matter/registry.js';
+import { BUDGETS } from '../matter/products.js';
 import { WORLD } from '../core/view.js';
 import { makeFluidDrop } from './fluids.js';
 import { DT, upward } from './heat.js';
@@ -57,7 +58,7 @@ const CONDENSES = 0.15; // share of the steam next to a cold ceiling that conden
 export const DROP_STEAM = 6; // steam that makes one drop of water: no more than a drop boiling off gives (materials.js)
 const DRIP_R = 3.6; // px
 const DRIPS_AT_ONCE = 3; // drops made a tick at most
-const DRIP_CAP = 120; // drops made from steam in the world at once, at most
+const DRIP_CAP = BUDGETS.dew; // drops made from steam in the world at once, at most
 const DEW_KEEPS = 0.995; // condensed steam not yet a drop dries off slowly
 
 // Hydrogen burning

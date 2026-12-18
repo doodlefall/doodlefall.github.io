@@ -31,6 +31,7 @@ import { state } from '../core/state.js';
 import { FLAG, has, kindOf as kindNamed } from '../matter/registry.js';
 import { FUELS as KIND_FUELS, FUEL_COOLS } from '../matter/tables.js';
 import { retryOf, rewindGroup } from '../matter/state.js';
+import { BUDGETS, PRODUCTS } from '../matter/products.js';
 import { blast } from '../toys/bomb.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { acidOnGrain } from './acid.js';
@@ -156,7 +157,8 @@ const TAR_DRAG = 0.4; // and what it touches loses this share of its speed for e
 // it, a tick (never more than a tenth for one drop): a thing in a puddle of tar slows and stops
 const TAR_R = 3.4; // px: a drop of tar
 const TAR_AREA = Math.PI * TAR_R * TAR_R;
-const TAR_CAP = 120; // drops of tar in the world at most: a burning heap of rubber drips no more past it
+const TAR = PRODUCTS.tar; // what a burning heap of rubber drips
+const TAR_CAP = BUDGETS.tar; // drops of tar in the world at most: a burning heap of rubber drips no more past it
 const TAR_SHARE = 0.35; // of the rubber a fire burns away, this share drips off as tar (the rest goes up as smoke)
 const TAR_SMALL = 400; // px²: a piece of rubber smaller than this drips less, by its size (a heap's small bits drip a little)
 const TAR_REST = 0.5; // of what is left of rubber when its fire is done, this share melts into tar
@@ -169,7 +171,7 @@ const SET_LEAST = 3; // drops at least (fewer stay as they are)
 const SET_STIFF = 6; // s: tar that has been cool this long sets even while it is being moved about (in a burning heap)
 const TAR_GOES = 20; // s: a drop cool (or spent and tossed about) this long that no lump took goes: a smear
 const LUMP_MOST = 24; // drops in one lump at most
-const LUMP_CAP = 16; // lumps of tar in the world at most
+const LUMP_CAP = BUDGETS.lumps; // lumps of tar in the world at most
 const LUMP_COLOR = '#18181b';
 const LUMP_DENSITY = 1.1;
 
@@ -373,11 +375,11 @@ function step(all, tick, upNow) {
         if (!meta || meta.consumed) continue;
         if (meta.fuel) {
             drops.push(b);
-            if (meta.fluidKind === 'tar') tarNow++;
-            else if (meta.fluidKind === 'cinder') cindersNow++;
+            if (meta.fluidKind === TAR) tarNow++;
+            else if (meta.fluidKind === CINDER) cindersNow++;
             else if (meta.fluidKind === 'oil' && meta.wet > WET) sanded++;
         } else if (has(meta.material, FLAG.dripsTar)) rubber.push(b);
-        else if (meta.remains === 'tar') lumpsNow++;
+        else if (meta.remains === PRODUCTS.lump) lumpsNow++;
     }
     // (once all the tar is counted: TAR_CAP)
     for (const b of rubber) {
@@ -713,7 +715,8 @@ function putOut(b, meta, color) {
 }
 
 // ---- Cinders ------------------------------------------------------------------------------------------------
-const CINDER_CAP = 120; // cinders in the world at most: past it, what would crumble into them leaves ash (burning.js)
+const CINDER = PRODUCTS.cinder; // what charcoal crumbles into
+const CINDER_CAP = BUDGETS.cinders; // cinders in the world at most: past it, what would crumble into them leaves ash (burning.js)
 
 // A burning cinder (burning.js, through setCinderMaker): at (x, y), r px, moving at (vx, vy), at least this hot, burning
 // at least `burn` s in the open. Not yet in the world: the caller puts it there. null when there are as many as there
@@ -721,8 +724,8 @@ const CINDER_CAP = 120; // cinders in the world at most: past it, what would cru
 function makeCinder(x, y, r, vx, vy, heat, burn = 0) {
     if (cindersNow >= CINDER_CAP) return null;
     cindersNow++;
-    const fuel = FUELS.cinder;
-    const d = makeFluidDrop(x, y, 'cinder', r);
+    const fuel = FUELS[CINDER];
+    const d = makeFluidDrop(x, y, CINDER, r);
     const m = d.customMeta;
     m.derived = true;
     m.wasConsumed = true;
@@ -1029,16 +1032,16 @@ function tarDrop(b, inside, from) {
         x = b.position.x + dx * reach + (physicsRandom() - 0.5) * w * Math.abs(dy) * 0.6;
         y = b.position.y + dy * reach + (physicsRandom() - 0.5) * h * Math.abs(dx) * 0.6;
     }
-    const d = makeFluidDrop(x, y, 'tar', TAR_R);
+    const d = makeFluidDrop(x, y, TAR, TAR_R);
     const m = d.customMeta;
     m.derived = true;
     m.wasConsumed = true;
     m.burning = true;
-    m.burnTotal = FUELS.tar.burnTime * (TAR_AREA / DROP_AREA) * TAR_BURNS * (1 + physicsRandom());
+    m.burnTotal = FUELS[TAR].burnTime * (TAR_AREA / DROP_AREA) * TAR_BURNS * (1 + physicsRandom());
     m.burnLeft = m.burnTotal;
     m.fireStrength = from.fireStrength > 0 ? from.fireStrength : 0.6;
-    m.fireSize = d.area * m.fireStrength * FUELS.tar.flames;
-    m.heat = FUELS.tar.burnHeat * SMOULDER_HEAT;
+    m.fireSize = d.area * m.fireStrength * FUELS[TAR].flames;
+    m.heat = FUELS[TAR].burnHeat * SMOULDER_HEAT;
     Body.setVelocity(d, { x: b.velocity.x + dx * 0.4, y: b.velocity.y + dy * 0.4 });
     fresh.push(d);
     tarNow++;
@@ -1104,7 +1107,7 @@ function makeLump(list) {
         vy += d.velocity.y / list.length;
     }
     Body.setVelocity(lump, { x: vx, y: vy });
-    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: 'tar' };
+    lump.customMeta = { color: LUMP_COLOR, derived: true, wasConsumed: true, remains: PRODUCTS.lump };
     consumeBodies(list, false);
     fresh.push(lump);
 }

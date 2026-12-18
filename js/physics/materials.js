@@ -19,6 +19,7 @@ import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } f
 import { state } from '../core/state.js';
 import { FLAG, has, kindOf } from '../matter/registry.js';
 import { TOUCH_RULES } from '../matter/pairs.js';
+import { PRODUCTS } from '../matter/products.js';
 import { retryOf, reviver, rewindGroup } from '../matter/state.js';
 import { MATERIALS } from '../matter/tables.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -391,7 +392,7 @@ function lightFuse(b, steps) {
 // (a drop boiling off is 2)
 const STEAM_PUFF = 1.2;
 export function steam(x, y, count) {
-    emitGas('steam', x, y, count * STEAM_PUFF);
+    emitGas(PRODUCTS.steam, x, y, count * STEAM_PUFF);
     noteSteam(count);
 }
 
@@ -405,7 +406,7 @@ function makePebble(x, y, r, frictionAir, fixed = false) {
         frictionAir,
         customMeta: { color: '#292524', obsidian: true, derived: true, wasConsumed: true }
     });
-    applyMaterial(pebble, 'stone');
+    applyMaterial(pebble, PRODUCTS.pebble);
     pebble.customMeta.color = '#292524';
     return pebble;
 }

@@ -28,6 +28,7 @@
 import { Bodies, Body, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { retryOf, rewindGroup } from '../matter/state.js';
+import { BUDGETS } from '../matter/products.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { bodyTime } from './body-utils.js';
 import { eatenDue, reshapeFromCells, scaleBody } from './burning.js';
@@ -73,8 +74,8 @@ const DROP_R = 4.2; // px: a drop it gives off (as a drop of water from the brus
 const DROP_AREA = Math.PI * DROP_R * DROP_R;
 const DROPS_AT_ONCE = 3; // drops a melting body gives off in one tick at most (the rest are owed)
 // Caps
-const MOLTEN_CAP = 200;
-const BEAD_CAP = 80;
+const MOLTEN_CAP = BUDGETS.moltenGlass;
+const BEAD_CAP = BUDGETS.beads;
 
 // ---- Counting, tick by tick --------------------------------------------------------------------------
 // The materials step calls glassTick for every body every tick: drops and beads are counted as it goes (the count

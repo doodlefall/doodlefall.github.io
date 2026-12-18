@@ -10,7 +10,8 @@
 // Each fault is a line of text.
 import * as OLD from './matter-old-tables.js';
 import * as NEW from '../matter/tables.js';
-import { FLAG, KIND_NAMES, has, idOf, kindOf, numbersOf, recordOf, registryFaults } from '../matter/registry.js';
+import { FLAG, KIND_NAMES, has, idOf, isKind, kindOf, numbersOf, recordOf, registryFaults } from '../matter/registry.js';
+import { BUDGETS, PRODUCTS } from '../matter/products.js';
 import { PROPERTIES } from '../matter/schema.js';
 import { MIX_RULES, TOUCH_RULES } from '../matter/pairs.js';
 import { compilePairs, contactKinds, contactName, cellOf, pairFaults } from '../physics/pairs.js';
@@ -255,6 +256,29 @@ export function checkPairs() {
     return out;
 }
 
+// What each reaction left and each budget before stage 4's part B, when they were written where they are made
+const OLD_PRODUCTS = { ember: 'charcoal', lump: 'tar', tar: 'tar', cinder: 'cinder', pebble: 'stone', slag: 'slag', steam: 'steam' };
+const OLD_BUDGETS = {
+    remains: 40, ash: 90, tar: 120, lumps: 16, cinders: 120, slag: 160, moltenGlass: 200, beads: 80, dew: 120, sparks: 64,
+    debris: 700
+};
+
+// Every product names a kind, every budget is a whole number above 0, and both are what they were
+export function checkProducts() {
+    const out = [];
+    for (const [what, kind] of Object.entries(PRODUCTS)) {
+        if (!isKind(kind)) out.push(`PRODUCTS.${what}: ${kind} is no kind`);
+        if (kind !== OLD_PRODUCTS[what]) out.push(`PRODUCTS.${what}: ${kind} against ${OLD_PRODUCTS[what]}`);
+    }
+    for (const what of Object.keys(OLD_PRODUCTS)) if (!(what in PRODUCTS)) out.push(`PRODUCTS.${what} is gone`);
+    for (const [what, n] of Object.entries(BUDGETS)) {
+        if (!Number.isInteger(n) || n <= 0) out.push(`BUDGETS.${what}: ${n} is no whole number above 0`);
+        if (n !== OLD_BUDGETS[what]) out.push(`BUDGETS.${what}: ${n} against ${OLD_BUDGETS[what]}`);
+    }
+    for (const what of Object.keys(OLD_BUDGETS)) if (!(what in BUDGETS)) out.push(`BUDGETS.${what} is gone`);
+    return out;
+}
+
 export function check() {
-    return [...registryFaults(), ...checkTables(), ...checkCompiled(), ...checkPairs()];
+    return [...registryFaults(), ...checkTables(), ...checkCompiled(), ...checkPairs(), ...checkProducts()];
 }

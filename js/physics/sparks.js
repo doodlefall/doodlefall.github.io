@@ -18,10 +18,11 @@ import { DT, FIRE_CELL, fireCellAbove, lastFireCells, upward } from './heat.js';
 import { sparkLands, sparkOnDrop } from './materials.js';
 import { pointInBody } from './queries.js';
 import { physicsRandom } from './random.js';
+import { BUDGETS } from '../matter/products.js';
 
 const TICK = 2; // physics steps a materials tick stands for (materials.js)
 const STEP_S = 1 / 60;
-const SPARKS_MOST = 64; // in the air at once, from all fires and coal: past this, a fire throws none until some land
+const SPARKS_MOST = BUDGETS.sparks; // in the air at once, from all fires and coal: past this, a fire throws none until some land
 
 // ---- From a fire's plume -------------------------------------------------------------------------------------
 const SPARKS_FROM = 1500; // px² burning: a smaller fire throws none (a 40 px crate burning hard is about this)

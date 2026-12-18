@@ -12,6 +12,7 @@ import { Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../core/eng
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { BREAK_DEBRIS, BREAK_NOTES as KIND_BREAK_NOTES, BREAK_STYLES as KIND_BREAK_STYLES } from '../matter/tables.js';
+import { BUDGETS } from '../matter/products.js';
 import { consumeBodies } from '../toys/common.js';
 import { eachContact } from './contacts.js';
 import { pointInConvex } from './geometry.js';
@@ -443,7 +444,7 @@ export function piecesOf(b, polys, lines, rand, style = styleOf(b)) {
 
 
 // ---- Breaking, with its debris and sound ---------------------------------------------------------
-const MAX_DEBRIS = 700;
+const MAX_DEBRIS = BUDGETS.debris;
 
 // What flies off when each material breaks: [colour, count, kind] where kind is spark (a short streak),
 // bit (a fleck), puff (dust or vapour that spreads) or ember
