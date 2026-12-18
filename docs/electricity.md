@@ -625,3 +625,21 @@ the labs don't reach.
 - **The dev server** (`dev/serve.py`) now keeps connections open (HTTP/1.1). A new connection for each of the page's
   few hundred modules used up the browser's local ports, and module requests failed at random (timed out, or address
   in use).
+
+### Stage 5: the generator (2026-12-18)
+
+- **A pin joint set to Generator** (the joint tool's motor panel; only with the motor off): `meta.generator` on the
+  joint. The engine keeps the world's generator joints in a set (`worldGenerators`, as it keeps batteries in
+  `worldSources`), so electricity still costs nothing with neither in the world.
+- **In the solve it is a source** between its joint's two bodies (both must conduct): a push of `40 × (ωA − ωB)` volts
+  (ω in rad a step, so 0.15 makes a battery's 6), at most 12 either way, read in eighths of a volt so a steady spin
+  doesn't make the circuit solved again every tick, and 40 inside it, as a battery. Every source is now
+  `[owner, + node, − node, volts, resistance]`, a battery's and a generator's alike. The joint's own plain branch is
+  left out, since the generator is that branch.
+- **Load:** the power it gives slows what turns it: each moving body's spin is multiplied by `1 − min(0.05, 0.02 ×
+  power)` a tick, so a weight on a rope falls slower while a lamp is lit.
+- **Looks:** an amber hub with a ring of coil, glowing with the current it gives (`generatorAmps`, kept for drawing
+  and sound only). The hum follows its current as a battery's.
+- **Lab:** `elec-generator` (a metal wheel spun at 0.3 rad a step on a generator pin to a fixed metal arm, with a
+  fixed lamp touching its rim and the arm: the lamp lights to 0.88 and dims as the wheel slows). The old 23 scenes
+  matched before the baseline took it in. Save and load keep the generator joint, and it comes back into the set.

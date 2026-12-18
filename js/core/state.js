@@ -30,6 +30,7 @@ export const state = {
     jointType: 'rod', // 'rod', 'spring', 'pin'
     motorEnabled: false,
     motorElectric: false,
+    pinGenerator: false,
     magnetElectric: false,
     lampFixed: true,
     motorSpeed: 3.0,

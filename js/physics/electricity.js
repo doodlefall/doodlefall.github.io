@@ -10,7 +10,7 @@
 //      and sets amps on every body a current runs through (drawing, sound, the level AI).
 // It keeps nothing between ticks but volts, volts2 and amps on the bodies (js/matter/state.js, Rewind's 'electric'
 // group). No random numbers. Without a source it costs one test a tick.
-import { Composite, Constraint, world, worldSources } from '../core/engine.js';
+import { Body, Composite, Constraint, world, worldGenerators, worldSources } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { idOf, kindOf, numbersOf } from '../matter/registry.js';
 import { rewindGroup } from '../matter/state.js';
@@ -34,6 +34,13 @@ const TOLERANCE = 1e-6; // a solve is finished at this residual against what dri
 const KH = 0.07; // heat a tick from I² R, against a 40x40 block of wood's heat store
 const TAU = 90; // ticks: a current heats a body towards its heating a tick times this, no further (what it sheds),
 // so a thick wire on a strength-1 battery settles warm and a thin short one blows in under 2 s
+// ---- The generator (stage 5) ----
+const GEN_K = 40; // volts for each rad a step its joint's two bodies turn against each other (0.15: a battery's 6)
+const GEN_MOST = 12; // volts at most (a strength-2 battery's)
+const GEN_R = 40; // its resistance inside, a battery's
+const GEN_LOAD = 0.02; // the current it gives slows its spin: this share a tick for each unit of power, ...
+const GEN_LOAD_MOST = 0.05; // ...this share at most
+const genAmps = new Map(); // generator joint -> the current it gave at the last tick (drawing and sound only)
 // ---- Powered things (stage 4) ----
 const LAMP_R = 30; // a lamp's resistance: on a strength-1 battery with short wires it draws 0.09 A, about 0.2 of power
 const LAMP_FULL = 0.2; // the power a lamp is fully lit by
@@ -126,7 +133,7 @@ function nodeFor(b) {
         i = addNode(b, 1);
         addNode(b, -1);
         join(i, i + 1); // (its two ends are one circuit through its inside)
-        sources.push([b, i, i + 1]);
+        sources.push([b, i, i + 1, BATTERY_V * (b.customMeta.battery.strength || 1), BATTERY_R]);
     } else {
         const c = conductsOf(b);
         if (c > 0) {
@@ -369,10 +376,10 @@ function solveGroup(root, ground, budget, groupEdges, resume) {
         if (lb >= 0) Dg[lb] += eG[e];
     }
     // Each source: its inside conductance between its ends, and its push (a current from − to +)
-    for (const [b, plus, minus] of sources) {
+    for (const [, plus, minus, volts, r] of sources) {
         if (find(plus) !== root) continue;
-        const g = 1 / BATTERY_R;
-        const push = (BATTERY_V * (b.customMeta.battery.strength || 1)) / BATTERY_R;
+        const g = 1 / r;
+        const push = volts / r;
         const lp = local[plus];
         const lm = local[minus];
         if (lp >= 0) {
@@ -385,7 +392,7 @@ function solveGroup(root, ground, budget, groupEdges, resume) {
         }
     }
     const inside = [];
-    for (const [, plus, minus] of sources) if (find(plus) === root) inside.push([local[plus], local[minus]]);
+    for (const [, plus, minus, , r] of sources) if (find(plus) === root) inside.push([local[plus], local[minus], 1 / r]);
     const apply = (x, out) => {
         for (let k = 0; k < n; k++) out[k] = Dg[k] * x[k];
         for (const e of groupEdges) {
@@ -396,10 +403,10 @@ function solveGroup(root, ground, budget, groupEdges, resume) {
                 out[lb] -= eG[e] * x[la];
             }
         }
-        for (const [lp, lm] of inside) {
+        for (const [lp, lm, g] of inside) {
             if (lp >= 0 && lm >= 0) {
-                out[lp] -= x[lm] / BATTERY_R;
-                out[lm] -= x[lp] / BATTERY_R;
+                out[lp] -= x[lm] * g;
+                out[lm] -= x[lp] * g;
             }
         }
     };
@@ -490,6 +497,37 @@ function sourceTouches(srcs) {
         if (a && b && ((isSource(a) && conductsOf(b) > 0) || (isSource(b) && conductsOf(a) > 0))) return true;
     }
     return false;
+}
+
+// A generator's push: by how fast its two bodies turn against each other, either way (in eighths of a volt, so a
+// steady spin doesn't make its circuit solved again every tick)
+function generatorVolts(c) {
+    const wa = c.bodyA && !c.bodyA.isStatic ? c.bodyA.angularVelocity : 0;
+    const wb = c.bodyB && !c.bodyB.isStatic ? c.bodyB.angularVelocity : 0;
+    const v = Math.max(-GEN_MOST, Math.min(GEN_MOST, GEN_K * (wa - wb)));
+    return Math.round(v * 8) / 8;
+}
+
+// The power it gives slows what turns it (a weight on a rope falls slower while a lamp is lit)
+function load(c, power) {
+    const k = 1 - Math.min(GEN_LOAD_MOST, GEN_LOAD * power);
+    if (!(k < 1)) return;
+    for (const b of [c.bodyA, c.bodyB]) if (b && !b.isStatic) Body.setAngularVelocity(b, b.angularVelocity * k);
+}
+
+// Does any generator join two things that conduct?
+function generatorsJoin(gens) {
+    for (const c of gens) {
+        const a = c.bodyA;
+        const b = c.bodyB;
+        if (a && b && !gone(a) && !gone(b) && conductsOf(a) > 0 && conductsOf(b) > 0) return true;
+    }
+    return false;
+}
+
+// The current a generator gives (render/constraints.js)
+export function generatorAmps(c) {
+    return genAmps.get(c) || 0;
 }
 
 // How lit a lamp is, 0 to 1, by the power through it at the last tick (render/workshop.js)
@@ -614,8 +652,10 @@ export function liveArcs() {
 // materials.js, every materials tick, after the heat flows (handed over by initElectricity: setElectricity)
 export function stepElectricity(all) {
     const srcs = worldSources();
-    if (srcs.size === 0) {
+    const gens = worldGenerators();
+    if (srcs.size === 0 && gens.size === 0) {
         if (carrying.size > 0) clearCarrying();
+        genAmps.clear();
         blowing.clear();
         held.length = 0;
         arcs.length = 0;
@@ -628,7 +668,8 @@ export function stepElectricity(all) {
     }
     // A first look, cheap: does any battery touch a conductor (by a contact, a joint or a fixed pair)? If none does,
     // nothing carries a current and the rest is skipped (a battery lying alone beside a big heap costs no more)
-    if (fixedPairs.length === 0 && held.length === 0 && arcs.length === 0 && !sourceTouches(srcs)) {
+    if (fixedPairs.length === 0 && held.length === 0 && arcs.length === 0 && !sourceTouches(srcs) && !generatorsJoin(gens)) {
+        genAmps.clear();
         if (carrying.size > 0) clearCarrying();
         blowing.clear();
         return;
@@ -642,6 +683,7 @@ export function stepElectricity(all) {
     // Branches: contacts, joints, fixed pairs
     eachContact(visitContact);
     for (const c of Composite.allConstraints(world)) {
+        if (c.customMeta && c.customMeta.generator) continue; // (a generator: its own branch, below)
         const a = c.bodyA;
         const b = c.bodyB;
         if (!a || !b) continue;
@@ -665,6 +707,17 @@ export function stepElectricity(all) {
     }
     // The sources not touching anything are still nodes (so their ends are kept at 0 current)
     for (const s of srcs) nodeFor(s);
+    // Generators: a source between their joint's two bodies (each must conduct)
+    for (const c of gens) {
+        const a = c.bodyA;
+        const b = c.bodyB;
+        if (!a || !b || gone(a) || gone(b)) continue;
+        const i = nodeFor(a);
+        const j = nodeFor(b);
+        if (i < 0 || j < 0 || i === j || nodeEnd[i] !== 0 || nodeEnd[j] !== 0) continue;
+        join(i, j);
+        sources.push([c, i, j, generatorVolts(c), GEN_R]);
+    }
     // Arcs still burning, then the pairs that carried a current last tick and have parted
     keepArcs();
     breaks();
@@ -723,10 +776,16 @@ export function stepElectricity(all) {
     }
     hold();
     // A source carries what goes through it: the current along its inside
-    for (const [b, plus, minus] of sources) {
+    genAmps.clear();
+    for (const [b, plus, minus, volts, r] of sources) {
         if (!groundOf.has(find(plus))) continue;
         const vp = voltsOf(plus), vm = voltsOf(minus);
-        const I = (BATTERY_V * (b.customMeta.battery.strength || 1) - ((vp === vp ? vp : 0) - (vm === vm ? vm : 0))) / BATTERY_R;
+        const I = (volts - ((vp === vp ? vp : 0) - (vm === vm ? vm : 0))) / r;
+        if (b.type === 'constraint') {
+            genAmps.set(b, Math.abs(I));
+            load(b, Math.abs(I * volts));
+            continue;
+        }
         b.customMeta.amps = Math.abs(I);
         now.add(b);
     }
@@ -756,7 +815,7 @@ function signatureOf(root, list) {
         x = (x + k) | 0;
         y ^= Math.imul(k ^ (k >>> 15), 0x2c1b3c6d);
     }
-    for (const [b, plus] of sources) if (find(plus) === root) x = (x + Math.imul(b.id, 31) + Math.round((b.customMeta.battery.strength || 1) * 1e6)) | 0;
+    for (const [b, plus, , volts, r] of sources) if (find(plus) === root) x = (x + Math.imul(b.id | 0, 31) + Math.round(volts * 1e6) + r) | 0;
     return `${list.length}:${x}:${y}`;
 }
 
@@ -921,9 +980,10 @@ export const boltFade = bolt => Math.min(1, Math.max(0, (state.stepCounter - bol
 const nowOut = { level: 0, snaps: 0 };
 export function electricNow() {
     const srcs = worldSources();
-    if (srcs.size === 0 && liveBolts().length === 0) return null; // (a bolt: its crack is heard with no battery)
+    if (srcs.size === 0 && genAmps.size === 0 && liveBolts().length === 0) return null; // (a bolt: its crack is heard with no battery)
     let amps = 0;
     for (const s of srcs) amps += s.customMeta.amps || 0;
+    for (const a of genAmps.values()) amps += a;
     nowOut.level = Math.min(1, amps / FULL_AMPS);
     nowOut.snaps = snaps;
     return nowOut;
@@ -997,6 +1057,7 @@ export function resetElectricity() {
     held = [];
     arcs = [];
     bolts.length = 0;
+    genAmps.clear();
 }
 
 // Start-up (main.js): hands the materials step its hooks

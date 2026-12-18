@@ -464,7 +464,9 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   through the bulb and back to the other end (through metal, water or other lamps), and it lights: more power, more
   light. The magnet's panel has an **Electric** toggle (an electromagnet: it pulls only while a current runs through
   it, harder with more), and so has the joint tool's motor (an electric motor: it turns only with a current through
-  its pin, so make the wheel and what it is pinned to of metal).
+  its pin, so make the wheel and what it is pinned to of metal). The motor panel's **Generator** toggle (motor off) makes the pin a source instead: as its
+  wheel turns it pushes a current round a circuit from the wheel back to what the wheel is pinned to (a water wheel, a
+  weight on a rope, a car), more the faster it turns, and the current it gives slows it a little.
 - **Zap**: click to strike the point with a bolt from the sky (under More tools). Metal struck carries the jolt down
   through the metal touching it to the ground (anything resting on a fixed body or the floor), heating each piece on
   the way by how thin it is: a thin pole or wire melts through, a thick ball only warms. Paper and wood struck catch

@@ -28,6 +28,7 @@ let worldChanges = 0;
 // The sources of electricity in the world (a battery: customMeta.battery), kept here because things come and go only
 // through these: physics/electricity.js runs only while there is one (docs/electricity.md)
 const sources = new Set();
+const generators = new Set();
 function noteSources(things, add) {
     if (!things) return;
     if (Array.isArray(things)) {
@@ -44,10 +45,19 @@ function noteSources(things, add) {
         if (add) sources.add(things);
         else sources.delete(things);
     }
+    if (m && m.generator && things.type === 'constraint') {
+        if (add) generators.add(things);
+        else generators.delete(things);
+    }
 }
 
 export function worldSources() {
     return sources;
+}
+
+// The joints set to make a current as they turn (docs/electricity.md, stage 5)
+export function worldGenerators() {
+    return generators;
 }
 
 export function worldAdd(things) {
@@ -68,6 +78,7 @@ export function worldRemove(things) {
 export function worldClear() {
     Composite.clear(world, false);
     sources.clear();
+    generators.clear();
     box2dCleared();
     worldChanges++;
 }

@@ -315,6 +315,9 @@ export function initUiBindings() {
     document.getElementById('motorElectricToggle').addEventListener('change', e => {
         state.motorElectric = e.target.checked;
     });
+    document.getElementById('pinGeneratorToggle').addEventListener('change', e => {
+        state.pinGenerator = e.target.checked;
+    });
     document.getElementById('fanPowerSlider').addEventListener('input', e => {
         state.fanPower = parseFloat(e.target.value);
         document.getElementById('fanPowerVal').textContent = `${state.fanPower.toFixed(1)}x`;

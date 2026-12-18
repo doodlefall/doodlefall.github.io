@@ -3,6 +3,7 @@ import { ctx } from '../core/canvas.js';
 import { Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { localToWorld } from '../physics/queries.js';
+import { FULL_AMPS, generatorAmps } from '../physics/electricity.js';
 
 export function drawConstraintsAndThrusters() {
     const constraints = Composite.allConstraints(world);
@@ -34,6 +35,32 @@ export function drawConstraintsAndThrusters() {
                 ctx.fill();
                 meta.glow = glow > 0.01 ? glow - 0.012 : 0;
             }
+        } else if (meta.jointType === 'pin' && meta.generator) {
+            // A generator's hub: amber, a ring of coil round it, glowing with the current it gives
+            const share = Math.min(1, generatorAmps(c) / FULL_AMPS);
+            if (share > 0.01) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.beginPath();
+                ctx.arc(pA.x, pA.y, 10 + 10 * share, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(253,224,71,${(0.35 * share).toFixed(3)})`;
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.beginPath();
+            ctx.arc(pA.x, pA.y, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(pA.x, pA.y, 12, 0, Math.PI * 2);
+            ctx.strokeStyle = share > 0.01 ? `rgb(253,${Math.round(186 + 50 * share)},${Math.round(60 + 120 * share)})` : '#b45309';
+            ctx.setLineDash([2, 2]);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.setLineDash([]);
         } else if (meta.jointType === 'pin') {
             // Draw pivot / motorized axle hub
             ctx.beginPath();

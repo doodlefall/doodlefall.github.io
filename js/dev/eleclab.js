@@ -20,7 +20,7 @@
 //   - changes: how often the set of conducting pairs differs from the last tick's (what a scheme kept up by Box2D's
 //     begin and end events would rebuild for).
 // Each pass runs REPS times a tick and is timed together; ms are per tick (a tick is every second step).
-import { Composite, Constraint, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { eachContact } from '../physics/contacts.js';
 import { idOf, numbersOf } from '../matter/registry.js';
 import { makeBattery } from '../toys/battery.js';
@@ -256,6 +256,22 @@ const SCENES = {
             box(800, 861, 120, 8, 'stone', true);
             shape('circle', 780, 845, 24, 24, 'metal');
             shape('circle', 820, 845, 24, 24, 'metal');
+        }
+    },
+    'elec-generator': {
+        about: 'a metal wheel spun at 0.3 rad a step on a generator pin to a fixed metal arm, a fixed lamp touching its rim and the arm: the lamp lights, dimming as the wheel slows under the load',
+        build() {
+            const arm = stroke(path([[830, 743], [830, 770], [870, 770]]), 6, 'metal', true); // (clear of the wheel: the pin holds it from off the arm)
+            const wheel = shape('circle', 800, 700, 60, 60, 'metal');
+            worldAdd(Constraint.create({
+                bodyA: wheel, pointA: { x: 0, y: 0 }, bodyB: arm, pointB: { x: 800 - arm.position.x, y: 700 - arm.position.y },
+                length: 0, stiffness: 0.95, damping: 0.05,
+                customMeta: { jointType: 'pin', motorEnabled: false, generator: true }
+            }));
+            const lamp = makeLamp({ x: 829.7, y: 729.7 }, 0, true);
+            worldAdd(lamp);
+            Body.setAngularVelocity(wheel, 0.3);
+            return { wheel, lamp };
         }
     },
     'elec-live-pile': {
