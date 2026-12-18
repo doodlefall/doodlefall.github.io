@@ -100,15 +100,15 @@ export const FIELDS = {
     shrunk: f('meta', 'number', `${MAT}, things acid ate`, 'its size against its own as it was made (fire and acid shrink things)', {
         rewind: { material: 'hook', eaten: 'hook' }, retry: { material: 'hook' }, save: 'runtime', empty: 1 }),
     smother: f('meta', 'number', MAT, 'how smothered its fire is (sand, ash, a lid)', {
-        retry: { material: 0 }, save: 'runtime' }),
+        retry: { material: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
     shocked: f('meta', 'number', 'stone, glass', 'thermal shock, from a quick change of heat (physics/solids.js)', {
-        retry: { material: 0 }, save: 'runtime' }),
+        retry: { material: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
     hottest: f('meta', 'number', ANY, 'its hottest cell (its heat when it holds no cells)', {
         rewind: { material: 'derived' }, save: 'runtime' }),
-    faceChar: f('meta', 'number', 'wood, coal, charcoal', 'how charred its face is (drawn; heat.js)', { save: 'runtime' }),
-    litTick: f('meta', 'tick', MAT, 'the step it caught fire at', { save: 'runtime' }),
-    litX: f('meta', 'number', MAT, 'where it caught, across', { save: 'runtime' }),
-    litY: f('meta', 'number', MAT, 'where it caught, down', { save: 'runtime' }),
+    faceChar: f('meta', 'number', 'wood, coal, charcoal', 'how charred its face is (drawn; heat.js)', { rewind: { material: 'number' }, save: 'runtime' }),
+    litTick: f('meta', 'tick', MAT, 'the step it caught fire at', { rewind: { material: 'number' }, save: 'runtime' }),
+    litX: f('meta', 'number', MAT, 'where it caught, across', { rewind: { material: 'number' }, save: 'runtime' }),
+    litY: f('meta', 'number', MAT, 'where it caught, down', { rewind: { material: 'number' }, save: 'runtime' }),
     near: f('meta', 'number', MAT, 'what is near it this tick (materials.js, glassworks.js)', { save: 'runtime' }),
     popAt: f('meta', 'tick', 'coal', 'when it next pops a spark (physics/sparks.js)', { save: 'runtime' }),
     cutFrom: f('meta', 'object', 'a fixed plank a fire cuts', 'the piece a fire front cut it from (burning.js frontCut)', { save: 'runtime' }),
@@ -126,9 +126,9 @@ export const FIELDS = {
     ashLife: f('meta', 'number', 'ash drops', 'how long it has left before it fades (painted ash has none)', {
         rewind: { ash: 'or none' }, save: 'runtime' }),
     fade: f('meta', 'number', 'ash drops', 'how faded it is', { restore: { ash: [1, 'each'] }, save: 'runtime' }),
-    ashRide: f('meta', 'number', 'ash drops', 'how long it has ridden a plume', { save: 'runtime' }),
-    lift: f('meta', 'number', 'ash drops', 'how a plume lifts it', { save: 'runtime' }),
-    lean: f('meta', 'number', 'ash drops', 'which way it drifts', { save: 'runtime' }),
+    ashRide: f('meta', 'number', 'ash drops', 'how long it has ridden a plume', { rewind: { ash: 'number' }, save: 'runtime' }),
+    lift: f('meta', 'number', 'ash drops', 'how a plume lifts it', { rewind: { ash: 'number' }, save: 'runtime' }),
+    lean: f('meta', 'number', 'ash drops', 'which way it drifts', { rewind: { ash: 'number' }, save: 'runtime' }),
 
     // ---- Drops of fuel (fuels.js) ---------------------------------------------------------------------------------
     spent: f('meta', 'flag', FUEL, 'burnt out (a drop of acid: a number, how much of it is used up: below)', {
@@ -146,9 +146,9 @@ export const FIELDS = {
     soft: f('meta', 'number', 'rubber, glass', 'how soft heat has made it', { retry: { fuelBody: 0 }, save: 'runtime' }),
     softFrom: f('meta', 'list', 'rubber; etched metal', "rubber: its bounce and grip before it softened; etched metal: before acid roughened it", {
         retry: { fuelBody: 'hook' }, save: 'runtime' }),
-    tarDue: f('meta', 'number', 'rubber', 'tar it owes as it burns', { retry: { fuelBody: 0 }, save: 'runtime' }),
-    tarFrom: f('meta', 'number', 'rubber', 'where its tar comes from', { retry: { fuelBody: 0 }, save: 'runtime' }),
-    etchRough: f('meta', 'number', 'metal', 'how rough acid has made it (its grip)', { save: 'runtime' }),
+    tarDue: f('meta', 'number', 'rubber', 'tar it owes as it burns', { retry: { fuelBody: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
+    tarFrom: f('meta', 'number', 'rubber', 'where its tar comes from', { retry: { fuelBody: 0 }, rewind: { material: 'number' }, save: 'runtime' }),
+    etchRough: f('meta', 'number', 'metal', 'how rough acid has made it (its grip)', { rewind: { material: 'number' }, save: 'runtime' }),
 
     // ---- Acid (acid.js, etch.js, etch-shape.js) --------------------------------------------------------------------
     melt: f('meta', 'number', 'things acid ate; things melted away', 'how far it is eaten or melted away', {
@@ -176,7 +176,7 @@ export const FIELDS = {
     nextFractureAt: f('meta', 'tick', 'broken pieces', 'the step it may break again from', { save: 'never' }),
     nextBiteAt: f('meta', 'tick', 'pieces a black hole bit', 'the step it may be bitten again from', { save: 'never' }),
     nextTearAt: f('meta', 'tick', 'strokes a black hole tore', 'the step it may be torn again from (saved: a gap)', { save: 'kept' }),
-    blastWear: f('meta', 'number', 'things blasts hit', 'strength lost to blasts (blast.js; saved, kept on load by balls, boxes and hull pieces only)', { save: 'kept' }),
+    blastWear: f('meta', 'number', 'things blasts hit', 'strength lost to blasts (blast.js; Rewind keeps it on bodies with a material; saved, kept on load by balls, boxes and hull pieces only)', { rewind: { material: 'number' }, save: 'kept' }),
     chimeLit: f('meta', 'flag', "a level's chimes", 'rung', { save: 'never', retry: { chime: false } }),
 
     // ---- Saved as they are only because nothing says otherwise (save 'kept', the default): each is a gap ------------
@@ -256,32 +256,7 @@ export const CELL_FIELDS = {
 // only: switchChange(name, true) and initState() put it into the lists (the dev check does this to measure it);
 // none is on in the game.
 // Each entry: means (what changes, in a line), fields: { key: what is put into its declaration }.
-const MATERIAL_KEPT = { rewind: { material: 'number' } };
 export const CHANGES = {
-    rewindFireRecord: {
-        means: "Rewind keeps a face's char, when and where a thing caught, and how smothered its fire is",
-        fields: { faceChar: MATERIAL_KEPT, litTick: MATERIAL_KEPT, litX: MATERIAL_KEPT, litY: MATERIAL_KEPT, smother: MATERIAL_KEPT }
-    },
-    rewindAshDrift: {
-        means: 'Rewind keeps how ash rides, rises and drifts in a plume',
-        fields: { ashRide: { rewind: { ash: 'number' } }, lift: { rewind: { ash: 'number' } }, lean: { rewind: { ash: 'number' } } }
-    },
-    rewindTar: {
-        means: 'Rewind keeps the tar burning rubber owes',
-        fields: { tarDue: MATERIAL_KEPT, tarFrom: MATERIAL_KEPT }
-    },
-    rewindShock: {
-        means: "Rewind keeps hot stone's and glass's thermal shock",
-        fields: { shocked: MATERIAL_KEPT }
-    },
-    rewindEtchRough: {
-        means: 'Rewind keeps how rough acid has made metal (its grip follows it each tick: etch-effects.js)',
-        fields: { etchRough: MATERIAL_KEPT }
-    },
-    rewindBlastWear: {
-        means: 'Rewind keeps the strength a body with a material has lost to blasts',
-        fields: { blastWear: MATERIAL_KEPT }
-    },
     retryClearsMarks: {
         means: "A level's Retry takes away a face's char and what blasts wore off a thing (today wood stays black, and a wall a blast cracked stays weaker, after Retry)",
         fields: { faceChar: { retry: { material: [0, 'if set'] } }, blastWear: { retry: { material: [0, 'if set'] } } }
