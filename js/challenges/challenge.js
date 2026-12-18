@@ -8,6 +8,7 @@ import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { prevPosition, recordPoseSnapshot } from '../physics/body-utils.js';
 import { resetMaterialState } from '../physics/materials.js';
+import { retryOf, reviver } from '../matter/state.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -164,7 +165,8 @@ function beginChallenge(spec) {
         startGravityDir: state.gravityDir,
         gravityFlip: spec.gravityFlip || 0 // steps between flips of gravity, down and up (0: never)
     };
-    state.challenge.chimes.forEach(b => { b.customMeta.chimeLit = false; });
+    const chimeReset = retryOf('chime');
+    state.challenge.chimes.forEach(b => chimeReset(b.customMeta));
     const hud = document.getElementById('challengeHud');
     hud.classList.remove('hidden');
     hud.classList.add('flex');
@@ -204,10 +206,8 @@ export function retryChallenge() {
     if (derived.length > 0) consumeBodies(derived, false);
     const inWorld = new Set(Composite.allBodies(world));
     const missing = c.levelBodies.filter(b => !inWorld.has(b));
-    c.levelBodies.forEach(b => {
-        b.customMeta.consumed = false;
-        b.customMeta.melt = 0;
-    });
+    const comeBack = reviver(); // (what it sets: js/matter/state.js)
+    c.levelBodies.forEach(b => comeBack(b.customMeta));
     if (missing.length > 0) worldAdd(missing);
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
@@ -221,7 +221,8 @@ export function retryChallenge() {
     if (c.gravityFlip) applyGravityDirection(c.startGravityDir, false, true);
     c.result = null;
     c.pickups.forEach(p => { p.taken = false; });
-    c.chimes.forEach(b => { b.customMeta.chimeLit = false; });
+    const chimeReset = retryOf('chime');
+    c.chimes.forEach(b => chimeReset(b.customMeta));
     c.feed = beginFeeding(c.feed); // the holes are empty again: the count starts over
     updateChallengeHud();
     window.dispatchEvent(new CustomEvent('gravity-sketch:level-reset'));

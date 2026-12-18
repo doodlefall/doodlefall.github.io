@@ -19,6 +19,7 @@ import { gridable, meltAt } from './grid.js';
 import { MATERIALS, takeAway } from './materials.js';
 import { makeFluidDrop } from './fluids.js';
 import { ACID_EATS } from '../matter/tables.js';
+import { retryOf, rewindGroup } from '../matter/state.js';
 import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
 import { baseArea, etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
 import { emitGas } from './gas.js';
@@ -291,15 +292,24 @@ export function acidGone(b) {
 // ---- Rewind and Retry ---------------------------------------------------------------------------------------
 // How far each thing acid has bitten was eaten at this moment (its size too, for things with no material:
 // materials.js keeps the size of the rest)
-// and how much of each drop was used up
+// and how much of each drop was used up. A row: [body, its numbers (the eaten or the acid group of
+// js/matter/state.js), and for an eaten thing its size, pits and shape, which this module keeps itself]
 export function acidSnapshot() {
     if (eaten.size === 0 && spending.size === 0) return null;
+    const ate = rewindGroup('eaten');
+    const acid = rewindGroup('acid');
     const out = [];
     eaten.forEach(b => {
         const m = b.customMeta;
-        out.push([b, m.melt || 0, m.shrunk || 1, m.blackened || 0, m.slagDue || 0, pitsSnapshot(b), etchShapeSnapshot(b)]);
+        const v = new Float64Array(ate.size);
+        ate.keep(m, v, 0);
+        out.push([b, v, m.shrunk || 1, pitsSnapshot(b), etchShapeSnapshot(b)]);
     });
-    spending.forEach(d => out.push([d, d.customMeta.spent || 0, d.customMeta.strength || 1]));
+    spending.forEach(d => {
+        const v = new Float64Array(acid.size);
+        acid.keep(d.customMeta, v, 0);
+        out.push([d, v]);
+    });
     return out;
 }
 
@@ -309,20 +319,22 @@ export function restoreAcid(snap) {
     if (eaten.size === 0 && spending.size === 0) return;
     const then = new Map();
     if (snap) snap.forEach(row => then.set(row[0], row));
+    const ate = rewindGroup('eaten');
+    const acid = rewindGroup('acid');
     spending.forEach(d => {
-        const [, spent, strength] = then.get(d) || [d, 0, 1]; // (not used or thinned yet then: whole again)
-        d.customMeta.spent = spent;
-        d.customMeta.strength = strength;
+        const row = then.get(d);
+        if (row) acid.putBack(d.customMeta, row[1], 0);
+        else acid.blank(d.customMeta); // (not used or thinned yet then: whole again)
     });
     eaten.forEach(b => {
         const m = b.customMeta;
         // (not bitten yet then: whole again)
-        const [, melt, shrunk, blackened, slagDue, pits, shape] = then.get(b) || [b, 0, 1, 0, 0, null, null];
-        m.melt = melt;
+        const row = then.get(b);
+        const [, , shrunk, pits, shape] = row || [b, null, 1, null, null];
+        if (row) ate.putBack(m, row[1], 0);
+        else ate.blank(m);
         restorePits(b, pits);
         etchShapeRestore(b, shape);
-        m.blackened = blackened;
-        m.slagDue = slagDue;
         const now = m.shrunk || 1;
         if (!m.material && Math.abs(now - shrunk) > 1e-6) {
             scaleBody(b, shrunk / now);
@@ -333,16 +345,10 @@ export function restoreAcid(snap) {
 
 // Nothing eaten (a level's Retry: things are whole again, materials.js resets their size; a cleared canvas)
 export function resetAcid() {
-    eaten.forEach(b => {
-        const m = b.customMeta;
-        m.melt = 0;
-        m.blackened = 0;
-        m.slagDue = 0;
-    });
-    spending.forEach(d => {
-        d.customMeta.spent = 0;
-        d.customMeta.strength = 1;
-    });
+    const eatenReset = retryOf('eaten'); // (what is set: js/matter/state.js)
+    const acidReset = retryOf('acid');
+    eaten.forEach(b => eatenReset(b.customMeta));
+    spending.forEach(d => acidReset(d.customMeta));
     eaten.forEach(b => etchShapeRestore(b, null));
     resetEtch();
     eaten.clear();

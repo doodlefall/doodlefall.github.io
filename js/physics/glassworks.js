@@ -27,6 +27,7 @@
 // all for Retry.
 import { Bodies, Body, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { retryOf, rewindGroup } from '../matter/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { bodyTime } from './body-utils.js';
 import { eatenDue, reshapeFromCells, scaleBody } from './burning.js';
@@ -441,23 +442,35 @@ function giveOff(b, heat) {
 }
 
 // ---- Rewind and Retry ----------------------------------------------------------------------------------------
-// Each drop's heat, and how far each grain of sand and glass body has melted (with what it owes in drops)
+// Each drop's heat, and how far each grain of sand and glass body has melted (with what it owes in drops: the
+// melting group of js/matter/state.js)
 export function glassSnapshot(all) {
+    const group = rewindGroup('melting');
     const out = [];
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const m = b.customMeta;
         if (!m) continue;
-        if (m.fluidKind === MOLTEN_GLASS) out.push([b, heatOf(m), 0]);
-        else if (m.glassMelt > 0) out.push([b, m.glassMelt, m.meltDue || 0]);
+        // (a drop's heat in the first place: a drop that is something else by the time it is put back takes it as
+        // its melt, as it always has)
+        if (m.fluidKind === MOLTEN_GLASS) {
+            const v = new Float64Array(group.size);
+            v[0] = heatOf(m);
+            out.push([b, v]);
+        } else if (m.glassMelt > 0) {
+            const v = new Float64Array(group.size);
+            group.keep(m, v, 0);
+            out.push([b, v]);
+        }
     }
     return out;
 }
 
 // After the materials snapshot is put back (heat and size): drops as hot, sand and glass as far melted as then
 export function restoreGlassSnapshot(snap, all) {
+    const group = rewindGroup('melting');
     const melt = new Map();
-    snap.forEach(([b, x, owed]) => melt.set(b, [x, owed]));
+    snap.forEach(([b, x]) => melt.set(b, x));
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const m = b.customMeta;
@@ -468,8 +481,8 @@ export function restoreGlassSnapshot(snap, all) {
             continue;
         }
         if (m.glassMelt > 0 || was) {
-            m.glassMelt = was ? was[0] : 0;
-            m.meltDue = was ? was[1] : 0;
+            if (was) group.putBack(m, was, 0);
+            else group.blank(m);
         }
         const mat = MATERIALS[m.material];
         if (mat && mat.meltsAt) soften(b, m, mat, (m.heat || 0) >= mat.softens);
@@ -478,12 +491,12 @@ export function restoreGlassSnapshot(snap, all) {
 
 // A level's Retry, a cleared canvas: nothing melted, drops fresh (materials.js resetMaterialState has put sizes back)
 export function resetGlass(bodies) {
+    const reset = retryOf('melting');
     bodies.forEach(b => {
         const m = b.customMeta;
         if (!m) return;
         if (m.fluidKind === MOLTEN_GLASS) m.heat = MOLTEN_HEAT;
-        if (m.glassMelt) m.glassMelt = 0;
-        if (m.meltDue) m.meltDue = 0;
+        reset(m); // (what is set: js/matter/state.js, the melting group)
         const mat = MATERIALS[m.material];
         if (mat && mat.meltsAt) soften(b, m, mat, false);
     });

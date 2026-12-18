@@ -29,6 +29,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   tables the rest of the game reads by a kind's name (`MATERIALS`, `FLUID_TYPES`, `FUELS`, `BREAK_STYLES`, the
   looks and sounds) are made from it in `tables.js`; `js/dev/mattercheck.js` checks them against the hand-written
   tables they replaced (`docs/material-framework.md`, stage 1).
+  `state.js` declares every piece of material state once (a body's heat, fire, wetness, melt and the rest, a
+  dispenser's tank, the planes of a body's cells): where it lives, what it means, and what Rewind, saves, a level's
+  Retry and the fire lab's fingerprint do with it. The lists those use are made from it (stage 2).
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
@@ -147,6 +150,25 @@ start-up check says what a new kind is missing.
 `js/dev/mattercheck.js` (`check()`, `[]` is right) and `python dev/namechecks.py` (how many places still test a
 kind by its name) are the checks; the labs under Testing in `CLAUDE.md` show that nothing moved.
 
+### Adding a piece of state
+
+Material state that changes as the game runs (a heat, a count, a flag a body carries in `customMeta`) is declared
+once in `js/matter/state.js`, `FIELDS`: `f(where, type, of, means, how)`. `how` says what everything else does with
+it, and the lists are made from that:
+
+- `rewind: { group: codec }`: Rewind keeps it with that group (`REWIND_GROUPS`: the bodies with a material, the
+  drops of fuel, what acid ate, and the rest), copied as a number or a flag (`'number'`, `'flag'`). Leave it out
+  and Rewind doesn't put it back: `js/dev/rewindlab.js` then lists it.
+- `retry: { group: value }`: what a level's Retry and a cleared canvas set it to (`RETRY_GROUPS`).
+- `save: 'runtime'` (a save leaves it out: anything that changes as the game runs) or `'never'`; not given, a save
+  writes it as it is. `load: 'carried'` for what a loaded body must take from the save.
+- `fingerprint: true` only for what the fire lab's fingerprint has always held (its baselines would move).
+
+A piece of state that is more than a copy (a set a module keeps, a size to scale back to, a shape) is `'hook'`:
+its group's module keeps it with its own code, and the declaration says so. A cell plane is declared in
+`CELL_FIELDS`. A change to how Rewind, saves or Retry treat existing state is a named change (`CHANGES`), held
+until it is agreed. `js/dev/statecheck.js` checks the lists against what the hand-written ones did.
+
 ## Measuring speed
 
 The small figure in the bottom-left corner is frames a second, over the last half second (green from 55, amber
@@ -216,6 +238,15 @@ which git leaves out: each machine takes its own. The labs throw in a page where
 each to a moment, restores a snapshot twice, steps on from each, and lists the fields that did not come back
 and the scenes whose two runs parted (`rw.scene(name)` for one, `rw.saveReport('<label>')` writes
 `dev/lab/rewind-<label>.json`).
+
+`js/dev/statecheck.js` checks that Rewind, saves and Retry, made from the declarations in `js/matter/state.js`,
+do what the hand-written lists did at `a4b55a2`: it runs every scene in that code (copied into
+`dev/lab/state-old/` with `git archive a4b55a2 js vendor levels | tar -x -C dev/lab/state-old`) and in the
+game's own, side by side, and compares the bodies, the Rewind snapshots, the saves (as text) and the world
+after a restore and after Retry. `sc.lists()`, `await sc.check()` and `await sc.saves()` (every level file
+loaded and saved again): `[]` is right. To see what a named change would do, switch it on in the same tab
+(`(await import('/js/matter/state.js')).switchChange('rewindTar', true)`), run `rewindlab` or the check, and switch it
+off again. `js/dev/cornerlab.js` measures who reads bodies' corners and bounds and what moving them costs.
 
 `js/dev/piclab.js` compares what the canvas shows, pixel by pixel: `await pic.picture(scene, seconds)` draws a
 fire lab scene with the clock and the random numbers pinned, `pic.compare(a, b, { tolerance })` gives the share

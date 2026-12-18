@@ -32,6 +32,7 @@
 // Long runs give the page a breath every 10 s of scene time; status says where a run is.
 import { Bodies, Body, Composite, Constraint, Engine, engine, setNextId, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { FINGERPRINT } from '../matter/state.js';
 import { physicsStep } from '../loop.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { makeFluidDrop } from '../physics/fluids.js';
@@ -1350,8 +1351,9 @@ const clock = () => performance.now();
 
 function fingerprint() {
     const all = Composite.allBodies(world);
-    const values = new Float64Array(all.length * 10);
-    for (let i = 0, o = 0; i < all.length; i++, o += 10) {
+    const row = 6 + FINGERPRINT.length;
+    const values = new Float64Array(all.length * row);
+    for (let i = 0, o = 0; i < all.length; i++, o += row) {
         const b = all[i];
         const m = b.customMeta || {};
         values[o] = b.position.x;
@@ -1360,10 +1362,11 @@ function fingerprint() {
         values[o + 3] = b.velocity.x;
         values[o + 4] = b.velocity.y;
         values[o + 5] = b.angularVelocity;
-        values[o + 6] = m.heat || 0;
-        values[o + 7] = m.burning ? 1 : 0;
-        values[o + 8] = m.burnLeft || 0;
-        values[o + 9] = m.wet || 0;
+        // (then the state declared fingerprint in js/matter/state.js: heat, burning, burnLeft, wet)
+        for (let j = 0; j < FINGERPRINT.length; j++) {
+            const [k, type] = FINGERPRINT[j];
+            values[o + 6 + j] = type === 'flag' ? (m[k] ? 1 : 0) : m[k] || 0;
+        }
     }
     const bytes = new Uint8Array(values.buffer);
     let h1 = 0x811c9dc5;

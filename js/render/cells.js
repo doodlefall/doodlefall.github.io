@@ -4,6 +4,7 @@
 
 import { ctx } from '../core/canvas.js';
 import { activeGrids, gridShape, gridStats } from '../physics/grid.js';
+import { CELL_PLANES } from '../matter/state.js';
 
 let pic = null; // the one picture every body's cells are put into in turn
 let picCtx = null;
@@ -191,8 +192,10 @@ export function initCellOverlay() {
     });
 }
 
-// Each cell as a square coloured by its heat (blue cold, through red, to yellow), with the grid's lines
+// Each cell as a square coloured by its heat (blue cold, through red, to yellow), with the grid's lines (the plane
+// shown is the one declared overlay in js/matter/state.js)
 export function drawCellOverlay() {
+    const plane = CELL_PLANES.overlay;
     ctx.save();
     for (const b of activeGrids()) {
         const g = gridShape(b);
@@ -202,7 +205,7 @@ export function drawCellOverlay() {
         ctx.rotate(b.angle);
         for (let c = 0; c < g.cols * g.rows; c++) {
             if (!g.mask[c]) continue;
-            const h = g.heat[c];
+            const h = g[plane][c];
             const t = Math.max(0, Math.min(1, h / 1.2));
             const r = Math.round(40 + 215 * Math.min(1, t * 2));
             const gg = Math.round(60 + 195 * Math.max(0, t * 2 - 1));

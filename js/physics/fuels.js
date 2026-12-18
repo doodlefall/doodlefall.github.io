@@ -30,6 +30,7 @@ import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { FLAG, has, kindOf as kindNamed } from '../matter/registry.js';
 import { FUELS as KIND_FUELS, FUEL_COOLS } from '../matter/tables.js';
+import { retryOf, rewindGroup } from '../matter/state.js';
 import { blast } from '../toys/bomb.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { acidOnGrain } from './acid.js';
@@ -1134,56 +1135,26 @@ function soften(b, meta) {
 }
 
 // ---- Rewind and Retry ---------------------------------------------------------------------------------------
-// Each drop's heat, cooking, fire, wetness, how long it has been cool and how much of it acid has eaten, and how much
-// each burning rubber body owes in tar
-const SNAP_FIELDS = 12;
-
+// Each drop's heat, cooking, fire, wetness, how long it has been cool and how much of it acid has eaten (the fuel
+// group of js/matter/state.js: a drop with none of its listed fields set isn't kept), and how much each burning
+// rubber body owes in tar
 function snapshot() {
+    const group = rewindGroup('fuel');
     const list = [];
     for (const d of drops) {
         const m = d.customMeta;
         if (m.consumed) continue;
-        if (!(m.heat > 0) && !m.burning && !(m.wet > 0) && !(m.cook > 0) && !m.spent && !m.set && !(m.cool > 0) && !(m.acidEaten > 0)) continue;
+        if (!group.lists(m)) continue;
         list.push(d);
     }
-    const data = new Float64Array(list.length * SNAP_FIELDS);
-    for (let i = 0, o = 0; i < list.length; i++, o += SNAP_FIELDS) {
-        const m = list[i].customMeta;
-        data[o] = m.heat || 0;
-        data[o + 1] = m.burning ? 1 : 0;
-        data[o + 2] = m.burnLeft || 0;
-        data[o + 3] = m.burnTotal || 0;
-        data[o + 4] = m.cook || 0;
-        data[o + 5] = m.wet || 0;
-        data[o + 6] = m.fireStrength || 0;
-        data[o + 7] = m.spent ? 1 : 0;
-        data[o + 8] = m.flare || 0;
-        data[o + 9] = m.set ? 1 : 0;
-        data[o + 10] = m.cool || 0;
-        data[o + 11] = m.acidEaten || 0;
-    }
-    return { list, data };
-}
-
-function clearDrop(m) {
-    m.heat = 0;
-    m.burning = false;
-    m.burnLeft = 0;
-    m.burnTotal = 0;
-    m.cook = 0;
-    m.wet = 0;
-    m.fireStrength = 0;
-    m.fireSize = 0;
-    m.spent = false;
-    m.flare = 0;
-    m.set = false;
-    m.cool = 0;
-    m.acidEaten = 0;
-    m.acidOn = 0;
-    m.acidHot = 0;
+    const data = new Float64Array(list.length * group.size);
+    for (let i = 0, o = 0; i < list.length; i++, o += group.size) group.keep(list[i].customMeta, data, o);
+    return { list, data, row: group.size };
 }
 
 function restore(snap, all) {
+    const group = rewindGroup('fuel');
+    const clearDrop = retryOf('fuel');
     lit.clear();
     bursts = [];
     spits.length = 0;
@@ -1192,29 +1163,21 @@ function restore(snap, all) {
         if (m && m.fuel) clearDrop(m);
     }
     if (!snap) return;
-    const { list, data } = snap;
-    for (let i = 0, o = 0; i < list.length; i++, o += SNAP_FIELDS) {
+    const { list, data, row } = snap;
+    for (let i = 0, o = 0; i < list.length; i++, o += row) {
         const b = list[i];
         const m = b.customMeta;
-        m.heat = data[o];
-        m.burning = data[o + 1] > 0;
-        m.burnLeft = data[o + 2];
-        m.burnTotal = data[o + 3];
-        m.cook = data[o + 4];
-        m.wet = data[o + 5];
-        m.fireStrength = data[o + 6];
+        group.putBack(m, data, o);
         m.fireSize = b.area * m.fireStrength * (FUELS[m.fluidKind].flames || 1);
-        m.spent = data[o + 7] > 0;
-        m.flare = data[o + 8];
-        m.set = data[o + 9] > 0;
-        m.cool = data[o + 10];
-        m.acidEaten = data[o + 11];
         if (m.burning && !m.consumed) lit.add(b);
     }
 }
 
-// Retry and a cleared canvas: nothing burns, and rubber is as it was
+// Retry and a cleared canvas: nothing burns, and rubber is as it was (what is set: js/matter/state.js, the fuel
+// and fuelBody groups)
 function reset(bodies) {
+    const clearDrop = retryOf('fuel');
+    const resetBody = retryOf('fuelBody');
     lit.clear();
     bursts = [];
     spits.length = 0;
@@ -1227,9 +1190,7 @@ function reset(bodies) {
             [b.restitution, b.friction, b.frictionStatic] = m.softFrom;
             m.softFrom = null;
         }
-        m.soft = 0;
-        m.tarDue = 0;
-        m.tarFrom = 0;
+        resetBody(m);
     }
 }
 

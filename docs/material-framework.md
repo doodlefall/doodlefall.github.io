@@ -274,7 +274,9 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
 2. **State.** Field declarations; Rewind, saves and Retry made from them (the Rewind and save fixes are named
    changes here); the keys that collide renamed, with old saves still loading; then storage moved to the flat
    arrays behind the same names, and cells into pages. The corners come with it (from stage 0b): moved only
-   when something reads them, where the simulation doesn't.
+   when something reads them, where the simulation doesn't. **Declarations and the lists made from them: built
+   2026-12-18, changing nothing. The fixes, the renames and the lazy corners are measured and held as named
+   changes, and the flat arrays wait: "Stage 2 results".**
 3. **WebGL drawing** (first, as decided: the biggest measured gain). One context with the liquids moved in; bodies
    with their kept pictures; heat, char, wet and wear from the cell texture; flames, cracks and gas in shaders; the
    canvas fallback. Measured on the phone at the end.
@@ -922,15 +924,429 @@ passed the name check it replaced; `schema.js` says what each means.
 - The test level the editor check made ("Untitled level") is in the Browser pane's local storage for
   `localhost:8137`.
 
+## Stage 2: state (design)
+
+Written 2026-12-18, from the code at `a4b55a2`. Every row below was checked against the code: the declarations in
+`js/matter/state.js` are this inventory, and `js/dev/statecheck.js` checks that the lists made from them hold exactly
+what the hand-kept lists held.
+
+### Where state lives today
+
+- **A body's `customMeta`:** about 90 keys of material state, written by `materials.js`, `burning.js`, `heat.js`,
+  `fuels.js`, `acid.js`, `etch*.js`, `glassworks.js`, `blast.js`, `fracture.js`, `fluids.js`, `gas.js` and the toys.
+  Keys appear when first written; most read as 0 or false when not there.
+- **The body itself:** place, angle and speeds (Rewind keeps them as float32), and the grip, bounce, size and mass
+  that softening, shrinking and etching change.
+- **A body's cell grid** (`grid.js`): per cell `heat`, `fuel`, `state`, and `wet` and `eaten` once they are needed;
+  per grid `owed`, `tarLeft` and the worked-out `gone`, `mean`, `hot`; `spare` is scratch.
+- **A dispenser** (`customMeta.dispenser`): `remaining`, `carry`, and its settings.
+- **Modules:** sets and lists that hold bodies or events between steps. Rewind keeps, or rebuilds from what it keeps:
+  `materials.js` `burning`, `fuses`, `melting` (from the keys) and the joints fire let go (`burning.js` `letGo`);
+  `acid.js` `eaten` and `spending`; `etch.js` `etched` and the pits (by hook); `grid.js` `active`; `blast.js` `waves`;
+  `gas.js` the gas field (every few snapshots); the holes (`holes/core.js`). Not kept: `fuels.js` `bursts`,
+  `etch-fizz.js` `pops`, `gas.js` `owed` and `flashes`, `blast.js` `cracked`, `streaks`, `scorches` (drawn; only
+  Clear empties them), `burning.js` `remainsList`, `collisions.js` `splashed`, `fluids.js` `soaked`, the sparks in
+  flight, and `state.stepCounter`. Caches that are rebuilt when missing (`heat.js` `thicknesses`, `etch-shape.js`
+  `strokeLooked`, `materials.js` `footing`, `crustOnIce`) are not state.
+- **Box2D:** contact impulses and the order of contacts and bodies. No snapshot holds them (stage 0: `preset:cradle`).
+
+### The inventory
+
+Per body unless it says otherwise. **Rewind:** the snapshot group that keeps it and how (below); **no** where Rewind
+doesn't. **Save:** `runtime` (left out, and a body holding it is "changing": its grip and weight aren't written
+exactly), `never` (left out), `kept` (written as it is: the default for any key not declared). **Retry:** what a level's
+Retry (and Clear) sets it to, by group. Made from `FIELDS` by a script; 115 rows.
+
+| Field | Where | Type | Of | Rewind | Save | Retry | Also |
+|---|---|---|---|---|---|---|---|
+| `heat` | meta | number | bodies with a material, drops of fuel, molten glass | material, fuel (number, lists), molten (hook) | runtime | material: 0, fuel: 0 | fire lab fingerprint |
+| `burning` | meta | flag | bodies with a material, drops of fuel | material (hook), fuel (flag, lists) | runtime | material: false, fuel: false | fire lab fingerprint |
+| `burnLeft` | meta | number | bodies with a material, drops of fuel | material, fuel | runtime | material: 0, fuel: 0 | fire lab fingerprint |
+| `burnTotal` | meta | number | bodies with a material, drops of fuel | material, fuel | runtime | material: 0, fuel: 0 |  |
+| `cook` | meta | number | bodies with a material, drops of fuel | material, fuel (number, lists) | runtime | material: 0, fuel: 0 |  |
+| `fireStrength` | meta | number | bodies with a material, drops of fuel | material, fuel | runtime | material: 0, fuel: 0 |  |
+| `fireSize` | meta | number | bodies with a material, drops of fuel | material, fuel (derived) | runtime | material: 0, fuel: 0 |  |
+| `core` | meta | number | bodies with a material | material | runtime | material: 0 |  |
+| `fuse` | meta | number | TNT | material | runtime | material: 0 |  |
+| `iceMelt` | meta | number | ice | material | runtime | material: 0 |  |
+| `wet` | meta | number | bodies with a material, drops of fuel | material, fuel (number, lists) | runtime | material: 0, fuel: 0 | fire lab fingerprint |
+| `crumbled` | meta | number | bodies with a material | material | runtime | material: 0 |  |
+| `ashDue` | meta | number | bodies with a material | material | runtime | material: 0 |  |
+| `charDue` | meta | number | bodies with a material | material | runtime | material: 0 |  |
+| `shrunk` | meta | number | bodies with a material, things acid ate | material (hook), eaten (hook) | runtime | material: hook |  |
+| `smother` | meta | number | bodies with a material | **no** | runtime | material: 0 |  |
+| `shocked` | meta | number | stone, glass | **no** | runtime | material: 0 |  |
+| `hottest` | meta | number | any body | material (derived) | runtime | — |  |
+| `faceChar` | meta | number | wood, coal, charcoal | **no** | runtime | — |  |
+| `litTick` | meta | tick | bodies with a material | **no** | runtime | — |  |
+| `litX` | meta | number | bodies with a material | **no** | runtime | — |  |
+| `litY` | meta | number | bodies with a material | **no** | runtime | — |  |
+| `near` | meta | number | bodies with a material | **no** | runtime | — |  |
+| `popAt` | meta | tick | coal | **no** | runtime | — |  |
+| `cutFrom` | meta | object | a fixed plank a fire cuts | **no** | runtime | — |  |
+| `depth` | meta | number | bodies with a material | **no** | never | — |  |
+| `slot` | meta | number | bodies with a material | **no** | never | — |  |
+| `fireThick` | meta | number | bodies with a material | **no** | never | — |  |
+| `fireThickOf` | meta | number | bodies with a material | **no** | never | — |  |
+| `cool` | meta | number | lava drops; drops of fuel | lava, fuel (number, lists) | runtime | material: 0, fuel: 0 |  |
+| `pooled` | meta | flag | lava drops | **no** | runtime | material: false | restore lava false (all) |
+| `crust` | meta | flag | fixed crust on lava | **no** | kept | — |  |
+| `ashLife` | meta | number | ash drops | ash (or none) | runtime | — |  |
+| `fade` | meta | number | ash drops | **no** | runtime | — | restore ash 1 (each) |
+| `ashRide` | meta | number | ash drops | **no** | runtime | — |  |
+| `lift` | meta | number | ash drops | **no** | runtime | — |  |
+| `lean` | meta | number | ash drops | **no** | runtime | — |  |
+| `spent` | meta | flag | drops of fuel | fuel (flag, lists), acid | runtime | fuel: false, acid: 0 |  |
+| `flare` | meta | number | drops of fuel | fuel | runtime | fuel: 0 |  |
+| `set` | meta | flag | drops of fuel | fuel (flag, lists) | runtime | fuel: false |  |
+| `acidEaten` | meta | number | drops of fuel | fuel (number, lists) | kept | fuel: 0 |  |
+| `acidOn` | meta | number | drops of fuel | **no** | kept | fuel: 0 |  |
+| `acidHot` | meta | number | drops of fuel | **no** | kept | fuel: 0 |  |
+| `hot` | meta | number | drops of fuel | **no** | runtime | — |  |
+| `flame` | meta | number | drops of fuel | **no** | runtime | — |  |
+| `doused` | meta | number | drops of fuel | **no** | runtime | — |  |
+| `soft` | meta | number | rubber, glass | **no** | runtime | fuelBody: 0 |  |
+| `softFrom` | meta | list | rubber; etched metal | **no** | runtime | fuelBody: hook |  |
+| `tarDue` | meta | number | rubber | **no** | runtime | fuelBody: 0 |  |
+| `tarFrom` | meta | number | rubber | **no** | runtime | fuelBody: 0 |  |
+| `etchRough` | meta | number | metal | **no** | runtime | — |  |
+| `melt` | meta | number | things acid ate; things melted away | eaten | kept | eaten: 0 | brought back: 0 |
+| `blackened` | meta | number | things acid ate | eaten | runtime | eaten: 0 |  |
+| `slagDue` | meta | number | metal acid ate | eaten | runtime | eaten: 0 |  |
+| `pits` | meta | list | metal acid ate | eaten (hook) | kept | — |  |
+| `etchShape` | meta | object | things acid ate | eaten (hook) | kept | — |  |
+| `strength` | meta | number | acid drops | acid | kept | acid: 1 |  |
+| `glassMelt` | meta | number | sand, glass | melting | runtime | melting: 0 if set |  |
+| `meltDue` | meta | number | sand, glass | melting | runtime | melting: 0 if set |  |
+| `chill` | meta | number | molten glass drops | **no** | runtime | — |  |
+| `moltenNear` | meta | number | sand, glass | **no** | runtime | — |  |
+| `meltTouch` | meta | number | sand, glass | **no** | runtime | — |  |
+| `consumed` | meta | flag | any body | **no** | never | — | brought back: false |
+| `wasConsumed` | meta | flag | any body | **no** | never | — |  |
+| `gen` | meta | number | broken pieces | **no** | never | — |  |
+| `crackFlash` | meta | number | broken pieces | **no** | never | — |  |
+| `nextFractureAt` | meta | tick | broken pieces | **no** | never | — |  |
+| `nextBiteAt` | meta | tick | pieces a black hole bit | **no** | never | — |  |
+| `nextTearAt` | meta | tick | strokes a black hole tore | **no** | kept | — |  |
+| `blastWear` | meta | number | things blasts hit | **no** | kept | — |  |
+| `chimeLit` | meta | flag | a level's chimes | **no** | never | chime: false |  |
+| `derived` | meta | flag | what the simulation made | **no** | kept | — |  |
+| `etchArea` | meta | number | metal acid ate | **no** | kept | — |  |
+| `blastCracks` | meta | list | things blasts hit | **no** | kept | — |  |
+| `streakUntil` | meta | clock | fast blast debris | **no** | kept | — |  |
+| `thinned` | meta | flag | water and acid drops | **no** | kept | — |  |
+| `sour` | meta | flag | water drops | **no** | kept | — |  |
+| `dewDrop` | meta | flag | water drops | **no** | kept | — |  |
+| `quenched` | meta | flag | coal, charcoal | **no** | kept | — |  |
+| `brokeAt` | meta | tick | char chunks, pieces of cells | **no** | kept | — |  |
+| `ghost` | meta | flag | charcoal embers | **no** | kept | — |  |
+| `bead` | meta | flag | glass beads and lumps | **no** | kept | — |  |
+| `cellShape` | meta | flag | pieces made from cells | **no** | kept | — |  |
+| `cellSize` | meta | number | pieces made from cells | **no** | kept | — |  |
+| `cellsArea` | meta | number | pieces made from cells | **no** | kept | — |  |
+| `wholeArea` | meta | number | things acid eats by cells | **no** | kept | — |  |
+| `_lastRing` | meta | clock | note blocks | **no** | kept | — |  |
+| `flash` | meta | number | note blocks | **no** | kept | — |  |
+| `note` | meta | text | note blocks | **no** | kept, load carried | — |  |
+| `levelLocked` | meta | flag | a level's own things | **no** | kept, load carried | — |  |
+| `isHero` | meta | flag | the golden ball | **no** | kept, load carried | — |  |
+| `isGate` | meta | flag | crates | **no** | kept, load carried | — |  |
+| `acidProof` | meta | flag | any body | **no** | kept, load carried | — |  |
+| `hazard` | meta | flag | spikes | **no** | kept, load carried | — |  |
+| `fragile` | meta | flag | glass things of a level | **no** | kept, load carried | — |  |
+| `obsidian` | meta | flag | stone from lava | **no** | kept, load carried | — |  |
+| `terrain` | meta | object | terrain | **no** | kept, load carried | — |  |
+| `scenery` | meta | flag | terrain trees | **no** | kept, load carried | — |  |
+| `leaf` | meta | flag | terrain leaves | **no** | kept, load carried | — |  |
+| `tuned` | meta | object | any body | **no** | kept, load carried | — |  |
+| `chime` | meta | flag | note blocks of a level | **no** | kept, load carried | — |  |
+| `chimeOrder` | meta | number | note blocks of a level | **no** | kept, load carried | — |  |
+| `remains` | meta | text | embers, lumps, beads | **no** | kept, load carried | — |  |
+| `magnet` | meta | object | magnets | **no** | kept, load carried | — |  |
+| `fan` | meta | object | fans | **no** | kept, load carried | — |  |
+| `dispenser` | meta | object | dispensers | **no** | kept, load carried | — |  |
+| `airFriction` | meta | number | any body | **no** | kept, load after material | — |  |
+| `remaining` | dispenser | number | dispensers | dispenser (as is) | kept, written as "full" | — |  |
+| `carry` | dispenser | number | dispensers | dispenser | kept, written as 0 | — |  |
+| `x` | body | number | every body | motion | kept (as the body) | — |  |
+| `y` | body | number | every body | motion | kept (as the body) | — |  |
+| `angle` | body | number | every body | motion | kept (as the body) | — |  |
+| `vx` | body | number | every body | motion | kept (as the body) | — |  |
+| `vy` | body | number | every body | motion | kept (as the body) | — |  |
+| `spin` | body | number | every body | motion | kept (as the body) | — |  |
+
+The cells (`CELL_FIELDS`): `heat` (Float32Array, always kept; the F3 overlay), `fuel` (Float32Array, kept once the grid
+has burnt, else filled with 1), `state` (Uint8Array, the same, else unlit), `wet` and `eaten` (Float32Array or none,
+kept where there), `owed` (one a grid, always). Not kept: `tarLeft` (a gap: stage 0's tar row), `spare` (scratch, a
+gap only in the last bits), and `gone`, `mean`, `hot`, worked out again on a restore. Saves keep no cells: a loaded
+body starts cold and whole (its runtime keys are left out too, so the two agree).
+
+**Units of time are mixed.** `litTick` counts the materials' ticks; `brokeAt`, `popAt`, `meltTouch` and the `next…At`
+keys count steps (`state.stepCounter`, which Rewind never sets back); `streakUntil` and `_lastRing` are the wall clock.
+
+**Keys that mean two things** (a key written by two models; each would get a name of its own):
+
+| Key | Means | New names | Sites |
+|---|---|---|---|
+| `spent` | a fuel drop that has burnt out (true or false); an acid drop's eating used up (a number) | `burntOut`, `acidSpent` | about 19 in `fuels.js`, `acid.js` |
+| `softFrom` | hot rubber's grip and bounce before it softened; etched metal's grip before acid roughened it | `rubberWas`, `etchGripWas` | about 12 in `fuels.js`, `etch-effects.js`, `serialize.js` |
+| `soft` | glass softening in heat (true or false); rubber softening (a number) | `glassSoft`, `rubberSoft` | 6 in `fuels.js`, `glassworks.js` |
+| `cool` | lava's share cooled; tar's seconds to set | `lavaCool`, `tarCool` | about 19 in `fuels.js`, `materials.js`, `holes/feeds.js`, `holes/whirl.js` |
+| `glassMelt` | sand's counter towards glass; glass's share melted | `sandToGlass`, `glassMelt` | 9 in `glassworks.js` |
+| `cutFrom` | the body a fire cut a fixed plank from; any fixed piece that comes and goes with Rewind (etched pieces too) | `cutOf`, `comesAndGoes` | 6 in `burning.js`, `etch-shape.js`, `materials.js`, `rewind.js` |
+| `crumbled` | coal's steps crumbling; paper's share torn | `coalCrumbled`, `paperTorn` | 8 in `burning.js` |
+| `shrunk` | the size fire, acid and melting glass each shrank it to | one meaning (a size), three writers: kept | about 22 |
+
+What breaks today because of them: Retry (`fuels.js` reset) puts etched metal's grip back from `softFrom` because it
+thinks it is rubber, which happens to be right; Retry sets glass's `soft` to 0 where it was false (no difference in
+play, a different key in a save); a save writes etched metal's grip from `softFrom` (its grip before etching). No
+level file holds any of these keys, and saves leave them all out (all are `runtime`), so **renaming needs no rule for
+old saves or old `levels/` files.** A rename is many sites, not one declaration, so each is listed here and held.
+
+### A field's declaration
+
+```js
+heat: f('meta', 'number', 'bodies with a material, drops of fuel, molten glass', 'how hot it is', {
+    rewind: { material: 'number', fuel: 'number, lists', molten: 'hook' },
+    retry: { material: 0, fuel: 0 },
+    save: 'runtime',
+    fingerprint: true
+}),
+```
+
+`f(where, type, of, means, how)`: `where` is `meta`, `body` or `dispenser`; `how` holds what each user of the state
+does with it: `rewind: { group: codec }`, `retry: { group: value | [value, 'if set'] | 'hook' }`, `restore: { group:
+[value, 'all' | 'each'] }` (set by a restore without being kept), `save`, `saveAs`, `load: 'carried' | 'after
+material'`, `revive` (what a body Rewind or Retry brings back gets), `fingerprint`, `empty` (what a missing key reads
+as), `path` (a body field's place on the body). The codecs: `number` (kept as `m[k] || empty`), `flag` (1 or 0),
+`number, lists` and `flag, lists` (and a member is kept only if one of these is set: a quiet fuel drop isn't in the
+snapshot), `as is`, `or none` (NaN for a missing number), `float32` (the moving numbers), `hook` (the group's own
+code keeps it: a module's set, a size to scale back to, a shape) and `derived` (worked out again from what is kept).
+
+From the declarations, when `state.js` is imported:
+
+- **Rewind:** `rewindGroup(g)` gives each group's keys, the row size and its copy functions (keep, put back, blank,
+  "is it in the snapshot", clear and restart), compiled once with `new Function` so the loops stay unrolled as they
+  were. `materials.js`, `fuels.js`, `acid.js`, `glassworks.js` and `dispensers.js` call them; `grid.js` copies
+  `CELL_PLANES`; `rewind.js` copies `MOTION`. Each module keeps its hooks (the burning set, the shrink, pits, shapes).
+- **Retry:** `retryOf(g)` gives each group's reset; `reviver()` what a body brought back gets.
+- **Saves:** `RUNTIME_KEYS`, `NEVER_SAVED`, `SAVED_AS` (`serializeBody`); `CARRIED_ON_LOAD`,
+  `AFTER_MATERIAL_ON_LOAD` (`addParts`).
+- **The fire lab's fingerprint:** `FINGERPRINT`. **The F3 overlay:** `CELL_PLANES.overlay`.
+
+Adding a piece of state is then one declaration (README: "Adding a piece of state"). A named change is a few
+properties of a few declarations, kept in `CHANGES` and switched on by name (`switchChange`), so it can be measured
+before anyone says yes to it. The Select tool's undo (`body-props.js` `snapshotProps`) stays a list by hand: it is
+what that tool edits (material, grip, toy settings), not runtime state.
+
+### The named changes
+
+Each is held. "Rewind" rows were measured with `rewindlab.check()` over its 237 scenes, the change alone switched on,
+against stage 2's run without it (which equals stage 0's).
+
+**Prepared as switches in `CHANGES`, measured, all off:**
+
+| Change | What the player notices | Without it | Evidence (switched on alone) |
+|---|---|---|---|
+| `rewindFireRecord`: Rewind keeps `faceChar`, `litTick`, `litX`, `litY`, `smother` | after a Rewind a log's black face goes back to how it was, a fire spreads from where it first caught, a smothered fire stays smothered | the face stays as black as at the newest moment; fire's timing and spread start from the newest moment's values | rows gone: `faceChar` (54 scenes), `litTick` (39), `litX`, `litY` (34, and 5 in the last bits), `smother` (15). Nothing new, no other row moved |
+| `rewindAshDrift`: Rewind keeps ash's `ashRide`, `lift`, `lean` | ash in a plume carries on as it was going | rewound ash falls straight before it is lifted again | rows gone: `ashRide` (38), `lift` (32), `lean` (31). `fade` restarted by the restore: 35 drops → 25. Other rows move by a few bodies (`hottest` 150 → 155): the ash now goes its own way after the restore, and the fires it lands on with it. Nothing new |
+| `rewindTar`: Rewind keeps rubber's `tarDue`, `tarFrom` | burning rubber drips tar after a Rewind as it did | the tar owed comes back as at the newest moment; in `tuz` the restore puts out two burning tar lumps | rows gone: `tarDue` (6), `tarFrom` (3); the restore no longer puts out the tar lumps (their `burning`, `burnLeft`, `burnTotal`, `fireStrength`, `fireSize` rows gone). Other fire rows move by a few bodies, as above. Nothing new |
+| `rewindShock`: Rewind keeps `shocked` | hot stone or glass doused after a Rewind cracks as it would have | the shock of the newest moment stays | row gone: `shocked` (1, `preset:shredder`). Nothing else moved |
+| `rewindEtchRough`: Rewind keeps `etchRough` | etched metal grips as it did at the moment rewound to | its grip stays as rough as at the newest moment | row gone: `etchRough` (5); the etched corners row 2 bodies → 1. Nothing new |
+| `rewindBlastWear`: Rewind keeps `blastWear` on bodies with a material | a wall rewound to before a blast is as strong as it was | it stays weakened by a blast that, after the Rewind, never happened | row gone: `blastWear` (1, `paper-fuse`). Nothing else moved |
+| All six at once | | | every row above gone, nothing new, no errors. Scenes where only the step counter and corners are left: 99 → 100. The continuation is the same in 57 scenes, as before (median apart 0.66 → 0.61 px): what still parts it is below |
+| `retryClearsMarks`: Retry sets `faceChar` and `blastWear` back to 0 where set | after Retry a level's wood isn't black any more, and a wall a blast cracked is as strong as it was | Retry leaves both: wood stays charred, and a blasted wall stays weaker for the next try | `statecheck.check()` with it on: 480 differences in 51 of 237 scenes, every one `faceChar` or `blastWear` after Retry (and the saves that hold `blastWear`). Nothing else moved |
+| `tearNotSaved`: a save leaves out `nextTearAt` | nothing, unless a scene is saved within a few steps of a black hole tearing a stroke | a loaded torn stroke can't be torn again until a step number from the old session | `statecheck.check()` with it on: the lists differ by that key, and only `hole:whirlStrokes`' saves differ (shorter by that key), nothing else |
+
+**Rewind, listed and not prepared** (each needs more than a declaration: a hook, a unit change or new baselines):
+
+- **Rubber softening** (13 scenes, 95 bodies): the restore must also set the body's grip and bounce from `soft` and
+  `softFrom`. Best done with the `soft`/`softFrom` renames.
+- **A shrunk body's area and mass** (23 scenes): the restore scales the shape back by `shrunk`, and Box2D works the
+  area out again a little differently (445.9 against 446.0); keeping the area and mass themselves closes it.
+- **The step counter** (every scene) and what is timed by it, `nextFractureAt` (10), `popAt` (4), `brokeAt`,
+  `meltTouch`: Rewind never sets `state.stepCounter` back. Either keep the counter in the snapshot (rules staggered by
+  it then run at the same ticks after a Rewind, which changes every continuation), or store steps left instead of a
+  step number. Not decided here.
+- **The corners** (215 scenes, in the last bits): worked out from place and angle (below).
+- **What a restore resets instead of keeping:** `pooled` on lava (23 scenes, up to 300 drops set to false), ash's
+  `fade` (set to 1), `hottest` (set to the mean heat, 70 scenes), acid drops that never ate (`strength`, 3 scenes),
+  the gas (kept every few snapshots, so an older gas field comes back: 62 scenes).
+- **Probably worked out again before they are read** (not checked one by one): `depth`, `fireThick`, `fireThickOf`,
+  `near`, the grid's `spare` (scratch); and `wasConsumed`, where the snapshot's own body list decides what comes back.
+  Left out, and left for the stage that moves their readers.
+- **Module state not kept:** powder bursts, acid's fizz, the smoke a fire owes, sparks in flight; the blast's
+  cracks, streaks and scorches (drawn). Box2D's own contact state (`preset:cradle`).
+- **Chimes** (`level:77`): `chimeLit`, `_lastRing`, `flash` aren't kept, so a chime rung after the moment rewound to
+  stays rung.
+
+**Saves, listed and not prepared:**
+
+- **"Changing" by value.** A save leaves out a body's static grip, slop and weight (and its own air drag on load)
+  while it holds any runtime key, even at 0. A Rewind restore writes the material group's keys on every body with a
+  material, and a level's Retry writes heat and the rest on every body, so after either a save writes none of them for
+  those bodies and a loaded body takes its material's own. The change: count a key only when it holds more than its empty value (`serializeBody`).
+  Tested by saving after a restore and after Retry with `statecheck.saves()`.
+- **The 19 keys saved only because nothing says otherwise** (`derived`, `etchArea`, `blastCracks`, `streakUntil`,
+  `thinned`, `sour`, `dewDrop`, `quenched`, `brokeAt`, `ghost`, `bead`, `cellShape`, `cellSize`, `cellsArea`,
+  `wholeArea`, `_lastRing`, `flash`, `nextTearAt`, `blastWear`) and `melt`, `pits`, `etchShape`, `acidEaten`, `acidOn`,
+  `acidHot`, `strength`: a ball, plain box or hull piece keeps them all on load, a stroke, shape or drop none, so an
+  eaten ball loads eaten and an eaten stroke loads whole. The change: each declared either `never` (moments: the
+  clocks, `thinned`, `brokeAt`, `nextTearAt`, `derived`) or `carried` (what a thing is: `bead`, `ghost`,
+  `cellShape`, `cellSize`, `cellsArea`, `etchArea`, `blastWear`, `blastCracks`, `quenched`, `melt`, `pits`), and the
+  factories made to carry the same list. Old saves: on load, a body that keeps its customMeta whole drops the
+  `runtime` and `never` keys, so an old save loads as a new one would.
+- `tearNotSaved` above is the first of these.
+
+**Retry, listed and not prepared:** the blast's cracked, streaks and scorches (only Clear empties them: a hook in
+the blast's reset), `quenched`, `ghost`, `brokeAt`, `hottest`, and `blackened`, `slagDue` on bodies acid touched
+without biting (not in its `eaten` set).
+
+**Renames:** the table under "Keys that mean two things". Each is one edit at every site of one model, tested by
+the four labs (which must stay `[]`: a rename changes no number) and `statecheck.lists()`. No old save or level file
+holds any of them.
+
+### The corners (from stage 0b)
+
+Measured 2026-12-18 with `js/dev/cornerlab.js`, on the PC, the Benchmarks' stress presets and fire scenes, 120
+steps after 60, and two frames drawn by calling the game's own `renderLoop`.
+
+- **Who reads them.** In Liquids (`flood`, 1,550 drops) and Ropes (`ropes`, 1,144 links) nothing but `moveTo`
+  reads a drop's or a link's corners, axes or bounds during the steps. In Fire (`inferno`, 480 drops) the drops'
+  bounds, never their corners or axes, are read by `overlap.js` `gapWithin`, `gas.js` `lay`, `sparks.js` `land` and
+  `materials.js` `radiate` (about 750 reads a step). Drawing reads no drop's corners; it reads rope links' corners in
+  `render/materials.js` `localExtent` (each frame, for links drawn with a material's look). Tools read them
+  when used (`queries.js` `pointInBody`).
+- **What moving them costs.** A copy of `moveTo`'s corner, axis and bounds work: 0.08 ms a step for Liquids' drops,
+  0.05 for Ropes' links, 0.02 for Fire's drops, on the PC. On the phone (stage 0b) the corners are 2.9 to 3.2 ms of
+  Liquids' 22 ms step and 2 of Ropes' 8.
+- **The last digits.** Corners worked out from place and angle differ from today's (turned a little each step) by
+  up to 0.0014 px after 10 s in Liquids (94% of drops), 0.0008 px in Ropes (17% of links).
+- **What a lazy scheme would be.** Drops: no corners or axes moved at all, and bounds from the place and the radius,
+  or the corners worked out at the four readers' call. Links: corners worked out when drawn. It changes the last
+  digits of what the fire readers see, so the fire lab and hole lab baselines would have to be taken again once it is
+  said yes to: a named change (`lazyCorners`), not built. On the phone it is worth up to 3 ms of Liquids' step and
+  2 of Ropes'; on the PC under 0.1 ms.
+
+### Storage: flat arrays and cell pages
+
+**Recommendation: wait. Not in this stage, and shrink it to what stage 3 needs when stage 3 comes.**
+
+- Speed is no reason: stage 0's prototype found reads by index worth 0.1 to 0.2 ms in the heaviest scene, and stage
+  5 takes them where arrays already exist.
+- Moving storage behind the same names means accessors on `customMeta` (slower, and every spread and `in` test
+  changes) or rewriting the hundreds of places that read `meta.heat`. Either is a large change for nothing the
+  player sees, and every lab would have to come out the same again.
+- Stage 3 needs the cells on the graphics card. The declared cell planes say what to upload: stage 3 can pack the
+  active grids' `heat`, `fuel`, `wet`, `eaten` into a texture at upload time, from `CELL_PLANES`, without changing
+  where the cells live. If that copy is measured too slow, cell pages (all grids in a few big arrays) are the fix, and
+  then only for the planes the texture needs.
+- Per body, what the drawing reads (char, wet, wear) can be read from `customMeta` the same way when the instance
+  data is filled.
+
+The corners (stage 0b) were to come with the arrays; the audit above doesn't need them: a lazy scheme for drops
+is a change to `box2d/step.js` and the four readers, whatever the storage.
+
+## Stage 2 results (2026-12-18)
+
+**Done: parts A and B, and part C prepared and measured.** Nothing the player sees has changed, and nothing is
+committed.
+
+- `js/matter/state.js` declares every piece of state above (115 fields, the cell planes, Rewind's 11 groups and
+  Retry's 7), and every list that was kept by hand is now made from it:
+  - Rewind's snapshot and restore in `materials.js` (the material, lava and ash groups and the bodies it brings back),
+    `fuels.js`, `acid.js`, `glassworks.js`, `grid.js`, `toys/dispensers.js` and `toys/rewind.js`;
+  - Retry's resets in the same modules and `challenges/challenge.js` (the chimes, and the level bodies it brings back);
+  - the save's dropped keys, the dispenser's saved values and the keys a load carries over (`scene/serialize.js`;
+    `RUNTIME_MATERIAL_KEYS` is gone);
+  - the fire lab's fingerprint (`dev/firelab.js`) and the F3 overlay (`render/cells.js`).
+- Each module keeps only what is more than a copy (its hooks): the burning set, the shrink and its scaling back, the
+  pits and etch shapes, the hottest cell, a fuel drop's fire size, rubber's grip from `softFrom`.
+- Each list is made in its old order, and the copying functions are compiled from the declarations, so each module's
+  snapshot is the same array as before.
+- The Select tool's undo (`body-props.js`) is still a list by hand, on purpose: it lists what that tool edits.
+- README: "Adding a piece of state", the code layout and the check.
+
+**Proof** (the page at `localhost:8137`, a started game, after the last edit):
+
+- `js/dev/statecheck.js`, new, can be rerun:
+  - `lists()` compares each made list with the old one, written out in the check as it was at `a4b55a2` (also under
+    Node).
+  - `check()` runs every scene of the fire lab, the hole lab and the levels (237) side by side with the old code: a copy
+    of `a4b55a2` under `dev/lab/state-old/`, in the same tab, with the same random numbers and a stopped clock. At two
+    checkpoints it compares every body, joint and cell, each snapshot's contents field by field, and the save text. It
+    then restores half a second back, steps 60 on and compares again. At the end it runs Retry, steps 60 on, then
+    saves, loads and saves again.
+  - `saves()` loads every `levels/*.json` as it is, in the old exact form and with a screen frame, in both copies, and
+    compares the worlds and the saves.
+- Results: `lists()` `[]`; `check()` `[]` over 237 scenes (one note, the same in both copies: `hole:jelly`'s save,
+  loaded and saved again, doesn't come back the same); `saves()` `[]`. Its own test: switching one named change on
+  makes `check(['campfire'])` report 122 differences.
+- `mattercheck` `[]`, holelab `check()` `[]`, `checkLevels()` `[]`, firelab `check()` `[]`, `checkSolutions()` `[]`.
+- `rewindlab.check()` equal to stage 0's table, field by field and scene by scene (`dev/lab/rewind-stage2-partB.json`
+  against `rewind-stage0.json`): 237 scenes, 21 clean, 57 with the same continuation, `preset:cradle` unexplained.
+
+**What a Rewind snapshot costs** (the user's condition for keeping Rewind; open question 3), on the PC, the history
+full, the Benchmarks' stress scenes after 640 steps, the median of 9 runs of 60 snapshots, each copy in a freshly loaded
+page of its own (the old one: `a4b55a2`'s files served from `dev/lab/state-old/`), as ms a step:
+
+| | Shapes (`avalanche`) | Liquids (`flood`) | Ropes (`ropes`) | Fire (`inferno`) |
+|---|---|---|---|---|
+| Before stage 2 (two loads) | 0.013 | 0.033 to 0.037 | 0.041 to 0.043 | 0.035 to 0.048 |
+| After | 0.013 | 0.035 | 0.048 | 0.043 |
+
+The same, within what separate loads vary by. A first build was a third slower: the glass snapshot made a small array
+for every body, kept or not; it now makes one only for what it keeps, and the material and moving-number copies run
+their loop inside the compiled code.
+
+**By hand in the Browser pane:**
+
+- Exercised:
+  - Rewind bar, in the sandbox, with Fire's stress scene burning: the slider scrubbed back (paused, "-3.3s"),
+    Slow-motion replay (the cursor moved on an eighth of a snapshot a frame), Resume (live again, the later history
+    dropped, the fire burning on, no number not finite), and Hold to rewind (20 snapshots back in 20 frames, then live).
+    Frames were drawn by calling the game's own `renderLoop`: the pane draws none.
+  - Save Creation, clicked (its download caught in the page), then Clear Canvas, clicked, then the file handed to the
+    Load input: "Creation Loaded Successfully!", and saving the loaded scene gave the same 620 bodies, byte for byte.
+    The save also showed the "changing" fault: after the Rewind, none of the 620 bodies had its exact grip and weight
+    written.
+  - Retry in a level, level 5 (Melt the Gate):
+    - Show a solution, then Go, clicked. Acid ate the gate (melt 0.11, the gate taken out, two pieces made).
+    - Pause, then "Snap everything back and keep your pieces", clicked. The gate came back whole (the same area),
+      cold, `melt` 0; the pieces were gone; the player's acid drops were back at `strength` 1 and `spent` 0.
+    - Go again: solved in 147 frames.
+    - Restart the level ("Start over") also tried: it builds the level anew.
+- Not exercised by hand: Copy Shareable URL (the same `serializeScene`), the level editor's save (no runtime keys
+  reach a level file: `saves()`), My Levels import and export, and the hole lab's scenes in the UI.
+
+**Part C:** the named changes, each measured, are listed in "The named changes" above. All are off
+(`changesOn()` is `[]`), and the measurements are in `dev/lab/rewind-stage2-partC.json`.
+
+**Storage:** not built. The recommendation in "Storage" above is to wait and let stage 3 take the cell planes from the
+declarations.
+
+**Not done, and why:**
+
+- The renames: held, as named changes.
+- The lazy corners: measured and not built (a named change that needs new lab baselines).
+- Rubber softening, the step counter and the other Rewind gaps that need more than a declaration: listed, not prepared.
+
+**Seen in passing:** after frames were driven by hand on Liquids, the canvas liquids once threw `IndexSizeError`
+(`drawSparkles`, `render/liquids.js` line 276: a negative radius, -0.012). It is drawing code this stage didn't touch.
+The dev server sometimes drops one of the ~110 level requests a page load makes, and the game then stays on "Loading…"
+(`ERR_CONNECTION_TIMED_OUT`). Curl got all of them at once. It went away once the ~1,000 closed connections the
+labs' loads had left (Windows' TIME_WAIT) had cleared, about two minutes without loading: a reload then started the game
+again.
+
 ## Open questions
 
 1. The aim on the phone: a steady 60 frames a second, or its screen's 120?
 2. The one-read contact pass is still in stage 5. Should it move up next to the write-back fix (stage 0b), if both
    turn out to need the rebuilt Box2D file? Contacts are small on the phone (0.1 to 0.75 ms a step), so there is
    little speed in it; it would only save a second rebuild.
-3. Remove Rewind and its bar at the right edge (asked 2026-12-18, not decided)? As a speed measure it is small:
-   a snapshot every second step costs 0.006 ms a step in Shapes, 0.06 in Liquids, 0.08 in Ropes and 0.10 in Fire
-   on the PC (one run, the history full), which is 1 to 5% of the step; not measured on the phone. What it would
-   save is code: the seven snapshot functions and the Rewind fixes of stage 2. Saves, Retry and the level
-   solutions would still need the same state declared, and the simulation would still have to be the same on
-   every device. Halfway: keep Rewind and record less often, or not at all on Low graphics.
+3. **Decided 2026-12-18: Rewind stays.** The user's words: "rewind can stay if its cheap to have". It is cheap by
+   what has been measured: a snapshot every second step costs 0.013 ms a step in Shapes, 0.035 in Liquids, 0.048 in
+   Ropes and 0.043 in Fire on the PC after stage 2 (with the code before it, in pages loaded the same way: 0.013,
+   0.033 to 0.037, 0.041 to 0.043, 0.035 to 0.048), which is 1 to 5% of the step. Not measured on the phone: if it
+   turns out not to be cheap there, the condition opens the question again (halfway: record less often, or not on
+   Low graphics).

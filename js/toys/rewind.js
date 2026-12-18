@@ -11,6 +11,7 @@ import { acidSnapshot, restoreAcid } from '../physics/acid.js';
 import { blastSnapshot, restoreBlasts } from '../physics/blast.js';
 import { gasSnapshot, restoreGas } from '../physics/gas.js';
 import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
+import { MOTION, motionKeeper, reviver } from '../matter/state.js';
 
 export const REWIND_EVERY_STEPS = 2; // 30 snapshots per simulated second
 const REWIND_MAX = 300; // 10 seconds
@@ -34,18 +35,13 @@ export function recordRewindSnapshot() {
         snapshotVersion = worldVersion();
     }
     const bodies = snapshotBodies;
-    // The array of the snapshot that last dropped off the far end is filled again, when it is the right size
-    const data = spareData && spareData.length === bodies.length * 6 ? spareData : new Float32Array(bodies.length * 6);
+    // Each body's moving numbers as float32 (declared in js/matter/state.js, the motion group: place, angle and
+    // speeds). The array of the snapshot that last dropped off the far end is filled again, when it is the right size
+    const row = MOTION.length;
+    const keep = motionKeeper();
+    const data = spareData && spareData.length === bodies.length * row ? spareData : new Float32Array(bodies.length * row);
     spareData = null;
-    for (let i = 0, o = 0; i < bodies.length; i++, o += 6) {
-        const b = bodies[i];
-        data[o] = b.position.x;
-        data[o + 1] = b.position.y;
-        data[o + 2] = b.angle;
-        data[o + 3] = b.velocity.x;
-        data[o + 4] = b.velocity.y;
-        data[o + 5] = b.angularVelocity;
-    }
+    keep(bodies, data);
     // Heat, fires and fuses too (static bodies included: a burnt bridge comes back), the holes, and how
     // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back); how far acid has
     // eaten things, and the gas (physics/gas.js keeps it every few snapshots)
@@ -76,13 +72,14 @@ export function restoreRewindSnapshot(index) {
     const inSnap = new Set(snap.bodies);
     const revive = [];
     const banish = [];
+    const comeBack = reviver();
     // Eaten/melted things that hadn't been eaten yet at this moment come back...
-    for (let i = 0, o = 0; i < snap.bodies.length; i++, o += 6) {
+    // (x, y, angle, vx, vy, spin: the order of the motion group in js/matter/state.js)
+    for (let i = 0, o = 0; i < snap.bodies.length; i++, o += MOTION.length) {
         const b = snap.bodies[i];
         if (!inWorld.has(b)) {
             if (!(b.customMeta && b.customMeta.consumed)) continue; // erased or undone: stays gone
-            b.customMeta.consumed = false;
-            b.customMeta.melt = 0;
+            comeBack(b.customMeta);
             revive.push(b);
         }
         const d = snap.data;

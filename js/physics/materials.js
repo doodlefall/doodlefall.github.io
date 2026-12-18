@@ -18,6 +18,7 @@ import { noteSteam } from '../audio/fire-sound.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { FLAG, checkPairRules, has, kindOf } from '../matter/registry.js';
+import { retryOf, reviver, rewindGroup } from '../matter/state.js';
 import { MATERIALS } from '../matter/tables.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { powerOf } from '../toys/holes/size.js';
@@ -2071,11 +2072,15 @@ function plumeHere(x, y, out = null) {
 // ---- Rewind and Retry -------------------------------------------------------------------------------
 // Heat, cooking, fires (how far burnt, how strongly and the heat inside), fuses, melting and wetness at this moment, for every body with a material (static ones too,
 // so a burnt bridge can come back), and how far each cooling drop of lava has cooled. Rewind keeps one 30 times a
-// second for ten seconds: each is a list of the bodies and one array of numbers, SNAP_KEYS a body, rather than an
+// second for ten seconds: each is a list of the bodies and one array of numbers, a row a body, rather than an
 // array for each body (hundreds of thousands of small arrays for the garbage collector to go over, in a big heap).
-const SNAP_KEYS = 15; // heat, burning, burnLeft, fuse, iceMelt, wet, cook, burnTotal, fireStrength, fireSize, core, shrunk,
-// crumbled, ashDue, charDue
+// What a row holds is declared in js/matter/state.js (the material group: its numbers, then whether it burns and
+// how shrunk it is, which this module keeps itself); the lava and ash groups are the drops' own list.
 export function materialSnapshot() {
+    const group = rewindGroup('material');
+    const lavaGroup = rewindGroup('lava');
+    const ashGroup = rewindGroup('ash');
+    const row = group.size + 2; // (+ burning, shrunk)
     const all = Composite.allBodies(world);
     let n = 0;
     let drops = 0;
@@ -2086,47 +2091,39 @@ export function materialSnapshot() {
         if (meta.material) n++;
     }
     const bodies = new Array(n);
-    const values = new Float64Array(n * SNAP_KEYS);
+    const values = new Float64Array(n * row);
     // (ash too, by how long it has left: NaN for painted ash, which doesn't fade)
+    const dropRow = Math.max(lavaGroup.size, ashGroup.size);
     const lava = new Array(drops);
-    const left = new Float64Array(drops);
+    const left = new Float64Array(drops * dropRow);
     for (let i = 0, k = 0, d = 0; i < all.length; i++) {
         const b = all[i];
         const meta = b.customMeta;
         if (!meta) continue;
         if (meta.cool > 0 && meta.fluidKind === 'lava') {
             lava[d] = b;
-            left[d++] = meta.cool;
+            lavaGroup.keep(meta, left, dropRow * d++);
         }
         if (meta.fluidKind === 'ash') {
             lava[d] = b;
-            left[d++] = meta.ashLife === undefined ? NaN : meta.ashLife;
+            ashGroup.keep(meta, left, dropRow * d++);
         }
         if (!meta.material) continue;
-        const o = k * SNAP_KEYS;
+        const o = k * row;
         bodies[k++] = b;
-        values[o] = meta.heat || 0;
-        values[o + 1] = burning.has(b) ? 1 : 0;
-        values[o + 2] = meta.burnLeft || 0;
-        values[o + 3] = meta.fuse || 0;
-        values[o + 4] = meta.iceMelt || 0;
-        values[o + 5] = meta.wet || 0;
-        values[o + 6] = meta.cook || 0;
-        values[o + 7] = meta.burnTotal || 0;
-        values[o + 8] = meta.fireStrength || 0;
-        values[o + 9] = meta.fireSize || 0;
-        values[o + 10] = meta.core || 0;
-        values[o + 11] = meta.shrunk || 1;
-        values[o + 12] = meta.crumbled || 0;
-        values[o + 13] = meta.ashDue || 0;
-        values[o + 14] = meta.charDue || 0;
+        values[o + group.size] = burning.has(b) ? 1 : 0;
+        values[o + group.size + 1] = meta.shrunk || 1;
     }
+    group.keepAll(bodies, values, row);
     // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
     // glass have melted)
-    return { bodies, values, lava, left, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot() };
+    return { bodies, values, row, lava, left, dropRow, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot() };
 }
 
 export function restoreMaterialSnapshot(snap) {
+    const group = rewindGroup('material');
+    const lavaGroup = rewindGroup('lava');
+    const ashGroup = rewindGroup('ash');
     clearSparks();
     clearSolids();
     burning.clear();
@@ -2138,47 +2135,35 @@ export function restoreMaterialSnapshot(snap) {
     for (let i = 0; i < all.length; i++) {
         const meta = all[i].customMeta;
         if (meta && meta.fluidKind === 'lava') {
-            meta.cool = 0;
-            meta.pooled = false;
+            lavaGroup.blank(meta);
+            lavaGroup.clear(meta);
         }
     }
     snap.lava.forEach((b, d) => {
         const meta = b.customMeta;
         if (meta.fluidKind === 'ash') {
-            meta.ashLife = Number.isNaN(snap.left[d]) ? undefined : snap.left[d];
-            meta.fade = 1;
-        } else meta.cool = snap.left[d];
+            ashGroup.putBack(meta, snap.left, snap.dropRow * d);
+            ashGroup.restart(meta);
+        } else lavaGroup.putBack(meta, snap.left, snap.dropRow * d);
     });
     if (snap.letGo !== undefined) restoreLetGo(snap.letGo);
     const revive = [];
     const v = snap.values;
+    const comeBack = reviver();
     snap.bodies.forEach((b, k) => {
-        const o = k * SNAP_KEYS;
+        const o = k * snap.row;
         const meta = b.customMeta;
         if (!inWorld.has(b)) {
             // A static body burnt or melted since then comes back (rewind brings back moving ones itself)
             if (!b.isStatic || !meta.consumed) return;
-            meta.consumed = false;
-            meta.melt = 0; // whole again, if it was acid that ate it
+            comeBack(meta); // (whole again, if it was acid that ate it)
             revive.push(b);
         }
-        const isBurning = v[o + 1] > 0;
-        meta.heat = v[o];
-        meta.burnLeft = v[o + 2];
-        meta.burnTotal = v[o + 7];
-        meta.cook = v[o + 6];
-        meta.fireStrength = v[o + 8];
-        meta.fireSize = v[o + 9];
-        meta.core = v[o + 10];
+        const isBurning = v[o + group.size] > 0;
+        group.putBack(meta, v, o);
         meta.burning = isBurning;
-        meta.fuse = v[o + 3];
-        meta.iceMelt = v[o + 4];
-        meta.wet = v[o + 5];
-        meta.crumbled = v[o + 12];
-        meta.ashDue = v[o + 13];
-        meta.charDue = v[o + 14];
         // As big as it was then (burning.js shrinks what burns)
-        const shrunk = v[o + 11];
+        const shrunk = v[o + group.size + 1];
         const now = meta.shrunk || 1;
         if (Math.abs(now - shrunk) > 1e-6) {
             scaleBody(b, shrunk / now);
@@ -2208,42 +2193,17 @@ export function resetMaterialState(bodies) {
     state.pendingPop.clear();
     clearGas();
     resetAcid();
+    const reset = retryOf('material'); // (what it sets: js/matter/state.js)
     bodies.forEach(b => {
         const meta = b.customMeta;
         if (!meta) return;
         // Its full size again (burning.js shrinks what burns)
         if (meta.shrunk && meta.shrunk !== 1) scaleBody(b, 1 / meta.shrunk);
         meta.shrunk = 1;
-        meta.crumbled = 0;
-        meta.ashDue = 0;
-        meta.charDue = 0;
-        meta.heat = 0;
-        meta.burning = false;
-        meta.burnLeft = 0;
-        meta.burnTotal = 0;
-        meta.cook = 0;
-        meta.fireStrength = 0;
-        meta.fireSize = 0;
-        meta.core = 0;
-        meta.fuse = 0;
-        meta.iceMelt = 0;
-        meta.wet = 0;
-        meta.smother = 0;
-        meta.cool = 0;
-        meta.pooled = false;
-        meta.shocked = 0;
+        reset(meta);
     });
     resetGlass(bodies);
     forgetLetGo();
     if (fuel) fuel.reset(bodies);
 }
 
-// Keys that only matter while the game runs: not saved
-export const RUNTIME_MATERIAL_KEYS = ['heat', 'burning', 'burnLeft', 'burnTotal', 'cook', 'fireStrength', 'fireSize', 'core', 'fuse',
-    'iceMelt', 'wet', 'smother', 'cool', 'near', 'pooled', 'shrunk', 'crumbled', 'ashDue', 'charDue', 'ashLife', 'ashRide', 'fade', 'lift', 'lean', 'litX', 'litY', 'litTick', 'faceChar', 'cutFrom', 'blackened', 'slagDue', 'shocked', 'popAt'];
-// (molten glass and glass melting: glassworks.js)
-RUNTIME_MATERIAL_KEYS.push('glassMelt', 'meltDue', 'soft', 'chill', 'moltenNear', 'meltTouch');
-// (fuels.js: drops of fuel, and rubber softening and dripping tar)
-RUNTIME_MATERIAL_KEYS.push('hottest', 'hot', 'flame', 'doused', 'spent', 'flare', 'set', 'softFrom', 'tarDue', 'tarFrom');
-// (etch-effects.js: how rough acid has made metal, which changes its grip as rubber's softening does: softFrom)
-RUNTIME_MATERIAL_KEYS.push('etchRough');

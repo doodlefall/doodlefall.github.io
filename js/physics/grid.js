@@ -15,6 +15,7 @@
 
 import { cellRulesOf } from './cell-rules.js';
 import { NO_CELLS } from '../matter/tables.js';
+import { CELL_PLANES } from '../matter/state.js';
 
 // px: the side of a cell. setCellSize changes it (the lab compares 4, 8 and 16 px); a body that would need more than
 // MAX_CELLS takes cells twice as big, and again, so a huge block costs no more than a big one.
@@ -493,13 +494,25 @@ export function activeGrids() {
     return active;
 }
 
-// Rewind: the cells of every grid that holds them, by body
+// Rewind: the cells of every grid that holds them, by body. What is kept is declared in js/matter/state.js
+// (CELL_FIELDS): a run of [body, grid, the planes kept always, those kept once it has burnt (or null), those kept
+// where the grid has them (or null), its own numbers]
+const blankOf = v => (v === 'UNLIT' ? UNLIT : v); // (a blank named in the declarations)
+function rowSize() {
+    return 2 + CELL_PLANES.always.length + CELL_PLANES.ifBurnt.length + CELL_PLANES.ifThere.length + CELL_PLANES.perGrid.length;
+}
+
 export function gridSnapshot() {
     if (active.size === 0) return null;
     const out = [];
     for (const b of active) {
         const g = gridOf(b);
-        if (g) out.push(b, g, g.heat.slice(), g.burnt ? g.fuel.slice() : null, g.burnt ? g.state.slice() : null, g.wet ? g.wet.slice() : null, g.eaten ? g.eaten.slice() : null, g.owed || 0);
+        if (!g) continue;
+        out.push(b, g);
+        for (const k of CELL_PLANES.always) out.push(g[k].slice());
+        for (const [k] of CELL_PLANES.ifBurnt) out.push(g.burnt ? g[k].slice() : null);
+        for (const k of CELL_PLANES.ifThere) out.push(g[k] ? g[k].slice() : null);
+        for (const k of CELL_PLANES.perGrid) out.push(g[k] || 0);
     }
     return out;
 }
@@ -508,22 +521,25 @@ export function restoreGridSnapshot(snap) {
     for (const b of active) b._grid = null;
     active.clear();
     if (!snap) return;
-    for (let i = 0; i < snap.length; i += 8) {
+    const row = rowSize();
+    const burnt0 = 2 + CELL_PLANES.always.length; // (where the planes kept once it has burnt start)
+    for (let i = 0; i < snap.length; i += row) {
         const b = snap[i];
         const g = snap[i + 1];
         if (g.gen !== gen || Math.abs(g.area - b.area) > 1e-6 * g.area) continue;
-        g.heat = snap[i + 2].slice();
-        g.wet = snap[i + 5] ? snap[i + 5].slice() : null;
-        g.eaten = snap[i + 6] ? snap[i + 6].slice() : null;
-        g.owed = snap[i + 7];
-        g.burnt = !!snap[i + 3];
-        if (g.burnt) {
-            g.fuel = snap[i + 3].slice();
-            g.state = snap[i + 4].slice();
-        } else {
-            g.fuel.fill(1);
-            g.state.fill(UNLIT);
+        let o = i + 2;
+        for (const k of CELL_PLANES.always) g[k] = snap[o++].slice();
+        o += CELL_PLANES.ifBurnt.length;
+        for (const k of CELL_PLANES.ifThere) {
+            g[k] = snap[o] ? snap[o].slice() : null;
+            o++;
         }
+        for (const k of CELL_PLANES.perGrid) g[k] = snap[o++];
+        g.burnt = !!snap[i + burnt0];
+        CELL_PLANES.ifBurnt.forEach(([k, blank], j) => {
+            if (g.burnt) g[k] = snap[i + burnt0 + j].slice();
+            else g[k].fill(blankOf(blank));
+        });
         let sum = 0, hot = 0;
         g.gone = 0; // (the cells gone then, not yet made away: counted again)
         for (let q = 0; q < g.n; q++) {

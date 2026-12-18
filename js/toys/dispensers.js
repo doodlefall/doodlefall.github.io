@@ -9,6 +9,7 @@
 import { Body, Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { DISPENSER_KINDS, GRAINY } from '../matter/tables.js';
+import { rewindGroup } from '../matter/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
@@ -209,24 +210,29 @@ export function resetDispensers() {
 }
 
 // ---- Rewind -------------------------------------------------------------------------------------------------
-// How much each dispenser had left at this moment, so scrubbing back fills its tank back up.
+// How much each dispenser had left at this moment, so scrubbing back fills its tank back up (the dispenser group
+// of js/matter/state.js: a row is [body, its fields])
 export function dispenserSnapshot() {
+    const group = rewindGroup('dispenser');
     const all = Composite.allBodies(world);
     let out = null;
     for (let i = 0; i < all.length; i++) {
         const d = all[i].customMeta && all[i].customMeta.dispenser;
-        if (d) (out || (out = [])).push([all[i], d.remaining, d.carry || 0]);
+        if (!d) continue;
+        const v = new Array(group.size);
+        group.keep(d, v, 0);
+        (out || (out = [])).push([all[i], v]);
     }
     return out;
 }
 
 export function restoreDispenserSnapshot(snap) {
     if (!snap) return;
+    const group = rewindGroup('dispenser');
     for (let i = 0; i < snap.length; i++) {
-        const [b, remaining, carry] = snap[i];
+        const [b, v] = snap[i];
         const d = b.customMeta && b.customMeta.dispenser;
         if (!d) continue;
-        d.remaining = remaining;
-        d.carry = carry;
+        group.putBack(d, v, 0);
     }
 }

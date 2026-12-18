@@ -9,7 +9,8 @@ import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factorie
 import { Vertices } from '../physics/model/vertices.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { FLAG, has } from '../matter/registry.js';
-import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
+import { MATERIALS, applyMaterial } from '../physics/materials.js';
+import { AFTER_MATERIAL_ON_LOAD, CARRIED_ON_LOAD, NEVER_SAVED, RUNTIME_KEYS, SAVED_AS } from '../matter/state.js';
 import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
 import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
@@ -121,24 +122,25 @@ const roundPoint = p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10)
 // body -> { fresh: what serializeBody gave right after it was loaded, saved: the record it was loaded from }
 const loadedAs = new WeakMap();
 
-// One body as a save keeps it
+// One body as a save keeps it. What it leaves out is declared in js/matter/state.js: save 'runtime' (state that
+// changes as the game runs, its presence meaning the body's grip and weight are changed for now) and 'never' (the
+// rest a save has no use for: scratch, caches, what the simulation made and took away)
 function serializeBody(b) {
     const meta = { ...(b.customMeta || {}) };
     // Burning, wet or melting bodies have their bounce and grip changed for now: keep only what they are
-    const changing = RUNTIME_MATERIAL_KEYS.some(k => meta[k] !== undefined);
-    RUNTIME_MATERIAL_KEYS.forEach(k => delete meta[k]);
-    delete meta.chimeLit;
-    delete meta.depth; // (how deep it lies in a heap: materials.js works it out anew every tick)
-    delete meta.slot; // (and its place in the list of bodies,
-    delete meta.fireThick; // and how thick it is for the fire model: heat.js thicknessOf)
-    delete meta.fireThickOf;
+    const changing = RUNTIME_KEYS.some(k => meta[k] !== undefined);
+    RUNTIME_KEYS.forEach(k => delete meta[k]);
+    NEVER_SAVED.forEach(k => delete meta[k]);
     if (meta.isHero) {
         const weight = Math.round((b.density / REALISTIC_DENSITY) * 1000) / 1000;
         if (weight !== 1) meta.weight = weight;
     }
-    ['crackFlash', 'nextFractureAt', 'nextBiteAt', 'gen', 'consumed', 'wasConsumed'].forEach(k => delete meta[k]);
-    // A dispenser is saved (and copied, and put in a level) with a full tank: how far a run got is not kept
-    if (meta.dispenser) meta.dispenser = { ...meta.dispenser, remaining: Math.max(0, Math.round(meta.dispenser.capacity || 0)), carry: 0 };
+    // A dispenser is saved (and copied, and put in a level) with a full tank: how far a run got is not kept (saveAs)
+    if (meta.dispenser) {
+        const d = { ...meta.dispenser };
+        for (const k in SAVED_AS) d[k] = SAVED_AS[k] === 'full' ? Math.max(0, Math.round(d.capacity || 0)) : SAVED_AS[k];
+        meta.dispenser = d;
+    }
     const hull = hullOf(b, meta);
     if (hull) meta.hull = hull;
     if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
@@ -379,8 +381,9 @@ export function addParts(data) {
         }
 
         if (body) {
-            // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder', 'remains', 'magnet', 'fan', 'dispenser'].forEach(key => {
+            // Factories rebuild customMeta: carry over the flags the new toys rely on (load 'carried' in
+            // js/matter/state.js)
+            CARRIED_ON_LOAD.forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
@@ -394,7 +397,9 @@ export function addParts(data) {
             applyTuned(body); // what the Select tool changed, on top of the material
             if (data.exact) {
                 applyExactProps(body, sb);
-                if (meta.airFriction !== undefined) body.customMeta.airFriction = meta.airFriction; // after the material's
+                AFTER_MATERIAL_ON_LOAD.forEach(key => { // (airFriction: after the material's)
+                    if (meta[key] !== undefined) body.customMeta[key] = meta[key];
+                });
             }
             if (meta.scenery) setScenery(body); // a terrain tree: things pass through it
             if (meta.fluidKind && FLUID_TYPES[meta.fluidKind] && FLUID_TYPES[meta.fluidKind].alwaysAwake) {
