@@ -10,6 +10,8 @@ import { eachContact } from './contacts.js';
 import { acidBite, acidGone, acidMeetsAsh, shareSpent, spendAcid, thinAcid, wholeAreaOf } from './acid.js';
 import { acidMeltsIce, materialOf } from './materials.js';
 import { physicsRandom } from './random.js';
+import { MIX_RULES } from '../matter/pairs.js';
+import { cellOf, compilePairs, contactKind } from './pairs.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 
 // Liquid or Sand particle emitter
@@ -171,25 +173,34 @@ const THIN_AT_REST = 0.1; // and each pass of soakStep, while the two lie agains
 // thin any more acid) and the acid is half as strong, and half as much, each time; the third drop of water leaves
 // sour water (physics/acid.js thinAcid). So a splash of acid is lost in a pond, and a cup of water barely weakens
 // a pool of acid. Ash, which is alkaline, fizzes away in acid and uses some of it up (acidMeetsAsh).
+// (js/matter/pairs.js MIX_RULES: each rule gets the acid, the other drop and the chance)
 export function mixFluids(a, b, chance = THIN_CHANCE) {
-    const acid = has(a.customMeta.fluidKind, FLAG.acidic) ? a : has(b.customMeta.fluidKind, FLAG.acidic) ? b : null;
-    const other = acid === a ? b : a;
-    if (!acid) return;
-    if (other.customMeta.fluidKind === 'ash') {
-        if (acid.customMeta.consumed || other.customMeta.consumed || state.pendingDissolve.has(other) || physicsRandom() > chance) return;
-        acidMeetsAsh(acid, other);
-        if (Math.random() < 0.3) playHiss();
-        return;
-    }
-    if (other.customMeta.fluidKind !== 'water' || other.customMeta.sour) return;
-    if (acid.customMeta.thinned || other.customMeta.thinned || physicsRandom() > chance) return;
-    other.customMeta.thinned = true;
-    state.pendingDissolve.add(other);
-    if (thinAcid(acid)) {
-        acid.customMeta.thinned = true;
-        state.pendingDissolve.add(acid);
-    }
+    const rule = cellOf(mixTable || (mixTable = compilePairs(MIX_RULES, MIX)), contactKind(a.customMeta), contactKind(b.customMeta));
+    if (rule) rule(a, b, chance);
 }
+let mixTable = null; // (made on first use)
+// Start-up (fuels.js initFuels, with the touch rules): every mix rule a row names has its function
+export function checkMixFunctions() {
+    const missing = MIX_RULES.filter(row => row[2] !== null && typeof MIX[row[2]] !== 'function').map(row => row[2]);
+    if (missing.length > 0) throw new Error(`matter: mix rules with no function: ${missing.join(', ')}`);
+}
+const MIX = {
+    acidEatsAsh(acid, ash, chance) {
+        if (acid.customMeta.consumed || ash.customMeta.consumed || state.pendingDissolve.has(ash) || physicsRandom() > chance) return;
+        acidMeetsAsh(acid, ash);
+        if (Math.random() < 0.3) playHiss();
+    },
+    acidThins(acid, water, chance) {
+        if (water.customMeta.sour) return;
+        if (acid.customMeta.thinned || water.customMeta.thinned || physicsRandom() > chance) return;
+        water.customMeta.thinned = true;
+        state.pendingDissolve.add(water);
+        if (thinAcid(acid)) {
+            acid.customMeta.thinned = true;
+            state.pendingDissolve.add(acid);
+        }
+    }
+};
 
 // The drop of sour water a thinned drop turns into, moving the way it was
 function sourWater(drop) {

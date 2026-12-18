@@ -14,6 +14,7 @@ import { settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { useWorldTransform } from '../core/view.js';
 import { physicsStep } from '../loop.js';
+import { seedPhysicsRandom } from '../physics/random.js';
 import { drawPhysicsBodies } from '../render/bodies.js';
 import { drawFires, startFlamesOver } from '../render/fire.js';
 import { startCellsOver } from '../render/cells.js';
@@ -63,6 +64,10 @@ export async function build(name, steps = 600) {
     Math.random = seeded(SEED);
     try {
         if (PRESETS.includes(name)) {
+            // The physics' own random numbers, as the fire lab's: else they are Math.random's, which sound takes from
+            // as well (a Tone.js noise starts at a random place), as often as the wall clock lets a sound play
+            // (finding N1, docs/material-framework.md, stage 4)
+            seedPhysicsRandom(SEED);
             reset(); // (the step counter and body ids from 0, as the labs start a scene: rules staggered by the step count)
             clearCanvas(true);
             worldAdd(buildStressPreset(name).list);
@@ -78,6 +83,7 @@ export async function build(name, steps = 600) {
         }
     } finally {
         Math.random = was;
+        seedPhysicsRandom(null);
     }
     return Composite.allBodies(world).length;
 }

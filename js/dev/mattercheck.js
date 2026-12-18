@@ -12,6 +12,8 @@ import * as OLD from './matter-old-tables.js';
 import * as NEW from '../matter/tables.js';
 import { FLAG, KIND_NAMES, has, idOf, kindOf, numbersOf, recordOf, registryFaults } from '../matter/registry.js';
 import { PROPERTIES } from '../matter/schema.js';
+import { MIX_RULES, TOUCH_RULES } from '../matter/pairs.js';
+import { compilePairs, contactKinds, contactName, cellOf, pairFaults } from '../physics/pairs.js';
 
 // Tables nothing reads in order (checked 2026-12-18 by searching every use): they are compared without key order
 const ORDER_FREE = {
@@ -170,6 +172,89 @@ export function checkCompiled() {
     return out;
 }
 
+// ---- The pair rules (stage 4) ---------------------------------------------------------------------------------
+// What the five dispatchers chose at 5d6cc72, written out as they were (materials.js touchPair: fuels.js touch first,
+// then CONTACT_RULES, then glassworks.js glassFluids; fluids.js mixFluids), as the label of the rule that now does
+// it: 'rule(a, b) {numbers}', with a and b the two things as the contact gives them. null: nothing happened.
+const OLD_FUELS = ['oil', 'tar', 'powder', 'cinder']; // (the drops with fuel: true at 5d6cc72)
+const label = (rule, swapped, numbers) => `${rule}(${swapped ? 'b, a' : 'a, b'})${numbers ? ' ' + JSON.stringify(numbers) : ''}`;
+function oldTouch(ka, kb) {
+    const fa = OLD_FUELS.includes(ka);
+    const fb = OLD_FUELS.includes(kb);
+    if (fa || fb) {
+        if (fa && fb) return null;
+        const sw = !fa; // the drop of fuel is b
+        const d = fa ? ka : kb;
+        const o = fa ? kb : ka;
+        if (o !== 'solid' && o !== 'thing') {
+            if (o === 'lava') return label('fuelOnLava', sw, { heat: 1.1, strength: 1 });
+            if (o === 'acid') return d === 'powder' ? label('acidOnPowder', sw) : null;
+            if (o === 'water') return label(d === 'powder' ? 'powderSoaks' : d === 'oil' ? 'oilSpits' : 'fuelDoused', sw);
+            if (o === 'sand' || o === 'ash') {
+                if (o === 'sand' && d === 'oil') return label('oilSoaksIntoSand', sw);
+                if (o === 'ash' && d === 'cinder') return null;
+                return label('fuelSmothered', sw, { weight: o === 'sand' ? 1 : 0.5 });
+            }
+            return null;
+        }
+        return o === 'thing' ? label('fuelSticks', sw) : label('fuelOnBody', sw, { wets: d !== 'powder' });
+    }
+    const CONTACT = [
+        ['lava', 'lava', 'lavaJoins'], ['lava', 'water', 'lavaQuenched'], ['lava', 'acid', 'lavaQuenchedByAcid'],
+        ['lava', 'solid', 'lavaOnSolid'], ['moltenGlass', 'solid', 'moltenOnSolid', { take: 0.5 }],
+        ['water', 'solid', 'waterOnSolid'], ['sand', 'solid', 'grainsSmother', { by: 1, melts: true }],
+        ['ash', 'solid', 'grainsSmother', { by: 0.5, melts: false }], ['solid', 'solid', 'solidsTouch'],
+        ['solid', 'thing', 'solidsTouch']
+    ];
+    for (const [x, y, rule, n] of CONTACT) {
+        if (x === ka && y === kb) return label(rule, false, n);
+        if (x === kb && y === ka) return label(rule, true, n);
+    }
+    if (ka === 'solid' || kb === 'solid' || (ka === 'thing' && kb === 'thing')) return null;
+    // glassFluids(a, b, fa, fb), a thing's fa undefined
+    const molten = (other, sw) => {
+        if (other === 'moltenGlass') return label('moltenMeetsMolten', sw);
+        if (other === 'lava') return label('moltenOnLava', sw);
+        if (other === 'water' || other === 'acid') return label('moltenQuenched', sw, { acid: other === 'acid' });
+        if (other === 'sand') return label('moltenOnSand', sw);
+        if (other === 'thing') return label('moltenChilled', sw);
+        return null;
+    };
+    if (ka === 'moltenGlass') return molten(kb, false);
+    if (kb === 'moltenGlass') return molten(ka, true);
+    if (ka === 'sand' && kb === 'lava') return label('sandInLava', false);
+    if (kb === 'sand' && ka === 'lava') return label('sandInLava', true);
+    return null;
+}
+function oldMix(ka, kb) {
+    const acidA = ka === 'acid'; // (acidic: acid alone at 5d6cc72)
+    if (!acidA && kb !== 'acid') return null;
+    const other = acidA ? kb : ka;
+    if (other === 'ash') return label('acidEatsAsh', !acidA);
+    if (other === 'water') return label('acidThins', !acidA);
+    return null;
+}
+
+// The rows are sound, and the table gives every ordered pair of contact kinds the rule the old dispatchers chose
+export function checkPairs() {
+    const out = [...pairFaults(TOUCH_RULES, 'TOUCH_RULES'), ...pairFaults(MIX_RULES, 'MIX_RULES')];
+    const touch = compilePairs(TOUCH_RULES, null);
+    const mix = compilePairs(MIX_RULES, null);
+    const kinds = contactKinds();
+    for (const i of kinds) {
+        for (const j of kinds) {
+            const a = contactName(i);
+            const b = contactName(j);
+            const t = cellOf(touch, i, j);
+            if (t !== oldTouch(a, b)) out.push(`touch ${a} with ${b}: ${t} against ${oldTouch(a, b)}`);
+            const m = cellOf(mix, i, j);
+            if (m !== oldMix(a, b)) out.push(`mix ${a} with ${b}: ${m} against ${oldMix(a, b)}`);
+        }
+    }
+    if (kinds.length !== 13) out.push(`${kinds.length} contact kinds: 13 at 5d6cc72 (a new kind needs its rows, and its line in oldTouch)`);
+    return out;
+}
+
 export function check() {
-    return [...registryFaults(), ...checkTables(), ...checkCompiled()];
+    return [...registryFaults(), ...checkTables(), ...checkCompiled(), ...checkPairs()];
 }

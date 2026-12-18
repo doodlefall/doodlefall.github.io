@@ -17,7 +17,8 @@ import { playBurst, playFxNote } from '../audio/audio.js';
 import { noteSteam } from '../audio/fire-sound.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { FLAG, checkPairRules, has, kindOf } from '../matter/registry.js';
+import { FLAG, has, kindOf } from '../matter/registry.js';
+import { TOUCH_RULES } from '../matter/pairs.js';
 import { retryOf, reviver, rewindGroup } from '../matter/state.js';
 import { MATERIALS } from '../matter/tables.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
@@ -32,7 +33,8 @@ import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { addHeatAt, burnCells, burnsInCells, evenOut, meltSpots, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, meltAt, meltCells, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids, wetCellsAt } from './grid.js';
-import { glassFluids, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
+import { GLASS_RULES, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
+import { cellOf, compilePairs, contactKind, pairFaults } from './pairs.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
     sideOf, surfaceOf, thicknessOf, upward
@@ -141,7 +143,6 @@ const LAVA_HEAT = 1.1; // lava is about 1,100 °C
 const LAVA_TAKE = 0.0015; // per tick and drop, the share of the way to lava's heat a 40x40 block of coal goes...
 // ...and others by their lavaTakes (js/matter/solids.js): wood and rubber four times as fast (an insulator's surface
 // heats fast, and lighting goes by the surface), metal eight times (it carries the heat in), stone and glass as coal
-const MOLTEN_TAKES = 0.5; // molten glass (glassworks.js) warms what it touches half as fast as lava, and only as hot as it is
 // What lava gives it gives up (spendLava): a drop has its heat, and sets once it has given it all (cool reaches 1)
 const LAVA_STORE = 0.07; // the heat a drop of 4.2 px gives before it sets, in 40x40 blocks of wood at heat 1 (it is
 // a thirtieth of a block, and rock holds about four times what wood does, more as it sets): twelve drops bring a
@@ -1001,14 +1002,15 @@ export function blastHits(b, falloff, heat, pt, lightsFuse = true) {
 }
 
 // ---- Drops of fuel (physics/fuels.js) ------------------------------------------------------------------
-// fuels.js sets these, so the two modules don't import each other: touch(a, b, contact) for two things touching
-// where one is a drop of fuel; step(all, tick, up) once a tick; fires(), the burning drops (a Set); blast(drop,
+// fuels.js sets these, so the two modules don't import each other: rules, the functions of its pair rules (by
+// their names in js/matter/pairs.js TOUCH_RULES); step(all, tick, up) once a tick; fires(), the burning drops (a Set); blast(drop,
 // falloff, heat); spark(drop, heat), a spark landing on a drop (true: it lit it); snapshot(), restore(snap, all) and
 // reset(bodies) for Rewind and Retry
 let fuel = null;
 
 export function setFuelHooks(hooks) {
     fuel = hooks;
+    touchTable = null;
 }
 
 // The burning drops of fuel (render/fire.js draws them)
@@ -1090,11 +1092,10 @@ const crustOnIce = new WeakMap(); // a pebble lava left on ice -> the ice: lava 
 // A drop of lava (or molten glass) lying on ice, or on the crust lava has left on it: the ice melts under it, slowly,
 // as the drop gives it heat. Now and then a drop of lava sets into stone there, in a hiss of steam, and the heat it
 // still had goes on melting the ice under it.
-function lavaOnIce(b, meta, mat, lava, take) {
+function lavaOnIce(b, meta, mat, lava, take, spends) {
     const size = Math.min(1, 1600 / Math.max(400, b.area));
     const latent = ICE_LATENT * heatStoreOf(b, mat);
     let melt = ICE_MELTS * size * take;
-    const spends = lava.customMeta.fluidKind === 'lava';
     if (spends) melt = spendLava(lava, melt * latent, mat) / latent;
     // (ice with cells melts under the drop, stage 5c: grid.js meltAt)
     if (!meltAt(b, lava.position.x, lava.position.y, melt)) meta.iceMelt = (meta.iceMelt || 0) + melt;
@@ -1110,17 +1111,16 @@ function lavaOnIce(b, meta, mat, lava, take) {
 
 // Each lava drop touching a body, each tick: it draws the body towards lava's heat by the drop's share of what
 // the body holds, so a big thing takes longer, and gives up what it gives (spendLava). Lava lights coal by holding
-// it hot, slowly. A drop of molten glass does the same, as hot as it is (hot) and slower (take); it cools by its own
-// rules (glassworks.js).
-function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
-    const spends = lava.customMeta.fluidKind === 'lava';
+// it hot, slowly. A drop of molten glass does the same, as hot as it is (hot) and slower (take), and isn't spent
+// (spends false); it cools by its own rules (glassworks.js).
+function touchLava(b, meta, mat, lava, hot, take, spends) {
     if (spends && crustOnIce.has(b)) {
         const ice = crustOnIce.get(b);
         const ib = ice.bounds;
         const pb = b.bounds;
         // (while it still lies on it)
         if (alive(ice) && pb.max.x > ib.min.x - 2 && pb.min.x < ib.max.x + 2 && pb.max.y > ib.min.y - 2 && pb.min.y < ib.max.y + 2) {
-            lavaOnIce(ice, ice.customMeta, MATERIALS.ice, lava, take);
+            lavaOnIce(ice, ice.customMeta, MATERIALS.ice, lava, take, spends);
             return;
         }
     }
@@ -1134,7 +1134,7 @@ function touchLava(b, meta, mat, lava, hot = LAVA_HEAT, take = 1) {
     } else if (mat.fuse) {
         lightFuse(b, mat.fuse);
     } else if (mat.melts) {
-        lavaOnIce(b, meta, mat, lava, take);
+        lavaOnIce(b, meta, mat, lava, take, spends);
     } else if (!burning.has(b)) {
         const rate = kindOf(meta.material).lavaTakes; // (coal 1, what lights by its surface 4, metal 8, stone, glass and ice 1)
         // (the heat of it where the lava lies: a big thing gets hot there first, grid.js)
@@ -1450,7 +1450,6 @@ let tickNow = 0; // materials ticks so far (state.stepCounter / TICK)
 const burningNow = []; // the fires this tick (stepMaterials)
 const JOINTS_EVERY = 5; // ticks between looks for joints on parts burnt through (burning.js)
 const RED_HOT = 0.8; // a hot thing (not burning) this hot is where a long thing next to it would light from
-const ASH_SMOTHERS = 0.5; // a grain of ash lying on a fire smothers it half as well as one of sand (it is lighter)
 
 // What touches a body hides that much of its surface from the air (coverAt, px), and what lies on it, against
 // gravity, keeps hot air from rising off it (roofAt); and it lies one deeper than what lies on it (depthAt)
@@ -1487,75 +1486,45 @@ function touchLength(a, b) {
     return TOUCH_SHARE * Math.min(sideOf(a), sideOf(b));
 }
 
-// ---- Contact rules (material grid, stage 4) ----------------------------------------------------------------------
-// What happens where two things touch, by what each is: a drop's kind (lava, water, acid, sand, ash, moltenGlass,
-// ...), 'solid' for a body of a material, 'thing' for one without. One rule a pair of kinds, either way round: rule(x,
-// y) gets the two in the order the rule names them. A rule is a function, or data for a change to fields of one of
-// the two: { to: 0 or 1 (which), add: { field: amount }, set: { field: value }, max: { field: value }, also: a
-// function after }. Drops of fuel (oil, tar, gunpowder, cinders) have their own rules in fuels.js. Two drops with no
-// rule here go to glassFluids (molten glass, and sand in lava).
-const CONTACT_RULES = [
-    ['lava', 'lava', (x, y) => {
+// ---- Contact rules (stage 4) ----------------------------------------------------------------------------------------
+// What happens where two things touch, by what each is, is one table: js/matter/pairs.js names the rules
+// (TOUCH_RULES), physics/pairs.js makes them a table by the two kinds' numbers. Here are the rules' functions: this
+// module's, glassworks.js's, and fuels.js's (handed over at start-up with its hooks, setFuelHooks). A rule gets the
+// two in the order its row names them, then the contact, then the row's numbers.
+const RULES = {
+    lavaJoins(x, y) {
         // Drops of lava keep each other hot, and are one body of lava (coolLava)
         x.customMeta.near = (x.customMeta.near || 0) + 1;
         y.customMeta.near = (y.customMeta.near || 0) + 1;
         joinLava(x, y);
-    }],
-    ['lava', 'water', quench],
-    ['lava', 'acid', acidQuench],
-    ['lava', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
-    ['moltenGlass', 'solid', (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop, moltenTouches(drop, body), MOLTEN_TAKES)],
-    ['water', 'solid', (drop, body) => touchWater(body, body.customMeta, MATERIALS[body.customMeta.material], drop)],
-    // (sand and ash heaped on a thing smother its fire: grainsToSmother; sand on a thing hotter than lava melts:
-    // glassworks.js)
-    ['sand', 'solid', { to: 1, add: { smother: 1 }, also: (grain, body) => {
-        if (body.customMeta.heat > 1) heatSand(grain, body.customMeta.heat);
-    } }],
-    ['ash', 'solid', { to: 1, add: { smother: ASH_SMOTHERS } }],
-    ['solid', 'solid', touchSolids],
-    ['solid', 'thing', touchSolids]
-];
-// Start-up (main.js): the rules may name only kinds there are (js/matter/registry.js)
+    },
+    lavaQuenched: (lava, water) => quench(lava, water),
+    lavaQuenchedByAcid: (lava, acid) => acidQuench(lava, acid),
+    lavaOnSolid: (drop, body) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop, LAVA_HEAT, 1, true),
+    moltenOnSolid: (drop, body, contact, n) => touchLava(body, body.customMeta, MATERIALS[body.customMeta.material], drop, moltenTouches(drop, body), n.take, false),
+    waterOnSolid: (drop, body) => touchWater(body, body.customMeta, MATERIALS[body.customMeta.material], drop),
+    grainsSmother(grain, body, contact, n) {
+        const m = body.customMeta;
+        m.smother = (m.smother || 0) + n.by;
+        if (n.melts && m.heat > 1) heatSand(grain, m.heat);
+    },
+    solidsTouch: (x, y) => touchSolids(x, y)
+};
+
+// Start-up (main.js): the rules may name only kinds there are, and no two may fit one pair equally well
 export function initMaterials() {
-    checkPairRules(CONTACT_RULES, 'physics/materials.js CONTACT_RULES');
+    const faults = pairFaults(TOUCH_RULES, 'js/matter/pairs.js TOUCH_RULES');
+    if (faults.length > 0) throw new Error(`matter: ${faults.length} fault(s) in pair rules\n${faults.join('\n')}`);
 }
 
-let contactRule = null; // kindA -> kindB -> (a, b) => ..., both ways round (made on first use; maps of maps, so a
-// contact builds no key: stage 6)
-
-function contactKind(meta) {
-    return meta.fluidKind || (meta.material ? 'solid' : 'thing');
+// Start-up, once fuels.js has handed its rules over (initFuels): every rule a row names has its function
+export function checkPairFunctions() {
+    const have = { ...RULES, ...GLASS_RULES, ...(fuel ? fuel.rules : null) };
+    const missing = TOUCH_RULES.filter(row => row[2] !== null && typeof have[row[2]] !== 'function').map(row => row[2]);
+    if (missing.length > 0) throw new Error(`matter: pair rules with no function: ${missing.join(', ')}`);
 }
 
-// A rule given as data, as a function
-function ruleOf(spec) {
-    if (typeof spec === 'function') return spec;
-    const add = spec.add ? Object.entries(spec.add) : [];
-    const set = spec.set ? Object.entries(spec.set) : [];
-    const max = spec.max ? Object.entries(spec.max) : [];
-    const also = spec.also || null;
-    return (x, y) => {
-        const m = (spec.to === 0 ? x : y).customMeta;
-        for (const [k, v] of add) m[k] = (m[k] || 0) + v;
-        for (const [k, v] of set) m[k] = v;
-        for (const [k, v] of max) if (!(m[k] >= v)) m[k] = v;
-        if (also) also(x, y);
-    };
-}
-
-function contactRules() {
-    contactRule = new Map();
-    const put = (x, y, rule) => {
-        if (!contactRule.has(x)) contactRule.set(x, new Map());
-        contactRule.get(x).set(y, rule);
-    };
-    for (const [x, y, spec] of CONTACT_RULES) {
-        const rule = ruleOf(spec);
-        put(x, y, rule);
-        if (x !== y) put(y, x, (a, b) => rule(b, a));
-    }
-    return contactRule;
-}
+let touchTable = null; // (made on first use, and again when fuels.js hands its rules over)
 
 // Two things touching in a tick of stepMaterials: the rule for their kinds
 function touchPair(a, b, contact) {
@@ -1564,16 +1533,8 @@ function touchPair(a, b, contact) {
     const ma = a.customMeta;
     const mb = b.customMeta;
     if (!ma || !mb || ma.consumed || mb.consumed) return;
-    if (fuel && (ma.fuel || mb.fuel)) {
-        fuel.touch(a, b, contact); // a drop of oil, tar or gunpowder (fuels.js)
-        return;
-    }
-    const ka = contactKind(ma);
-    const kb = contactKind(mb);
-    const byA = (contactRule || contactRules()).get(ka);
-    const rule = byA && byA.get(kb);
-    if (rule) rule(a, b);
-    else if (!ma.material && !mb.material && (ma.fluidKind || mb.fluidKind)) glassFluids(a, b, ma.fluidKind, mb.fluidKind);
+    const rule = cellOf(touchTable || (touchTable = compilePairs(TOUCH_RULES, { ...RULES, ...GLASS_RULES, ...(fuel ? fuel.rules : null) })), contactKind(ma), contactKind(mb));
+    if (rule) rule(a, b, contact);
 }
 
 // Two bodies touching, at least one of a material: what lies on what, and (both of a material) heat and fire

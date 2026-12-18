@@ -78,7 +78,7 @@ const BEAD_CAP = 80;
 
 // ---- Counting, tick by tick --------------------------------------------------------------------------
 // The materials step calls glassTick for every body every tick: drops and beads are counted as it goes (the count
-// of the tick before is what the caps go by), and the drops that touched each other are noted in touch (glassFluids)
+// of the tick before is what the caps go by), and the drops that touched each other are noted in touch (GLASS_RULES moltenMeetsMolten)
 let tickAt = -1;
 let moltenNow = 0;
 let moltenLast = 0;
@@ -101,21 +101,12 @@ const roomForDrops = () => moltenLast + madeDrops < MOLTEN_CAP;
 const live = b => b.customMeta && !b.customMeta.consumed;
 
 // ---- Touching ------------------------------------------------------------------------------------------------
-// Two things touching, neither of them of a material (materials.js touchPair): molten glass on lava, water, more
-// molten glass or something cold; sand in lava
-export function glassFluids(a, b, fa, fb) {
-    if (fa === MOLTEN_GLASS) moltenMeets(a, b, fb);
-    else if (fb === MOLTEN_GLASS) moltenMeets(b, a, fa);
-    else if (fa === 'sand' && fb === 'lava') sandInLava(a);
-    else if (fb === 'sand' && fa === 'lava') sandInLava(b);
-}
-
-// (molten glass as hot as lava melts sand as lava does: a heap of sand on a pool melts from the bottom up)
-
-function moltenMeets(drop, other, kind) {
-    const m = drop.customMeta;
-    if (kind === MOLTEN_GLASS) {
+// The pair rules for molten glass meeting lava, water, acid, more molten glass, sand or something cold, and sand in
+// lava (js/matter/pairs.js TOUCH_RULES; materials.js touchPair calls them): each gets the two in its row's order
+export const GLASS_RULES = {
+    moltenMeetsMolten(drop, other) {
         sameTick();
+        const m = drop.customMeta;
         const om = other.customMeta;
         m.moltenNear = (m.moltenNear || 0) + 1;
         om.moltenNear = (om.moltenNear || 0) + 1;
@@ -125,19 +116,25 @@ function moltenMeets(drop, other, kind) {
         om.heat -= q;
         notePair(drop, other);
         notePair(other, drop);
-    } else if (kind === 'lava') {
+    },
+    moltenOnLava(drop, lava) {
+        const m = drop.customMeta;
         m.heat = Math.min(MOLTEN_HEAT, heatOf(m) + LAVA_WARMS);
         // (and molten glass as hot as lava keeps it molten as the lava around it would: materials.js coolLava)
-        if (m.heat >= LAVA_KEPT) other.customMeta.near = (other.customMeta.near || 0) + 1;
-    } else if (kind === 'water' || kind === 'acid') {
-        // (acid is mostly water: it flashes off as steam, with a puff of fumes)
-        quench(drop, other, kind === 'acid');
-    } else if (kind === 'sand') {
-        if (heatOf(m) >= LAVA_KEPT) sandInLava(other);
-    } else if (!kind) {
+        if (m.heat >= LAVA_KEPT) lava.customMeta.near = (lava.customMeta.near || 0) + 1;
+    },
+    // (acid is mostly water: it flashes off as steam, with a puff of fumes)
+    moltenQuenched: (drop, water, contact, n) => quench(drop, water, n.acid),
+    // (molten glass as hot as lava melts sand as lava does: a heap of sand on a pool melts from the bottom up)
+    moltenOnSand(drop, sand) {
+        if (heatOf(drop.customMeta) >= LAVA_KEPT) sandInLava(sand);
+    },
+    moltenChilled(drop) {
+        const m = drop.customMeta;
         m.chill = (m.chill || 0) + CHILL * heatOf(m); // the floor, a wall, a plain thing: cold
-    }
-}
+    },
+    sandInLava: grain => sandInLava(grain)
+};
 
 function notePair(a, b) {
     const list = pairs.get(a);

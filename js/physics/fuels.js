@@ -37,11 +37,11 @@ import { acidOnGrain } from './acid.js';
 import { bodyTime, wakeBody } from './body-utils.js';
 import { leaveAsh, setCinderMaker, setMelter } from './burning.js';
 import { centroidOf } from './fracture.js';
-import { makeFluidDrop } from './fluids.js';
+import { checkMixFunctions, makeFluidDrop } from './fluids.js';
 import { addDrag, addForce } from './forces.js';
 import { burnsInCells, burningCellsAlong, fuelLeftPx, surfaceHeat } from './grid.js';
 import { DT, boxGap, lastFireCells, upward } from './heat.js';
-import { MATERIALS, flameOn, heatBody, setFuelHooks } from './materials.js';
+import { MATERIALS, checkPairFunctions, flameOn, heatBody, setFuelHooks } from './materials.js';
 import { bandHitsAny } from './queries.js';
 import { physicsRandom } from './random.js';
 
@@ -70,7 +70,6 @@ const COOK_FADES = 0.5; // share of its cooking a drop below its lighting point 
 const COOLS = FUEL_COOLS; // share of its heat an unlit drop loses to the air a second (each fuel's unlitCools: tar stays
 // runny a while)
 const TOUCH_TAKES = 0.35; // share of the way to the heat of what it touches a drop goes each tick (it is small)
-const LAVA_HEAT = 1.1; // (materials.js)
 const RADIANT = 1.5; // a second: how fast a drop goes to the heat a fire across a gap or below it brings it to...
 const RADIANT_SHARE = 1; // ...which is this share of the fire's heat right next to it, less further off
 const PLUME_SHARE = 0.9; // and in the plume above it
@@ -244,39 +243,50 @@ function growScratch(n) {
     coverAt = new Uint8Array(n * 2);
 }
 
-// ---- Touching (materials.js touchPair, for each two things touching where one is a drop of fuel) -----------
-function touch(a, b, contact) {
-    const ma = a.customMeta;
-    const mb = b.customMeta;
-    if (ma.fuel && mb.fuel) return; // (drops of fuel pass fire on through the grid)
-    const d = ma.fuel ? a : b;
-    const o = d === a ? b : a;
-    const dm = d.customMeta;
-    const om = o.customMeta;
-    const kind = om.fluidKind;
-    if (kind) {
-        if (kind === 'lava') warm(dm, LAVA_HEAT, 1);
-        else if (kind === 'acid') {
-            if (dm.fluidKind === 'powder') acidOnPowder(o, d, dm);
-        } else if (kind === 'water') touchWater(d, dm, o);
-        else if (kind === 'sand' || kind === 'ash') {
-            // Oil soaks into sand, which puts it out and keeps it from lighting until it has dried off (wet). On
-            // burning tar a grain lying on it smothers it; one beside or under it, half as well (ash half as well again).
-            if (kind === 'sand' && dm.fluidKind === 'oil') {
-                dm.wet = 1;
-                if (dm.burning) dm.smother = 1;
-            } else if (kind === 'ash' && dm.fluidKind === 'cinder') {
-                // (embers keep glowing under their own ash: it holds their heat in)
-            } else if (dm.burning) dm.smother = (dm.smother || 0) + (above(o, d) ? 1 : 0.5) * (kind === 'sand' ? 1 : 0.5);
-        }
-        return;
+// ---- Touching ---------------------------------------------------------------------------------------------
+// The pair rules for a drop of fuel and what it touches (js/matter/pairs.js TOUCH_RULES; materials.js touchPair
+// calls them, the drop first). Two drops of fuel pass fire on through the grid, not here.
+const RULES = {
+    // Lava heats it as a flame would (stepDrop)
+    fuelOnLava: (d, lava, contact, n) => warm(d.customMeta, n.heat, n.strength),
+    acidOnPowder: (grain, acid) => acidOnPowder(acid, grain, grain.customMeta),
+    powderSoaks(grain) {
+        grain.customMeta.wet = 1; // it soaks the water up
+    },
+    oilSpits(d, water) {
+        // Water under oil is a pond it floats on; water landing on hot oil boils and throws it
+        const dm = d.customMeta;
+        if ((dm.burning || (dm.heat || 0) > SPIT_HOT) && above(water, d) && falling(water) > SPIT_FALL) spits.push(water, d);
+    },
+    fuelDoused(d) {
+        const dm = d.customMeta;
+        if (dm.burning) dm.doused = true; // tar: water puts it out, for a while
+        else if ((dm.heat || 0) > 0.1) dm.heat *= 0.8;
+    },
+    // Oil soaks into sand, which puts it out and keeps it from lighting until it has dried off (wet)
+    oilSoaksIntoSand(d) {
+        const dm = d.customMeta;
+        dm.wet = 1;
+        if (dm.burning) dm.smother = 1;
+    },
+    // On burning tar a grain lying on it smothers it; one beside or under it, half as well (ash half as well again)
+    fuelSmothered(d, grain, contact, n) {
+        const dm = d.customMeta;
+        if (dm.burning) dm.smother = (dm.smother || 0) + (above(grain, d) ? 1 : 0.5) * n.weight;
+    },
+    // Tar sticks to what it touches; a burning drop flames a body, and a burning or hotter body warms the drop
+    fuelSticks(d, o, contact) {
+        if (has(d.customMeta.fluidKind, FLAG.sticky)) stick(d, o, contact);
+    },
+    fuelOnBody(d, o, contact, n) {
+        const dm = d.customMeta;
+        const om = o.customMeta;
+        if (has(dm.fluidKind, FLAG.sticky)) stick(d, o, contact);
+        if (dm.burning) flameOn(o, d, dm.heat || 0, dm.fireStrength || 0, n.wets);
+        if (om.burning) warm(dm, om.heat || 0, om.fireStrength || 0);
+        else if ((om.heat || 0) > (dm.heat || 0)) warm(dm, om.heat, 0);
     }
-    if (has(dm.fluidKind, FLAG.sticky)) stick(d, o, contact);
-    if (!om.material) return;
-    if (dm.burning) flameOn(o, d, dm.heat || 0, dm.fireStrength || 0, dm.fluidKind !== 'powder');
-    if (om.burning) warm(dm, om.heat || 0, om.fireStrength || 0);
-    else if ((om.heat || 0) > (dm.heat || 0)) warm(dm, om.heat, 0);
-}
+};
 
 // A drop of acid lies on a grain of powder this tick: it eats some of it, and strong acid heats it (stepDrop)
 function acidOnPowder(acid, grain, gm) {
@@ -309,21 +319,6 @@ function falling(b) {
     const g = engine.gravity;
     const gl = Math.hypot(g.x, g.y);
     return gl > 0 ? (b.velocity.x * g.x + b.velocity.y * g.y) / gl : 0;
-}
-
-function touchWater(d, dm, water) {
-    const kind = dm.fluidKind;
-    if (kind === 'powder') {
-        dm.wet = 1; // it soaks the water up
-        return;
-    }
-    if (kind === 'oil') {
-        // Water under oil is a pond it floats on; water landing on hot oil boils and throws it
-        if ((dm.burning || (dm.heat || 0) > SPIT_HOT) && above(water, d) && falling(water) > SPIT_FALL) spits.push(water, d);
-        return;
-    }
-    if (dm.burning) dm.doused = true; // tar: water puts it out, for a while
-    else if ((dm.heat || 0) > 0.1) dm.heat *= 0.8;
 }
 
 // A drop of tar holds lightly to what it touches and slows it: each is pulled towards the other, and both are
@@ -1206,7 +1201,7 @@ function fires() {
 
 export function initFuels() {
     setFuelHooks({
-        touch, fires, snapshot, restore, reset, spark: sparkOn,
+        rules: RULES, fires, snapshot, restore, reset, spark: sparkOn,
         step(all, tick, upNow) {
             allNow = all;
             step(all, tick, upNow);
@@ -1216,6 +1211,8 @@ export function initFuels() {
     });
     setMelter(meltRubber);
     setCinderMaker(makeCinder);
+    checkPairFunctions(); // (every pair rule's function is in once these are)
+    checkMixFunctions();
 }
 
 // For the fire lab (dev/firelab.js): how many drops of each fuel burn now

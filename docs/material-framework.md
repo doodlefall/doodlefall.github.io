@@ -282,7 +282,9 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    canvas fallback. Measured on the phone at the end.
 4. **Reactions.** All pair rules in one table; behaviours taken out of `materials.js`, `burning.js`, `fuels.js`,
    `acid.js` and `glassworks.js`; one maker of products; one grid of sources; `reactionsRunning()` made from the
-   active lists (a named fix for the level AI).
+   active lists (a named fix for the level AI). **Designed 2026-12-18 ("Stage 4: reactions (design)"): three parts (one table
+   of pair rules, products and budgets in one place, a kind's own tick as hooks); behaviours as separate functions,
+   one fire and one grid of sources not built, for the reasons given there.**
 5. **Speed in script.** Active lists, reads by index, the one-read contact pass (with the rebuilt Box2D file),
    `weakestCut` kept, lighter snapshots (the write-back from Box2D moved to stage 0b). Measured
    against the targets, and on the phone, warm. What stage 0's prototype says to expect on this PC, in the
@@ -1743,6 +1745,162 @@ code.
   `performance.now` pinned, the same one three times. So something its steps reach reads the wall clock; not traced
   (the simulation's own reads of it are timing, sound and scorch marks). Shapes and Ropes repeat. The labs pin the
   clock, so their scenes repeat. Not a drawing leak: it happens in a page where nothing has been drawn.
+
+## Stage 4: reactions (design)
+
+Written 2026-12-18, from the code at `5d6cc72`, before the code. The audit's full notes (every function, its reads,
+writes and draws of chance, with line numbers) were kept beside the work; what decides the design is below.
+
+### Where reactions live today, and when they run
+
+One physics step (`loop.js` `physicsStep`), in order, with the reaction work in it:
+
+1. Balloons lift and pop (`materials.js` `applyBalloonLift`), holes heat and boil (`toys/holes`), the torch heats
+   (on materials ticks only), blasts push, heat, light fuses and pop (`blast.js` → `materials.js` `blastHits`,
+   `processMaterialEvents`).
+2. Box2D steps. Its begin events, in their order, run `collisions.js` `hit`: acid or lava eats what it hits
+   (`fluids.js` `corrode` → `acid.js` `acidBite`, or `acidMeltsIce`), two different drops mix (`mixFluids`: acid thins in
+   water, eats ash), and `materialImpact` queues shatters and pops (only queues: they wait for the next materials tick
+   or blast).
+3. **The materials tick** (`stepMaterials`, every second step), in this order: a slot for every body; the fixed
+   bodies close enough to pass heat (every 15 ticks); **the pair pass** over Box2D's contacts in its touching map's
+   order (`touchPair`); the heat flows applied; **radiant heat and the plume** (every 3 ticks); the cell grids
+   (`grid.js` `stepGrids`, in the order grids became active); **the fuel drops' step** (`fuels.js`: rubber softens and
+   drips tar, drops spread fire through their own grid, radiant heat on drops every 3 ticks, oil spits, each drop
+   burns, gunpowder bursts, tar sets every 15 ticks); **the burn loop** over the `burning` set in the order things lit
+   (`burnFire`, smothering, crumbling, shrinking, burning out into embers, lumps and ash: `burning.js`); lava's crust
+   settles (every 15 ticks) and pools; **the threshold loop** over every body in the world's order (lava cools, ash
+   ages, molten glass and sand tick, remains are counted, things dry, cook, light, melt, pop and cool to the air);
+   fuses burn down and go off; heat shock; sparks fly and land; the tick's remains are added; queued shatters and
+   pops.
+4. After the tick: drops lying on things soak and eat (`soakStep`, every 8 steps), dissolves, acid's shrinks and slag
+   (`flushAcid`), etching, gas (`stepGas`, every second step).
+
+What caps the products: remains 40 (embers, lumps, chunks), ash 90, tar drops 120, tar lumps 16, cinders 120, slag 160,
+molten glass 200, beads 80, dew drops 120, sparks in flight 64, debris 700, blast pieces 80 a step, gas by kind (1,500
+or 3,000), shrinks 6 a tick (fire) and 6 a step (acid), and per-event limits (40 water drops from melting ice, 6
+sparks from crumbling char, up to 12 slag at once). Each is counted where its product is made, in its own way: a
+list's length, a count taken in the threshold loop and used the next tick (remains, ash, molten glass, beads), or
+live drops counted in the fuels' step (tar, cinders). What a refused product does differs too: dropped with its debt
+paid (ash, tar drips), deferred (slag, tar lumps, embers from cells), or swapped for another (cinders for embers,
+ash for every third cinder, a lump for melting rubber).
+
+Chance: one stream, `physicsRandom` (`physics/random.js`), seeded by the labs and `Math.random` in play. Draws are
+often behind a test (`a && physicsRandom() < p`), and some caps return before their draw, so the order of tests is
+part of the stream.
+
+### The pair rules today: five dispatchers
+
+Where two things touch in a materials tick, `touchPair` decides in this order:
+
+1. either is a drop of fuel (`meta.fuel`): `fuels.js` `touch`, which then picks by the other's kind: lava warms it,
+   acid eats gunpowder, water soaks gunpowder, makes oil spit and douses tar and cinders, sand soaks oil, ash under
+   cinders does nothing, sand and ash smother the rest (sand twice as well), tar sticks to what isn't a drop, a
+   burning drop flames a body, a burning or hotter body warms the drop;
+2. else `CONTACT_RULES` (`materials.js`), by the two kinds' names (a drop's kind, `solid`, `thing`): 10 rules (lava
+   with lava, water, acid and solids; molten glass, water, sand and ash on solids; solids with solids and things);
+3. else, when neither has a material: `glassFluids` (`glassworks.js`): molten glass meeting molten glass, lava, water,
+   acid, sand or a thing, and sand in lava.
+
+At impact and at rest, `mixFluids` (`fluids.js`) picks by name again: acid with ash, acid with water. Corrosion
+(`corrode`) already picks by properties (`acidic`, `corrosion`, `heatsMaterials`).
+
+So one contact runs at most one rule, picked by the two kinds: a table can give exactly the same choice. 27 of the
+120 name checks counted at the start of this stage do nothing but pick a rule (`fuels.js` 14, `glassworks.js` 9,
+`fluids.js` 2, `materials.js` 2: only lava, not molten glass, is spent by what it heats).
+
+### Parts
+
+Each part is finished, checked (the five checks, `rewindlab` the same scene by scene, `namechecks`, speed), committed
+and pushed on its own.
+
+**A. One table of pair rules.** `js/matter/pairs.js` holds every rule as data: `[kind, kind, rule, numbers]`, where a
+side is a drop kind, `solid` (a body of a material), `thing` (a body of neither), `fuel` (any drop of fuel) or `drop`
+(any drop), and a rule is a name with its numbers (lava's heat on fuel, sand's and ash's smothering weights, molten
+glass's share of lava's heat, the field changes of today's data rules). `js/physics/pairs.js` compiles it at start-up
+into one array by the two kinds' numbers, `(kinds + 2)²` cells, each the rule function with its arguments in the
+order the rule names them. The most specific row wins (a kind over `fuel` over `drop`), and the fuel rows win over the
+others as `touchPair` does today. The functions stay in their modules (`materials.js`, `fuels.js`, `glassworks.js`,
+`fluids.js`) and are handed over by name at start-up (as `setFuelHooks` does now), so a lab copy without the
+start-up calls behaves as today's copy does (no fuel rules). `touchPair` becomes: the two kinds' numbers, one look-up,
+one call. `mixFluids` takes its two rules from a second column of the same table (`mix`).
+- Checked at start-up and by `mattercheck`: every kind named exists, every rule named has a function, no two rows
+  claim one cell at the same level, and the compiled table gives, for every ordered pair of the 13 contact kinds,
+  the same rule as today's dispatch (written out in `mattercheck` as it is at `5d6cc72`).
+- Not moved: corrosion (already by properties), the fuel drops' drop-on-drop rules (they run through `fuels.js`'s own
+  grid, not contacts), sparks landing and blasts (sources, below).
+
+**B. Products and their budgets in one place.** `js/matter/products.js`: what each reaction leaves (an ember is
+charcoal, a melted rubber lump is `tar`, a tar drip and a cinder are those drops, a lava pebble is stone, slag,
+steam) and the budget of each, the caps above with today's values. The modules read their cap and their product's
+kind from it, so `MATERIALS.charcoal`, `FUELS.tar`, `FUELS.cinder` and `leaves === 'charcoal'` (27 product name
+checks) become reads of the product. **The counting stays where it is:** gathering it (one count of remains, taken at
+one moment) would change when a product is refused, and so the world: a named change (below), not made.
+`mattercheck` checks the budgets (whole numbers above 0, each read by a module) and that every product names a kind.
+
+**C. Hooks: a kind's own tick.** The threshold loop picks lava's cooling, ash's ageing and the glass tick by name.
+A kind gets `ownTick` (a hook name: `lava`, `ash`, `glass`), and the loop calls the hook a kind names. A hook is code
+that is one kind's alone (lava pooling and crusting, ash riding the plume, sand turning to glass); the table only
+says who has one. Gunpowder's eruption, tar setting, oil's spitting and the rest inside `fuels.js` stay as they are:
+each is one kind's behaviour written for it, and a property would only rename the kind (stage 1's finding). TNT and
+balloons already go by properties (`fuse`, `pops`).
+
+**Not built, and why:**
+- **Behaviours as separate functions with registry numbers.** They are functions already (`conduct`, `touchLava`,
+  `touchWater`, `burnFire`, `meltIce`, `burnCells`...), and since stage 1 their kinds' numbers come from the registry.
+  What ties them to `materials.js` is the tick's scratch arrays by slot (cover, roof, feed, depth, the heat flows), which
+  every one of them reads and writes; moving them out would export that scratch and widen the module's surface for
+  nothing a player or the next kind gains. What a new kind needs is a row in the pair table (A) and properties.
+- **Bodies' fire and drops' fire as one behaviour.** They differ in ways a merge can't keep: a smouldering fire's
+  strength (0.12 against 0.3), how fast air comes and goes (0.1 against 0.15), how fast cooking is forgotten (0.1
+  against 0.5), how radiant heat adds up (a capped sum against the largest, eased each tick), what heat is left when
+  put out, drying, blast heat (drops take twice), and dying down (bodies only). One model is a named change
+  (stage 6, "one heat for drops").
+- **One grid of sources across a gap.** Radiant heat and the plume already use one grid (`heat.js`: fires in 40 px
+  cells, hot things and lava as sources, the targets filed in 40 px cells). Gas is a field on its own 12 px grid, not
+  sources; blasts sort what they hit by distance; sparks hash their paths in 32 px cells; holes look at every body.
+  Putting them on one grid changes the order each sums in, so the last bits change: a named change, with no speed in
+  it (radiant heat is 0.04 ms of `pile-lava`'s 2 ms step, stage 0).
+
+**D. `reactionsRunning()` made from the active lists: designed, a named fix, not made.** Today it is `burning`, fuses
+or `melting` not empty. It misses burning drops, cooling lava, molten glass, acid eating, gas and a queued shatter or
+pop, and `melting` keeps ice that melted away by its cells, broke or was erased, so it can stay true for good. Made
+from: `burning`, `fuses`, `melting` (pruned of bodies gone or cold), the fuels' lit drops, lava drops still cooling
+(not pooled), molten glass drops, acid with bites pending (`acid.js`), `state.pendingShatter`, `state.pendingPop`,
+`state.pendingDissolve`. Only the level AI reads it (`dev/levelai/harness.js`), so it changes no play, but it changes
+when the level AI says a run has settled, and with it its results: it waits for the user's yes.
+
+### Named changes found by the audit, not made
+
+- **R1. `reactionsRunning()` from the active lists** (D above).
+- **R2. A flame on a drop of fuel leaves the heat flows out of step.** `flameOn` (`materials.js`) records a flow
+  without its place, so every later flow in that tick takes the place of the flow before it, and one past the end puts
+  its heat into a grid's first cell. Fixing it moves heat in every scene where burning fuel touches a body.
+- **R3. Products counted once, in one place, at one moment** (B above): the remains' room is lowered by ash and
+  cinders made in the same tick (`burning.js` `fresh`), two makers of tar lumps count against both caps, glass shards
+  aren't counted against beads.
+- **R4. One fire for bodies and drops** (above).
+- **R5. Sources across a gap on one grid** (above).
+- **N1** (below, traced): the simulation shares its random numbers with sound and with drawing in play.
+
+### Finding N1, traced
+
+A Benchmarks scene (`drawlab.build`) seeds `Math.random` but not the physics' own stream, so `physicsRandom` draws
+from `Math.random`, as in play. The game's noise sounds (`audio.js` `playHiss`, `playBurst`, `playRumble`) are Tone.js
+noise synths, and Tone starts every noise at a random place in its buffer with `Math.random()` (`Tone.Noise._start`).
+Each sound plays only if enough wall-clock time has passed since the last (`audio.js` lines 149, 167, 197). So with
+sound on, how fast the steps run decides how many numbers sound takes from the stream, and the world parts.
+- `inferno`, 1,500 steps, sound on: two builds give 731 and 736 bodies, with 9 and 12 noises; with sound off, the same
+  world twice; with the physics' stream seeded and sound on, the same world twice though the noises differ (12, 14).
+- Not the drawing: frames drawn between the steps at different gaps, and 600 or 900 steps with sound off, give the same
+  world every time. The simulation's own clock reads (`gas.js` timing, `blast.js`'s boom gap, streaks and scorches) are
+  for statistics, sound and drawing only.
+- In play the same holes are there by design: `physicsRandom` is `Math.random`, which sound (through Tone) and the
+  drawing-only draws inside physics code (a drying hiss, fuse sparks, burst sparks, debris) also take from. Play isn't
+  meant to repeat, but a level solution or a shared scene can play differently with sound on.
+- **The fix, a named change:** give the simulation its own stream in play too (seeded at a scene's start), so nothing
+  else can take from it. It changes the random numbers every scene gets. Not made. The labs' own fix is in the lab:
+  `drawlab.build` now seeds the physics' stream as the fire lab does (no game file changes).
 
 ## Stage 5: speed in script (design)
 

@@ -172,19 +172,6 @@ export function registryFaults() {
     return faults;
 }
 
-// Pair rules (physics/materials.js CONTACT_RULES: [kind, kind, rule]): each side is a drop kind, 'solid' (any body of a
-// material) or 'thing' (one without). where: for the message
-export function checkPairRules(rules, where) {
-    const faults = [];
-    for (const [x, y] of rules) {
-        for (const side of [x, y]) {
-            const ok = side === 'solid' || side === 'thing' || (ID.has(side) && DEFS[side].phase === 'drop');
-            if (!ok) faults.push(`${where}: the rule [${x}, ${y}] names ${side}, which is no drop kind, 'solid' or 'thing'`);
-        }
-    }
-    if (faults.length > 0) throw new Error(`matter: ${faults.length} fault(s) in pair rules\n${faults.join('\n')}`);
-}
-
 // Start-up (main.js, first): stops the game if a kind is wrong
 export function initMatter() {
     const faults = registryFaults();
