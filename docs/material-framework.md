@@ -296,9 +296,9 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    wherever stage 2 has already put the state into arrays. It is not a reason to move state into arrays by
    itself.
    **Measured and designed 2026-12-18 ("Stage 5: speed in script (design)"). Half one built: the contacts read
-   from Box2D's structs in place, no rebuilt file needed ("Stage 5 results"). Half two (active lists, reads by
-   index, lighter snapshots, `weakestCut`) waits for stage 4, whose files it lives in. On the phone the contact
-   read is three times faster too.**
+   from Box2D's structs in place, no rebuilt file needed ("Stage 5 results"). On the phone the contact read is
+   three times faster too. Half two, on stage 4's layout: the material snapshot keeps only the rows that hold
+   something (Rewind's history 55 to 24 MB in `pile-lava`); active lists, reads by index and `weakestCut` to come.**
 6. **Changes to what happens,** each offered on its own:
    - small pieces on the cell model (one model; the whole-body paths go);
    - one acid model (metal's pits become eaten cells);
@@ -2184,10 +2184,48 @@ material group's, in `materials.js` (half two).
   (0.03 to 0.10) and **the dispensers' snapshot** (0.003 to 0.015 a snapshot): see the design; small, and the toys'
   list needs care. Listed for later.
 
-### Half two: waiting for stage 4
+### Half two: on stage 4's layout
 
-Active lists, reads by index in the pair rule, the material snapshot made lighter and `weakestCut` kept all live in
-the files stage 4 is rewriting. They are designed above and are built on stage 4's layout once it is on `main`.
+**The material snapshot keeps only the rows that hold something: built** (`materials.js` `materialSnapshot` and
+`restoreMaterialSnapshot`, `js/matter/state.js` `keepSome`).
+- Each snapshot still lists every body with a material, as before, and now gives each a row number (`rowOf`) or -1.
+  A body is left without a row when its row would put back exactly what `blank()` writes: every field at its empty
+  value (all 24 of the group are numbers kept as `value || 0`), not burning and not shrunk. Putting such a body back
+  blanks it, with burning off and its size back to 1, as putting back its row of zeros did.
+- The test is built into the compiled row writer (`keepSome`, from each field's codec: a number is blank when it is
+  its empty value, a flag when 0, a value kept as is only when it is the same to the bit), the rows are written where
+  they are kept in a scratch array reused from snapshot to snapshot, and the kept part is copied once. `keepAll`, the
+  dense writer it replaces, is gone.
+- Same to the bit: the five checks `[]` and `rewindlab` equal to the reference taken on stage 4's tree before any
+  change (`f59ca3c`: 237 scenes, 21 clean, 57 with the same continuation), field by field and scene by scene. By hand:
+  `campfire`, `pile-lava`, `tower`, `paper-fuse` stepped 600 steps, then 60 more, then put back to the snapshot
+  taken at 600: every material field as it was at 600, in the old code and the new alike (in `campfire` and `tower`
+  the same four heats differ from 600's in their last bits in both, as `rewindlab` lists for those scenes); then a
+  held Rewind, a slow replay and resume, 200 steps on, the burning list and the bodies' own flags in agreement, no
+  errors.
+- `steplab.snapshots()` now also gives what the history holds (`mb`: the moving numbers and the material rows).
+
+What it saved, on this PC (old `f59ca3c` and new under `dev/lab/`, in turns, 4 rounds of 60 snapshots each, `flood`
+and `avalanche` 3 rounds of the second try, which wrote the same rows; the lowest and highest round; ms a snapshot,
+the whole snapshot and its material part; MB the material rows of a full history, 300 snapshots):
+
+| Scene | Snapshot, old | New | Material part, old | New | History's material rows, old | New |
+|---|---|---|---|---|---|---|
+| `pile-lava` at 20 s (850 bodies) | 0.21–0.23 | 0.21–0.25 | 0.18–0.19 | 0.20–0.21 | 55.4 MB | 23.5 MB |
+| Fire (`inferno`) | 0.08–0.10 | 0.08–0.14 (one round; the rest to 0.09) | 0.07–0.11 | 0.07–0.09 | 8.9 MB | 7.5 MB |
+| Liquids (`flood`) | 0.07–0.08 | 0.07–0.08 | 0.05–0.06 | 0.05–0.06 | 0.75 MB | 0.48 MB |
+| Ropes (`ropes`) | 0.11–0.12 | 0.10–0.11 | 0.10–0.15 | 0.08–0.09 | 24.8 MB | 0.48 MB |
+| Shapes (`avalanche`) | 0.02–0.03 | 0.02 | 0.02 | 0.02 | 0 | 0 |
+
+So the history's material rows are a little over half less where things burn and nearly gone where nothing does,
+and a snapshot costs the same, but for `pile-lava`, where most rows are kept and the test is paid on each: about 0.01
+to 0.02 ms more a snapshot there, half a percent of its step. Two first tries were slower (writing every row, then
+moving the kept ones down: 0.28 to 0.31 ms in `pile-lava`; the test as a second pass over each row: 0.02 ms more)
+and were dropped. Kept for the memory: 30 MB less to hold and to collect in the heaviest scene, which the timing of
+one snapshot doesn't show.
+
+Not measured yet: the same on the phone (it was asleep; it runs without V8's optimisers, where a plain loop costs
+more, so it may differ). Still to build: active lists, reads by index in the pair rule, `weakestCut` kept.
 
 ### On the phone (measured 2026-12-18, after the push)
 

@@ -351,14 +351,24 @@ function compileGroup(fields, group) {
         return `${prop(k)} = ${v};`;
     });
     const blank = kept.map(([k, c, e]) => `${prop(k)} = ${c.flag ? 'false' : lit(e)};`);
+    // whether a row just kept puts back what blank() writes: `value || empty` is empty only then, a flag is 0, and a
+    // value kept as is must be the empty one to the bit (orNone puts NaN back as undefined: never blank if empty is NaN)
+    const isBlank = kept.map(([, c, e], j) => {
+        if (c.flag) return `out[o + ${j}] === 0`;
+        if (c.orNone && Number.isNaN(e)) return 'false';
+        if (c.asIs || c.orNone) return `Object.is(out[o + ${j}], ${lit(e)})`;
+        return `out[o + ${j}] === ${lit(e)}`;
+    });
     const listed = kept.filter(([, c]) => c.lists).map(([k, c]) => (c.flag ? `${prop(k)}` : `${prop(k)} > 0`));
     /* eslint-disable no-new-func */
     return {
         keys: kept.map(([k]) => k),
         size: kept.length,
         keep: new Function('m', 'out', 'o', keep.join('\n')),
-        // every member's at once (row numbers a member, from 0): the loop in the compiled code, not a call a member
-        keepAll: new Function('bodies', 'out', 'row', `for (let i = 0, o = 0; i < bodies.length; i++, o += row) {\nconst m = bodies[i].customMeta;\n${keep.join('\n')}\n}`),
+        // only the rows that put back more than blank() writes, one after another (Rewind leaves the rest out): rowOf
+        // gets a member's row or -1, and a member is left out only where also free (1) says the caller's own columns
+        // are blank; the caller writes those (from column size on). Returns how many rows are kept.
+        keepSome: new Function('bodies', 'out', 'row', 'rowOf', 'free', `let kept = 0;\nfor (let i = 0; i < bodies.length; i++) {\nconst m = bodies[i].customMeta;\nconst o = kept * row;\n${keep.join('\n')}\nif (free[i] === 1 && ${isBlank.length ? isBlank.join(' && ') : 'true'}) rowOf[i] = -1;\nelse rowOf[i] = kept++;\n}\nreturn kept;`),
         putBack: new Function('m', 'v', 'o', put.join('\n')),
         blank: new Function('m', blank.join('\n')),
         lists: new Function('m', `return ${listed.length ? listed.join(' || ') : 'true'};`),

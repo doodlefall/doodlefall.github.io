@@ -260,6 +260,13 @@ async function snapshotParts(reps, rounds) {
 export async function snapshots(name, { at = 640, reps = 60, rounds = 9 } = {}) {
     await buildScene(name, at);
     const out = { scene: name, bodies: Composite.allBodies(world).length, history: state.history.length, ...(await snapshotParts(reps, rounds)) };
+    // What the history holds, MB: the moving numbers and the material rows
+    let motion = 0, material = 0;
+    for (const s of state.history) {
+        motion += s.data.byteLength;
+        if (s.mat) material += s.mat.values.byteLength + s.mat.left.byteLength + (s.mat.rowOf ? s.mat.rowOf.byteLength : 0);
+    }
+    out.mb = { motion: r3(motion / 1e6), material: r3(material / 1e6) };
     if (!PRESETS.includes(name)) fire.done();
     return out;
 }

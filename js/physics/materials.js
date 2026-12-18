@@ -2054,6 +2054,7 @@ function plumeHere(x, y, out = null) {
 // array for each body (hundreds of thousands of small arrays for the garbage collector to go over, in a big heap).
 // What a row holds is declared in js/matter/state.js (the material group: its numbers, then whether it burns and
 // how shrunk it is, which this module keeps itself); the lava and ash groups are the drops' own list.
+let snapRows = new Float64Array(0); // (materialSnapshot's scratch rows)
 export function materialSnapshot() {
     const group = rewindGroup('material');
     const lavaGroup = rewindGroup('lava');
@@ -2069,7 +2070,8 @@ export function materialSnapshot() {
         if (meta.material) n++;
     }
     const bodies = new Array(n);
-    const values = new Float64Array(n * row);
+    // (whether a body is not burning and not shrunk)
+    const free = new Uint8Array(n);
     // (ash too, by how long it has left: NaN for painted ash, which doesn't fade)
     const dropRow = Math.max(lavaGroup.size, ashGroup.size);
     const lava = new Array(drops);
@@ -2087,15 +2089,29 @@ export function materialSnapshot() {
             ashGroup.keep(meta, left, dropRow * d++);
         }
         if (!meta.material) continue;
-        const o = k * row;
+        free[k] = (meta.shrunk || 1) === 1 && !burning.has(b) ? 1 : 0;
         bodies[k++] = b;
-        values[o + group.size] = burning.has(b) ? 1 : 0;
-        values[o + group.size + 1] = meta.shrunk || 1;
     }
-    group.keepAll(bodies, values, row);
+    // Only the rows that hold something are kept (rowOf: a body's row, or -1). A row that puts back what blank()
+    // writes, not burning and not shrunk, is left out: in a big scene most bodies are cold, and the history held them
+    // all (stage 5 of docs/material-framework.md). The rows are written where they are kept, in a scratch array reused
+    // from snapshot to snapshot, and the kept part copied once.
+    if (snapRows.length < n * row) snapRows = new Float64Array(n * row * 1.25 + row);
+    const rowOf = new Int32Array(n);
+    const kept = group.keepSome(bodies, snapRows, row, rowOf, free);
+    for (let k = 0; k < n; k++) {
+        if (rowOf[k] < 0) continue;
+        const o = rowOf[k] * row + group.size;
+        const b = bodies[k];
+        snapRows[o] = burning.has(b) ? 1 : 0;
+        snapRows[o + 1] = b.customMeta.shrunk || 1;
+    }
     // (and how many joints fire has let go: those since come back; molten glass's heat, and how far sand and
     // glass have melted)
-    return { bodies, values, row, lava, left, dropRow, letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot() };
+    return {
+        bodies, rowOf, values: snapRows.slice(0, kept * row), row, lava, left, dropRow,
+        letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot()
+    };
 }
 
 export function restoreMaterialSnapshot(snap) {
@@ -2129,7 +2145,7 @@ export function restoreMaterialSnapshot(snap) {
     const v = snap.values;
     const comeBack = reviver();
     snap.bodies.forEach((b, k) => {
-        const o = k * snap.row;
+        const o = snap.rowOf[k] < 0 ? -1 : snap.rowOf[k] * snap.row;
         const meta = b.customMeta;
         if (!inWorld.has(b)) {
             // A static body burnt or melted since then comes back (rewind brings back moving ones itself)
@@ -2137,11 +2153,12 @@ export function restoreMaterialSnapshot(snap) {
             comeBack(meta); // (whole again, if it was acid that ate it)
             revive.push(b);
         }
-        const isBurning = v[o + group.size] > 0;
-        group.putBack(meta, v, o);
+        const isBurning = o >= 0 && v[o + group.size] > 0;
+        if (o >= 0) group.putBack(meta, v, o);
+        else group.blank(meta); // (a blank row, left out: materialSnapshot)
         meta.burning = isBurning;
         // As big as it was then (burning.js shrinks what burns)
-        const shrunk = v[o + group.size + 1];
+        const shrunk = o >= 0 ? v[o + group.size + 1] : 1;
         const now = meta.shrunk || 1;
         if (Math.abs(now - shrunk) > 1e-6) {
             scaleBody(b, shrunk / now);

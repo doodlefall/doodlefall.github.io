@@ -318,9 +318,11 @@ function readSnapshot(snap, layout) {
         } else {
             const g = rewindGroup('material');
             mat.bodies.forEach((b, k) => {
-                g.keys.forEach((f, j) => put('material', b, f, mat.values[k * mat.row + j]));
-                put('material', b, 'burning', mat.values[k * mat.row + g.size]);
-                put('material', b, 'shrunk', mat.values[k * mat.row + g.size + 1]);
+                // (since stage 5 only rows that hold something are kept: rowOf -1 is zeros, shrunk 1)
+                const at = j => (!mat.rowOf ? mat.values[k * mat.row + j] : mat.rowOf[k] >= 0 ? mat.values[mat.rowOf[k] * mat.row + j] : j === mat.row - 1 ? 1 : 0);
+                g.keys.forEach((f, j) => put('material', b, f, at(j)));
+                put('material', b, 'burning', at(g.size));
+                put('material', b, 'shrunk', at(g.size + 1));
             });
             mat.lava.forEach((b, d) => {
                 const ash = b.customMeta.fluidKind === 'ash';
