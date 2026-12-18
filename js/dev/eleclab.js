@@ -24,6 +24,7 @@ import { Composite, world, worldAdd } from '../core/engine.js';
 import { eachContact } from '../physics/contacts.js';
 import { idOf, numbersOf } from '../matter/registry.js';
 import { makeBattery } from '../toys/battery.js';
+import { zapAt } from '../physics/electricity.js';
 import * as fire from './firelab.js';
 
 const REPS = 40;
@@ -144,6 +145,36 @@ const SCENES = {
             const paperY = TOP - 40 - 2 - 6 - 0.5;
             box(800, paperY, 60, 12, 'paper');
             box(800, paperY - 6 - 15.5, 30, 30, 'tnt');
+        }
+    },
+    'elec-break': {
+        about: 'a metal bar lying across the ends of a fixed battery tilted 0.35 rad slides off: sparks where it parts, an arc as it goes',
+        build() {
+            battery(800, 600, 1, true, 0.35);
+            const c = Math.cos(0.35), sn = Math.sin(0.35);
+            const at = d => [800 + c * d + sn * 14, 600 + sn * d - c * 14];
+            stroke(path([at(-24), at(24)]), 6, 'metal');
+        }
+    },
+    'elec-zap-wire': {
+        about: 'the Zap tool strikes the top of a thin metal pole standing on the floor at 1 s: the jolt runs down it to the floor and melts it through',
+        build() {
+            const pole = stroke(path([[800, FLOOR - 4], [800, FLOOR - 120]]), 4, 'metal', true);
+            return { events: [{ at: 1, what: 'zapAt(the pole\'s top)', run: () => zapAt({ x: 800, y: FLOOR - 118 }, pole) }] };
+        }
+    },
+    'elec-zap-chain': {
+        about: 'the Zap tool strikes a thick metal ball resting on a metal block on a wooden plank at 1 s: through the ball and block to the floor; the plank, struck at 2 s, catches fire',
+        build() {
+            const plank = box(600, FLOOR - 6, 160, 12, 'wood');
+            const block = box(900, FLOOR - 20, 40, 40, 'metal');
+            const ball = shape('circle', 900, FLOOR - 54, 28, 28, 'metal');
+            return {
+                events: [
+                    { at: 1, what: 'zapAt(the ball)', run: () => zapAt({ x: 900, y: FLOOR - 60 }, ball) },
+                    { at: 2, what: 'zapAt(the plank)', run: () => zapAt({ x: 600, y: FLOOR - 8 }, plank) }
+                ]
+            };
         }
     },
     'elec-live-pile': {

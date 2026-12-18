@@ -17,7 +17,7 @@ import { rewindGroup } from '../matter/state.js';
 import { MATERIALS } from '../matter/tables.js';
 import { contactPoints, eachContact, touchingAny } from './contacts.js';
 import { along, cutAcross, pointAlong, spanOf, strokeAt, swapIn } from './burning.js';
-import { cellPoint, gridOf, syncGrid } from './grid.js';
+import { addHeatAt, cellPoint, gridOf, syncGrid } from './grid.js';
 import { applyMaterial, fixedLinks, setElectricHooks, takeAway } from './materials.js';
 import { heatStoreOf, thicknessOf } from './heat.js';
 import { sparkBurst } from './sparks.js';
@@ -74,6 +74,8 @@ let parent = new Int32Array(256);
 let nodes = 0;
 let eA = new Int32Array(1024), eB = new Int32Array(1024);
 let eG = new Float64Array(1024), eRa = new Float64Array(1024), eRb = new Float64Array(1024);
+let eX = new Float64Array(1024); // a branch's own resistance besides its ends' (an arc's: R_ARC and more), 0 for a touch
+let eI = new Float64Array(1024); // the current along a branch this tick
 let edges = 0;
 let nodeR = new Float64Array(256); // node -> its body's resistance (0: a source's end)
 let nodeAmps = new Float64Array(256), nodeHeat = new Float64Array(256); // node -> the current through it, the heat it gets
@@ -138,11 +140,11 @@ function join(i, j) {
 // One branch per two nodes, however many contacts they touch by (a body is often several shapes in the engine)
 const edgeKeys = new Set();
 
-function addEdge(i, j) {
+function addEdge(i, j, extra = 0) {
     const lo = i < j ? i : j;
     const hi = i < j ? j : i;
     const key = hi < 32768 ? lo * 32768 + hi : lo * 1073741824 + hi; // (a small integer while it can be: faster)
-    if (edgeKeys.has(key)) return;
+    if (edgeKeys.has(key)) return -1;
     edgeKeys.add(key);
     if (edges >= eA.length) {
         eA = grow(eA, Int32Array, edges + 1);
@@ -150,6 +152,8 @@ function addEdge(i, j) {
         eG = grow(eG, Float64Array, edges + 1);
         eRa = grow(eRa, Float64Array, edges + 1);
         eRb = grow(eRb, Float64Array, edges + 1);
+        eX = grow(eX, Float64Array, edges + 1);
+        eI = grow(eI, Float64Array, edges + 1);
     }
     const ra = nodeR[i];
     const rb = nodeR[j];
@@ -157,9 +161,10 @@ function addEdge(i, j) {
     eB[edges] = j;
     eRa[edges] = ra;
     eRb[edges] = rb;
-    eG[edges] = 1 / (R_CONTACT + 0.5 * ra + 0.5 * rb);
-    edges++;
+    eX[edges] = extra;
+    eG[edges] = 1 / (R_CONTACT + extra + 0.5 * ra + 0.5 * rb);
     join(i, j);
+    return edges++;
 }
 
 // A branch between a and b meeting them at world point (x, y), which picks a source's end (none on its casing)
@@ -447,12 +452,121 @@ function sourceTouches(srcs) {
     return false;
 }
 
+// ---- Sparks where a current breaks, and arcs -------------------------------------------------------------------------
+// Two things carrying a current that part throw sparks where they were touching; carrying more and still close, the
+// current goes on across the gap as an arc for a moment (more resistance the wider it gets), heating both sides and
+// spitting sparks, until the gap is too wide or the arc has burnt out. Only pairs that carried a current are looked at.
+const SPARK_AMPS = 0.015; // a pair carrying this much throws sparks as it parts (a tenth of what a short draws)
+const ARC_AMPS = 0.04; // ...and this much draws an arc across the gap
+const ARC_GAP = 7; // px: an arc holds while the gap is narrower than this
+const ARC_TICKS = 24; // ...and this long at most (about 0.8 s)
+const ARC_MOST = 8; // arcs at once
+const R_ARC = 4; // an arc's resistance across no gap, and more for each px it is wide
+const R_ARC_PX = 6;
+let held = []; // [a, b, a's end, b's end, amps]: the pairs carrying past SPARK_AMPS at the last tick
+let arcs = []; // { a, b, endA, endB, age, amps }
+let arcEdges = []; // (this tick's branch of each arc)
+
+const gone = b => !b._b2 || !b.customMeta || b.customMeta.consumed;
+function nodeAt(b, end) {
+    const i = nodeFor(b);
+    return i < 0 ? -1 : end === -1 ? i + 1 : i;
+}
+const keyOf = (i, j) => {
+    const lo = i < j ? i : j;
+    const hi = i < j ? j : i;
+    return hi < 32768 ? lo * 32768 + hi : lo * 1073741824 + hi;
+};
+// px between two bodies' boxes (0: they overlap)
+function gapOf(a, b) {
+    const x = Math.max(0, a.bounds.min.x - b.bounds.max.x, b.bounds.min.x - a.bounds.max.x);
+    const y = Math.max(0, a.bounds.min.y - b.bounds.max.y, b.bounds.min.y - a.bounds.max.y);
+    return Math.hypot(x, y);
+}
+// Where two bodies face each other across a gap: each one's point nearest the other's middle, by their boxes
+const facing = [0, 0, 0, 0];
+export function facingPoints(a, b, out = facing) {
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    out[0] = clamp(b.position.x, a.bounds.min.x, a.bounds.max.x);
+    out[1] = clamp(b.position.y, a.bounds.min.y, a.bounds.max.y);
+    out[2] = clamp(a.position.x, b.bounds.min.x, b.bounds.max.x);
+    out[3] = clamp(a.position.y, b.bounds.min.y, b.bounds.max.y);
+    return out;
+}
+
+function arcBranch(arc) {
+    const i = nodeAt(arc.a, arc.endA);
+    const j = nodeAt(arc.b, arc.endB);
+    if (i < 0 || j < 0 || edgeKeys.has(keyOf(i, j))) return -1; // (touching again: no arc)
+    return addEdge(i, j, R_ARC + R_ARC_PX * gapOf(arc.a, arc.b));
+}
+
+function keepArcs() {
+    arcEdges.length = 0;
+    let n = 0;
+    for (const arc of arcs) {
+        if (gone(arc.a) || gone(arc.b) || arc.age >= ARC_TICKS || gapOf(arc.a, arc.b) > ARC_GAP) continue;
+        const e = arcBranch(arc);
+        if (e < 0) continue;
+        arc.age++;
+        arcs[n++] = arc;
+        arcEdges.push(e);
+    }
+    arcs.length = n;
+}
+
+function breaks() {
+    for (const [a, b, endA, endB, amps] of held) {
+        if (gone(a) || gone(b)) continue; // (taken away: a wire melting through throws its own)
+        const i = nodeAt(a, endA);
+        const j = nodeAt(b, endB);
+        if (i >= 0 && j >= 0 && edgeKeys.has(keyOf(i, j))) continue; // (still touching, or arcing)
+        const p = facingPoints(a, b);
+        const x = (p[0] + p[2]) / 2, y = (p[1] + p[3]) / 2;
+        sparkBurst(x, y, Math.min(8, 2 + Math.round((6 * amps) / FULL_AMPS)));
+        snaps++;
+        if (amps >= ARC_AMPS && arcs.length < ARC_MOST && gapOf(a, b) <= ARC_GAP) {
+            const arc = { a, b, endA, endB, age: 0, amps };
+            const e = arcBranch(arc);
+            if (e >= 0) {
+                arcs.push(arc);
+                arcEdges.push(e);
+            }
+        }
+    }
+}
+
+// After the currents: the pairs carrying enough to spark if they part, and each arc's current (an arc spits sparks)
+function hold() {
+    held.length = 0;
+    for (let e = 0; e < edges; e++) {
+        const I = Math.abs(eI[e]);
+        if (I < SPARK_AMPS || eX[e] > 0) continue;
+        held.push([nodeBody[eA[e]], nodeBody[eB[e]], nodeEnd[eA[e]], nodeEnd[eB[e]], I]);
+    }
+    for (let k = 0; k < arcs.length; k++) {
+        const arc = arcs[k];
+        arc.amps = Math.abs(eI[arcEdges[k]]);
+        if (arc.amps > 0 && arc.age % 3 === 1) {
+            const p = facingPoints(arc.a, arc.b);
+            sparkBurst((p[0] + p[2]) / 2, (p[1] + p[3]) / 2, 1);
+        }
+    }
+}
+
+// What drawing needs of the arcs (render/workshop.js)
+export function liveArcs() {
+    return arcs;
+}
+
 // materials.js, every materials tick, after the heat flows (handed over by initElectricity: setElectricity)
 export function stepElectricity(all) {
     const srcs = worldSources();
     if (srcs.size === 0) {
         if (carrying.size > 0) clearCarrying();
         blowing.clear();
+        held.length = 0;
+        arcs.length = 0;
         return;
     }
     // (on the same ticks on every run, as materials.js finds its fixed links, and at once after a change)
@@ -462,7 +576,7 @@ export function stepElectricity(all) {
     }
     // A first look, cheap: does any battery touch a conductor (by a contact, a joint or a fixed pair)? If none does,
     // nothing carries a current and the rest is skipped (a battery lying alone beside a big heap costs no more)
-    if (fixedPairs.length === 0 && !sourceTouches(srcs)) {
+    if (fixedPairs.length === 0 && held.length === 0 && arcs.length === 0 && !sourceTouches(srcs)) {
         if (carrying.size > 0) clearCarrying();
         blowing.clear();
         return;
@@ -498,6 +612,9 @@ export function stepElectricity(all) {
     }
     // The sources not touching anything are still nodes (so their ends are kept at 0 current)
     for (const s of srcs) nodeFor(s);
+    // Arcs still burning, then the pairs that carried a current last tick and have parted
+    keepArcs();
+    breaks();
     sources.sort((p, q) => p[1] - q[1]);
     // Groups that hold a source, each with its branches
     const groupEdges = new Map();
@@ -538,6 +655,7 @@ export function stepElectricity(all) {
         nodeHeat[i] = 0;
     }
     for (let e = 0; e < edges; e++) {
+        eI[e] = 0;
         if (!groundOf.has(find(eA[e]))) continue;
         const i = eA[e];
         const j = eB[e];
@@ -546,9 +664,11 @@ export function stepElectricity(all) {
         const half = Math.abs(I) * 0.5;
         nodeAmps[i] += half;
         nodeAmps[j] += half;
-        nodeHeat[i] += I * I * 0.5 * eRa[e];
-        nodeHeat[j] += I * I * 0.5 * eRb[e];
+        nodeHeat[i] += I * I * 0.5 * (eRa[e] + eX[e]);
+        nodeHeat[j] += I * I * 0.5 * (eRb[e] + eX[e]);
+        eI[e] = I;
     }
+    hold();
     // A source carries what goes through it: the current along its inside
     for (const [b, plus, minus] of sources) {
         if (!groundOf.has(find(plus))) continue;
@@ -651,11 +771,104 @@ function blow(b) {
 // battery in the world, else how much flows (0 to 1: every battery's current over what a short would draw from a
 // strength-1 one, at most 1) and how many pieces have melted through so far (a count for the sound only: nothing in
 // the simulation reads it)
-let snaps = 0;
+let snaps = 0; // things that went snap so far: a wire melting through, a current breaking (3 for a zap)
+let zaps = 0;
+
+// ---- The Zap tool -------------------------------------------------------------------------------------------------
+// A bolt from the sky to the point. What it strikes, if it conducts, carries the jolt by the shortest way through
+// conducting things touching each other down to the ground (anything resting on a fixed body or the world's edge): each
+// piece on the way gets a burst of heat by its heat store (a thin wire melts through, a thick bar warms), sparks fly
+// where it strikes and where it goes to ground. Something that doesn't conduct is heated where it is struck (paper and
+// wood light). Drawing keeps the bolt a moment (liveBolts); nothing the simulation reads.
+const ZAP_HEAT = 0.2; // heat a jolt gives a piece 14 px thick, against a 40x40 block of wood's heat store; by the
+// square of how much thinner a piece is, as I² R goes (a 4 px wire: 12 times, a 28 px ball a quarter)
+const ZAP_THICK = 14;
+const ZAP_SPOT = 1.2; // heat where it strikes something that doesn't conduct (paper and dry wood light)
+const ZAP_PATH_MOST = 64; // pieces on the way down at most
+const BOLT_STEPS = 24; // a bolt is drawn this many steps
+const bolts = []; // { x, y, path: [x, y, ...] the way down, born (state.stepCounter), seed }
+
+export function zapAt(pt, hit, power = 1) {
+    const path = [];
+    if (hit && !gone(hit) && conductsOf(hit) > 0) {
+        for (const b of wayDown(hit)) path.push(b);
+        for (const b of path) jolt(b, b === hit ? pt : b.position, power);
+        const end = path[path.length - 1];
+        sparkBurst(end.position.x, end.bounds.max.y, 5);
+    } else if (hit && hit.customMeta && hit.customMeta.material && MATERIALS[hit.customMeta.material]) {
+        addHeatAt(hit, pt.x, pt.y, ZAP_SPOT * power);
+    }
+    sparkBurst(pt.x, pt.y, 8);
+    snaps += 3;
+    zaps++;
+    const way = [pt.x, pt.y];
+    for (let k = 1; k < path.length; k++) way.push(path[k].position.x, path[k].position.y);
+    bolts.push({ x: pt.x, y: pt.y, path: way, born: state.stepCounter, seed: zaps });
+}
+
+// The struck body and the conducting pieces from it to the ground, by the fewest touches (just it if none is grounded)
+function wayDown(hit) {
+    const near = new Map(); // conductor -> the conductors it touches
+    const grounded = new Set();
+    eachContact((a, b, contact) => {
+        if (contact.sensor) return;
+        const ca = conductsOf(a) > 0, cb = conductsOf(b) > 0;
+        if (ca && b.isStatic) grounded.add(a);
+        if (cb && a.isStatic) grounded.add(b);
+        if (!ca || !cb) return;
+        if (!near.has(a)) near.set(a, []);
+        if (!near.has(b)) near.set(b, []);
+        near.get(a).push(b);
+        near.get(b).push(a);
+    });
+    const from = new Map([[hit, null]]);
+    const queue = [hit];
+    for (let q = 0; q < queue.length && queue.length < 4096; q++) {
+        const b = queue[q];
+        if (b.isStatic || grounded.has(b)) {
+            const way = [];
+            for (let c = b; c !== null && way.length < ZAP_PATH_MOST; c = from.get(c)) way.push(c);
+            return way.reverse();
+        }
+        for (const o of near.get(b) || []) {
+            if (from.has(o)) continue;
+            from.set(o, b);
+            queue.push(o);
+        }
+    }
+    return [hit];
+}
+
+function jolt(b, p, power) {
+    const m = b.customMeta;
+    const mat = MATERIALS[m.material];
+    if (!mat || isSource(b)) return;
+    const thin = Math.min(16, (ZAP_THICK / Math.max(2, thicknessOf(b))) ** 2);
+    const d = (ZAP_HEAT * power * thin) / Math.max(1e-6, heatStoreOf(b, mat));
+    if (gridOf(b)) addHeatAt(b, p.x, p.y, d);
+    else {
+        m.heat = Math.min(1.5, (m.heat || 0) + d);
+        m.hottest = Math.max(m.heat, m.hottest || 0);
+    }
+    const blowsAt = kindOf(m.material).blowsAt;
+    if (blowsAt > 0 && (m.hottest || m.heat) >= blowsAt && thicknessOf(b) <= THIN) blow(b);
+}
+
+// The bolts still drawn (render/workshop.js), and how far each has faded, 0 to 1
+export function liveBolts() {
+    let n = 0;
+    for (const bolt of bolts) {
+        const age = state.stepCounter - bolt.born;
+        if (age >= 0 && age < BOLT_STEPS) bolts[n++] = bolt;
+    }
+    bolts.length = n;
+    return bolts;
+}
+export const boltFade = bolt => Math.min(1, Math.max(0, (state.stepCounter - bolt.born) / BOLT_STEPS));
 const nowOut = { level: 0, snaps: 0 };
 export function electricNow() {
     const srcs = worldSources();
-    if (srcs.size === 0) return null;
+    if (srcs.size === 0 && liveBolts().length === 0) return null; // (a bolt: its crack is heard with no battery)
     let amps = 0;
     for (const s of srcs) amps += s.customMeta.amps || 0;
     nowOut.level = Math.min(1, amps / FULL_AMPS);
@@ -676,7 +889,7 @@ export function electricityRunning() {
 
 // ---- Rewind and Retry ---------------------------------------------------------------------------------------------
 export function electricSnapshot() {
-    if (worldSources().size === 0 && carrying.size === 0) return null;
+    if (worldSources().size === 0 && carrying.size === 0 && held.length === 0 && arcs.length === 0) return null;
     const sigs = [...signatures];
     const group = rewindGroup('electric');
     const out = [];
@@ -687,7 +900,7 @@ export function electricSnapshot() {
         group.keep(m, v, 0);
         out.push([b, v]);
     }
-    return { bodies: out, sigs };
+    return { bodies: out, sigs, held: held.map(h => h.slice()), arcs: arcs.map(a => ({ ...a })) };
 }
 
 export function restoreElectricSnapshot(snap) {
@@ -699,6 +912,8 @@ export function restoreElectricSnapshot(snap) {
     carrying = new Set();
     signatures.clear();
     fixedStale = true;
+    held = snap && snap.held ? snap.held.map(h => h.slice()) : [];
+    arcs = snap && snap.arcs ? snap.arcs.map(a => ({ ...a })) : [];
     if (snap) {
         for (const [ground, was] of snap.sigs) signatures.set(ground, was.slice());
         for (const [b, v] of snap.bodies) {
@@ -726,6 +941,9 @@ export function resetElectricity() {
     blowing.clear();
     signatures.clear();
     fixedStale = true;
+    held = [];
+    arcs = [];
+    bolts.length = 0;
 }
 
 // Start-up (main.js): hands the materials step its hooks

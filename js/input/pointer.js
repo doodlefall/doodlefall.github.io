@@ -32,6 +32,7 @@ import { selectHover, selectPointerDown, selectPointerMove, selectPointerUp } fr
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
 import { finalizeThrusterCreation } from '../tools/thrusters.js';
 import { detonateBomb } from '../toys/bomb.js';
+import { zap } from '../toys/zap.js';
 import { createNoteBlock, ringNoteBlock } from '../toys/notes.js';
 import { handlePortalClick } from '../toys/portals.js';
 import { markWellStart } from '../toys/holes/core.js';
@@ -331,6 +332,10 @@ function pointerDownAt(e) {
 
     if (tool === 'bomb') {
         detonateBomb(pt);
+        return;
+    }
+    if (tool === 'zap') {
+        zap(pt);
         return;
     }
     if (tool === 'blackhole') {

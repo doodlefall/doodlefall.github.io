@@ -10,7 +10,7 @@ import { sizeOf } from '../toys/dispensers.js';
 import { FAN_H, FAN_W } from '../toys/fans.js';
 import { MAGNET_H, MAGNET_W } from '../toys/magnets.js';
 import { BATTERY_H, BATTERY_W } from '../toys/battery.js';
-import { FULL_AMPS, liveBodies } from '../physics/electricity.js';
+import { FULL_AMPS, boltFade, facingPoints, liveArcs, liveBodies, liveBolts } from '../physics/electricity.js';
 
 const TAU = Math.PI * 2;
 
@@ -58,6 +58,8 @@ function drawRings(list, color, grow) {
 export function drawWorkshop() {
     const t = performance.now();
     if (liveBodies().size > 0) drawCurrents(t);
+    if (liveArcs().length > 0) drawArcs();
+    if (liveBolts().length > 0) drawBolts();
     if (state.torchAt) for (const p of state.torchAt) drawFlame(p, torchRadius(), t);
     if (blows.length || holes.length) {
         ctx.save();
@@ -201,6 +203,68 @@ const MOST_DRAWN = 300; // live bodies drawn at most a frame (a live heap of met
 
 // A current running through a thing: pale dashes crawling along it (a stroke's middle line, else its outline),
 // brighter with more current. Over the bodies on the canvas, as for either way of drawing them; only the bodies a
+// A jagged line from (x0, y0) to (x1, y1) in pieces about every px apart, each corner pushed aside by up to jag px.
+// The jag comes from a hash of seed and the corner, not a random number: drawing takes none of the simulation's
+function jagged(x0, y0, x1, y1, every, jag, seed) {
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const n = Math.max(2, Math.ceil(len / every));
+    const nx = -dy / len, ny = dx / len;
+    ctx.moveTo(x0, y0);
+    for (let k = 1; k < n; k++) {
+        let h = Math.imul(seed * 374761393 + k * 668265263, 0x27d4eb2d);
+        h = ((h ^ (h >>> 15)) >>> 0) / 4294967296 - 0.5;
+        const f = k / n;
+        ctx.lineTo(x0 + dx * f + nx * h * 2 * jag, y0 + dy * f + ny * h * 2 * jag);
+    }
+    ctx.lineTo(x1, y1);
+}
+
+// An arc across a gap a current is jumping (physics/electricity.js liveArcs): a flickering blue-white spark line
+const arcPts = [0, 0, 0, 0];
+function drawArcs() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    const tick = state.stepCounter >> 1;
+    for (const arc of liveArcs()) {
+        if (!(arc.amps > LIVE)) continue;
+        const p = facingPoints(arc.a, arc.b, arcPts);
+        const share = Math.min(1, arc.amps / FULL_AMPS);
+        for (const [w, a] of [[5, 0.18], [1.6, 0.9]]) {
+            ctx.strokeStyle = `rgba(191,219,254,${(a * (0.5 + 0.5 * share)).toFixed(3)})`;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            jagged(p[0], p[1], p[2], p[3], 3, 2.5, tick * 31 + arc.a.id);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+// The Zap tool's bolts (liveBolts): from high above down to where it struck, then along the way the jolt went to the
+// ground; bright at first, fading over a fraction of a second
+function drawBolts() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const bolt of liveBolts()) {
+        const left = 1 - boltFade(bolt);
+        const flick = (state.stepCounter >> 2) & 1 ? 1 : 0.7;
+        for (const [w, a] of [[9, 0.12], [4, 0.3], [1.8, 1]]) {
+            ctx.strokeStyle = `rgba(219,234,254,${(a * left * flick).toFixed(3)})`;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            jagged(bolt.x + 60 * Math.sin(bolt.seed), bolt.y - 1400, bolt.x, bolt.y, 22, 14, bolt.seed);
+            const way = bolt.path;
+            for (let k = 2; k + 1 < way.length; k += 2) jagged(way[k - 2], way[k - 1], way[k], way[k + 1], 8, 3, bolt.seed + k);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
 // current ran through at the last tick (physics/electricity.js liveBodies)
 function drawCurrents(t) {
     ctx.save();

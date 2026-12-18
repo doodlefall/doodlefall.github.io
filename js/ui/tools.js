@@ -111,6 +111,11 @@ export const TOOL_META = {
         desc: 'Drag across the place where two things meet to weld them together there.',
         cursor: 'crosshair'
     },
+    zap: {
+        title: 'Zap',
+        desc: 'Click to strike with a bolt from the sky. Metal carries the jolt down to the ground and heats on the way (a thin wire melts through); paper and wood struck catch fire.',
+        cursor: 'crosshair'
+    },
     battery: {
         title: 'Battery',
         desc: 'Click to place a battery. Touch its + end and its − end with metal to close a circuit: the current heats the wire, a thin one glows and melts through like a fuse.',

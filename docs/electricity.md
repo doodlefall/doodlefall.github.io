@@ -563,3 +563,26 @@ the labs don't reach.
   and the current carries on; save and load keep the battery (strength, fixed) and the circuit runs again on play;
   drawn with WebGL and on the canvas, at High and Low graphics, without errors. Not reached: Retry in a level (no level
   has a battery until stage 6).
+
+### Stage 2: sparks and the Zap tool (2026-12-18)
+
+- **Sparks where a current breaks:** each tick the pairs carrying at least 0.015 A (a tenth of a short's current) are
+  kept by body and end; a kept pair no longer touching next tick, both still in the world, throws 2 to 8 sparks
+  (`sparkBurst`, by its current) where the two face each other, and counts a snap. Sparks light what sparks light
+  (paper, gunpowder, oil...), as a fire's do.
+- **Arcs:** a pair carrying 0.04 A or more that parts within 7 px keeps a branch across the gap, of resistance 4 + 6
+  per px of gap, for at most 24 ticks (0.8 s) or until the gap passes 7 px; its `I² R` heats both sides, it spits a
+  spark every third tick, and it is drawn as a flickering blue-white jagged line. At most 8 at once. (An arc across a
+  gap two things never closed, between two conductors far apart in potential, is not built: it would need a look
+  around every live body each tick, and the phone's budget is spoken for.) The kept pairs and arcs are in Rewind's
+  electricity snapshot; Retry and a cleared canvas drop them.
+- **The Zap tool** (`js/toys/zap.js`, the strike in `zapAt`): the body under the click; if it conducts, the fewest
+  conducting touches from it to a grounded piece (one touching a fixed body, or fixed itself; just itself if none),
+  each heated by `0.2 × (14 / thickness)² / heat store` (capped at 16 times): a 4 px pole melts through, a 28 px ball
+  warms by 0.05. Not conducting: 1.2 heat at the spot (`addHeatAt`: paper and wood light). Sparks where it strikes and
+  where it goes to ground, three snaps for its crack. The bolt is drawn for 24 steps from high above, then along the
+  way down; its jag is a hash, not a random number. No options panel.
+- **Lab:** `elec-break` (a bar sliding off a tilted battery: one break, an arc for 25 ticks), `elec-zap-wire` (a 4 px
+  pole melts through), `elec-zap-chain` (ball and block carry it to the floor; the plank struck at 2 s burns). The
+  baseline was taken again: `elec-loose` and `elec-live-pile` changed by design (their parting contacts now spark,
+  and sparks draw on the simulation's random numbers); the other 12 matched before it was taken.
