@@ -20,6 +20,15 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - `js/main.js`: the entry point. It runs each module's `init…()` in order, then opens the screen the address bar asks for.
 - `js/core/`: the engine and constants, the canvas, the shared `state` object. Things go into the world and come
   out only through `worldAdd` and `worldRemove` in `engine.js`.
+- `js/matter/`: the registry of every kind of matter, each defined once: the solids (`solids.js`: wood, paper,
+  metal and the rest, and `plain`, a body with no material), the drops (`drops.js`: water, sand, acid, lava and
+  the rest) and the gases (`gases.js`). `schema.js` declares every property a kind may have and what it means;
+  `cell-rules.js` holds the rule sets a solid's cells burn by. `registry.js` compiles the kinds into ids, flags and
+  numbers (`has(name, FLAG.magnetic)`, `kindOf(name).lavaTakes`) and checks them at start-up (`initMatter()`): an
+  unknown property, a wrong type or a missing look stops the game with the kind and the property named. The
+  tables the rest of the game reads by a kind's name (`MATERIALS`, `FLUID_TYPES`, `FUELS`, `BREAK_STYLES`, the
+  looks and sounds) are made from it in `tables.js`; `js/dev/mattercheck.js` checks them against the hand-written
+  tables they replaced (`docs/material-framework.md`, stage 1).
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
@@ -111,6 +120,32 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   `#playlevel=<code>`, and the overlays `#options` and `#pause`, so the browser's Back button and reloading work.
 
 Modules only declare things when imported; anything with side effects lives in an `init…()` function that `main.js` calls.
+
+### Adding a kind of matter
+
+A kind is one entry in `js/matter/solids.js`, `drops.js` or `gases.js`, and its properties are the ones
+`js/matter/schema.js` declares. The game reads it from there: the material chips, the brush, the dispensers, the
+inspector, the level editor's lists, saving and every table by kind follow the registry, in its order. The
+start-up check says what a new kind is missing.
+
+- **A solid** that needs nothing new touches one file, `solids.js`: copy the nearest kind and change it
+  (`label`, `emoji`, `color`, how it moves, how it heats and burns, `breakStyle`, `breakDebris`, `breakNotes`,
+  `painter`). A kind that burns needs `cellRules` and a `flameLook` too. Each thing that is new to the game
+  touches one more file: a new surface pattern is a painter in `js/render/materials.js` (`PAINTERS`, and its
+  lines along a stroke in `drawStroke`), a new pattern of char cracks a function in `js/render/char.js`, and a new
+  rule for what happens when it meets another kind a line in a pair-rule table (`CONTACT_RULES` in
+  `js/physics/materials.js`), whose kinds are checked at start-up. Behaviour the game has only for one kind
+  (lava's heat, coal's crumbs, a balloon's lift) is a flag or a number the code already reads: give it to the
+  new kind and it behaves so too.
+- **A drop** touches `drops.js`, and today also the graphics card's liquid drawing: each drop has a colour
+  channel of its own (`glLayer`), and the twelve channels `js/render/liquids-gl.js` has room for (three field
+  pictures of four) are all taken, so a thirteenth needs a fourth picture there. Its look is `liquidLook`;
+  `js/render/liquids.js` draws the same look on the canvas where WebGL is missing.
+- **A gas** touches `gases.js` (how it rises, spreads, thins out and looks); `physics/gas.js` makes it from
+  there.
+
+`js/dev/mattercheck.js` (`check()`, `[]` is right) and `python dev/namechecks.py` (how many places still test a
+kind by its name) are the checks; the labs under Testing in `CLAUDE.md` show that nothing moved.
 
 ## Measuring speed
 

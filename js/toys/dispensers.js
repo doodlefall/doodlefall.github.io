@@ -8,6 +8,7 @@
 // newest drops of a liquid to the nozzle so they read as one pour (streamOf keeps them).
 import { Body, Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { DISPENSER_KINDS, GRAINY } from '../matter/tables.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
@@ -17,8 +18,9 @@ import { makeDrop } from './holes/matter.js';
 export const DISPENSER_W = 40; // the tank, along the way it pours...
 export const DISPENSER_H = 46; // ...and across
 export const NOZZLE_LEN = 12; // the cone's painted length past the tank
-export const DISPENSER_KINDS = ['water', 'sand', 'acid', 'lava', 'ash', 'oil', 'powder'];
-export const GRAINY = ['sand', 'ash', 'powder']; // poured as grains: a trickle, not a jet
+// What a dispenser pours (the kinds with dispensed: water, sand, acid, lava, ash, oil, gunpowder), and what it pours
+// as grains, a trickle, not a jet (pouredAsGrains: sand, ash, gunpowder)
+export { DISPENSER_KINDS, GRAINY };
 export const DISPENSER_DEFAULT_ANGLE = Math.PI / 2; // a click pours straight down
 
 const BASE_RADIUS = 4.2; // a drop at volume 1 (a water drop at the brush's default size, 14 * 0.3)

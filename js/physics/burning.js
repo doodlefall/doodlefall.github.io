@@ -29,6 +29,7 @@ import {
 import { BURNING, SPENT, adoptCells, burnsInCells, cellChunks, cellPieces, crackCells, fuelOf, gridOf, gridable, strengthAt, weakestCut } from './grid.js';
 import { DT, THICK_FROM, chars, scaleThickness, thicknessOf } from './heat.js';
 import { MATERIALS, applyMaterial, kindle } from './materials.js';
+import { FLAG, has } from '../matter/registry.js';
 import { physicsRandom } from './random.js';
 
 // ---- Budgets ---------------------------------------------------------------------------------------------
@@ -147,7 +148,7 @@ const CHIP_CINDERS = 2; // cinders a corner falls as, at most
 // Makes b `keep` times its area (its size then `shrunk`: shrinkBurning): a corner off and the rest all round, as a new
 // body in its place. Returns true when it did (b is out of the world then), false when b isn't such a piece.
 function chipCorner(b, meta, mat, keep, shrunk, consume) {
-    if (mat.leaves !== 'charcoal' || meta.material === 'charcoal' || b.parts.length > 1 || b.circleRadius || meta.isStroke) return false;
+    if (mat.leaves !== 'charcoal' || has(meta.material, FLAG.allChar) || b.parts.length > 1 || b.circleRadius || meta.isStroke) return false;
     if (b.isStatic || b.area < CHIP_FROM || !((meta.fireStrength || 0) >= CHIP_AIR)) return false;
     const poly = b.vertices.map(v => ({ x: v.x, y: v.y }));
     if (poly.length < 4) return false;
@@ -587,7 +588,7 @@ export function charBlow(b, at = null) {
         return Math.max(CHARCOAL_BLOW, CHAR_BLOW * (sound / (1 - CHAR_FROM)) ** 2) * Math.max(0.5, Math.min(4, cut.across / CHAR_PANE));
     }
     let blow;
-    if (meta.material === 'charcoal') blow = meta.ghost ? GHOST_BLOW : CHARCOAL_BLOW;
+    if (has(meta.material, FLAG.allChar)) blow = meta.ghost ? GHOST_BLOW : CHARCOAL_BLOW;
     else {
         const mat = MATERIALS[meta.material];
         if (!mat || mat.leaves !== 'charcoal' || !(meta.burnTotal > 0)) return 0;
@@ -649,7 +650,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, b
     let small = [];
     if (b.area >= CHUNK_LEAST * 2 && n >= 2) {
         // (charred wood checks along its cracks, into blocks; charcoal is crumbly through)
-        const style = meta.material === 'wood' ? BREAK_STYLES.char : BREAK_STYLES.charcoal;
+        const style = has(meta.material, FLAG.charChecks) ? BREAK_STYLES.char : BREAK_STYLES.charcoal;
         const res = breakPattern(b, at, { x: 0, y: 1 }, rand, n, style);
         lines = res.lines;
         for (const p of res.polys) (polyArea(p) >= CHUNK_LEAST ? big : small).push(p);
@@ -693,7 +694,7 @@ export function crumbleChar(b, at, { count = 0, kick: push = 1, quiet = false, b
     });
     // (an ember crumbling as it burns down: its cinders glow on with half of what it had left, so a bed of embers that
     // crumbles keeps glowing; knocked apart, they are cinders like any)
-    const lasts = burnDown && meta.material === 'charcoal' && meta.burning ? meta.burnLeft * CINDER_KEEPS : 0;
+    const lasts = burnDown && has(meta.material, FLAG.allChar) && meta.burning ? meta.burnLeft * CINDER_KEEPS : 0;
     // (a ghost log is one big ember where there would have been several: it throws as few cinders as a small one)
     if (crumbs > 0) gritFrom(b, spots, crumbs, push >= 1 ? at : null, hot, made, meta.ghost ? EMBER_CINDERS : CINDERS_MOST, lasts);
     consumeBodies([b], true);
@@ -766,8 +767,8 @@ function tearPaper(b, meta) {
 }
 
 export function crumble(b, meta, mat) {
-    if (meta.material === 'charcoal') return crumbleEmber(b, meta);
-    if (meta.material === 'paper') return tearPaper(b, meta);
+    if (has(meta.material, FLAG.allChar)) return crumbleEmber(b, meta);
+    if (has(meta.material, FLAG.tearsCharred)) return tearPaper(b, meta);
     if (!mat.crumbles || b.isStatic || b.area < CRUMBLE_AREA || b._grid) return false; // (in cells: it burns away as they do)
     const step = meta.crumbled || 0;
     if (step >= CRUMBLE_AT.length || meta.burnLeft > CRUMBLE_AT[step] * meta.burnTotal) return false;
@@ -1314,9 +1315,9 @@ const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 // Coal crumbles the same way, into small lumps of burning coal (COAL_CRUMB of EMBER_SIZE, rounder and turned any way).
 const COAL_CRUMB = 0.5;
 function embersFromCells(b, meta, mat, cells, cell2, last) {
-    const coal = meta.material === 'coal';
+    const coal = has(meta.material, FLAG.crumbsOfItself); // (coal)
     if ((mat.leaves !== 'charcoal' && !coal) || cells.length === 0 || b.isStatic) return 0;
-    const into = coal ? 'coal' : 'charcoal';
+    const into = coal ? meta.material : 'charcoal';
     const unit = coal ? EMBER_SIZE * COAL_CRUMB : EMBER_SIZE;
     const yieldShare = (mat.shrinksTo || 1) * EMBER_SHARE;
     meta.charDue = (meta.charDue || 0) + cells.length * cell2 * yieldShare;

@@ -13,27 +13,14 @@ import { ctx } from '../core/canvas.js';
 import { Composite, world, worldVersion } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAME_LOOKS } from '../matter/tables.js';
 import { WORLD } from '../core/view.js';
 import { BURNING, GONE, burnsInCells, eachCellState } from '../physics/grid.js';
 import { burningBodies, burningDrops } from '../physics/materials.js';
 
 // How each material burns in the picture: flame (how tall), ember (how much it glows inside), soot (darker,
 // redder flames) and sparks
-const KINDS = {
-    wood: { flame: 1, ember: 0.75, soot: 0.1, sparks: 1 },
-    coal: { flame: 0.38, ember: 1.35, soot: 0, sparks: 1.8, glows: true },
-    // Charcoal glows hot with hardly a flame and hardly any smoke: its gases are gone
-    charcoal: { flame: 0.18, ember: 1.6, soot: 0, sparks: 1.2, glows: true },
-    rubber: { flame: 1.15, ember: 0.45, soot: 1, sparks: 0.35 },
-    // Paper flares up in tall, bright flames and is soon gone
-    paper: { flame: 1.7, ember: 0.3, soot: 0, sparks: 0.7 },
-    // Fuels (physics/fuels.js), drawn as small flames: oil and tar sooty, gunpowder fierce, with many sparks
-    oil: { flame: 1.1, ember: 0.3, soot: 0.55, sparks: 0.3 },
-    tar: { flame: 0.8, ember: 0.5, soot: 1, sparks: 0.2 },
-    powder: { flame: 0.75, ember: 0.2, soot: 0, sparks: 3 },
-    // Cinders glow as charcoal does, with hardly a flame
-    cinder: { flame: 0.15, ember: 1.5, soot: 0, sparks: 0.5, glows: true }
-};
+const KINDS = FLAME_LOOKS; // (each kind's flameLook: js/matter/solids.js and drops.js)
 const kindOf = meta => KINDS[meta.material] || KINDS[meta.fluidKind] || KINDS.wood;
 
 // World units a cell: as fine as 2 for a small fire, coarser for a big one, so a blaze never needs more than

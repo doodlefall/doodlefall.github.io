@@ -646,6 +646,282 @@ many pairs need each).
   rules, both copies alike. The guard lets a copy through (it could not pass). Worth a line where
   `CLAUDE.md` describes comparing with older code.
 
+## Stage 1: the registry (design)
+
+Written 2026-12-18, before the code. The counts below are taken from the code at `f7eda4b` (with stage 0b's
+uncommitted files beside it, which touch no kind), not from the inventory above.
+
+### One kind's definition
+
+A kind is one plain object in `js/matter/`, keyed by its name, holding values only (no functions, nothing
+imported from `physics/`, `render/` or anywhere else in the game, so `js/matter/` sits below every other module and
+can't be part of an import cycle):
+
+```js
+wood: {
+    phase: 'solid',
+    // What MATERIALS[name] has today, in the same order and with the same comments
+    tidal: 9, hint: '…', label: 'Wood', emoji: '🪵', color: '#b45309', density: 0.4, friction: 0.6, restitution: 0.2,
+    conduct: 0.04, specificHeat: 1.7, absorbs: 0.85, ignite: 0.3, cook: 2.4, …, acid: 0.1, soaks: true,
+    // What the other tables say about it, each a property named for what it means
+    acidEats: { eats: 100, fumes: 1, slag: 0.5, blackens: true },   // physics/acid.js EATS
+    smokes: { gas: 'smoke', rate: 1 },                              // physics/gas.js SMOKES
+    blastStops: 0.4, blastHolds: 0.21,                              // physics/blast.js STOPS, HOLDS
+    breakStyle: { pattern: 'grain', … }, breakDebris: [ … ], breakNotes: ['D3', 'A3'],   // fracture.js
+    cellRules: CHARS,                                               // cell-rules.js, a shared rule set
+    skinBurns: true,                                                // heat.js CHARS
+    flameLook: { flame: 1, … }, burnLook: { block: 11, … }, crackFlash: '#fde68a', firePops: 1, …
+}
+```
+
+- **One namespace of properties for all phases,** declared once in `js/matter/schema.js`: its name, the phases it
+  belongs to, its type, whether it is required, and one line on what it means (the comment block at the top of
+  `MATERIALS` today moves there). Where two tables use one word for two things, one of them gets a new name in the
+  registry and keeps its old key in the derived table: rubber's `smoke` is a colour, so the smoke a kind gives off
+  is `smokes`; a balloon's `pops` is a heat, so coal's pop in the fire's sound is `firePops`; a drop's fuel numbers
+  (`FUELS`, whose `ignite`, `cook` and `burnTime` mean other things than a solid's) are one nested `burns`.
+- **Phases:** `solid` (a body of a material: the 11 of `MATERIALS`), `plain` (a body with no material; today a
+  key in `EATS`, `BREAK_STYLES`, `DEBRIS`, `BREAK_NOTES`, `FOOD_WORDS` and the editor's foods), `drop` (the 11 of
+  `FLUID_TYPES`) and `gas` (the 5 of `GAS_KINDS`). The remains (ember, lump, bead, pebble) are bodies of a solid
+  kind with a flag today, and stay so: no new kinds in this stage.
+- **One registry, in one order:** solids in `MATERIALS`' order, `plain`, drops in `FLUID_TYPES`' order, gases in
+  `GAS_KINDS`' order. Every list made from it keeps that order, which is the order the game iterates kinds in
+  today (the material chips, the editor's lists, the brush, the dispensers, the gas field's layout). Kind names are
+  all distinct across phases, so one name says one kind.
+- **Files:** `schema.js` (the properties), `solids.js`, `drops.js`, `gases.js` (the kinds), `cell-rules.js` (the
+  four shared cell rule sets, moved from `physics/cell-rules.js`), `registry.js` (compiling, checking, and what
+  the game reads), `tables.js` (the old tables, made from the registry), and `initMatter()` in `registry.js`,
+  called first in `js/main.js`. Importing any of them does nothing but define values.
+
+### Compiled
+
+At first use (or `initMatter()`, whichever comes first) the registry is compiled once:
+
+- **ids:** each kind a number in registry order (`idOf(name)`, `NAMES[id]`, `PHASE[id]`);
+- **numbers:** each number-valued property a `Float64Array` by id (NaN where a kind doesn't have it): `numbersOf(prop)`.
+  Float64, so every value is bit-equal to the definition's;
+- **flags:** each yes/no property a bit, all of a kind's bits in a `Uint32Array` (as many words as needed):
+  `has(name, FLAG.magnetic)` is the test that name checks become. An unknown name or `undefined` (a body with no
+  material) has no flags, as `undefined === 'metal'` is false today;
+- **records:** `kindOf(name)`, the definition itself, frozen; `NO_KIND`, a frozen empty one, for unknown names.
+
+Stage 1's readers use flags and records. The typed arrays are there for stages 2 and 5 (reads by index); stage 1
+only proves them equal to the records.
+
+### Pair rules and cell rules
+
+- **Cell rules** attach as a property: `cellRules` points at one of the four shared rule sets (`CHARS`, `MELTS`,
+  `FLAKES`, `GLOWS`), which move into `js/matter/cell-rules.js` unchanged. `cellRulesOf(material)` keeps its
+  fallback (`CHARS` for a kind with no rules).
+- **Pair rules** stay where they are in stage 1: `CONTACT_RULES` in `physics/materials.js` (an array of
+  `[kind, kind, rule]`, where a rule is a function of the game's or data for a change of fields) and the drop
+  rules written as code in `fuels.js`, `fluids.js` and `glassworks.js`. Stage 4 moves the reactions. What stage 1
+  adds is the slot: `js/matter/registry.js` has `checkPairRules(rules, where)`, which `CONTACT_RULES` is put through
+  at start-up (a new `initMaterials()`, called from `main.js`), so a rule naming a kind that doesn't exist fails
+  there. The names a rule may use are a drop kind, `solid` (any body of a material) and `thing` (one without).
+  Name checks that only choose a pair rule (`kind === 'sand' && fluidKind === 'oil'`) are left for stage 4 and
+  counted as such.
+
+### Checked at start-up
+
+`initMatter()` throws, naming the kind and the property, when:
+
+- a kind has a property the schema doesn't declare, or one declared for another phase;
+- a kind lacks a property its phase requires (a solid: its label, emoji, colour, density, friction, bounce,
+  conduct, specific heat, absorbs, acid, tidal and hint; a drop: its label, emoji, colour, count, radius, friction,
+  static friction, bounce, density and air drag; a gas: how it rises, fills, spreads, fades, its cap and its look);
+- a value has the wrong type;
+- a reference names nothing: `leaves` (a kind, or `lump`), `smokes.gas` (a gas), a pair rule's kinds
+  (`checkPairRules`);
+- a kind is incomplete for what it does: a solid that burns (`burnTime`) without cell rules or a flame look, a
+  fuel drop without its `burns` numbers or a flame look, a drop without a liquid look.
+
+### The tables, made from the registry (part 2)
+
+Every one gets the same keys, values and (where it is read in order) key order as today. Where a table's own order
+differs from the registry's and nothing iterates it, the derived table comes in the registry's order and the check
+compares it without key order (`ORDER_FREE` in `js/dev/mattercheck.js`; `reordered()` lists them); where it holds keys that
+aren't kinds (`BREAK_STYLES.char`, `SMOKES.other`, the cooling molten glass look), those stay beside it in their
+module and are added to the derived table at the same place. Function tables (`PAINTERS`, the stroke looks'
+`switch`) can't be data: they are keyed by a look name the registry gives each kind, not by the kind.
+
+| Table | File | Entries | Becomes |
+|---|---|---|---|
+| `MATERIALS` (and `MATERIAL_NAMES`) | `physics/materials.js:82` | 11 | the solids' records |
+| `CELL_RULES` | `physics/cell-rules.js:52` | 5 | `cellRules` |
+| `FLUID_TYPES` | `physics/fluids.js:17` | 11 | the drops' records |
+| `FLUID_HINTS` | `physics/fluids.js:44` | 7 | a drop's `hint` |
+| `GAS_KINDS`, `KIND`, `STEAM`/`SMOKE`/`SOOT`/`HYDROGEN`, `RISE`, `FULL`, `SPREAD`, `HALF_LIFE`, `CAP` | `physics/gas.js:25–44` | 5 each | the gases, by id |
+| `SMOKES` | `physics/gas.js:72` | 7 and `other` | `smokes` |
+| `EATS` | `physics/acid.js:30` | 9 and `plain` | `acidEats` |
+| `STOPS`, `CLOSES`, `HOLDS` | `physics/blast.js:181, 188, 375` | 11, 3, 11 | `blastStops`, `blastCloses`, `blastHolds` |
+| `BREAK_STYLES`, `DEBRIS`, `BREAK_NOTES` | `physics/fracture.js:274, 460, 474` | 11 and `plain` (and `char`) | `breakStyle`, `breakDebris`, `breakNotes` |
+| `FUELS`, `COOLS` | `physics/fuels.js:57, 115` | 4, 4 | `burns`, `unlitCools` |
+| `CHARS` | `physics/heat.js:89` | 3 | `skinBurns` |
+| `WHOLE` | `physics/grid.js:31` | 1 | `noCells` |
+| `BOILS` | `toys/holes/whirl.js:44` | 2 | `holeBoils` |
+| `CHAR_LOOK`, `FLASH_COLORS`, `PAINTERS` | `render/materials.js:100, 180, 545` | 5, 10, 8 and `leaf` | `burnLook` present, `crackFlash`, `painter` |
+| `STRETCH_BY_MATERIAL` | `render/bodies.js:146` | 6 | `wellStretch` |
+| `LOOKS` (burn look) | `render/burn-look.js:37` | 5 | `burnLook` |
+| `KINDS` (flames) | `render/fire.js:22` | 9 | `flameLook` |
+| `LOOK` (gas) | `render/gas.js:11` | 5 | a gas's `look` |
+| `LOOKS`, `GL_LAYERS` (liquids) | `render/liquid-looks.js:15, 189` | 12 looks, 12 layers | `liquidLook`, `coolLook`, `glLayer` |
+| `KINDS` (pouring) | `audio/pour-sound.js:38` | 7 | `pourSound` |
+| `WOODY` | `audio/fire-sound.js:57` | 3 | `firePops` |
+| `DISPENSER_KINDS`, `GRAINY` | `toys/dispensers.js:20, 21` | 7, 3 | `dispensed`, `pouredAsGrains` |
+| `FOOD_WORDS`, `FOOD_CASE` | `challenges/feeding.js:29, 32` | 4, 1 | `foodWord`; the names not all in small letters |
+| `FEED_FOODS` | `editor/level.js:74` | 23 | the solids, plain and the drops, in order |
+
+Not kind tables, so they stay: the terrain's `SURFACES` (`terrain/surfaces.js`) and the car's `TYRES`
+(`tools/car.js`) are keyed by their own options and name a kind as a value (`material: 'ice'`); the terrain's prop
+types (`p.type === 'tnt'`) are props; `GL_ORDER` is layer numbers. The checks at start-up cover the kinds they name.
+
+### The name checks (part 3)
+
+A name check is what `dev/namechecks.py` counts (its header says exactly): a comparison with a kind's name, a
+hand-written list or set of kinds' names, or a kind's entry taken from a kind table by name. Naming a kind to make
+one (`makeFluidDrop(x, y, 'ash')`, `emitGas('smoke')`) is a product, which stage 4 moves, and isn't counted.
+**Before: 231 in 40 files** (compare 172, list 7, lookup 52), by module group:
+
+| Group | Files (checks) | Total |
+|---|---|---|
+| Physics | `physics/fuels.js` 40, `materials.js` 34, `burning.js` 28, `fluids.js` 11, `glassworks.js` 11, `blast.js` 3, `fracture.js` 3, `gas.js` 2, `acid.js` 1, `etch-fizz.js` 1, `grid.js` 1, `heat.js` 1 | 136 |
+| Drawing | `render/materials.js` 27, `char.js` 8, `dispensers.js` 7, `fire.js` 5, `liquids.js` 3, `bodies.js` 2, `burn-look.js` 1, `liquid-looks.js` 1, `liquids-gl.js` 1, `terrain.js` 1 | 56 |
+| Tools | `tools/hammer.js` 4, `car.js` 1, `drill.js` 1, `laser.js` 1 | 7 |
+| Toys | `toys/holes/life.js` 6, `holes/whirl.js` 5, `dispensers.js` 2, `holes/orbits.js` 2, `magnets.js` 1 | 16 |
+| Sound | `audio/fire-sound.js` 1 | 1 |
+| UI and the rest | `terrain/build.js` 5, `terrain/surfaces.js` 4, `ui/dispenser-panel.js` 1, `ui/select-panel.js` 1, `editor/level.js` 1, `challenges/kit.js` 1, `scene/serialize.js` 1, `scene/material-presets.js` 1 | 15 |
+
+Each check becomes a flag or a property named for what it means at that place (the magnet's "only metal" is
+`magnetic`), set on the kinds that pass it today, so the same kinds pass. Where two places test what sounds like one
+thing with different sets, each keeps its own property, and the pair is listed in "Stage 1 results" as a possible
+later named change. Three kinds of check stay, counted and said why: those that only choose a pair rule (stage 4),
+those that pick a kind's own behaviour written as code for that kind alone (a hook: lava's pooling, gunpowder's
+eruption; stage 4's behaviours), and those that name a product.
+
+### Proof
+
+- `js/dev/mattercheck.js` `check()`: every derived table against a copy of the hand-written one, deeply (keys,
+  key order, values; numbers with `Object.is`, so bit-equal), and the compiled typed arrays and flags against the
+  records. The copy (`js/dev/matter-old-tables.js`) is the tables' source text cut from `f7eda4b` by a script, so
+  it is the old tables to the character and the check can be rerun after they are gone. `[]` is right.
+- After part 2 and after each group of part 3: `holelab` `check()` and `checkLevels()`, `firelab` `check()`,
+  `checkSolutions()`: `[]`. Drawing changes: `piclab` pictures before and after, one straight after the other,
+  each set taken in a freshly loaded page (a page that has run other labs first draws differently).
+- Code the labs don't reach (tools, toys, sound, UI): used by hand in the Browser pane on each kind it treats
+  specially.
+
+## Stage 1 results (2026-12-18)
+
+`js/matter/` holds every kind once: 11 solids and `plain` (`solids.js`), 11 drops (`drops.js`), 5 gases (`gases.js`),
+the cell rule sets (`cell-rules.js`), every property declared in `schema.js`, and `registry.js` (ids, phases, flags,
+numbers, the start-up checks); `initMatter()` and `initMaterials()` (the pair rules' kinds) run first in `main.js`.
+Every table in the list above is made from it in `tables.js`, and no kind table is hand-written outside `js/matter/`.
+The last one found was in the page itself: the liquid brush's seven buttons in `index.html`, now made from each
+drop's `brush` (its button text and tip) by `ui/bindings.js`, node for node the same buttons.
+
+**Name checks: 231 in 40 files before, 118 in 21 after** (compare 172 → 72, list 7 → 0, lookup 52 → 46):
+
+| Group | Before | After | What is left |
+|---|---|---|---|
+| Physics | 136 | 92 | `fuels.js` 36, `burning.js` 21, `materials.js` 17, `glassworks.js` 11, `fracture.js` 3, `fluids.js` 2, `acid.js` 1, `blast.js` 1 |
+| Drawing | 56 | 11 | `render/fire.js` 5, `liquids.js` 3, `burn-look.js` 1, `dispensers.js` 1, `liquids-gl.js` 1 |
+| Tools | 7 | 2 | `tools/car.js` 1, `hammer.js` 1 |
+| Toys | 16 | 0 | |
+| Sound | 1 | 0 | |
+| UI and the rest | 15 | 13 | `terrain/build.js` 5, `terrain/surfaces.js` 4, `challenges/kit.js` 1, `scene/material-presets.js` 1, `ui/dispenser-panel.js` 1, `ui/select-panel.js` 1 |
+
+What is left, and why it stays:
+
+- **Rules for two kinds meeting (26):** a drop landing on fuel (`fuels.js`: lava warms it, acid on gunpowder, water
+  douses it, sand and ash smother it, sand on oil, ash on cinders; 11), sand in lava and molten glass meeting lava,
+  water, acid or sand (`glassworks.js`, 10), acid meeting ash or water (`fluids.js`, 2), lava on ice and whether the
+  hot drop is lava or molten glass (`materials.js`, 3). These choose a pair rule; stage 4's pair tables move them.
+- **A kind's own behaviour, written for it alone (34):** oil, gunpowder, tar and cinders burning, sealing, chaining
+  and going out (`fuels.js`, 20); lava pooling, hardening, glowing and being spent, ash fading (`materials.js`, 14). A
+  flag here would only rename the kind (`isLava`); they move when a kind's own rules become data.
+- **Products, a kind named as what something turns into (27):** what fire leaves (`mat.leaves === 'charcoal'`,
+  `'tar'`, `remains`), charcoal's colour, ignite point, break style and debris for embers, `FUELS.tar` and
+  `FUELS.cinder` for the tar and cinders fire makes, a glass shard's break style, charred wood holding like charcoal
+  in a blast (`burning.js` 20, `fuels.js` 5, `glassworks.js` 1, `blast.js` 1). Stage 4 moves products.
+- **Defaults (9):** `BREAK_STYLES[name] || BREAK_STYLES.plain` and the like (`fracture.js` 3, `acid.js` 1,
+  `burning.js` 1, `tools/hammer.js` 1), a dispenser of an unknown kind drawn and shown as water
+  (`render/dispensers.js`, `ui/dispenser-panel.js`), a burn look falling back to charcoal's (`render/burn-look.js`).
+- **Drawing (9 more):** `render/fire.js` takes wood's flames for a kind without its own (1) and rebuilds a kept
+  fire's look from its soot and flame numbers as rubber's, coal's or wood's (4); acid's murk is one field of the
+  shader for one kind (`liquids.js` 3, `liquids-gl.js` 1).
+- **Things that make a kind (11):** the terrain builds wood, rubber and coal (`terrain/build.js` 5), sand ground
+  takes sand's grip and colour (`terrain/surfaces.js` 4), the car and the challenge kit make balloons (2). Also
+  products.
+- **Data and one label (2):** a scene preset's rubber balls (`material-presets.js`) and the inspector naming a plain
+  body "Plain" (`select-panel.js`; `plain` has no label in the registry).
+
+### New properties, named for what they mean
+
+Physics: `acidProof`, `neverSleeps`, `variedColors`, `groundHolds`, `stackOfSheets`, `cellFire`, `allChar`,
+`quenchCracks`, `sharpShards`, `ridesPlume`, `tearsCharred`, `charChecks`, `crumbsOfItself`, `setOffByBlast`,
+`dripsTar`, `lavaTakes`, `acidic`, `heatsMaterials`, `spentBySplash`, `splashSparks`, `sticky`, `lightsHydrogen`.
+Drawing: `incandescent`, `seeThrough`, `knotted`, `crackPattern`, `emberCracks`, `underGlow`, `tankLook`; a stroke's
+lines now follow the kind's `painter`. Tools, toys, sound and editor: `struck`, `magnetic`, `fireCrackles`,
+`holeMeal`, `skipsWhirl`, `hotInWhirl`, `madeAsCrate`; the brush: `brush`. Each is set on exactly the kinds that
+passed the name check it replaced; `schema.js` says what each means.
+
+### Proof
+
+- `mattercheck.check()`: `[]` (in the page and under Node), after every part.
+- After physics, and again with every group in: `holelab` `check()` `[]`, `checkLevels()` `[]`,
+  `checkSolutions()` `[]`, `firelab` `check()` `[]`. The first physics run was not: `touchLava` read `lavaTakes`
+  from the `MATERIALS` record, which holds only the old fields, and four fire scenes (bonfire, fire and ice, level
+  107, the furnace solution) moved; reading it from the kind fixed it.
+- Drawing: 38 `piclab` pictures (every solid as a block, a ball, a fixed and a loose stroke; hot metal; burning and
+  heating coal, wood, charcoal and paper; dispensers of water, lava, oil, acid and sand; acid, lava and oil drops; 30
+  fire lab scenes; six of them again with the canvas liquids), each taken twice straight after each other, hashed,
+  with the old drawing code and with the new, each set in a freshly loaded page: all 38 the same to the bit. (The
+  `acid` scene's two takes differ from each other, the same way under both: something in its drawing carries from one
+  take to the next; it was so before.) A first comparison against pictures taken in a page that had run the other
+  labs differed everywhere, by a car ghost the level solutions left on the canvas: the pictures depend on what the
+  page has done before.
+- By hand in the Browser pane (sandbox, level editor): the hammer on metal (sparks and knock), rubber (the bigger
+  bounce) and wood (it broke into 12 pieces), clicked; the hammer, drill and laser on balloons (each pops it; the drill
+  still bores wood), through the functions the pointer calls, since a balloon rises out from under the pointer
+  between a step and a click in the pane; the magnet on metal and stone (metal pulled, stone not); a living hole fed
+  TNT, lava, water, sand, acid, ice, coal (hot and cold), wood and hot stone, through its meal hook (each did what it
+  did); the whirl with water, acid, lava and sand drops (lava kept from cooling, water and acid boiled off, sand
+  swirled less); the orbit path of a balloon against a plain ball (the balloon's differs); a saved and loaded balloon
+  and metal block (the balloon keeps its colour); the editor's block tool with wood (a crate) and metal (a block),
+  dragged; the liquid brush's buttons, clicked (Lava picked, lit and its hint shown); the fire sound with burning
+  rubber, wood and stone of one size (rubber crackles 11.8 times a second, the others 19.2). Not exercised: the
+  terrain plan's pond colour (`render/terrain.js`: checked by value only, lava's and water's colours are the ones
+  it drew), the car's and the challenge kit's balloons (unchanged lookups).
+
+### Possible named changes found, not made
+
+- `acidProof` (glass, stone) says again what `acid: 0` says.
+- `burnLook` and `cellRules` are on the same five kinds (wood, paper, coal, charcoal, rubber); `CHAR_LOOK` is
+  "has a burnLook".
+- "What chars" is three sets: `skinBurns` (wood, coal, charcoal: heat.js), `burnLook`/`cellRules` (those and paper
+  and rubber), `crackPattern`/`emberCracks` (wood, paper, coal; coal and charcoal). Kept apart.
+- Grains are three sets: `pouredAsGrains` (sand, ash, powder), `liquidLook.grains`, `burns.grain`; and `skipsWhirl`
+  is sand alone.
+- `brush` and `dispensed` are on the same seven drops in the same order; the brush's button text differs from the
+  kind's label for water and sand ("Water Flow", "Heavy Sand").
+- Popping is three properties: `struck: 'pops'` (hammer, drill, laser), `pops` (the heat that pops a balloon) and
+  `sharpShards` (glass shards pop it); `firePops` is a sound.
+- `lift` alone says a balloon floats; two places (its lift, the orbit path) now read it.
+- A stroke's lines follow its `painter`: a new painter without stroke lines draws a plain stroke. `painter` names
+  are not checked at start-up against `PAINTERS` (the drawing code owns them); `crackPattern`, `struck` and
+  `holeMeal` are (`oneOf`).
+- Molten glass's cooling heat (`GLASS_COOLS`, 0.85) and lava's heats are numbers in the code, not on the kinds.
+- `physics/acid.js` calls `setEtchingMaterials` when it is imported (a side effect on import; it was so before).
+
+### Not done
+
+- 92 name checks are left in the physics, and 26 more elsewhere, for the reasons above: pair rules and products are
+  stage 4's, a kind's own behaviour moves when its rules become data.
+- A new drop still needs a fourth field picture in `render/liquids-gl.js`: all twelve channels are taken.
+- The test level the editor check made ("Untitled level") is in the Browser pane's local storage for
+  `localhost:8137`.
+
 ## Open questions
 
 1. The aim on the phone: a steady 60 frames a second, or its screen's 120?

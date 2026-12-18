@@ -3,6 +3,8 @@
 import { playFxNote, playHiss } from '../audio/audio.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { FLAG, has, kindOf } from '../matter/registry.js';
+import { FLUID_HINTS, FLUID_TYPES } from '../matter/tables.js';
 import { recordPoseSnapshot } from './body-utils.js';
 import { eachContact } from './contacts.js';
 import { acidBite, acidGone, acidMeetsAsh, shareSpent, spendAcid, thinAcid, wholeAreaOf } from './acid.js';
@@ -11,45 +13,11 @@ import { physicsRandom } from './random.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 
 // Liquid or Sand particle emitter
-// Particle materials. radius is a share of the Brush / Shape Size slider (14px -> 4.2px water drops). label and emoji:
-// how the game names it (the level editor's and the Select panel's lists of what a black hole eats).
-// alwaysAwake keeps corrosive drops from falling asleep in a puddle and losing their bite.
-export const FLUID_TYPES = {
-    water: { label: 'Water', emoji: '💧', color: '#38bdf8', count: 3, radius: 0.3, restitution: 0.15, friction: 0.002, frictionStatic: 0, density: 0.7, frictionAir: 0.008 },
-    sand: { label: 'Sand', emoji: '⏳', color: '#fbbf24', count: 4, radius: 0.26, restitution: 0.05, friction: 0.75, frictionStatic: 0.9, density: 1.6, frictionAir: 0.008 },
-    acid: { label: 'Acid', emoji: '🧪', color: '#a3e635', count: 3, radius: 0.3, restitution: 0.1, friction: 0.002, frictionStatic: 0, density: 0.8, frictionAir: 0.008, alwaysAwake: true, corrosion: 1 },
-    lava: { label: 'Lava', emoji: '🌋', color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7 },
-    // What fires leave (physics/burning.js), and the brush paints: fine, light and grey. It drifts down slowly (thick
-    // air for its weight: about 100 px a second at most), settles in drifts (it grips), and a fire's own rides its
-    // plume and fades slowly. A thick layer smothers a fire a little.
-    ash: { label: 'Ash', emoji: '🌫️', color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15 },
-    // What sand and glass melt into in lava (physics/glassworks.js): thick (it drags and doesn't bounce), and
-    // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
-    moltenGlass: { label: 'Molten glass', emoji: '🔶', color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true },
-    // What acid leaves of what it eats (physics/acid.js): grey-green grains that settle like sand and stay
-    slag: { label: 'Slag', emoji: '🟫', color: '#7d8b6a', count: 4, radius: 0.23, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.4, frictionAir: 0.008 },
-    // Fuels (physics/fuels.js): they heat, cook, light, burn down and go out, drop by drop. Oil is lighter than water
-    // and slippery; tar, what burning rubber melts into, is thick and sticky (and kept awake: it holds on to what it
-    // touches); gunpowder pours like sand.
-    oil: { label: 'Oil', emoji: '🛢️', color: '#ca8a04', count: 3, radius: 0.3, restitution: 0.05, friction: 0.001, frictionStatic: 0, density: 0.55, frictionAir: 0.01, fuel: true },
-    tar: { label: 'Tar', emoji: '🌑', color: '#18181b', count: 2, radius: 0.26, restitution: 0, friction: 0.9, frictionStatic: 1, density: 1.1, frictionAir: 0.02, fuel: true, alwaysAwake: true },
-    powder: { label: 'Gunpowder', emoji: '💥', color: '#3f3f46', count: 4, radius: 0.26, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.2, frictionAir: 0.008, fuel: true },
-    // Cinders: glowing grit of charcoal that burnt wood crumbles into when it is knocked, and the crumbs too small
-    // to be embers (physics/burning.js). Light (charcoal is), gritty, and it heaps; it glows a while and turns to
-    // ash. A fuel, so it burns by fuels.js's model, hundreds at a time. Not on the brush.
-    cinder: { label: 'Cinders', emoji: '🔥', color: '#ea580c', count: 3, radius: 0.2, restitution: 0.05, friction: 0.65, frictionStatic: 0.85, density: 0.45, frictionAir: 0.02, fuel: true }
-};
-
-// What each kind the brush pours does (the hint under the brush's buttons)
-export const FLUID_HINTS = {
-    water: 'Puts fires out and soaks wood. Floats wood and ice.',
-    sand: 'Heavy grains that pile up. Smothers fire.',
-    acid: 'Runny. Eats metal fastest, fizzing hydrogen; paper, ice and balloons quickly; wood slowly, charring it black; coal and rubber hardly at all; glass and stone not at all. Sets gunpowder off after a second of fizzing. Each drop is used up by what it eats; water thins it and ash neutralises it.',
-    lava: 'Thick and heavy. Melts what it touches and sets wood alight. A splash cools to stone in the open, a pool stays molten; water or acid turns it to stone at once.',
-    ash: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
-    oil: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
-    powder: 'Pours like sand. Lit, a trail burns along like a fuse and a heap erupts in a fountain of burning grains and a fireball; packed in a closed box it bangs. Acid fizzes on it and sets it off. Wet, it won\'t light.'
-};
+// The drop kinds (water, sand, acid, lava, ash, molten glass, slag, oil, tar, gunpowder, cinders): each defined in
+// js/matter/drops.js, FLUID_TYPES[kind] its label, emoji, colour, how many the brush makes at once, its radius (a
+// share of the Brush / Shape Size slider), bounce, grip, density and drag, and whether it is never put to sleep or
+// is a fuel; FLUID_HINTS the hint under the brush's button for the ones it pours (js/matter/tables.js).
+export { FLUID_HINTS, FLUID_TYPES };
 
 // One drop (or grain) of a fluid kind, not yet in the world. While gravity is off it hangs still in thick air.
 export function makeFluidDrop(x, y, kind, r, frictionAir = null) {
@@ -95,7 +63,7 @@ const SPLASH = 2; // px a step: acid landing on a thing this fast or faster (a f
 // How much of a splash a drop that just touched a thing is (collisions.js): acid that only jostles against it in
 // a pool bites about as acid lying there does (soakStep), not as one landing on it. Lava splashes in full.
 export function splashOf(drop, approach) {
-    return drop.customMeta.fluidKind === 'acid' ? Math.min(1, Math.max(0, approach) / SPLASH) : 1;
+    return has(drop.customMeta.fluidKind, FLAG.acidic) ? Math.min(1, Math.max(0, approach) / SPLASH) : 1;
 }
 
 // share: 1 for a splash, less for a drop that is just lying there (soakStep)
@@ -108,7 +76,7 @@ export function corrode(victim, drop, at, share = 1) {
     // A body with a material: lava heats it instead (physics/materials.js); acid eats some materials
     // faster than others (its acid), and glass and stone not at all
     const mat = materialOf(victim);
-    if (mat && (kind === 'lava' || !mat.acid)) return;
+    if (mat && (has(kind, FLAG.heatsMaterials) || !mat.acid)) return;
     // Fixed things are safe (walls, the ground), except fixed pieces of a material acid eats: a wooden gate
     if (victim.isStatic && (!mat || meta.terrain)) return;
     // A splash eats up to 140 px² of a thing with no material (a material: its acid times that), so bigger things
@@ -117,10 +85,10 @@ export function corrode(victim, drop, at, share = 1) {
     // (mixFluids) slower. By its size before anything ate it, so it doesn't go faster as it shrinks.
     const acid = mat ? mat.acid : 1;
     const whole = wholeAreaOf(victim);
-    const strength = kind === 'acid' ? drop.customMeta.strength || 1 : 1;
+    const strength = has(kind, FLAG.acidic) ? drop.customMeta.strength || 1 : 1;
     const bite = share * (meta.fragile || 1) * acid * strength * type.corrosion / (5 * acid + whole / 140);
     const pt = at || victim.position;
-    if (kind !== 'acid') {
+    if (!has(kind, FLAG.acidic)) {
         meta.melt = (meta.melt || 0) + bite;
     } else if (mat && mat.melts) {
         // Ice it melts into water, as salt does (materials.js), and the water then thins the acid
@@ -135,12 +103,12 @@ export function corrode(victim, drop, at, share = 1) {
         if (mat && mat.pops && meta.melt >= BALLOON_POPS) state.pendingPop.add(victim);
     }
     if (share >= 1 || Math.random() < share) {
-        burstSparks(pt.x, pt.y, 2, kind === 'lava' ? ['#fdba74', '#fde047'] : ['#d9f99d', '#a3e635'], 2);
+        burstSparks(pt.x, pt.y, 2, kindOf(kind).splashSparks, 2);
         playHiss();
     }
     if (meta.melt >= 1) state.pendingDissolve.add(victim);
     // Each splash of lava uses up some of it
-    if (kind === 'lava' && physicsRandom() < share * 0.08) state.pendingDissolve.add(drop);
+    if (has(kind, FLAG.spentBySplash) && physicsRandom() < share * 0.08) state.pendingDissolve.add(drop);
 }
 
 // ---- Acid at rest ----------------------------------------------------
@@ -184,7 +152,7 @@ function soakPair(a, b, contact) {
     if (ka && kb) {
         // Acid and water lying side by side go on mixing where they meet; what acid has eaten spreads through it
         if (ka !== kb) mixFluids(a, b, THIN_AT_REST);
-        else if (ka === 'acid' && !a.customMeta.consumed && !b.customMeta.consumed) shareSpent(a, b);
+        else if (has(ka, FLAG.acidic) && !a.customMeta.consumed && !b.customMeta.consumed) shareSpent(a, b);
         return;
     }
     if (!ka && !kb) return;
@@ -204,7 +172,7 @@ const THIN_AT_REST = 0.1; // and each pass of soakStep, while the two lie agains
 // sour water (physics/acid.js thinAcid). So a splash of acid is lost in a pond, and a cup of water barely weakens
 // a pool of acid. Ash, which is alkaline, fizzes away in acid and uses some of it up (acidMeetsAsh).
 export function mixFluids(a, b, chance = THIN_CHANCE) {
-    const acid = a.customMeta.fluidKind === 'acid' ? a : b.customMeta.fluidKind === 'acid' ? b : null;
+    const acid = has(a.customMeta.fluidKind, FLAG.acidic) ? a : has(b.customMeta.fluidKind, FLAG.acidic) ? b : null;
     const other = acid === a ? b : a;
     if (!acid) return;
     if (other.customMeta.fluidKind === 'ash') {

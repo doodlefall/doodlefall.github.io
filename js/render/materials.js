@@ -3,6 +3,8 @@
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAG, has, kindOf } from '../matter/registry.js';
+import { BURN_LOOKED, CRACK_FLASHES } from '../matter/tables.js';
 import { rng } from '../physics/fracture.js';
 import { MATERIALS } from '../physics/materials.js';
 import { drawBurnLook } from './burn-look.js';
@@ -94,10 +96,10 @@ function cellHeat(b, meta, name) {
         return drawCellGlow(b, fireCell);
     }
     if (meta.burning) return false;
-    return drawCellGlow(b, name === 'metal' ? metalCell : hotCell);
+    return drawCellGlow(b, has(name, FLAG.incandescent) ? metalCell : hotCell);
 }
 
-const CHAR_LOOK = new Set(['wood', 'paper', 'coal', 'charcoal', 'rubber']);
+const CHAR_LOOK = BURN_LOOKED; // (the kinds with a burnLook: wood, paper, coal, charcoal, rubber)
 const ACID_DARK = [22, 15, 11]; // acid blackens wood and paper where it eats them (drawEatenDark)...
 const ACID_DARK_REACH = 14; // ...fading out this many px in from the bite
 
@@ -121,7 +123,7 @@ function fireCell(heat, state) {
 // The glow a hot thing gives off around it: metal from cherry red up, brighter the hotter (added light)
 function drawHalo(b, meta, trace, width) {
     const heat = meta.heat || 0;
-    if (meta.material !== 'metal' || heat < 0.65 || lowGraphics()) return;
+    if (!has(meta.material, FLAG.incandescent) || heat < 0.65 || lowGraphics()) return;
     const glow = metalGlow(heat, Math.min(0.45, (heat - 0.6) * 0.9));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -177,10 +179,7 @@ export function traceRough(b) {
 }
 
 // The bright line along fresh cracks, fading over half a second
-const FLASH_COLORS = {
-    glass: '#e0f2fe', ice: '#ffffff', stone: '#f5f5f4', coal: '#fb923c', charcoal: '#fdba74', wood: '#fde68a', tnt: '#fde68a',
-    metal: '#fdba74', rubber: '#f9a8d4', paper: '#ffffff'
-};
+const FLASH_COLORS = CRACK_FLASHES; // (each kind's crackFlash: js/matter/solids.js)
 
 export function drawCrackFlash(b, meta) {
     const flash = meta.crackFlash || 0;
@@ -309,8 +308,8 @@ function drawStroke(b, meta, mat, fade) {
     ctx.lineCap = torn ? 'butt' : 'round';
     ctx.lineJoin = 'round';
     traceStroke(meta);
-    const see = name === 'glass' || name === 'ice';
-    ctx.globalAlpha = fade * (name === 'glass' ? 0.35 : name === 'ice' ? 0.6 : 1);
+    const see = kindOf(name).seeThrough; // (glass, ice)
+    ctx.globalAlpha = fade * (see ? see.stroke : 1);
     ctx.lineWidth = t;
     ctx.strokeStyle = meta.color;
     ctx.stroke();
@@ -329,40 +328,40 @@ function drawStroke(b, meta, mat, fade) {
         ctx.setLineDash(dash || []);
         ctx.stroke();
     };
-    switch (meta.leaf ? 'leaf' : name) {
+    switch (meta.leaf ? 'leaf' : kindOf(name).painter) { // (its painter's pattern, as lines along it)
         case 'leaf':
             // A palm frond: a pale rib down the middle
             line(Math.max(1, t * 0.25), 'rgba(236,252,203,0.45)');
             break;
-        case 'wood':
+        case 'grain': // (wood)
             line(t * 0.55, 'rgba(120,53,15,0.45)');
             line(Math.max(1, t * 0.12), 'rgba(69,26,3,0.5)', [14, 7, 4, 7]);
             break;
-        case 'metal':
+        case 'sheen': // (metal)
             line(t * 0.4, 'rgba(241,245,249,0.35)');
             ctx.lineCap = 'round';
             line(Math.max(2, t * 0.22), 'rgba(51,65,85,0.8)', [0.1, 22]);
             break;
-        case 'coal':
+        case 'speckled': // (coal)
             line(Math.max(1.5, t * 0.15), 'rgba(168,162,158,0.35)', [0.1, 6]);
             break;
-        case 'charcoal':
+        case 'checks': // (charcoal)
             // Silvery checks across it, as on a burnt stick
             line(t * 0.8, 'rgba(212,212,216,0.22)', [1.2, 5, 0.8, 7]);
             break;
-        case 'paper':
+        case 'ruled': // (paper)
             // A sheet seen edge on: a brighter middle, and a faint ruled line
             line(t * 0.5, 'rgba(255,255,255,0.45)');
             line(Math.max(0.8, t * 0.1), 'rgba(96,165,250,0.35)', [10, 6]);
             break;
-        case 'stone':
+        case 'flecks': // (stone)
             line(Math.max(2, t * 0.2), 'rgba(41,37,36,0.45)', [0.1, 7]);
             line(Math.max(1.5, t * 0.12), 'rgba(214,211,209,0.3)', [0.1, 11]);
             break;
-        case 'rubber':
+        case 'matte': // (rubber)
             line(t * 0.6, 'rgba(131,24,67,0.35)');
             break;
-        case 'tnt':
+        case 'band': // (TNT)
             line(t, '#18181b', [7, 16]);
             break;
         default:
@@ -392,8 +391,8 @@ function drawStroke(b, meta, mat, fade) {
         ctx.clip();
         cellHeat(b, meta, name);
         ctx.restore();
-        if (name === 'metal') drawHalo(b, meta, () => traceStroke(meta), t);
-    } else if (name === 'metal') {
+        if (has(name, FLAG.incandescent)) drawHalo(b, meta, () => traceStroke(meta), t);
+    } else if (has(name, FLAG.incandescent)) {
         const dark = metalDark(heat);
         if (dark) line(t, dark);
         const glow = metalGlow(heat);
@@ -422,8 +421,8 @@ function drawSolid(b, meta, mat, fade) {
     const etched = lowGraphics() ? null : meta.pits ? etchedOutline(b, meta) : meta.cellShape ? cellOutline(b) : null;
     const rule = meta.pits ? 'nonzero' : 'evenodd';
     if (!etched) tracePolygons(b);
-    const see = name === 'glass' || name === 'ice';
-    ctx.globalAlpha = fade * (name === 'glass' ? 0.16 : name === 'ice' ? 0.55 : 0.94);
+    const see = kindOf(name).seeThrough; // (glass, ice)
+    ctx.globalAlpha = fade * (see ? see.shape : 0.94);
     ctx.fillStyle = meta.color;
     if (etched) inFrame(b, () => ctx.fill(etched, rule));
     else ctx.fill();
@@ -441,7 +440,7 @@ function drawSolid(b, meta, mat, fade) {
         if (etched) ctx.clip(etched, rule);
         const e = localExtent(b);
         const rand = bodyRng(b.id);
-        const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[name];
+        const painter = meta.leaf ? PAINTERS.leaf : PAINTERS[kindOf(name).painter];
         if (painter) painter(e, rand, meta, b);
         if (meta.pits) drawEtchSolid(b, meta, e); // (where acid has eaten into it: etch-look.js)
         // Char: darker, with cracks that glow while it burns
@@ -460,12 +459,13 @@ function drawSolid(b, meta, mat, fade) {
         }
         const heat = meta.heat || 0;
         if (!cellHeat(b, meta, name)) {
-            const dark = name === 'metal' ? metalDark(heat) : null;
+            const glows = has(name, FLAG.incandescent);
+            const dark = glows ? metalDark(heat) : null;
             if (dark) {
                 ctx.fillStyle = dark;
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);
             }
-            const glow = name === 'metal' ? metalGlow(heat) : heat > 0.3 && !meta.burning ? heatColor(heat, Math.min(0.7, heat - 0.25)) : null;
+            const glow = glows ? metalGlow(heat) : heat > 0.3 && !meta.burning ? heatColor(heat, Math.min(0.7, heat - 0.25)) : null;
             if (glow) {
                 ctx.fillStyle = glow;
                 ctx.fillRect(e.minX, e.minY, e.w, e.h);
@@ -482,8 +482,8 @@ function drawSolid(b, meta, mat, fade) {
     // Outline: bright on glass and ice, a light edge on the rest
     if (!etched) tracePolygons(b);
     if (see) {
-        ctx.lineWidth = name === 'glass' ? 1.6 : 1.4;
-        ctx.strokeStyle = name === 'glass' ? 'rgba(224,242,254,0.9)' : 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = see.edgeWidth;
+        ctx.strokeStyle = see.edgeColor;
     } else {
         // (the crust on a lava pool is fixed too, but its pieces look like loose pebbles)
         const fixed = b.isStatic && !meta.crust;
@@ -511,7 +511,8 @@ function drawSolid(b, meta, mat, fade) {
         ctx.restore();
     } else ctx.stroke();
     drawCrackFlash(b, meta);
-    if (b.circleRadius && name !== 'balloon' && !lowGraphics()) {
+    const knotted = has(name, FLAG.knotted); // (balloons)
+    if (b.circleRadius && !knotted && !lowGraphics()) {
         // A spoke, so a rolling ball shows that it rolls
         ctx.beginPath();
         ctx.moveTo(b.position.x, b.position.y);
@@ -520,7 +521,7 @@ function drawSolid(b, meta, mat, fade) {
         ctx.lineWidth = 1.5;
         ctx.stroke();
     }
-    if (name === 'balloon') drawKnot(b, meta);
+    if (knotted) drawKnot(b, meta);
 }
 
 // Dots in turn of each colour, each colour filled at once (the same dots as one by one)
@@ -542,12 +543,14 @@ function speckles(e, rand, count, colors, size) {
     }
 }
 
+// The surfaces solids are painted with, by name: a kind names its own as its painter (js/matter/solids.js), so a
+// new kind can take one of these
 const PAINTERS = {
     // Leaves (wooden, so they burn, but green): light and dark dabs of foliage
     leaf(e, rand) {
         speckles(e, rand, Math.min(26, Math.round((e.w * e.h) / 70)), ['rgba(190,242,100,0.35)', 'rgba(5,46,22,0.35)'], 2.4);
     },
-    wood(e, rand) {
+    grain(e, rand) {
         // Grain along the long side, slightly wavy, and a knot or two on bigger pieces
         const along = e.w >= e.h;
         const span = along ? e.h : e.w;
@@ -577,7 +580,7 @@ const PAINTERS = {
             ctx.stroke();
         }
     },
-    metal(e, rand, meta, b) {
+    sheen(e, rand, meta, b) {
         const g = ctx.createLinearGradient(e.minX, e.minY, e.maxX, e.maxY);
         g.addColorStop(0, 'rgba(255,255,255,0.35)');
         g.addColorStop(0.45, 'rgba(255,255,255,0.05)');
@@ -610,11 +613,11 @@ const PAINTERS = {
             });
         }
     },
-    coal(e, rand) {
+    speckled(e, rand) {
         // (burning coal glows in its cracks: render/char.js)
         speckles(e, rand, Math.min(40, Math.round((e.w * e.h) / 60)), ['rgba(168,162,158,0.3)', 'rgba(87,83,78,0.5)'], 1.1);
     },
-    charcoal(e, rand) {
+    checks(e, rand) {
         // Charcoal: matte black with a silvery sheen in a grid of checks (the "alligator" skin of burnt wood)
         ctx.strokeStyle = 'rgba(212,212,216,0.28)';
         ctx.lineWidth = 0.9;
@@ -632,7 +635,7 @@ const PAINTERS = {
         ctx.stroke();
         speckles(e, rand, Math.min(24, Math.round((e.w * e.h) / 80)), ['rgba(244,244,245,0.25)', 'rgba(9,9,11,0.5)'], 0.9);
     },
-    ice(e, rand, meta) {
+    frost(e, rand, meta) {
         speckles(e, rand, Math.min(30, Math.round((e.w * e.h) / 90)), ['rgba(255,255,255,0.45)'], 0.8);
         ctx.strokeStyle = 'rgba(255,255,255,0.6)';
         ctx.lineWidth = 2;
@@ -646,7 +649,7 @@ const PAINTERS = {
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
     },
-    glass(e) {
+    panes(e) {
         ctx.strokeStyle = 'rgba(255,255,255,0.55)';
         ctx.lineWidth = 2.5;
         const d = Math.min(e.w, e.h);
@@ -660,7 +663,7 @@ const PAINTERS = {
         ctx.lineTo(e.minX + e.w * 0.2 + d * 0.6, e.maxY - d * 0.5);
         ctx.stroke();
     },
-    paper(e, rand, meta) {
+    ruled(e, rand, meta) {
         // Ruled lines along the long side, a margin on a big sheet, and a little shade at one end, as of a curl.
         // Wet, it is greyer and the lines run
         const along = e.w >= e.h;
@@ -702,14 +705,14 @@ const PAINTERS = {
             ctx.fillRect(e.minX, e.minY, e.w, e.h);
         }
     },
-    rubber(e) {
+    matte(e) {
         const g = ctx.createLinearGradient(0, e.minY, 0, e.maxY);
         g.addColorStop(0, 'rgba(255,255,255,0.12)');
         g.addColorStop(1, 'rgba(0,0,0,0.25)');
         ctx.fillStyle = g;
         ctx.fillRect(e.minX, e.minY, e.w, e.h);
     },
-    stone(e, rand, meta) {
+    flecks(e, rand, meta) {
         if (meta.obsidian) {
             ctx.strokeStyle = 'rgba(167,139,250,0.35)';
             ctx.lineWidth = 1;
@@ -721,7 +724,7 @@ const PAINTERS = {
         }
         speckles(e, rand, Math.min(50, Math.round((e.w * e.h) / 45)), ['rgba(41,37,36,0.4)', 'rgba(231,229,228,0.25)', 'rgba(120,113,108,0.6)'], 1.3);
     },
-    tnt(e) {
+    band(e) {
         // A black band across the short way, with TNT on it when there is room
         const along = e.w >= e.h;
         const cx = (e.minX + e.maxX) / 2;
@@ -745,7 +748,7 @@ const PAINTERS = {
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(e.minX, e.minY, e.w, Math.max(2, e.h * 0.15));
     },
-    balloon(e) {
+    gloss(e) {
         const g = ctx.createRadialGradient(e.minX + e.w * 0.32, e.minY + e.h * 0.3, 1, 0, 0, Math.max(e.w, e.h) * 0.7);
         g.addColorStop(0, 'rgba(255,255,255,0.75)');
         g.addColorStop(0.25, 'rgba(255,255,255,0.12)');

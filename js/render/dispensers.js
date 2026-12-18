@@ -9,6 +9,7 @@ import { ctx } from '../core/canvas.js';
 import { REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { NO_KIND, kindOf } from '../matter/registry.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import {
     DISPENSER_H, DISPENSER_W, GRAINY, NOZZLE_LEN, dropRadius, mouthOf, sizeOf, streamOf, streamSpeed
@@ -166,6 +167,7 @@ export function drawDispenser(b, meta) {
     const d = meta.dispenser;
     const kind = FLUID_TYPES[d.kind] ? d.kind : 'water';
     const look = LOOKS[kind] || LOOKS.water;
+    const tank = kindOf(kind).tankLook || NO_KIND; // (how it looks in the tank: js/matter/drops.js)
     const color = FLUID_TYPES[kind].color;
     const size = sizeOf(d);
     const now = performance.now();
@@ -177,7 +179,7 @@ export function drawDispenser(b, meta) {
     const toWorld = (x, y) => ({ x: (x * cos - y * sin) * size, y: (x * sin + y * cos) * size });
 
     // Lava glows through the glass onto what is round it
-    if (kind === 'lava' && s.shown > 0 && !low) {
+    if (tank.glows && s.shown > 0 && !low) { // (lava)
         const r = W * 1.3 * size;
         const glow = ctx.createRadialGradient(b.position.x, b.position.y, 0, b.position.x, b.position.y, r);
         glow.addColorStop(0, `rgba(249,115,22,${(0.28 * Math.sqrt(s.shown)).toFixed(3)})`);
@@ -242,7 +244,7 @@ export function drawDispenser(b, meta) {
                     const y = n.y * v + across.y * u;
                     k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
                 }
-                ctx.strokeStyle = kind === 'lava' ? 'rgba(254,215,170,0.8)' : 'rgba(255,255,255,0.55)';
+                ctx.strokeStyle = tank.ripple || 'rgba(255,255,255,0.55)';
                 ctx.lineWidth = 1.2 * size;
                 ctx.stroke();
             }
@@ -330,7 +332,8 @@ function drawInside(kind, look, n, across, h, deep, reach, size, t, pouring, s) 
         }
         return;
     }
-    if (kind === 'lava') {
+    const tank = kindOf(kind).tankLook || NO_KIND;
+    if (tank.crust) {
         // A dark crust at the surface with bright cracks, and embers drifting up through it
         ctx.strokeStyle = rgba(look.rim, 0.9);
         ctx.lineWidth = 3 * size;
@@ -351,9 +354,9 @@ function drawInside(kind, look, n, across, h, deep, reach, size, t, pouring, s) 
         return;
     }
     // Bubbles: more and quicker while it pours (air drawn in through the cap), slow and few in oil
-    const count = kind === 'oil' ? 2 : pouring ? 6 : 3;
-    const speed = kind === 'oil' ? 0.25 : pouring ? 0.9 : 0.4;
-    ctx.strokeStyle = kind === 'acid' ? 'rgba(247,254,231,0.75)' : 'rgba(224,242,254,0.7)';
+    const count = tank.bubbles ?? (pouring ? 6 : 3);
+    const speed = tank.bubbleSpeed ?? (pouring ? 0.9 : 0.4);
+    ctx.strokeStyle = tank.bubbleColor || 'rgba(224,242,254,0.7)';
     ctx.lineWidth = 0.8 * size;
     for (let k = 0; k < count; k++) {
         const f = (t * speed + k / count + (k * 0.37) % 1) % 1;

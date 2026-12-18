@@ -14,6 +14,7 @@
 // (It imports nothing of the game's but state: loop.js hands it the dispensers, so importing it early doesn't change
 // the order the game's modules load in. terrain/build.js, for one, needs physics/fluids.js loaded before it.)
 import { state } from '../core/state.js';
+import { POUR_SOUNDS } from '../matter/tables.js';
 import { audioRunning } from './audio.js';
 
 const UPDATE_MS = 80; // how often it looks at the dispensers and schedules the next stretch
@@ -35,15 +36,7 @@ const PATTER_STEP = 0.012; // s between two jumps of the grains' loudness
 // high-pass (Hz) and loudness, fizz: a little hiss under a liquid. gain evens the kinds out: a narrow low band of
 // noise carries much less than a bright one (measured at the output, one dispenser at 30 a second: water 0.024,
 // oil 0.019, lava 0.005 before it; sand 0.027, gunpowder 0.035, ash 0.004), and a low rumble or plink sounds quieter
-const KINDS = {
-    water: { hz: 1100, q: 1.4, burble: 0.35, plink: [650, 1500], plinks: 1, gain: 1 },
-    acid: { hz: 1500, q: 1.6, burble: 0.4, plink: [900, 1900], plinks: 0.8, gain: 1, fizz: 0.45 },
-    oil: { hz: 520, q: 2.2, burble: 0.25, plink: [330, 700], plinks: 0.4, gain: 1.25 },
-    lava: { hz: 210, q: 1.1, burble: 0.3, plink: [110, 240], plinks: 0.3, gain: 7, plinkGain: 2.5 },
-    sand: { grains: 2600, loud: 1 },
-    powder: { grains: 3200, loud: 0.75 },
-    ash: { grains: 4200, loud: 1.6 } // (still the softest: its hiss is high and thin)
-};
+const KINDS = POUR_SOUNDS; // (each kind's pourSound: js/matter/drops.js)
 
 let voices = null; // { out, pink, white, stream, streamFilter, grain, grainFilter, plink, plinkTone }
 let noiseOn = false;

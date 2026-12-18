@@ -16,6 +16,8 @@ import { ctx } from '../../core/canvas.js';
 import { Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, world } from '../../core/engine.js';
 import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
+import { FLAG, has } from '../../matter/registry.js';
+import { HOLE_BOILS } from '../../matter/tables.js';
 import { MAX_SPARKS } from '../../physics/collisions.js';
 import { addForce, addKick } from '../../physics/forces.js';
 import { consumeBodies } from '../common.js';
@@ -41,7 +43,7 @@ const HOT_REACH = 5; // horizons: lava stays molten and glows hotter this close 
 // How readily a drop is used up on its way through the ring. Of a pool of water a quarter boils off
 // around a hole of strength 1 (up to half around stronger, weaker or slower ones, where it lingers), of
 // acid under a tenth fizzes away; the hole swallows the rest.
-const BOILS = { water: 1.4, acid: 0.4 };
+const BOILS = HOLE_BOILS; // (each kind's holeBoils: water and acid)
 const BOIL_SLOWEST = 0.3; // px a step: a drop that lingers in the ring boils as if it moved in this fast
 const FIZZ_SPARKS = 0.12; // chance a step that a drop of acid right at the core spits a spark
 const WISPS = 3; // puffs of steam a boiled drop leaves (one with low graphics)
@@ -112,7 +114,7 @@ function beforeStep(bodies) {
         const meta = b.customMeta;
         if (!meta || !meta.isFluid || meta.consumed || b.isStatic) continue;
         const kind = meta.fluidKind;
-        if (kind === 'sand') continue;
+        if (has(kind, FLAG.skipsWhirl)) continue; // (sand)
         // The hole whose whirl this drop is deepest in has it
         let hole = null;
         let depth = 0; // 0 at the edge of the whirl, 1 at the core
@@ -169,7 +171,7 @@ function beforeStep(bodies) {
             addKick(b, (nx * ar - ny * at * turn) * k, (ny * ar + nx * at * turn) * k);
             addForce(b, -gx * k, -gy * k);
         }
-        if (kind === 'lava') {
+        if (has(kind, FLAG.hotInWhirl)) {
             // Close to the core lava doesn't cool (physics/materials.js hardens a drop once cool reaches 1)
             if (meta.cool > 0 && dist < horizon * HOT_REACH) meta.cool = 0;
             continue;
@@ -181,7 +183,7 @@ function beforeStep(bodies) {
         // whether the liquid creeps in or rushes in, around a small hole or a big one
         const crossed = Math.max(inward, BOIL_SLOWEST) / band;
         if (rand() < BOILS[kind] * close * crossed) boiled.push(b);
-        else if (kind === 'acid' && rand() < sparks * close) fizz(b, nx, ny);
+        else if (has(kind, FLAG.acidic) && rand() < sparks * close) fizz(b, nx, ny);
     }
 }
 
@@ -227,7 +229,7 @@ function afterStep() {
     for (let i = 0; i < boiled.length; i++) {
         const b = boiled[i];
         if (b.customMeta.consumed) continue; // the hole got it first
-        wisps(b, b.customMeta.fluidKind === 'acid' ? FUMES : STEAM);
+        wisps(b, has(b.customMeta.fluidKind, FLAG.acidic) ? FUMES : STEAM);
         (gone || (gone = [])).push(b);
     }
     boiled.length = 0;
@@ -266,7 +268,7 @@ function drawOver(well) {
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const meta = b.customMeta;
-        if (!meta || meta.fluidKind !== 'lava') continue;
+        if (!meta || !has(meta.fluidKind, FLAG.hotInWhirl)) continue;
         const dx = b.position.x - well.x;
         const dy = b.position.y - well.y;
         const d2 = dx * dx + dy * dy;

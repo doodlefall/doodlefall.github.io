@@ -15,6 +15,7 @@
 // every level has one hole anyway. Only what is eaten in the level counts, not what a hole came with.
 import { ctx } from '../core/canvas.js';
 import { state } from '../core/state.js';
+import { FOOD_CASE as KIND_FOOD_CASE, FOOD_WORDS as KIND_FOOD_WORDS } from '../matter/tables.js';
 import { TAU } from '../toys/common.js';
 import { lookSizeOf } from '../toys/holes/size.js';
 
@@ -26,10 +27,10 @@ const FED_LATELY = 1; // px² of well.fed: a hole being starved shows red while 
 const TONES = { violet: '196,181,253', emerald: '52,211,153', amber: '251,191,36', rose: '251,113,133' };
 const TONE_CLASSES = { violet: 'text-violet-300', emerald: 'text-emerald-300', amber: 'text-amber-300', rose: 'text-rose-300' };
 const FILL_CLASSES = { violet: 'bg-violet-400', emerald: 'bg-emerald-400', amber: 'bg-amber-400', rose: 'bg-rose-400' };
-const FOOD_WORDS = { plain: 'plain things', tnt: 'TNT', moltenGlass: 'molten glass', powder: 'gunpowder' };
+const FOOD_WORDS = KIND_FOOD_WORDS; // (each kind's foodWord: plain things, TNT, molten glass, gunpowder)
 // Food names are taken in any case; these are the ones not all in small letters (a meal's material as the holes
 // name it: toys/holes/core.js)
-const FOOD_CASE = { moltenglass: 'moltenGlass' };
+const FOOD_CASE = KIND_FOOD_CASE; // (moltenglass: moltenGlass)
 
 // A hole that eats: a black hole that swallows, also while it spits (holes/belly.js makes it push then)
 const eats = well => !!well.swallow && (well.mode === 'pull' || well.spit > 0);

@@ -11,6 +11,8 @@ import { initArena } from './physics/arena.js';
 import { initCollisions } from './physics/collisions.js';
 import { initGas } from './physics/gas.js';
 import { initFuels } from './physics/fuels.js';
+import { initMaterials } from './physics/materials.js';
+import { initMatter } from './matter/registry.js';
 import { initLiquids } from './render/liquids.js';
 import { blast } from './toys/bomb.js';
 import { initHoles } from './toys/holes/features.js';
@@ -63,7 +65,10 @@ function liftStartCover() {
     setTimeout(() => cover.remove(), 300);
 }
 
-// Wire everything up in the order the original single script ran it, then open the first screen
+// Wire everything up in the order the original single script ran it, then open the first screen. The registry of
+// matter is checked first: a kind defined wrong stops the game here (js/matter/registry.js)
+initMatter();
+initMaterials();
 initArena();
 initHoles();
 initPointerInput();

@@ -13,6 +13,7 @@ import { burnsInCells } from '../physics/grid.js';
 import { BREAK_NOTES, breakDebris, breakPattern, piecesOf, rng } from '../physics/fracture.js';
 import { popBalloon } from '../physics/materials.js';
 import { getUserBodyAtPoint } from '../physics/queries.js';
+import { kindOf } from '../matter/registry.js';
 import { burstSparks } from '../toys/common.js';
 import { newRecord, pushRecord, retire, swapBody, workable } from './swap.js';
 
@@ -80,7 +81,8 @@ function hit(pt, rec) {
         playBurst('pop');
         return true;
     }
-    if (meta.material === 'balloon') {
+    const struck = kindOf(meta.material).struck; // (what a blow does to it: js/matter/solids.js)
+    if (struck === 'pops') { // (balloons)
         popBalloon(b);
         return true;
     }
@@ -91,14 +93,14 @@ function hit(pt, rec) {
         playFxNote('C3', 0.35, 60);
         return true;
     }
-    if (meta.material === 'metal') {
+    if (struck === 'rings') { // (metal)
         burstSparks(pt.x, pt.y, 10, ['#fde047', '#fb923c', '#ffffff'], 4);
         playFxNote('A5', 0.5, 40);
         playFxNote('E6', 0.3, 40);
         knock(b, pt, KNOCK);
         return true;
     }
-    if (meta.material === 'rubber') {
+    if (struck === 'bounces') { // (rubber)
         playFxNote('G3', 0.4, 60);
         knock(b, pt, BOUNCE);
         return true;

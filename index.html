@@ -367,15 +367,7 @@
 
             <div id="fluidOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Particle Material</label>
-                <div class="grid grid-cols-2 gap-1.5">
-                    <button data-fluidtype="water" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">💧 Water Flow</button>
-                    <button data-fluidtype="sand" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">⏳ Heavy Sand</button>
-                    <button data-fluidtype="acid" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Runny, and dissolves whatever it touches">🧪 Acid</button>
-                    <button data-fluidtype="lava" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Thick, heavy, and melts things fast">🌋 Lava</button>
-                    <button data-fluidtype="ash" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Light and grey: drifts down slowly and settles in drifts">🌫️ Ash</button>
-                    <button data-fluidtype="oil" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Slippery, floats on water, and burns">🛢️ Oil</button>
-                    <button data-fluidtype="powder" class="fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer" title="Pours like sand: a fuse you can pour">💥 Gunpowder</button>
-                </div>
+                <div id="fluidTypes" class="grid grid-cols-2 gap-1.5"></div>
                 <div class="flex justify-between items-center pt-1">
                     <span class="text-xs text-zinc-300">Flow</span>
                     <span id="fluidRateVal" class="text-xs font-mono-code text-sky-300">1.00x</span>

@@ -9,6 +9,7 @@ import { setEtchHiss } from '../audio/audio.js';
 import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAG, has } from '../matter/registry.js';
 import { toWorld } from './etch.js';
 import { upward } from './heat.js';
 
@@ -59,7 +60,7 @@ function lookForAcid() {
     for (let i = 0; i < all.length; i++) {
         const b = all[i];
         const meta = b.customMeta;
-        if (!meta || meta.fluidKind !== 'acid' || meta.consumed) continue;
+        if (!meta || !has(meta.fluidKind, FLAG.acidic) || meta.consumed) continue;
         acid.xs[n] = b.position.x;
         acid.ys[n] = b.position.y;
         acid.rs[n] = b.circleRadius || 4;

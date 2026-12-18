@@ -12,6 +12,8 @@
 // If frames stop coming (a hidden tab) it fades by itself (HOLD). It draws nothing and moves nothing: it only
 // reads the fires, and its random numbers are its own (never the physics' nor Math.random, which the labs seed).
 import { state } from '../core/state.js';
+import { kindOf } from '../matter/registry.js';
+import { FIRE_POPS } from '../matter/tables.js';
 import { audioRunning } from './audio.js';
 
 const UPDATE_MS = 125; // the fire is measured and the next stretch of sound scheduled this often
@@ -30,7 +32,6 @@ const CRACKLE_GAP = 0.006; // s between two clicks at least
 const CRACKLE_SOFT = 0.07; // a click's loudness (its gain at the peak) in a small fire...
 const CRACKLE_LOUD = 0.3; // ...and in a big one
 const CLUSTER_MOST = 3; // a big fire's crackles come in little bursts of up to this many more clicks
-const RUBBER_CRACKLES = 0.3; // burning rubber crackles this much as wood does (it roars and spits less)
 const SPIT = 14; // clicks a second water on a fire adds at full sizzle (it spits)
 
 // Pops: a knot of wood or a lump of coal cracking, a louder and lower knock now and then
@@ -54,7 +55,7 @@ const SIZZLE_DIES = 0.3; // s: it falls by two thirds in this time once the wate
 const SIZZLE_STEP = 0.03; // s between the changes in loudness that make it fizz
 const SIZZLE_QUIET = 0.02; // below this it is over
 
-const WOODY = { wood: 1, charcoal: 1, coal: 2 }; // what pops: 2 is coal, which pops higher and sharper
+const WOODY = FIRE_POPS; // what pops (each kind's firePops): 2 is coal, which pops higher and sharper
 
 let voices = null; // { out, white, brown, crackle, crackleFilter, pop, popFilter, roar, roarFilter, sizzle, sizzleFilter }
 let noiseOn = false; // are the noises switched on
@@ -221,7 +222,8 @@ function update(burning, seconds) {
             woody += size;
             if (kind === 2) coal += size;
         }
-        crackly += meta && meta.material === 'rubber' ? size * RUBBER_CRACKLES : size;
+        const crackles = kindOf(meta && meta.material).fireCrackles; // (rubber 0.3: js/matter/solids.js)
+        crackly += crackles !== undefined ? size * crackles : size;
     }
 
     // The output stays up while updates keep coming, and fades HOLD after the last

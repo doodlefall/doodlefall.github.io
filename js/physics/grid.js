@@ -14,6 +14,7 @@
 // things that char).
 
 import { cellRulesOf } from './cell-rules.js';
+import { NO_CELLS } from '../matter/tables.js';
 
 // px: the side of a cell. setCellSize changes it (the lab compares 4, 8 and 16 px); a body that would need more than
 // MAX_CELLS takes cells twice as big, and again, so a huge block costs no more than a big one.
@@ -28,8 +29,7 @@ const EVEN = 0.004; // a grid whose cells all lie within this of each other is u
 // px: heat put in at a point goes into the cells within this of it (at least the one it is in), whatever their size,
 // so a thing heats and lights the same with small cells or big
 const SPOT = 12;
-const WHOLE = new Set(['balloon']); // (TNT holds cells: its fuse lights by its hottest, stage 5a; ice melts by cells, 5c;
-// glass softens and melts by them, 5e)
+const WHOLE = NO_CELLS; // (the kinds with noCells: balloons)
 const SMALLEST = 8 * SPOT * SPOT; // px²: smaller things hold no cells (about 34x34)
 
 // For the lab: how often each costly thing happens (builds, points read, heat put in at a point, cells stepped)

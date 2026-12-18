@@ -28,6 +28,8 @@
 import { playBoom, playBurst, playFxNote, playHiss } from '../audio/audio.js';
 import { Body, REALISTIC_DENSITY, engine, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { FLAG, has, kindOf as kindNamed } from '../matter/registry.js';
+import { FUELS as KIND_FUELS, FUEL_COOLS } from '../matter/tables.js';
 import { blast } from '../toys/bomb.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { acidOnGrain } from './acid.js';
@@ -54,55 +56,7 @@ import { physicsRandom } from './random.js';
 //   as one; 0: they don't). Oil soaks into sand: one grain touching it puts it out (touch).
 //   sparks: a spark hotter than its lighting point that lands on a drop of it lights it (licence for oil, whose
 //   fire point is about that of paper: so a slick catches from a fire's embers)
-const FUELS = {
-    oil: {
-        ignite: 0.3, // cooking oil's fire point is about 300 °C...
-        cook: 0.08, // ...and a drop beside a flame lights in a fraction of a second
-        burnTime: 30, // a slick burns for about half a minute, then is used up
-        burnHeat: 1,
-        spread: 12, // a fire runs across a slick at about 40 px a second
-        takes: 0.8,
-        flames: 2, // a burning slick's flames stand far taller than it is deep: it burns as big as twice its area
-        smothers: 1,
-        sparks: true
-    },
-    tar: {
-        ignite: 0.35, // as the rubber it came from
-        cook: 0.2,
-        burnTime: 7, // a drip burns a few seconds where it lands
-        burnHeat: 1.1,
-        spread: 5,
-        takes: 1,
-        flames: 1,
-        smothers: 2
-    },
-    powder: {
-        ignite: 0.3, // black powder lights at about 300 °C
-        cook: 0.05, // at once in a flame
-        burnTime: 0.75, // a grain of the brush's at size 14 (GRAIN_R) is gone in 3/4 s
-        grain: true, // (burnTime by its size, not its area)
-        burnHeat: 1.5, // and burns very hot
-        spread: 0, // (its own grains light by their gas: POWDER_GAS)
-        takes: 0.8,
-        airless: true,
-        smothers: 0,
-        sparks: true
-    },
-    // Cinders (glowing grit of charcoal: burning.js) are made burning. They glow hot with hardly a flame, a few
-    // seconds each in the open and longer in a heap (what lies under other grit smoulders), then turn to ash; water
-    // or a covering of sand or ash puts one out for good: it is ash then (cinderToAsh), too small to light again.
-    cinder: {
-        ignite: 0.3,
-        cook: 0.1,
-        burnTime: 22, // a cinder of 2.5 px glows about 8 s in the open, a heap's twice that
-        burnHeat: 1.1, // as hot as charcoal
-        spread: 2, // a bed of it keeps its own glow going
-        takes: 1,
-        flames: 0.35, // little flame for its size
-        smothers: 1,
-        sparks: true
-    }
-};
+const FUELS = KIND_FUELS; // (each fuel's burns: js/matter/drops.js)
 const DROP_AREA = Math.PI * 4.2 * 4.2; // px²: a drop of the brush's size at 14, the size burnTime is given for
 const GRAIN_R = 14 * 0.26; // px: a grain of gunpowder the brush pours at its size 14 (fluids.js), what grain burnTime is for
 
@@ -112,8 +66,8 @@ const AIR_EASES = 0.15; // share of the way to its new strength a burning drop g
 const SLOW_BURN = 0.5; // a smouldering drop burns this fast next to an open one (0.5 + 0.5 x strength)
 const SMOULDER_HEAT = 0.6; // and is this share as hot
 const COOK_FADES = 0.5; // share of its cooking a drop below its lighting point forgets a second
-const COOLS = { oil: 0.6, tar: 0.25, powder: 0.6, cinder: 0.8 }; // share of its heat an unlit drop loses to the air a second: tar
-// stays runny a while
+const COOLS = FUEL_COOLS; // share of its heat an unlit drop loses to the air a second (each fuel's unlitCools: tar stays
+// runny a while)
 const TOUCH_TAKES = 0.35; // share of the way to the heat of what it touches a drop goes each tick (it is small)
 const LAVA_HEAT = 1.1; // (materials.js)
 const RADIANT = 1.5; // a second: how fast a drop goes to the heat a fire across a gap or below it brings it to...
@@ -316,7 +270,7 @@ function touch(a, b, contact) {
         }
         return;
     }
-    if (dm.fluidKind === 'tar') stick(d, o, contact);
+    if (has(dm.fluidKind, FLAG.sticky)) stick(d, o, contact);
     if (!om.material) return;
     if (dm.burning) flameOn(o, d, dm.heat || 0, dm.fireStrength || 0, dm.fluidKind !== 'powder');
     if (om.burning) warm(dm, om.heat || 0, om.fireStrength || 0);
@@ -426,7 +380,7 @@ function step(all, tick, upNow) {
             if (meta.fluidKind === 'tar') tarNow++;
             else if (meta.fluidKind === 'cinder') cindersNow++;
             else if (meta.fluidKind === 'oil' && meta.wet > WET) sanded++;
-        } else if (meta.material === 'rubber') rubber.push(b);
+        } else if (has(meta.material, FLAG.dripsTar)) rubber.push(b);
         else if (meta.remains === 'tar') lumpsNow++;
     }
     // (once all the tar is counted: TAR_CAP)
@@ -1028,7 +982,7 @@ function drip(b, meta) {
     const shrunk = meta.shrunk || 1;
     const area = b.area / (shrunk * shrunk); // as big as it was when it lit
     const small = Math.min(1, area / TAR_SMALL);
-    meta.tarDue = (meta.tarDue || 0) + (area * (1 - MATERIALS.rubber.shrinksTo) * (burnt - from) * TAR_SHARE * small) / TAR_AREA;
+    meta.tarDue = (meta.tarDue || 0) + (area * (1 - kindNamed(meta.material).shrinksTo) * (burnt - from) * TAR_SHARE * small) / TAR_AREA;
     while (meta.tarDue >= 1) {
         meta.tarDue -= 1;
         if (tarNow >= TAR_CAP) continue;
@@ -1045,7 +999,7 @@ function dripFromCells(b, meta) {
     g.tarLeft = left;
     if (burnt <= 0) return;
     const small = Math.min(1, (g.n * g.cell * g.cell) / TAR_SMALL);
-    meta.tarDue = (meta.tarDue || 0) + (burnt * (1 - MATERIALS.rubber.shrinksTo) * TAR_SHARE * small) / TAR_AREA;
+    meta.tarDue = (meta.tarDue || 0) + (burnt * (1 - kindNamed(meta.material).shrinksTo) * TAR_SHARE * small) / TAR_AREA;
     while (meta.tarDue >= 1) {
         meta.tarDue -= 1;
         if (tarNow >= TAR_CAP) continue;

@@ -8,6 +8,7 @@ import { Composite, world } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { WORLD } from '../core/view.js';
+import { kindOf } from '../matter/registry.js';
 import { GROUND_THICKNESS } from '../terrain/build.js';
 import { INSIDE, pointInPoly } from '../terrain/clip.js';
 import { EARTH_BOTTOM, earthOf, firstSurfaceOf, hollowsOf } from '../terrain/dig.js';
@@ -455,7 +456,7 @@ export function drawTerrainGhost() {
         // Its ponds (a volcano's lava), an ice lake's slab, snow or rubber strips and props
         ctx.globalAlpha = 0.35;
         plan.ponds.forEach(pond => {
-            ctx.fillStyle = pond.fluid === 'lava' ? '#f97316' : '#38bdf8';
+            ctx.fillStyle = kindOf(pond.fluid || 'water').color; // (lava's orange, water's blue)
             tracePond(pts, pond);
             ctx.fill();
         });

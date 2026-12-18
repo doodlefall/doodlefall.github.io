@@ -18,27 +18,17 @@ import { eatenDue, reshapeFromCells, scaleBody } from './burning.js';
 import { gridable, meltAt } from './grid.js';
 import { MATERIALS, takeAway } from './materials.js';
 import { makeFluidDrop } from './fluids.js';
+import { ACID_EATS } from '../matter/tables.js';
 import { etchAt, etches, pitsSnapshot, resetEtch, restorePits, setEtchingMaterials } from './etch.js';
 import { baseArea, etchShape, etchShapeRestore, etchShapeSnapshot } from './etch-shape.js';
 import { emitGas } from './gas.js';
 import { upward } from './heat.js';
 import { physicsRandom } from './random.js';
 
-// By material (no material: plain): px² of it a drop of acid eats before it is used up (a drop is about 55 px²:
+// By material (no material: plain; each kind's acidEats in js/matter/solids.js): px² of it a drop of acid eats before it is used up (a drop is about 55 px²:
 // metal uses acid up fastest, as it does in life: it turns into metal salts and hydrogen); fumes it gives off, by
 // area eaten (metal gives hydrogen); slag it leaves (metal's mostly dissolves into the acid: little is left)
-const EATS = {
-    wood: { eats: 100, fumes: 1, slag: 0.5, blackens: true },
-    paper: { eats: 100, fumes: 1, slag: 0.3, blackens: true },
-    coal: { eats: 100, fumes: 0.8, slag: 0.8 },
-    charcoal: { eats: 100, fumes: 0.6, slag: 0.4 },
-    rubber: { eats: 100, fumes: 1.2, slag: 0.6 },
-    metal: { eats: 30, hydrogen: true, slag: 0.3, etches: true }, // (metal salts; it is eaten spot by spot: etch.js)
-    ice: { eats: 150 }, // (it melts into water: fluids.js)
-    tnt: { eats: 100, fumes: 1.4, slag: 0.5 },
-    balloon: { eats: 100, fumes: 0.6, slag: 0.1 },
-    plain: { eats: 450, fumes: 1, slag: 0.7 }
-};
+const EATS = ACID_EATS; // (each kind's acidEats: js/matter)
 const FUMES_PER_AREA = 0.02; // a 40x40 block of wood gives 32 in all
 const HYDROGEN_PER_AREA = 0.08; // a 40x40 block of metal gives 128, a pool of 24 drops eats about half of one: a
 // cupful pops

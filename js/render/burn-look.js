@@ -15,6 +15,7 @@
 // (only the cells a piece takes up are worked out and drawn).
 // Low graphics: the plain cell glow (render/cells.js) instead.
 import { ctx } from '../core/canvas.js';
+import { BURN_LOOKS } from '../matter/tables.js';
 import { BURNING, GONE, SPENT, gridShape } from '../physics/grid.js';
 
 const TEXEL_LEAST = 0.5; // px: a texel of the crack pictures is about a pixel of the screen, a power of 2 px, from
@@ -34,19 +35,7 @@ const CRACK = [6, 4, 4]; // the colour of the cracks
 //   ash: the colour of the ash it greys under as it burns down (up to ashShow), its glow showing dimmed through it
 //   faceGlow: how strongly its blocks' faces glow while it burns; front: it glows only where it has just caught, dimming
 //   to black as its fuel goes, so its fire is a bright line ahead of black char (paper)
-const LOOKS = {
-    // (it chars ahead of its fire as the heat soaks in, charIn [from, to, most], and its whole face chars the longer it
-    // burns, faceChar: the most black, as the flames on its face would in the round, so it reads as one burning log)
-    wood: { block: 11, grain: 1.7, crack: 2.2, fine: 0.8, fineShow: 0.45, face: [24, 21, 20], scorch: [92, 46, 14], scorchMost: 0.8, faceGlow: 0.16, charIn: [0.35, 0.9, 0.78], faceChar: 0.82 },
-    // (thin flakes along its sheets, grey-black: burnt paper keeps a sheen; it scorches tan to brown)
-    paper: { layers: { along: 240, across: 60, sheets: 20, width: 0.7, show: 0.85, block: 30, crack: 1, crackShow: 0.7 }, face: [32, 31, 32], scorch: [104, 60, 24], scorchMost: 0.85, faceGlow: 0.25, front: true },
-    // (angular lumps, black, greying under ash as they burn down, glowing red-orange in their cracks)
-    coal: { block: 9, grain: 1, crack: 1.6, fine: 0.7, fineShow: 0.4, face: [26, 25, 26], faceGlow: 0.3, hot: 0.68, ash: [118, 112, 106], ashShow: 0.5 },
-    // (it darkens as it softens, then burns black and blistered, molten orange between its bubbles)
-    rubber: { block: 8, grain: 1, crack: 1.4, fine: 0.8, fineShow: 0.3, face: [22, 13, 16], scorch: [70, 14, 34], scorchMost: 0.7, faceGlow: 0.1, hot: 0.62, crackShow: 0.6 },
-    // (cubes, as charcoal cracks, under a pale film of ash, glowing hot all over and brightest in the cracks)
-    charcoal: { block: 7, grain: 1, crack: 1.3, fine: 0.6, fineShow: 0.35, face: [44, 42, 44], faceGlow: 0.45, hot: 0.8, ash: [138, 132, 126], ashShow: 0.4 }
-};
+const LOOKS = BURN_LOOKS; // (each kind's burnLook: js/matter/solids.js)
 const lookOf = name => LOOKS[name] || LOOKS.charcoal;
 
 function hash(n) {

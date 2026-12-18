@@ -12,6 +12,7 @@ import { wakeBody } from '../physics/body-utils.js';
 import { breakDebris, clipHalf, polyArea } from '../physics/fracture.js';
 import { addHeatAt } from '../physics/grid.js';
 import { splitJelly } from '../physics/jelly.js';
+import { kindOf } from '../matter/registry.js';
 import { MATERIALS, popBalloon } from '../physics/materials.js';
 import { burstSparks } from '../toys/common.js';
 import { groupTouching, solidFromPolys, strokePiece, worldStrokePoints } from '../toys/wells.js';
@@ -300,7 +301,7 @@ function cutJellies(beam, rec, hits) {
 
 function cutBody(b, beam, rec, hits) {
     const meta = b.customMeta;
-    if (meta.material === 'balloon') {
+    if (kindOf(meta.material).struck === 'pops') {
         // A balloon doesn't come apart: it pops
         if ((b.parts.length > 1 ? b.parts.slice(1) : [b]).some(part => {
             const chord = chordOf(part.vertices, beam);

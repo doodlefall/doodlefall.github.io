@@ -6,6 +6,7 @@ import { saveSettings, settings } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { rebuildArenaBoundaries } from '../physics/arena.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
+import { kindOf, kindsOf } from '../matter/registry.js';
 import { FLUID_HINTS } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
 import { applyGraphicsQuality } from '../render/resolution.js';
@@ -227,13 +228,12 @@ export function initUiBindings() {
         });
     });
 
+    fillFluidTypes();
     document.querySelectorAll('.fluid-type-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             state.fluidType = btn.dataset.fluidtype;
             document.querySelectorAll('.fluid-type-btn').forEach(b => {
-                b.className = b === btn
-                    ? 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer'
-                    : 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+                b.className = b === btn ? FLUID_TYPE_ON : FLUID_TYPE_OFF;
             });
             showFluidHint();
         });
@@ -572,6 +572,24 @@ function initMaterialPicker() {
     chip(null, '✨', 'Plain');
     MATERIAL_NAMES.forEach(n => chip(n, MATERIALS[n].emoji, MATERIALS[n].label));
     syncMaterialPicker();
+}
+
+// The liquid brush's buttons: one for each drop with a brush (js/matter/drops.js), in the registry's order
+const FLUID_TYPE_ON = 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer';
+const FLUID_TYPE_OFF = 'fluid-type-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer';
+function fillFluidTypes() {
+    const box = document.getElementById('fluidTypes');
+    if (!box) return;
+    for (const name of kindsOf('drop')) {
+        const kind = kindOf(name);
+        if (!kind.brush) continue;
+        const btn = document.createElement('button');
+        btn.dataset.fluidtype = name;
+        btn.className = name === state.fluidType ? FLUID_TYPE_ON : FLUID_TYPE_OFF;
+        if (kind.brush.title) btn.title = kind.brush.title;
+        btn.textContent = `${kind.emoji} ${kind.brush.label}`;
+        box.appendChild(btn);
+    }
 }
 
 // What the kind the liquid brush pours does

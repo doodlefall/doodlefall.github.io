@@ -5,6 +5,7 @@
 // Heat is a temperature: 0 is the room, 1 about 1,000 °C. What a body holds is its heat times its heat store,
 // mass times the material's specific heat, counted in 40x40 blocks of wood (heatStoreOf).
 import { engine } from '../core/engine.js';
+import { SKIN_BURNS } from '../matter/tables.js';
 
 export const DT = 2 / 60; // seconds a materials tick stands for (it runs every second physics step)
 
@@ -86,7 +87,7 @@ export function sideOf(b) {
 // burning.js burns it back from the surface). Pieces up to THICK_FROM are unchanged.
 export const THICK_FROM = 48;
 const SKIN = THICK_FROM / 2;
-const CHARS = new Set(['wood', 'coal', 'charcoal']);
+const CHARS = SKIN_BURNS; // (the kinds with skinBurns: wood, coal and charcoal)
 export function chars(b) {
     return !!(b.customMeta && CHARS.has(b.customMeta.material));
 }

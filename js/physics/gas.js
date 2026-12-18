@@ -13,6 +13,11 @@
 // Randomness that moves things (where a drop forms) comes from physicsRandom, so the fire lab repeats.
 import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import {
+    GAS_CAP as CAP, GAS_FULL as FULL, GAS_HALF_LIFE as HALF_LIFE, GAS_INDEX as KIND, GAS_KINDS, GAS_RISE as RISE, GAS_SPREAD as SPREAD,
+    SMOKES as KIND_SMOKES
+} from '../matter/tables.js';
+import { FLAG, has } from '../matter/registry.js';
 import { WORLD } from '../core/view.js';
 import { makeFluidDrop } from './fluids.js';
 import { DT, upward } from './heat.js';
@@ -22,26 +27,23 @@ export const CELL = 12; // px
 export const GW = Math.ceil(WORLD.w / CELL);
 export const GH = Math.ceil(WORLD.h / CELL);
 const N = GW * GH;
-export const GAS_KINDS = ['steam', 'smoke', 'soot', 'fumes', 'hydrogen']; // soot: black smoke (rubber)
+// The kinds (steam, smoke, soot: black smoke from rubber, fumes, hydrogen) and their numbers are in js/matter/gases.js:
+// GAS_KINDS in the order of the field's layers, KIND a kind's layer
+export { GAS_KINDS };
 const K = GAS_KINDS.length;
-const STEAM = 0;
-const SMOKE = 1;
-const SOOT = 2;
-const HYDROGEN = 4;
-const KIND = { steam: 0, smoke: 1, soot: 2, fumes: 3, hydrogen: 4 };
+const STEAM = KIND.steam;
+const SMOKE = KIND.smoke;
+const SOOT = KIND.soot;
+const HYDROGEN = KIND.hydrogen;
 const TICK = 2; // physics steps a gas tick (with the materials step)
 
-// By kind: steam, smoke, soot, fumes, hydrogen
-const RISE = [6, 3.5, 3.5, 2, 14]; // cells a second it rises (a share of each cell's gas moves up each tick)...
-const FULL = [4, 3, 3, 3, 0.5]; // ...the less, the more of it the cell above already holds: none into a cell this full,
-// so gas under a ceiling makes a layer that grows downward, and a cup fills from the top until it spills out under the
-// rim (hydrogen is so light that a little fills a cup: a 40x40 block of metal fills about a hundred cells)
-const SPREAD = [0.06, 0.05, 0.05, 0.08, 0.12]; // share that evens out with each neighbour a tick
-const HALF_LIFE = [6, 5, 5, 4, 40]; // seconds, in the open: steam, smoke and fumes thin out as they rise...
+// By kind (js/matter/gases.js): RISE cells a second it rises (a share of each cell's gas moves up each tick), the less
+// the more of it the cell above already holds, none into a cell FULL of it; SPREAD the share that evens out with each
+// neighbour a tick; HALF_LIFE seconds in the open: steam, smoke and fumes thin out as they rise...
 const ROOFED_SMOKE = 30; // ...but smoke gathered under a ceiling (one or two cells under it) clears slowly...
 const STILL_SMOKE = 12; // ...and with no gravity, where hot air doesn't rise, it lingers
 const PLUME_RISE = 2; // in a fire's flames gas rises this many times as fast
-const CAP = [3000, 3000, 3000, 1500, 1500]; // the most of each in the world at once
+// (CAP: the most of each in the world at once)
 const UNDER_ROOF = 0.08; // more sideways spread for gas under a ceiling: it runs along it like an upturned puddle
 const EMPTY = 0.001; // less than this in a cell is none
 const RISES = RISE.map(r => Math.min(0.9, r * DT));
@@ -69,17 +71,7 @@ const H_WATER = 0.4; // steam left by each unit burnt (hydrogen burns into water
 // second) and which: black from rubber, grey from wood, little from coal and less from charcoal. Wet wood gives
 // steam with it: white smoke.
 const SMOKE_PER_AREA = 5 / 1600; // a second, per px² burning (fireSize: area x how strongly)
-const SMOKES = {
-    wood: { kind: SMOKE, rate: 1 },
-    coal: { kind: SMOKE, rate: 0.12 },
-    charcoal: { kind: SMOKE, rate: 0.04 },
-    rubber: { kind: SOOT, rate: 2 },
-    // Drops of fuel (physics/fuels.js): oil and tar burn sooty, gunpowder in a puff of white-grey smoke
-    oil: { kind: SOOT, rate: 1.2 },
-    tar: { kind: SOOT, rate: 2 },
-    powder: { kind: SMOKE, rate: 1.5 },
-    other: { kind: SMOKE, rate: 0.5 }
-};
+const SMOKES = { ...KIND_SMOKES, other: { kind: SMOKE, rate: 0.5 } }; // (each kind's: js/matter, its smokes)
 const WET_SMOKES = 0.05; // wetter than this, wood smokes white
 const PUFF = 0.04; // a burning thing lets its smoke out this much at a time, into one cell along its top in turn
 let owed = new WeakMap(); // burning body -> smoke not yet let out
@@ -242,7 +234,7 @@ function lay(x0, y0, x1, y1, up) {
         const bb = b.bounds;
         if (bb.max.x < px0 || bb.min.x > px1 || bb.max.y < py0 || bb.min.y > py1 || b.isSensor) continue;
         if (meta && (meta.consumed || meta.isFluid)) {
-            if (meta.fluidKind === 'lava' && !meta.consumed) {
+            if (has(meta.fluidKind, FLAG.lightsHydrogen) && !meta.consumed) {
                 // Lava, and the air just over it (about 1,000 °C)
                 const cx = Math.floor(b.position.x / CELL);
                 const cy = Math.floor(b.position.y / CELL);

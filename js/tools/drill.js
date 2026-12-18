@@ -9,6 +9,7 @@ import { popBalloon } from '../physics/materials.js';
 import { SURFACE, biteOut, trianglesOf } from '../terrain/clip.js';
 import { burstSparks } from '../toys/common.js';
 import { groupTouching, solidFromPolys, strokeLeftovers } from '../toys/wells.js';
+import { kindOf } from '../matter/registry.js';
 import { glowEdges, scorch } from './laser.js';
 import { distToBody, newRecord, pushRecord, swapBody, toLocal, workable } from './swap.js';
 
@@ -101,7 +102,7 @@ function rimOf(piece, c, r) {
 
 function drillBody(b, c, r, rec) {
     const meta = b.customMeta;
-    if (meta.material === 'balloon') {
+    if (kindOf(meta.material).struck === 'pops') { // (balloons)
         popBalloon(b);
         return true;
     }

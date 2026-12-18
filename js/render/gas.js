@@ -4,17 +4,12 @@
 // Burning hydrogen flashes. Low graphics: no blur and no shimmer. This only reads the field.
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
+import { GAS_LOOKS } from '../matter/tables.js';
 import { CELL, GAS_KINDS, GH, GW, gasView } from '../physics/gas.js';
 
 // By kind (steam, smoke, soot, fumes, hydrogen): colour, the most it covers, and the amount in a cell that covers
 // half of that
-const LOOK = {
-    steam: { rgb: [236, 241, 247], most: 0.8, half: 1.6 },
-    smoke: { rgb: [150, 143, 137], most: 0.88, half: 0.45 },
-    soot: { rgb: [58, 50, 46], most: 0.94, half: 0.35 },
-    fumes: { rgb: [212, 236, 140], most: 0.55, half: 1.4 },
-    hydrogen: { rgb: [214, 232, 255], most: 0.16, half: 0.5 }
-};
+const LOOK = GAS_LOOKS; // (each gas's look: js/matter/gases.js)
 const LOOKS = GAS_KINDS.map(k => LOOK[k]);
 const K = GAS_KINDS.length;
 const H = GAS_KINDS.indexOf('hydrogen');

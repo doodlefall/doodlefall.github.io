@@ -8,6 +8,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape, createStrokeRigidBody } from '../physics/factories.js';
 import { Vertices } from '../physics/model/vertices.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
+import { FLAG, has } from '../matter/registry.js';
 import { MATERIALS, RUNTIME_MATERIAL_KEYS, applyMaterial } from '../physics/materials.js';
 import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
@@ -388,7 +389,7 @@ export function addParts(data) {
                 applySurface(body, meta.terrain.surface); // terrain ground: Earth's grip, or its material
             } else if (MATERIALS[material]) {
                 applyMaterial(body, material);
-                if (meta.obsidian || meta.leaf || material === 'balloon') body.customMeta.color = color;
+                if (meta.obsidian || meta.leaf || has(material, FLAG.variedColors)) body.customMeta.color = color;
             }
             applyTuned(body); // what the Select tool changed, on top of the material
             if (data.exact) {

@@ -23,6 +23,7 @@ import { rng } from '../../physics/fracture.js';
 import { heatBodyFrom } from '../../physics/materials.js';
 import { blast } from '../bomb.js';
 import { TAU } from '../common.js';
+import { kindOf } from '../../matter/registry.js';
 import { removeWell } from './core.js';
 import { discOf, horizonOf, lookSizeOf, placedSizeOf } from './size.js';
 
@@ -180,16 +181,16 @@ function cool(well, amount, color) {
 
 function react(well, meal) {
     const area = meal.area;
-    const material = meal.material;
-    if (material === 'tnt') {
+    const feeds = kindOf(meal.material).holeMeal; // (js/matter/solids.js and drops.js)
+    if (feeds === 'burps') { // (TNT)
         // It comes back up in a moment, with whatever TNT follows it down meanwhile (afterStep)
         well.gas = (well.gas || 0) + area;
         if (!(well.burpIn > 0)) well.burpIn = BURP_DELAY;
     } else if (meal.fluid) {
-        if (material === 'lava') warm(well, area * LAVA_HEATS);
-        else if (material === 'water') cool(well, area * WATER_COOLS, STEAM);
-        else if (material === 'sand') cool(well, area * SAND_SMOTHERS, DUST);
-    } else if (material === 'ice') {
+        if (feeds === 'heats') warm(well, area * LAVA_HEATS); // (lava)
+        else if (feeds === 'cools') cool(well, area * WATER_COOLS, STEAM); // (water)
+        else if (feeds === 'smothers') cool(well, area * SAND_SMOTHERS, DUST); // (sand)
+    } else if (feeds === 'chills') { // (ice)
         const left = cool(well, area * ICE_COOLS, STEAM);
         if (left > 0) {
             well.chill = Math.min(1, (well.chill || 0) + area * left * ICE_CHILLS);
@@ -203,7 +204,7 @@ function react(well, meal) {
         const meta = meal.body.customMeta || {};
         const hot = meta.burning ? Math.max(1, meta.heat || 0) : meta.heat || 0;
         if (hot >= HOT_ENOUGH) warm(well, area * hot * HOT_HEATS);
-        else if (material === 'coal' && well.heat > 0) warm(well, area * COAL_STOKES); // fuel on the fire
+        else if (feeds === 'stokes' && well.heat > 0) warm(well, area * COAL_STOKES); // fuel on the fire
     }
 }
 

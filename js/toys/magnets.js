@@ -5,6 +5,7 @@
 import { Body } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
+import { FLAG, has } from '../matter/registry.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { addForce } from '../physics/forces.js';
 
@@ -43,7 +44,7 @@ export function applyMagnets(all) {
         for (let i = 0; i < all.length; i++) {
             const b = all[i];
             const meta = b.customMeta;
-            if (b === mag || !meta || meta.material !== 'metal' || meta.consumed || (meta.hottest || meta.heat || 0) > CURIE) continue;
+            if (b === mag || !meta || !has(meta.material, FLAG.magnetic) || meta.consumed || (meta.hottest || meta.heat || 0) > CURIE) continue;
             if (b.isStatic && mag.isStatic) continue;
             const dx = mag.position.x - b.position.x;
             const dy = mag.position.y - b.position.y;

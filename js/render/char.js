@@ -7,6 +7,7 @@
 import { ctx } from '../core/canvas.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAG, has, kindOf } from '../matter/registry.js';
 
 const kept = new WeakMap(); // body -> { key, path }
 
@@ -183,10 +184,13 @@ function cracksOf(b, meta, e) {
     const path = new Path2D();
     const rand = seeded(b.id + 101);
     if (meta.isStroke) strokeChecks(path, meta, rand);
-    else if (meta.material === 'wood' && !meta.leaf) woodChecks(path, e, rand);
-    else if (meta.material === 'coal') coalFissures(path, e, rand);
-    else if (meta.material === 'paper') paperEdge(path, e, rand);
-    else branching(path, e, rand);
+    else {
+        const pattern = kindOf(meta.material).crackPattern;
+        if (pattern === 'checks' && !meta.leaf) woodChecks(path, e, rand);
+        else if (pattern === 'fissures') coalFissures(path, e, rand);
+        else if (pattern === 'edge') paperEdge(path, e, rand);
+        else branching(path, e, rand);
+    }
     kept.set(b, { key, path });
     return path;
 }
@@ -204,8 +208,7 @@ function emberColor(glow, alpha) {
 // short of air glows dimmer, and the glow flickers
 function crackGlow(b, meta, char) {
     const strength = meta.fireStrength === undefined ? 1 : Math.max(0, Math.min(1, meta.fireStrength));
-    const coal = meta.material === 'coal' || meta.material === 'charcoal';
-    const base = coal ? 0.8 + 0.3 * char : 0.3 + 0.8 * char;
+    const base = has(meta.material, FLAG.emberCracks) ? 0.8 + 0.3 * char : 0.3 + 0.8 * char;
     const temp = Math.max(0.3, Math.min(1.3, (meta.heat || 1) - 0.1));
     const flick = 0.78 + 0.22 * Math.sin(performance.now() / 170 + b.id * 1.7);
     return base * (0.45 + 0.55 * strength) * temp * flick;
@@ -223,9 +226,12 @@ function flareOf(meta) {
     return since >= 0 && since < FLARE_STEPS ? 1 - since / FLARE_STEPS : 0;
 }
 
+// Coal's fissures open, widen and flare (its crackPattern: js/matter/solids.js)
+const fissures = meta => kindOf(meta.material).crackPattern === 'fissures';
+
 // Coal heating up before it lights (or warm after water put it out): its fissures open and glow dull red, 0 to 1
 function heatingOf(meta) {
-    return meta.material === 'coal' && !meta.burning ? Math.max(0, Math.min(1, ((meta.heat || 0) - 0.35) / 0.4)) : 0;
+    return fissures(meta) && !meta.burning ? Math.max(0, Math.min(1, ((meta.heat || 0) - 0.35) / 0.4)) : 0;
 }
 
 // The cracks: black once the fire is out; while it burns, embers glowing in them (no darker groove under them,
@@ -234,9 +240,10 @@ function strokeCracks(path, meta, b, char, width) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (meta.burning) {
-        const flare = meta.material === 'coal' ? flareOf(meta) : 0;
+        const opens = fissures(meta);
+        const flare = opens ? flareOf(meta) : 0;
         const glow = crackGlow(b, meta, char) + flare * 0.6;
-        ctx.lineWidth = meta.material === 'coal' ? width * (1 + char + flare) : width;
+        ctx.lineWidth = opens ? width * (1 + char + flare) : width;
         ctx.strokeStyle = emberColor(glow, Math.min(1, 0.4 + 0.6 * glow));
     } else {
         ctx.lineWidth = width * 1.2;

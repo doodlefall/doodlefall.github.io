@@ -11,6 +11,7 @@ import { playFxNote } from '../audio/audio.js';
 import { Body, Composite, REALISTIC_DENSITY, world, worldAdd } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { BREAK_DEBRIS, BREAK_NOTES as KIND_BREAK_NOTES, BREAK_STYLES as KIND_BREAK_STYLES } from '../matter/tables.js';
 import { consumeBodies } from '../toys/common.js';
 import { eachContact } from './contacts.js';
 import { pointInConvex } from './geometry.js';
@@ -272,19 +273,8 @@ function tear(poly, pull, rand, count) {
 //   seg: the length of a rough step   amp: how deep the roughness goes   teeth: long teeth now and then
 //   smooth: rounded instead of sharp
 export const BREAK_STYLES = {
-    glass: { pattern: 'radial', seg: 10, amp: 2.2, teeth: 0, smooth: false },
-    ice: { pattern: 'cells', cell: 22, seg: 7, amp: 3, teeth: 0.15, smooth: false },
-    stone: { pattern: 'cells', cell: 19, seg: 5, amp: 3.5, teeth: 0, smooth: true },
-    coal: { pattern: 'cells', cell: 14, seg: 4, amp: 3, teeth: 0.1, smooth: true },
-    charcoal: { pattern: 'cells', cell: 12, seg: 3, amp: 1.6, teeth: 0.2, smooth: false }, // crumbly, in cubes
-    char: { pattern: 'checks', seg: 3, amp: 1.6, teeth: 0.2, smooth: false }, // charred wood: along its char cracks
-    wood: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
-    tnt: { pattern: 'grain', seg: 3, amp: 1.2, teeth: 0.45, smooth: false },
-    metal: { pattern: 'tear', tears: 1, seg: 2.5, amp: 1.6, teeth: 0.1, smooth: false },
-    rubber: { pattern: 'tear', tears: 1, seg: 5, amp: 1.8, teeth: 0, smooth: true },
-    balloon: { pattern: 'tear', tears: 1, seg: 5, amp: 1.8, teeth: 0, smooth: true },
-    paper: { pattern: 'tear', tears: 2, seg: 2.5, amp: 1.4, teeth: 0.35, smooth: true }, // soft, with frayed fibres
-    plain: { pattern: 'cells', cell: 20, seg: 5, amp: 2.4, teeth: 0.1, smooth: false }
+    ...KIND_BREAK_STYLES, // (each kind's breakStyle: js/matter/solids.js)
+    char: { pattern: 'checks', seg: 3, amp: 1.6, teeth: 0.2, smooth: false } // charred wood: along its char cracks
 };
 
 export function styleOf(b) {
@@ -457,24 +447,8 @@ const MAX_DEBRIS = 700;
 
 // What flies off when each material breaks: [colour, count, kind] where kind is spark (a short streak),
 // bit (a fleck), puff (dust or vapour that spreads) or ember
-const DEBRIS = {
-    glass: [['#e0f2fe', 10, 'spark'], ['#ffffff', 8, 'bit'], ['#7dd3fc', 6, 'bit']],
-    ice: [['#ffffff', 10, 'bit'], ['rgba(224,242,254,0.6)', 7, 'puff']],
-    stone: [['rgba(168,162,158,0.5)', 9, 'puff'], ['#78716c', 10, 'bit'], ['#d6d3d1', 5, 'bit']],
-    coal: [['rgba(28,25,23,0.6)', 9, 'puff'], ['#1c1917', 8, 'bit'], ['#fb923c', 6, 'ember']],
-    charcoal: [['rgba(120,113,108,0.45)', 8, 'puff'], ['#27272a', 6, 'bit'], ['#f97316', 7, 'ember']],
-    wood: [['#d97706', 10, 'spark'], ['#78350f', 8, 'bit'], ['rgba(214,211,209,0.35)', 3, 'puff']],
-    tnt: [['#d97706', 8, 'spark'], ['#dc2626', 6, 'bit']],
-    metal: [['#fde047', 12, 'spark'], ['#fb923c', 10, 'spark'], ['#e2e8f0', 4, 'bit']],
-    rubber: [['#db2777', 8, 'bit'], ['rgba(24,24,27,0.4)', 3, 'puff']],
-    balloon: [['#ffffff', 6, 'bit']],
-    paper: [['#f3ecd8', 8, 'bit'], ['#d6d3d1', 4, 'bit']],
-    plain: [['#ffffff', 6, 'spark'], [null, 10, 'bit']]
-};
-export const BREAK_NOTES = { // (the hammer plays them too: tools/hammer.js)
-    glass: ['E6', 'B5'], ice: ['F5', 'C6'], stone: ['G2', 'D3'], coal: ['C3', 'G3'], charcoal: ['E3', 'B3'], wood: ['D3', 'A3'],
-    tnt: ['D3', 'A3'], metal: ['A4', 'E5'], rubber: ['G3', 'C4'], balloon: ['A5', 'E6'], paper: ['E4', 'B4'], plain: ['C4', 'G4']
-};
+const DEBRIS = BREAK_DEBRIS; // (each kind's breakDebris: js/matter/solids.js)
+export const BREAK_NOTES = KIND_BREAK_NOTES; // (each kind's breakNotes; the hammer plays them too: tools/hammer.js)
 
 // Debris thrown out from pt; well: a black hole it spirals into
 export function breakDebris(name, pt, color, well, scale = 1) {

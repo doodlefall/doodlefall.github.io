@@ -17,6 +17,8 @@ import { playBoom, playBurst, playRumble } from '../audio/audio.js';
 import { Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAG, has } from '../matter/registry.js';
+import { BLAST_CLOSES, BLAST_HOLDS, BLAST_STOPS } from '../matter/tables.js';
 import { digGround, isGround } from '../terrain/dig.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { noteFixedSwap } from '../toys/holes/ground.js';
@@ -178,14 +180,14 @@ function nearestOf(b, x, y) {
 // sideways, and one in a pipe fires out of its open end.
 const BINS = 180;
 const PER_RAD = BINS / (Math.PI * 2);
-const STOPS = { stone: 0.7, metal: 0.8, rubber: 0.9, wood: 0.4, coal: 0.5, charcoal: 0.2, ice: 0.3, glass: 0.2, paper: 0.03, tnt: 0.4, balloon: 0 };
+const STOPS = BLAST_STOPS; // (by material: each kind's blastStops, js/matter/solids.js)
 const STOPS_PLAIN = 0.5; // a thing with no material...
 const STOPS_FIXED = 0.7; // ...fixed (the ground, walls)...
 const STOPS_DROP = 0.05; // ...a drop or a grain
 const MOST_STOPPED = 0.95; // (nothing stops all of it: some always gets round or through)
 const BENDS = 0.2; // the share that comes from each of the rays either side
 const FILL = 500; // px (scaled)
-const CLOSES = new Set(['stone', 'metal', 'rubber']);
+const CLOSES = BLAST_CLOSES; // (the kinds with blastCloses: stone, metal and rubber)
 const HEAVIER = 4;
 const CHARGE = 36 * 36 * 0.7 * REALISTIC_DENSITY; // the mass of a block of TNT
 const CLOSE_IN = 15; // px (scaled) from the charge's edge: what closes it in is about this close (tamped)
@@ -372,10 +374,7 @@ function push(w, b, nx, ny, f) {
 // What touches the charge takes BRISANCE times the pressure. Rubber, balloons (they pop) and TNT (it goes off) don't break. A fixed thing breaks the same way and its pieces
 // come loose; the ground, the arena, a level's own pieces in a challenge, cars and the like don't (as the hammer).
 // At most BUDGET new bodies a step from all the blasts: past it, things only crack.
-const HOLDS = {
-    glass: 0.04, ice: 0.0625, charcoal: 0.077, paper: 0.11, wood: 0.21, coal: 0.31, stone: 0.3, metal: 1.8,
-    rubber: Infinity, balloon: Infinity, tnt: Infinity
-};
+const HOLDS = BLAST_HOLDS; // (by material: each kind's blastHolds, js/matter/solids.js)
 const HOLDS_PLAIN = 0.5;
 const BY_THICK = 1.3;
 const WEARS = 0.5;
@@ -624,7 +623,7 @@ export function stepBlasts() {
                 nx = 0;
                 ny = -1;
             }
-            if (b.customMeta.material === 'tnt' && edge < SYMPATHETIC * w.cube && (contact || open > 0.5)) {
+            if (has(b.customMeta.material, FLAG.setOffByBlast) && edge < SYMPATHETIC * w.cube && (contact || open > 0.5)) {
                 boom.push(b);
                 block(w, stopsOf(b));
                 continue;

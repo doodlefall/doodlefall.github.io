@@ -4,6 +4,8 @@ import { Composite, world } from '../core/engine.js';
 import { perf, perfAdd, perfNote } from '../core/perf.js';
 import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
+import { FLAG, has } from '../matter/registry.js';
+import { WELL_STRETCH } from '../matter/tables.js';
 import { surfaceSkin } from '../terrain/surfaces.js';
 import { horizonOf } from '../toys/holes/size.js';
 import { etches } from '../physics/etch.js';
@@ -110,8 +112,8 @@ export function drawPhysicsBodies() {
         ctx.globalAlpha = 0.85;
         fluidBatches.forEach((list, color) => {
             const kind = list[0].customMeta.fluidKind;
-            if (kind === 'acid' || kind === 'lava') {
-                // Soft glow under corrosive liquids
+            if (has(kind, FLAG.underGlow)) {
+                // Soft glow under corrosive liquids (acid, lava)
                 ctx.globalAlpha = 0.14;
                 ctx.fillStyle = color;
                 for (let k = 0; k < list.length; k++) {
@@ -143,7 +145,7 @@ export function drawPhysicsBodies() {
 }
 
 // How far a body is drawn out by the nearest black hole: null when it isn't close to one
-const STRETCH_BY_MATERIAL = { rubber: 2, balloon: 1.6, metal: 1.3, glass: 0.4, stone: 0.5, ice: 0.6 };
+const STRETCH_BY_MATERIAL = WELL_STRETCH; // (each kind's wellStretch: js/matter/solids.js)
 
 function stretchNearWell(b, meta) {
     if (state.attractors.length === 0 || b.isStatic || meta.isHero) return null;

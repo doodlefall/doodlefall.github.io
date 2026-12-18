@@ -20,7 +20,7 @@ import { state } from '../../core/state.js';
 import { WORLD } from '../../core/view.js';
 import { bodyTime, prevPosition, spareFromAir } from '../../physics/body-utils.js';
 import { SUBSTEPS } from '../../physics/box2d/world.js';
-import { MATERIALS } from '../../physics/materials.js';
+import { kindOf } from '../../matter/registry.js';
 import { TAU } from '../common.js';
 import { pullOnPoint } from '../wells.js';
 import { discOf, horizonOf, powerOf, reachOf, spinOf } from './size.js';
@@ -142,7 +142,8 @@ export function predictPath(body, vx, vy) {
     const meta = body.customMeta || {};
     const g = engine.gravity;
     // A balloon's lift outweighs it (physics/materials.js: applyBalloonLift)
-    const weight = meta.material === 'balloon' ? 1 - (body.area * REALISTIC_DENSITY * MATERIALS.balloon.lift) / body.mass : 1;
+    const lifts = kindOf(meta.material).lift;
+    const weight = lifts > 0 ? 1 - (body.area * REALISTIC_DENSITY * lifts) / body.mass : 1;
     const gx = g.x * g.scale * weight;
     const gy = g.y * g.scale * weight;
     const wide = body.bounds.max.x - body.bounds.min.x;

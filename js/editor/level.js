@@ -10,6 +10,8 @@
 import { makeCrate, makeHero, makeSpikes } from '../challenges/levels.js';
 import { Body, Composite, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { FLAG, has } from '../matter/registry.js';
+import { FEED_FOODS } from '../matter/tables.js';
 import { WORLD } from '../core/view.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
@@ -71,7 +73,7 @@ const TOOL_SETTINGS = {
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)
-export const FEED_FOODS = [...MATERIAL_NAMES, 'plain', ...Object.keys(FLUID_TYPES)];
+export { FEED_FOODS }; // (the solids, plain and the drops, in the registry's order)
 export const FEED_MAX = 400000; // px²: about 250 crates, far more than a level can hold
 
 // A feeding rule with only what challenges/feeding.js reads, within limits; null for none
@@ -309,7 +311,7 @@ export function editorPointerUp(pt, add) {
 // A loose block of the inspector's material: a wooden crate unless another material is picked
 function makeBlock(x, y, w, h) {
     const material = state.material || 'wood';
-    if (material === 'wood') return makeCrate(x, y, w, h);
+    if (has(material, FLAG.madeAsCrate)) return makeCrate(x, y, w, h);
     const body = createPrimitiveShape('rectangle', x, y, w, h, MATERIALS[material].color, false);
     return body && applyMaterial(body, material);
 }
