@@ -7,6 +7,8 @@ import { primitiveOutline } from '../physics/factories.js';
 import { carLayout, carPlacement } from '../tools/car.js';
 import { drawJetAim } from '../tools/select.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
+import { DISPENSER_DEFAULT_ANGLE, dispenserAngle } from '../toys/dispensers.js';
+import { drawDispenserGhost } from './workshop.js';
 import { drawTerrainGhost } from './terrain.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 
@@ -187,6 +189,9 @@ export function drawInteractivePreviews() {
             ctx.stroke();
         } else if (state.activeTool === 'car') {
             drawCarGhost(gp, gp);
+        } else if (state.activeTool === 'dispenser' && !state.dispenserStart) {
+            // A click places one pouring straight down; the drag's own ghost is drawn below
+            drawDispenserGhost(gp.x, gp.y, DISPENSER_DEFAULT_ANGLE);
         } else if (state.activeTool === 'blackhole') {
             // The hole a click would place: as big as it will be drawn, with the core that swallows inside
             // it and, for one with jets, where they will fire
@@ -206,6 +211,13 @@ export function drawInteractivePreviews() {
             }
         }
         ctx.restore();
+    }
+
+    // 1c. Dispenser being aimed: the ghost pours the way of the drag (one per kaleidoscope copy)
+    if (state.dispenserStart) {
+        const from = state.dispenserStart;
+        const angle = dispenserAngle(from, state.pointerPos);
+        mirrorsOf(from).forEach((p, i) => drawDispenserGhost(p.x, p.y, angle + mirrorAngle(i)));
     }
 
     // 2. Joint creation preview line

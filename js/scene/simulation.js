@@ -2,6 +2,7 @@
 import { Body, Composite, REALISTIC_AIR_FRICTION, REALISTIC_GRAVITY_Y, engine, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { wakeAllBodies } from '../physics/body-utils.js';
+import { resetDispensers } from '../toys/dispensers.js';
 import { resetWells } from '../toys/holes/core.js';
 import { clearRewindHistory, resumeFromRewind } from '../toys/rewind.js';
 import { setIcon } from '../ui/icons.js';
@@ -10,6 +11,7 @@ import { showToast } from '../ui/toast.js';
 // quiet: no toast (the menu's demo scene)
 export function setGravityState(enabled, quiet = false) {
     state.gravityEnabled = enabled;
+    if (enabled) resetDispensers(); // each run starts with a full tank
     clearRewindHistory();
     const btn = document.getElementById('gravityToggleBtn');
     const badge = document.getElementById('modeStatusBadge');
@@ -115,5 +117,6 @@ export function resetAllPoses() {
         Body.setAngularVelocity(b, 0);
     });
     resetWells();
+    resetDispensers();
     showToast('Pose Reset — Snapped back to drawn coordinates!');
 }

@@ -37,10 +37,12 @@ export function applyFans(all) {
     if (!fans) return;
     for (const fan of fans) {
         const power = fan.customMeta.fan.power;
+        const size = fan.customMeta.fan.size > 0 ? fan.customMeta.fan.size : 1; // (the Select tool's scaling)
+        const mouth = MOUTH * size;
         const dx = Math.cos(fan.angle);
         const dy = Math.sin(fan.angle);
-        const ox = fan.position.x + dx * (FAN_W / 2);
-        const oy = fan.position.y + dy * (FAN_W / 2);
+        const ox = fan.position.x + dx * (FAN_W / 2) * size;
+        const oy = fan.position.y + dy * (FAN_W / 2) * size;
         const reach = REACH * Math.sqrt(power);
         for (let i = 0; i < all.length; i++) {
             const b = all[i];
@@ -52,7 +54,7 @@ export function applyFans(all) {
             const rad = Math.sqrt(b.area) / 2;
             if (along < -rad || along > reach) continue;
             const across = Math.abs(rx * dy - ry * dx);
-            const width = MOUTH + Math.max(0, along) * SPREAD;
+            const width = mouth + Math.max(0, along) * SPREAD;
             if (across > width + rad) continue;
             const s = power * (1 - Math.max(0, along) / reach) * (1 - 0.5 * Math.min(1, across / (width + rad)));
             const f = WIND * s * 2 * rad;

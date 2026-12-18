@@ -391,7 +391,7 @@ let budget = BUDGET;
 function breaksHere(b) {
     const m = b.customMeta;
     if (m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero || m.shard) return false;
-    if (m.terrain || m.scenery || m.car || m.carLook || m.carWheel || m.note || m.hazard || m.magnet || m.fan || b.isSensor) return false;
+    if (m.terrain || m.scenery || m.car || m.carLook || m.carWheel || m.note || m.hazard || m.magnet || m.fan || m.dispenser || b.isSensor) return false;
     if (m.blastProof) return false; // (a preset's floor and frame: scene/material-presets.js)
     return !(state.challenge && m.levelLocked);
 }

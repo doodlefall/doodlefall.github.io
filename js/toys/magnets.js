@@ -38,6 +38,7 @@ export function applyMagnets(all) {
     for (const mag of magnets) {
         const { pull, strength } = mag.customMeta.magnet;
         const range = RANGE * Math.sqrt(strength);
+        const face = FACE * (mag.customMeta.magnet.size > 0 ? mag.customMeta.magnet.size : 1); // (the Select tool's scaling)
         const sign = pull ? 1 : -1;
         for (let i = 0; i < all.length; i++) {
             const b = all[i];
@@ -49,7 +50,7 @@ export function applyMagnets(all) {
             const dist = Math.hypot(dx, dy);
             const size = Math.max(b.bounds.max.x - b.bounds.min.x, b.bounds.max.y - b.bounds.min.y) / 2;
             if (dist > range + size || dist < 1e-6) continue;
-            const d = Math.max(12, dist - FACE - size * 0.5);
+            const d = Math.max(12, dist - face - size * 0.5);
             const fall = Math.max(0, 1 - (dist / (range + size)) ** 2); // (it fades out at the edge of its reach)
             const a = Math.min(MOST, AT_NEAR * strength * (NEAR / d) ** 2) * G * fall;
             // The pull on the lighter of the two moves it: the heavier is pulled as hard, and moves less

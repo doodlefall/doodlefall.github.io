@@ -158,6 +158,9 @@ export function scaleBodies(bodies, pivot, k) {
             scaleBody(b, k);
             scaleCarLook(meta.carLook, k);
         }
+        // A dispenser, fan or magnet draws itself, and pours, blows or pulls from its face, at its size
+        const toy = meta.dispenser || meta.fan || meta.magnet;
+        if (toy) toy.size = (toy.size > 0 ? toy.size : 1) * k;
         settle(b);
     }
     for (const t of state.thrusters) if (set.has(t.body)) t.localPos = scalePoint(t.localPos, k);
@@ -192,7 +195,8 @@ export function scaleLimits(bodies, frameW, frameH, worldW, worldH) {
 // ---- Mirroring -----------------------------------------------------------------------------------------------
 // Flipping about the upright line x = px: a body's place goes to 2px - x, its angle to -angle, and everything it keeps
 // in its own frame has its x negated (with outlines put back in their winding order). Top to bottom is that and a half
-// turn about the same point.
+// turn about the same point. A dispenser or a fan points along its own x axis and is the same either side of it, so it
+// goes to 180° - angle instead: it then points the mirrored way, a dispenser pouring down still pours down.
 
 const flipPoint = p => p && { ...p, x: -p.x };
 const flipPoly = poly => poly.map(flipPoint).reverse();
@@ -218,9 +222,11 @@ function flipOwnFrame(b) {
 // A part's outline flipped about x = px, in the world
 const flippedVertices = (part, px) => part.vertices.map(v => ({ x: 2 * px - v.x, y: v.y })).reverse();
 
+const pointsAlongX = meta => !!meta && !!(meta.dispenser || meta.fan);
+
 function flipBody(b, px) {
     const at = { x: 2 * px - b.position.x, y: b.position.y };
-    const angle = -b.angle;
+    const angle = pointsAlongX(b.customMeta) ? Math.PI - b.angle : -b.angle;
     if (b.circleRadius || (b.customMeta && b.customMeta.isFluid)) {
         // Round: the same shape, turned the other way
         Body.setPosition(b, at);

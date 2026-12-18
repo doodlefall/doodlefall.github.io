@@ -2,11 +2,13 @@
 // and colour. A setting the selected objects don't share shows "mixed" until it is set for all of them.
 // With a hole selected it is that hole's panel instead: what the hole is now (holes grow), the controls
 // the Black Hole tool has (ui/hole-panel.js builds both), set to this hole and changing it at once, and
-// what it has eaten.
+// what it has eaten. Selected dispensers get their own controls (ui/dispenser-panel.js builds them) and a
+// gauge of how full they are; a material and a colour are for the other things selected, not for dispensers,
+// fans and magnets, which draw themselves.
 import { state } from '../core/state.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES } from '../physics/materials.js';
-import { setBounce, setColor, setFixed, setFriction, setMaterial, setWeight, weightOf } from '../physics/body-props.js';
+import { setBounce, setColor, setFixed, setFriction, setMaterial, setWeight, toyOf, weightOf } from '../physics/body-props.js';
 import { removeBodies } from '../scene/editing.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import {
@@ -15,6 +17,8 @@ import {
 } from '../tools/select.js';
 import { bellyOf, spitOut } from '../toys/holes/belly.js';
 import { horizonOf, powerOf, spinOf } from '../toys/holes/size.js';
+import { refillDispenser, setDispenserField } from '../toys/dispensers.js';
+import { makeDispenserControls } from './dispenser-panel.js';
 import { makeHoleControls } from './hole-panel.js';
 import { showToast } from './toast.js';
 import { copySelection, cutSelection, duplicateSelection, hasClipboard, pasteClipboard } from '../tools/clipboard.js';
@@ -162,6 +166,64 @@ function watchHole(on) {
     }
 }
 
+// ---- Selected dispensers ---------------------------------------------------------------------------
+
+let dispenserControls = null;
+let dispenserTimer = null;
+
+const selectedDispensers = () => selection().filter(b => b.customMeta.dispenser);
+
+// The controls show the selected dispensers (a setting they don't share shows "mixed") and change them all;
+// tools/select.js keeps each change as one undo step
+const dispenserSource = {
+    read() {
+        const list = selectedDispensers();
+        if (list.length === 0) return null;
+        const field = key => shared(list, b => b.customMeta.dispenser[key]);
+        return { kind: field('kind'), volume: field('volume'), rate: field('rate'), capacity: field('capacity') };
+    },
+    write(field, value) {
+        for (const b of selectedDispensers()) {
+            setDispenserField(b.customMeta.dispenser, field, value);
+            if (field === 'kind') b.customMeta.color = FLUID_TYPES[b.customMeta.dispenser.kind].color;
+        }
+    },
+    begin: () => beginEdit(),
+    end: () => {
+        endEdit();
+        refresh();
+    }
+};
+
+// How full the selected tanks are, together. Runs on a timer while one is selected: they pour as physics runs.
+function refreshDispenserGauge() {
+    const list = selectedDispensers();
+    if (list.length === 0) return;
+    let left = 0;
+    let full = 0;
+    for (const b of list) {
+        const d = b.customMeta.dispenser;
+        left += Math.max(0, d.remaining || 0);
+        full += Math.max(0, d.capacity || 0);
+    }
+    const share = full > 0 ? left / full : 0;
+    const text = left <= 0 ? 'empty' : `${left} of ${full} drop${full === 1 ? '' : 's'} left`;
+    if ($('selectDispenserLeft').textContent !== text) $('selectDispenserLeft').textContent = text;
+    const kind = shared(list, b => b.customMeta.dispenser.kind);
+    $('selectDispenserFill').style.width = `${Math.round(share * 100)}%`;
+    $('selectDispenserFill').style.backgroundColor = kind && FLUID_TYPES[kind] ? FLUID_TYPES[kind].color : '#a1a1aa';
+    $('selectDispenserMeter').setAttribute('aria-valuenow', String(Math.round(share * 100)));
+    $('selectDispenserRefillBtn').disabled = left >= full;
+}
+
+function watchDispensers(on) {
+    if (on && !dispenserTimer) dispenserTimer = setInterval(refreshDispenserGauge, HOLE_REFRESH_MS);
+    else if (!on && dispenserTimer) {
+        clearInterval(dispenserTimer);
+        dispenserTimer = null;
+    }
+}
+
 // ---- The panel ------------------------------------------------------------------------------------
 
 function refresh() {
@@ -173,7 +235,14 @@ function refresh() {
     $('selectCount').textContent = none || hole ? '' : `${all.length} selected`;
     $('selectEmpty').classList.toggle('hidden', !none);
     $('selectEmpty').textContent = goalSelected() ? GOAL_TEXT : EMPTY_TEXT;
+    const tanks = sel.filter(b => b.customMeta.dispenser);
     show($('selectProps'), sel.length > 0);
+    show($('selectDispenser'), tanks.length > 0);
+    watchDispensers(tanks.length > 0);
+    if (tanks.length > 0) {
+        dispenserControls.sync();
+        refreshDispenserGauge();
+    }
     show($('selectHole'), !!hole);
     show($('selectActions'), !none);
     show($('selectTurn'), all.length > 0);
@@ -200,7 +269,10 @@ function refresh() {
         return;
     }
 
-    const material = shared(sel, b => b.customMeta.material || null);
+    // Dispensers, fans and magnets draw themselves: the material is for the rest
+    const materialed = sel.filter(b => !toyOf(b));
+    show($('selectMaterialRow'), materialed.length > 0);
+    const material = materialed.length > 0 ? shared(materialed, b => b.customMeta.material || null) : undefined;
     document.querySelectorAll('.select-chip').forEach(chip => {
         chip.className = material !== undefined && (chip.dataset.material || null) === material ? CHIP_ON : CHIP_OFF;
     });
@@ -220,7 +292,8 @@ function refresh() {
     if (allFixed) $('selectWeightVal').textContent = 'fixed';
 
     // A material draws in its own colours: the colour picker is for plain objects
-    const plain = sel.filter(b => !b.customMeta.material);
+    const plain = materialed.filter(b => !b.customMeta.material);
+    $('selectColorRow').classList.toggle('hidden', materialed.length === 0);
     const color = $('selectColor');
     color.disabled = plain.length === 0;
     if (plain.length > 0 && /^#[0-9a-f]{6}$/i.test(plain[0].customMeta.color || '')) color.value = plain[0].customMeta.color;
@@ -262,7 +335,7 @@ export function initSelectPanel() {
         btn.setAttribute('aria-label', label);
         btn.textContent = emoji;
         btn.className = CHIP_OFF;
-        btn.addEventListener('click', () => editSelection(b => setMaterial(b, name)));
+        btn.addEventListener('click', () => editSelection(b => { if (!toyOf(b)) setMaterial(b, name); }));
         box.appendChild(btn);
     };
     chip(null, '✨', 'Plain');
@@ -287,11 +360,17 @@ export function initSelectPanel() {
     const color = $('selectColor');
     color.addEventListener('input', () => {
         beginEdit();
-        selection().filter(b => editable(b) && !b.customMeta.material).forEach(b => setColor(b, color.value));
+        selection().filter(b => editable(b) && !toyOf(b) && !b.customMeta.material).forEach(b => setColor(b, color.value));
     });
     color.addEventListener('change', () => endEdit());
 
     holeControls = makeHoleControls($('selectHoleControls'), holeSource);
+    dispenserControls = makeDispenserControls($('selectDispenserControls'), dispenserSource);
+    // Refilling is not an undo step: it is how far the run has got, as a hole's spitting out is
+    $('selectDispenserRefillBtn').addEventListener('click', () => {
+        selectedDispensers().forEach(b => refillDispenser(b.customMeta.dispenser));
+        refreshDispenserGauge();
+    });
     $('selectHoleSpitBtn').addEventListener('click', () => {
         const well = selectedHole();
         if (!well) return;

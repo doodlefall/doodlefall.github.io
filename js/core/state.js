@@ -111,6 +111,13 @@ export const state = {
     magnetFixed: true,
     fanPower: 1,
     fanFixed: true,
+    // The Liquid Dispenser's options (toys/dispensers.js) and the drag in progress
+    dispenserKind: 'water',
+    dispenserVolume: 1, // drop size, as a multiple of an ordinary water drop
+    dispenserRate: 15, // drops a second while the simulation runs
+    dispenserCapacity: 120, // drops in a full tank
+    dispenserFixed: true,
+    dispenserStart: null, // where a dispenser is being placed, while aiming
     laserStart: null, // where the laser cutter was pressed, while aiming (tools/laser.js)
     gunStart: null, // where the hole gun was pressed, while aiming
     notePitch: 'auto',

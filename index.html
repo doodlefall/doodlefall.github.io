@@ -248,6 +248,10 @@
             <i data-lucide="fan" class="w-5 h-5"></i>
         </button>
 
+        <button data-tool="dispenser" data-overflow="5.7" data-label="Dispenser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Dispenser (Drag to place, pouring the way you drag while physics runs)">
+            <i data-lucide="fuel" class="w-5 h-5"></i>
+        </button>
+
         <button data-tool="portal" data-overflow="2" data-label="Portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
             <i data-lucide="aperture" class="w-5 h-5"></i>
         </button>
@@ -559,6 +563,19 @@
                 <p class="text-[10px] text-zinc-400 leading-snug">Drag the way it should blow. A loose fan is pushed back: put one on a car or a raft to drive it.</p>
             </div>
 
+            <!-- Liquid / Sand Dispenser Sub-options -->
+            <div id="dispenserOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Liquid / Sand Dispenser</label>
+                <!-- What it pours, volume, rate and capacity: js/ui/dispenser-panel.js builds them -->
+                <div id="dispenserControls" class="flex flex-col gap-2"></div>
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Fixed in place</span>
+                    <input id="dispenserFixedToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-sky-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Drag to place it pouring the way you drag; a click pours straight down. It runs only while physics does, and stops when its tank is empty. Turning physics on again refills it.</p>
+            </div>
+
             <!-- Portal Sub-options -->
             <div id="portalOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
                 <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Portal Pair</label>
@@ -573,9 +590,26 @@
                     <span id="selectCount" class="text-[11px] font-mono-code text-sky-300"></span>
                 </div>
                 <p id="selectEmpty" class="text-[10px] text-zinc-400 leading-snug">Nothing selected. Click an object or a hole, shift-click to add more objects, or drag a box across several.</p>
+                <!-- Selected dispensers: how full they are, the dispenser controls (js/ui/dispenser-panel.js builds them
+                     into selectDispenserControls) and Refill -->
+                <div id="selectDispenser" class="hidden flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Dispenser</span>
+                        <span id="selectDispenserLeft" class="text-[11px] font-mono-code text-zinc-300"></span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="flex-1 h-2 rounded-full bg-white/10 overflow-hidden" role="meter" aria-label="How full the tank is" id="selectDispenserMeter" aria-valuemin="0" aria-valuemax="100">
+                            <div id="selectDispenserFill" class="h-full rounded-full bg-sky-400 transition-[width] duration-200" style="width: 100%"></div>
+                        </div>
+                        <button id="selectDispenserRefillBtn" type="button" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-white/5" title="Fill the tank up again">Refill</button>
+                    </div>
+                    <div id="selectDispenserControls" class="flex flex-col gap-2"></div>
+                </div>
                 <div id="selectProps" class="hidden flex-col gap-2">
-                    <span class="text-xs text-zinc-300">Material</span>
-                    <div id="selectMaterials" class="grid grid-cols-5 gap-1"></div>
+                    <div id="selectMaterialRow" class="flex flex-col gap-2">
+                        <span class="text-xs text-zinc-300">Material</span>
+                        <div id="selectMaterials" class="grid grid-cols-5 gap-1"></div>
+                    </div>
                     <label class="flex items-center justify-between pt-0.5 cursor-pointer">
                         <span class="text-xs text-zinc-300">Fixed in place</span>
                         <input id="selectFixedToggle" type="checkbox" class="sr-only peer">
@@ -596,7 +630,7 @@
                         <span id="selectWeightVal" class="text-xs font-mono-code text-emerald-300"></span>
                     </div>
                     <input id="selectWeightSlider" type="range" min="-1" max="1" step="0.05" value="0">
-                    <label class="flex items-center justify-between">
+                    <label id="selectColorRow" class="flex items-center justify-between">
                         <span id="selectColorLabel" class="text-xs text-zinc-300">Colour</span>
                         <input id="selectColor" type="color" value="#38bdf8" class="w-10 h-6 rounded bg-transparent cursor-pointer" aria-label="Colour of the selection">
                     </label>

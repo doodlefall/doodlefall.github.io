@@ -1,9 +1,27 @@
 // The properties the Select tool edits on a body, as a snapshot that can be put back (for undo), and the
-// edits themselves: material, fixed or loose, bounce, friction, weight and colour.
+// edits themselves: material, fixed or loose, bounce, friction, weight and colour, and a toy's own settings
+// (a dispenser's, a fan's or a magnet's).
 import { Body, REALISTIC_AIR_FRICTION, REALISTIC_DENSITY } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { applyMaterial } from './materials.js';
+
+// The toys that are bodies with settings of their own, and draw themselves: a material or a colour is not for them
+export const TOY_KEYS = ['dispenser', 'fan', 'magnet'];
+// What a toy keeps that is not a setting: how far a dispenser has poured, and what the Select tool scaled it by
+const TOY_RUNTIME = ['remaining', 'carry', 'size'];
+
+// The toy a body is ('dispenser', 'fan', 'magnet'), or null
+export function toyOf(b) {
+    const meta = b.customMeta;
+    return (meta && TOY_KEYS.find(key => meta[key])) || null;
+}
+
+function toySettings(meta, key) {
+    const out = { ...meta[key] };
+    TOY_RUNTIME.forEach(k => delete out[k]);
+    return out;
+}
 
 const DEFAULT_SLEEP = 60; // the sleep threshold a body is made with (Matter's; nothing sleeps now)
 
@@ -21,7 +39,8 @@ export function snapshotProps(b) {
         color: meta.color,
         acidProof: !!meta.acidProof,
         airFriction: meta.airFriction,
-        tuned: meta.tuned ? { ...meta.tuned } : null
+        tuned: meta.tuned ? { ...meta.tuned } : null,
+        toy: toyOf(b) ? toySettings(meta, toyOf(b)) : null
     };
 }
 
@@ -43,6 +62,14 @@ export function restoreProps(b, s) {
     else delete meta.airFriction;
     if (s.tuned) meta.tuned = { ...s.tuned };
     else delete meta.tuned;
+    const key = toyOf(b);
+    if (key && s.toy) {
+        const toy = meta[key];
+        // A dispenser keeps what it has poured: a capacity put back keeps the run where it is
+        const poured = key === 'dispenser' ? Math.max(0, (toy.capacity || 0) - (toy.remaining || 0)) : 0;
+        Object.assign(toy, s.toy);
+        if (key === 'dispenser') toy.remaining = Math.max(0, toy.capacity - poured);
+    }
     wakeBody(b);
 }
 

@@ -23,6 +23,7 @@ import { drillAt, drillRadius } from '../tools/drill.js';
 import { hammerAt } from '../tools/hammer.js';
 import { fireLaser } from '../tools/laser.js';
 import { weldAlong } from '../tools/welder.js';
+import { dispenserAngle, makeDispenser } from '../toys/dispensers.js';
 import { makeFan } from '../toys/fans.js';
 import { makeMagnet } from '../toys/magnets.js';
 import { duplicateInPlace } from '../tools/clipboard.js';
@@ -375,6 +376,10 @@ function pointerDownAt(e) {
         state.fanStart = pt;
         return;
     }
+    if (tool === 'dispenser') {
+        state.dispenserStart = pt; // it pours on release, aimed by the drag (toys/dispensers.js)
+        return;
+    }
     if (tool === 'portal') {
         handlePortalClick(pt);
         return;
@@ -709,6 +714,19 @@ function handlePointerUpInner(e) {
         addDrawn(mirrorsOf(from).map((p, i) => {
             const fan = makeFan(p, angle + mirrorAngle(i));
             return fan && { bodies: [fan], constraints: [] };
+        }).filter(Boolean));
+        autoSaveScene();
+        return;
+    }
+
+    if (state.dispenserStart) {
+        // It pours the way of the drag (a click: straight down)
+        const from = state.dispenserStart;
+        state.dispenserStart = null;
+        const angle = dispenserAngle(from, pt);
+        addDrawn(mirrorsOf(from).map((p, i) => {
+            const dispenser = makeDispenser(p, angle + mirrorAngle(i));
+            return dispenser && { bodies: [dispenser], constraints: [] };
         }).filter(Boolean));
         autoSaveScene();
         return;

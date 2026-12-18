@@ -121,6 +121,11 @@ export const TOOL_META = {
         desc: 'Drag to place a fan blowing the way you drag. Light things fly, smoke and steam drift, and a loose fan drives what it is on.',
         cursor: 'crosshair'
     },
+    dispenser: {
+        title: 'Liquid / Sand Dispenser',
+        desc: 'Drag to place a dispenser pouring the way you drag (a click pours straight down). It pours water, sand, acid, lava, ash, oil or gunpowder; while physics runs it pours drops at the set rate, each the set volume, until the tank reaches its capacity.',
+        cursor: 'crosshair'
+    },
     portal: {
         title: 'Portal Pair',
         desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
@@ -202,6 +207,7 @@ export function selectTool(toolName) {
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('magnetOptions', toolName === 'magnet');
     togglePanel('fanOptions', toolName === 'fan');
+    togglePanel('dispenserOptions', toolName === 'dispenser');
     togglePanel('noteOptions', toolName === 'note');
     togglePanel('selectOptions', toolName === 'select');
     window.dispatchEvent(new CustomEvent('gravity-sketch:tool'));

@@ -69,8 +69,8 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   `docs/select-editing.md`), and creating joints, thrusters and cars (`js/tools/car.js`:
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
-  `js/render/workshop.js`). Magnets and fans are bodies with their own pull and wind: `js/toys/magnets.js`,
-  `js/toys/fans.js`.
+  `js/render/workshop.js`). Magnets, fans and liquid dispensers are bodies with their own effects:
+  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/dispensers.js`.
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -331,6 +331,12 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Fan**: drag to place one blowing the way of the drag. The wind pushes things by their size, not their weight,
   so paper, balloons, drops and sand fly; it blows smoke and steam along, and a loose fan is pushed back, so one on
   a car or a raft drives it. Its panel sets the power and whether it is fixed.
+- **Liquid / sand dispenser**: drag to place a tank pouring the way of the drag (a click pours straight down).
+  While physics runs it pours drops at the set rate, each the set volume, and stops when it has poured its
+  capacity. Its panel picks what it pours (water, sand, acid, lava, ash, oil or gunpowder, the same particle
+  materials as the Liquid / Sand brush) and sets the volume, rate, capacity and whether it is fixed. Turning
+  physics on again (or Reset Pose) refills it. Select a placed one to change the same settings, see how full it
+  is and refill it; acid and lava don't eat it.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made

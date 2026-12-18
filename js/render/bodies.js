@@ -14,7 +14,7 @@ import { drawGas } from './gas.js';
 import { drawSparks } from './sparks.js';
 import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
-import { drawFan, drawMagnet } from './workshop.js';
+import { drawDispenser, drawFan, drawMagnet } from './workshop.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -220,6 +220,7 @@ function drawRigidBody(b, meta) {
     const meltFade = meta.melt && !etches(b) ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
     if (meta.magnet) return drawMagnet(b, meta);
     if (meta.fan) return drawFan(b, meta);
+    if (meta.dispenser) return drawDispenser(b, meta);
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);
     if (meta.carLook) return drawCarBody(b, meta, color, meltFade);
     // Earth, Sand and Asphalt ground: render/terrain.js draws their grass, ripples and road markings

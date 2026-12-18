@@ -47,6 +47,7 @@ const TOOL_CHOICES = {
     welder: ['Welder', 'zap'],
     magnet: ['Magnet', 'magnet'],
     fan: ['Fan', 'fan'],
+    dispenser: ['Dispenser', 'fuel'],
     portal: ['Portals', 'aperture'],
     note: ['Note block', 'music'],
     car: ['Car', 'car']

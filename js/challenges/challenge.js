@@ -30,7 +30,9 @@ const LEVEL_TOOL_DEFAULTS = {
     brushSize: 14, fluidType: 'water', fluidRate: 1, fluidLimit: null, material: null, singleShapeType: 'rectangle', shapeTypes: null, ...PLAIN_HOLE_SETTINGS,
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
-    magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true, gravityDir: 'down'
+    magnetStrength: 1, magnetFixed: true, fanPower: 1, fanFixed: true,
+    dispenserKind: 'water', dispenserVolume: 1, dispenserRate: 15, dispenserCapacity: 120, dispenserFixed: true,
+    gravityDir: 'down'
 };
 let sandboxToolSettings = null;
 

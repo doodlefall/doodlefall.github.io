@@ -4,6 +4,7 @@ import { Body, Composite, world, worldAdd, worldRemove, worldVersion } from '../
 import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
+import { dispenserSnapshot, restoreDispenserSnapshot } from './dispensers.js';
 import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
 import { dropFixedSwapsBefore, fixedSwapMark, forgetFixedSwaps, restoreFixedSwaps } from './holes/ground.js';
 import { acidSnapshot, restoreAcid } from '../physics/acid.js';
@@ -49,7 +50,8 @@ export function recordRewindSnapshot() {
     // many fixed things a ground-eating hole has bitten so far (holes/ground.js puts those back); how far acid has
     // eaten things, and the gas (physics/gas.js keeps it every few snapshots)
     state.history.push({
-        bodies, data, mat: materialSnapshot(), blast: blastSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark(), acid: acidSnapshot(), gas: gasSnapshot()
+        bodies, data, mat: materialSnapshot(), blast: blastSnapshot(), wells: wellSnapshot(), fixed: fixedSwapMark(), acid: acidSnapshot(),
+        gas: gasSnapshot(), dispensers: dispenserSnapshot()
     });
     if (state.history.length > REWIND_MAX) {
         spareData = state.history.shift().data;
@@ -123,6 +125,7 @@ export function restoreRewindSnapshot(index) {
     restoreAcid(snap.acid);
     restoreGas(state.history, i0);
     if (snap.wells) restoreWellSnapshot(snap.wells);
+    restoreDispenserSnapshot(snap.dispensers);
     const isBead = b => b.customMeta && b.customMeta.isJellyNode;
     if (revive.some(isBead) || banish.some(isBead)) refreshJellyMembers();
     snapshotBodies = null;

@@ -29,6 +29,7 @@ import { drawSoftBodyJellies } from './render/jellies.js';
 import { drawLaser } from './render/laser.js';
 import { drawWorkshop } from './render/workshop.js';
 import { torchStep } from './tools/blowtorch.js';
+import { applyDispensers } from './toys/dispensers.js';
 import { applyFans } from './toys/fans.js';
 import { applyMagnets } from './toys/magnets.js';
 import { drawInteractivePreviews, drawParticles } from './render/overlays.js';
@@ -68,6 +69,7 @@ export function physicsStep() {
     applyBalloonLift(all);
     applyMagnets(all);
     applyFans(all);
+    applyDispensers(all);
     torchStep();
     stepMotorsThrustersAndBreakables();
     stepSoftBodies();

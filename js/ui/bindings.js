@@ -20,6 +20,7 @@ import { setIcon } from './icons.js';
 import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
 import { initCarPanel } from './car-panel.js';
+import { initDispenserPanel } from './dispenser-panel.js';
 import { initHolePanel } from './hole-panel.js';
 import { initTerrainPanel } from './terrain-panel.js';
 import { deleteSelection, initSelectPanel, selectAll } from './select-panel.js';
@@ -317,6 +318,7 @@ export function initUiBindings() {
         document.getElementById('bombPowerVal').textContent = `${state.bombPower.toFixed(1)}x`;
     });
     initHolePanel();
+    initDispenserPanel();
     document.querySelectorAll('.note-pitch-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             state.notePitch = btn.dataset.note;

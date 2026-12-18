@@ -136,6 +136,8 @@ function serializeBody(b) {
         if (weight !== 1) meta.weight = weight;
     }
     ['crackFlash', 'nextFractureAt', 'nextBiteAt', 'gen', 'consumed', 'wasConsumed'].forEach(k => delete meta[k]);
+    // A dispenser is saved (and copied, and put in a level) with a full tank: how far a run got is not kept
+    if (meta.dispenser) meta.dispenser = { ...meta.dispenser, remaining: Math.max(0, Math.round(meta.dispenser.capacity || 0)), carry: 0 };
     const hull = hullOf(b, meta);
     if (hull) meta.hull = hull;
     if (meta.rough) meta.rough = meta.rough.map(poly => poly.map(roundPoint));
@@ -377,7 +379,7 @@ export function addParts(data) {
 
         if (body) {
             // Factories rebuild customMeta: carry over the flags the new toys rely on
-            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder', 'remains', 'magnet', 'fan'].forEach(key => {
+            ['note', 'levelLocked', 'isHero', 'isGate', 'acidProof', 'hazard', 'fragile', 'obsidian', 'terrain', 'scenery', 'leaf', 'tuned', 'chime', 'chimeOrder', 'remains', 'magnet', 'fan', 'dispenser'].forEach(key => {
                 if (meta[key] !== undefined) body.customMeta[key] = meta[key];
             });
             // A material sets how the body moves and looks again; crates saved before materials are wood
