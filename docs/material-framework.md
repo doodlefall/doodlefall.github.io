@@ -1762,8 +1762,8 @@ of the old copy under 1.79; its other run, at 2.59, is left out.)
   work to built-in calls (typed-array copies, canvas calls, WebAssembly) wins over script that does it itself.
 - **A lost context on the phone:** frames go on, all 1,145 bodies are drawn on the canvas, WebGL is back on restore,
   the forced canvas works, no errors (the live site, Fire and Ropes).
-- **What could be done about Low (not done: for the user to choose):** (a) leave it, since High gains more than Low
-  loses; (b) pick the bodies' renderer by timing both, as `render/resolution.js` picks the canvas's size; (c) cut the
+- **What could be done about Low: the user chose (a), to leave it (2026-12-18).** (a) leave it, since High gains more
+  than Low loses; (b) pick the bodies' renderer by timing both, as `render/resolution.js` picks the canvas's size; (c) cut the
   script a kept body costs: instanced quads (`ANGLE_instanced_arrays`, which the phone has) would write about 30
   numbers a body instead of 150, and a number counting changes could stand for the 25 comparisons with the picture's
   record. Neither gain is measured.
