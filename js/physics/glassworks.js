@@ -78,7 +78,7 @@ const MOLTEN_CAP = BUDGETS.moltenGlass;
 const BEAD_CAP = BUDGETS.beads;
 
 // ---- Counting, tick by tick --------------------------------------------------------------------------
-// The materials step calls glassTick for every body every tick: drops and beads are counted as it goes (the count
+// The materials step calls glassSets, sandMelts or glassTick for every body but lava and ash every tick: drops and beads are counted as it goes (the count
 // of the tick before is what the caps go by), and the drops that touched each other are noted in touch (GLASS_RULES moltenMeetsMolten)
 let tickAt = -1;
 let moltenNow = 0;
@@ -176,20 +176,23 @@ function heatOf(m) {
 // ---- Each tick ---------------------------------------------------------------------------------------------
 // Every body, every tick (materials.js stepMaterials). Returns true for a drop of molten glass or a grain of sand,
 // which the materials step has nothing more to do with.
-export function glassTick(b, meta) {
+// Molten glass's own tick (the registry's ownTick): it cools and sets
+export function glassSets(b, meta) {
     sameTick();
-    const kind = meta.fluidKind;
-    if (kind === MOLTEN_GLASS) {
-        moltenNow++;
-        coolDrop(b, meta);
-        return true;
-    }
-    if (kind === 'sand') {
-        if (meta.sandToGlass > 0) sandTick(b, meta);
-        return true;
-    }
+    moltenNow++;
+    coolDrop(b, meta);
+}
+
+// Sand's own tick: a grain heated past glass's melt turns
+export function sandMelts(b, meta) {
+    sameTick();
+    if (meta.sandToGlass > 0) sandTick(b, meta);
+}
+
+// Every other body: beads are counted
+export function glassTick(meta) {
+    sameTick();
     if (meta.bead) beadsNow++;
-    return false;
 }
 
 function coolDrop(b, meta) {

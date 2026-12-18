@@ -22,6 +22,7 @@ export const DROPS = {
     },
     sand: {
         phase: 'drop',
+        ownTick: 'sandMelts',
         label: 'Sand', emoji: '⏳', color: '#fbbf24', count: 4, radius: 0.26, restitution: 0.05, friction: 0.75, frictionStatic: 0.9, density: 1.6, frictionAir: 0.008,
         // Beside FLUID_TYPES
         hint: 'Heavy grains that pile up. Smothers fire.',
@@ -60,6 +61,7 @@ export const DROPS = {
     },
     lava: {
         phase: 'drop',
+        ownTick: 'lavaCools',
         label: 'Lava', emoji: '🌋', color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7,
         // Beside FLUID_TYPES
         heatsMaterials: true, spentBySplash: true, lightsHydrogen: true,
@@ -83,6 +85,7 @@ export const DROPS = {
     // plume and fades slowly. A thick layer smothers a fire a little.
     ash: {
         phase: 'drop',
+        ownTick: 'ashAges',
         label: 'Ash', emoji: '🌫️', color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15,
         // Beside FLUID_TYPES
         hint: 'Light and grey: drifts down slowly and settles in drifts. A thick layer smothers a fire a little.',
@@ -101,6 +104,7 @@ export const DROPS = {
     // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
     moltenGlass: {
         phase: 'drop',
+        ownTick: 'glassSets',
         label: 'Molten glass', emoji: '🔶', color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true,
         // Beside FLUID_TYPES
         foodWord: 'molten glass',

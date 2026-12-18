@@ -137,6 +137,7 @@ export const PROPERTIES = {
     flameLook: p('object', SD, 'how it burns in the picture (render/fire.js): flame (how tall), ember (how much it glows inside), soot (darker, redder flames), sparks, glows'),
     liquidLook: p('object', D, 'how its surface looks (render/liquid-looks.js)'),
     coolLook: p('object', D, "the look of it cooling, under its name + 'Cool' (molten glass)"),
+    ownTick: p('string', D, "its own tick, code that is this kind's alone, run each materials tick in place of the threshold loop's rest: lavaCools, ashAges, glassSets or sandMelts (physics/materials.js OWN_TICKS)"),
     glLayer: p('number', D, 'its colour channel on the graphics card (render/liquid-looks.js GL_LAYERS)'),
     coolGlLayer: p('number', D, "its cooling look's channel"),
     pourSound: p('object', D, 'how it sounds pouring from a dispenser (audio/pour-sound.js)'),

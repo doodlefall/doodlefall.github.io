@@ -17,7 +17,7 @@ import { playBurst, playFxNote } from '../audio/audio.js';
 import { noteSteam } from '../audio/fire-sound.js';
 import { Bodies, Body, Composite, REALISTIC_DENSITY, engine, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { FLAG, has, kindOf } from '../matter/registry.js';
+import { FLAG, has, kindOf, tableOf } from '../matter/registry.js';
 import { TOUCH_RULES } from '../matter/pairs.js';
 import { PRODUCTS } from '../matter/products.js';
 import { retryOf, reviver, rewindGroup } from '../matter/state.js';
@@ -34,7 +34,7 @@ import { resetAcid } from './acid.js';
 import { addForce } from './forces.js';
 import { fractureBody } from './fracture.js';
 import { addHeatAt, burnCells, burnsInCells, evenOut, meltSpots, gridCount, gridOf, hotPatch, lightCells, gridSnapshot, gridable, heatAtPoint, meltAt, meltCells, resetGrids, restoreGridSnapshot, scaleHeat, stepGrids, wetCellsAt } from './grid.js';
-import { GLASS_RULES, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot } from './glassworks.js';
+import { GLASS_RULES, glassSets, glassSnapshot, glassTick, heatSand, meltGlass, moltenTouches, resetGlass, restoreGlassSnapshot, sandMelts } from './glassworks.js';
 import { cellOf, compilePairs, contactKind, pairFaults } from './pairs.js';
 import {
     DT, THICK_FROM, boxGap, chars, fileBodies, forgetFires, gatherFires, gatherNear, heatStoreOf, nearList, plumeAt,
@@ -1516,6 +1516,7 @@ const RULES = {
 export function initMaterials() {
     const faults = pairFaults(TOUCH_RULES, 'js/matter/pairs.js TOUCH_RULES');
     if (faults.length > 0) throw new Error(`matter: ${faults.length} fault(s) in pair rules\n${faults.join('\n')}`);
+    ownTicks = ownTicksOf(); // (stops the game on a kind whose ownTick names no hook)
 }
 
 // Start-up, once fuels.js has handed its rules over (initFuels): every rule a row names has its function
@@ -1526,6 +1527,24 @@ export function checkPairFunctions() {
 }
 
 let touchTable = null; // (made on first use, and again when fuels.js hands its rules over)
+
+// A kind's own tick (the registry's ownTick): code that is one kind's alone, run in the threshold loop in place of the
+// rest of it. (b, meta, i: its slot this tick)
+const OWN_TICKS = {
+    lavaCools: (b, meta, i) => coolLava(b, meta, i),
+    ashAges: (b, meta) => ageAsh(b, meta, plumeHere, tickNow),
+    glassSets,
+    sandMelts
+};
+let ownTicks = null; // drop kind's name -> its own tick (made on first use)
+function ownTicksOf() {
+    const out = Object.create(null);
+    for (const [name, hook] of Object.entries(tableOf('ownTick', 'drop'))) {
+        if (typeof OWN_TICKS[hook] !== 'function') throw new Error(`matter: ${name}'s ownTick ${hook} is none of ${Object.keys(OWN_TICKS).join(', ')}`);
+        out[name] = OWN_TICKS[hook];
+    }
+    return out;
+}
 
 // Two things touching in a tick of stepMaterials: the rule for their kinds
 function touchPair(a, b, contact) {
@@ -1914,15 +1933,12 @@ export function stepMaterials() {
         const b = all[i];
         const meta = b.customMeta;
         if (!meta || meta.consumed) continue;
-        if (meta.fluidKind === 'lava') {
-            coolLava(b, meta, i);
+        const own = meta.fluidKind && (ownTicks || (ownTicks = ownTicksOf()))[meta.fluidKind];
+        if (own) {
+            own(b, meta, i); // lava cools, ash ages, molten glass sets, sand melts (OWN_TICKS)
             continue;
         }
-        if (meta.fluidKind === 'ash') {
-            ageAsh(b, meta, plumeHere, tickNow);
-            continue;
-        }
-        if (glassTick(b, meta)) continue; // molten glass cools and sets, sand melts (glassworks.js)
+        glassTick(meta); // (beads are counted: glassworks.js)
         if (meta.remains) noteRemains(b);
         if (!meta.material) continue;
         meta.depth = depthAt[i] === NOTHING_ON ? 0 : Math.min(MAX_DEPTH, depthAt[i]);

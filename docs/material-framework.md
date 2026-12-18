@@ -284,7 +284,8 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    `acid.js` and `glassworks.js`; one maker of products; one grid of sources; `reactionsRunning()` made from the
    active lists (a named fix for the level AI). **Designed 2026-12-18 ("Stage 4: reactions (design)"): three parts (one table
    of pair rules, products and budgets in one place, a kind's own tick as hooks); behaviours as separate functions,
-   one fire and one grid of sources not built, for the reasons given there.**
+   one fire and one grid of sources not built, for the reasons given there. Built 2026-12-18 ("Stage 4 results"):
+   the three parts, nothing changed; `reactionsRunning()` and five more named changes listed, not made.**
 5. **Speed in script.** Active lists, reads by index, the one-read contact pass (with the rebuilt Box2D file),
    `weakestCut` kept, lighter snapshots (the write-back from Box2D moved to stage 0b). Measured
    against the targets, and on the phone, warm. What stage 0's prototype says to expect on this PC, in the
@@ -1901,6 +1902,70 @@ sound on, how fast the steps run decides how many numbers sound takes from the s
 - **The fix, a named change:** give the simulation its own stream in play too (seeded at a scene's start), so nothing
   else can take from it. It changes the random numbers every scene gets. Not made. The labs' own fix is in the lab:
   `drawlab.build` now seeds the physics' stream as the fire lab does (no game file changes).
+
+## Stage 4 results (2026-12-18)
+
+All three parts were built, each pushed on its own with the checks run in a freshly loaded page with no failed
+modules. Nothing that happens changed: the five checks `[]` after each, and `rewindlab` the same as before stage 4
+(`dev/lab/rewind-stage4-before.json`) in every scene after each, with 0 differences.
+
+| Part | Commit | Name checks (`namechecks.py`) | What it is now |
+|---|---|---|---|
+| (before) | `5d6cc72` | 120 in 22 files | |
+| A. One table of pair rules | `6b952cf` | 93 in 21 | `js/matter/pairs.js` `TOUCH_RULES` (29 rows) and `MIX_RULES` (2), compiled by `js/physics/pairs.js` into one table by the two kinds' numbers (13 contact kinds: the 11 drops, `solid`, `thing`); a contact is `cellOf(table, ka, kb)`. The five dispatchers are gone (`CONTACT_RULES`, `fuels.js` `touch`/`touchWater`, `glassworks.js` `glassFluids`/`moltenMeets`, the mix's ifs) |
+| B. Products and budgets | `d8c771b` | 66 in 21 | `js/matter/products.js`: the kind each reaction leaves (7) and how many of each the world holds (11 budgets); each product still counted where it was |
+| C. A kind's own tick | (this commit) | 63 in 21 | `ownTick` on lava, ash, molten glass and sand names a function in `materials.js` `OWN_TICKS`; the threshold loop calls it |
+
+**Checked at start-up:** two rows as specific for one pair (`pairFaults`, `initMaterials`), a row whose function no
+module gives (`checkPairFunctions`, `initFuels`), a product that is no kind or a budget that is no whole number above
+0 (`registryFaults`, `initMatter`), an `ownTick` naming no function (`initMaterials`). `mattercheck` adds: every one
+of the 169 ordered pairs of contact kinds and every mix gives the rule the dispatch at `5d6cc72` gave (that dispatch
+is written out in it), 13 contact kinds, and every product and budget what it was. It was shown to catch a changed
+row, budget and product.
+
+**Speed**, ms a step, mean of 20 s, the copy before the part and after it stepped in turns in one tab, two rounds
+(the second in the other order), bodies the same in both copies in every run (`dev/lab/speed4.js`):
+
+| Scene | A: before / after | B: A / B | C: B / C |
+|---|---|---|---|
+| pile-lava | 2.100 / 2.072, 2.121 / 2.101 | 1.985 / 1.984, 2.100 / 2.063 | 2.043 / 2.011, 2.114 / 2.110 |
+| bigwood | 0.434 / 0.434, 0.416 / 0.414 | 0.389 / 0.396, 0.379 / 0.384 | 0.417 / 0.416, 0.383 / 0.369 |
+| tuz | 3.119 / 3.072, 3.105 / 3.164 | 2.909 / 2.881, 2.917 / 2.938 | 2.896 / 2.843, 2.914 / 2.930 |
+| inferno | 1.823 / 1.852, 1.834 / 1.844 | 1.659 / 1.660, 1.638 / 1.640 | 1.753 / 1.751, 1.698 / 1.672 |
+| avalanche | 0.796 / 0.778, 0.816 / 0.806 | 0.760 / 0.727, 0.760 / 0.767 | 0.787 / 0.778, 0.763 / 0.759 |
+| flood | 2.479 / 2.417, 2.516 / 2.481 | 2.353 / 2.347, 2.444 / 2.440 | 2.407 / 2.422, 2.309 / 2.287 |
+| ropes | 0.721 / 0.737, 0.727 / 0.736 | 0.672 / 0.670, 0.658 / 0.663 | 0.733 / 0.722, 0.713 / 0.687 |
+
+Every pair within the noise (the largest gap 4%, the newer copy faster as often as slower): the same speed.
+
+**By hand** (in the sandbox, stepping with `physicsStep`, since frames don't run in the Browser pane): the lava,
+water, acid and gunpowder brushes poured with the pointer on a wood plank drawn with the pointer; lava met water and
+left obsidian, acid ate, gunpowder and the wood burnt and left ash and cinders. The blowtorch through `state.torchAt`
+lit the wood and set off a TNT stroke drawn with the pointer. A save, a Rewind and a load mid-fire gave no errors (a
+save leaves fire out: it is runtime state, stage 2). Retry in two levels on fire (`bucket-brigade`, `bridge-out`)
+put the fire out with the level's bodies all back. Ten fire lab scenes (tar, coal, ice and lava, acid, glass and
+lava, molten glass in water, gunpowder, TNT, oil and water, sand in lava) were saved, rewound and loaded mid-reaction
+with no errors. **Not done by hand:** the laser and the glass tools with the pointer (synthetic pointer events don't
+reach the tools, and a drag can't be held while steps run). The fire lab's scenes and the levels cover what they do.
+
+**Found while building:**
+- **N1 traced** (above): the simulation shares `Math.random` with sound in play. The labs' fix is made
+  (`drawlab.build` seeds the physics' stream); the game's fix is named change N1, not made.
+- `drawlab`'s Benchmarks now build the same world twice (N1's lab fix), so `pair(scene)` could replace
+  `stillPair(scene)` there; not tried.
+- Not stage 4's: `js/toys/holes/feeds.js` `drawFlash` threw `IndexSizeError` (a negative radius, -9.4) while the
+  labs ran in one page with frames drawn. Left alone.
+
+**Named changes, none made** (each changes what happens, so the user's to approve): R1 `reactionsRunning()` from the
+active lists, R2 a flame on a drop of fuel leaving the heat flows out of step, R3 products counted once at one moment,
+R4 one fire for bodies and drops, R5 sources across a gap on one grid, N1 a seeded stream of the simulation's own in
+play. Each is described under "Named changes found by the audit, not made" above.
+
+**Left, and why:** the behaviours as separate functions, one fire and one grid of sources (see "Not built, and
+why"); lava's radiant heat (`materials.js`, as a source of heat) keeps its name checks: it is one kind's behaviour
+inside the heat pass, not a tick of its own, and a property would only rename the kind. The 63 name checks left are
+in `fuels.js` (15: each fuel's own behaviour, stage 1's finding), `materials.js` (13) and the rest of the game outside
+the reactions.
 
 ## Stage 5: speed in script (design)
 

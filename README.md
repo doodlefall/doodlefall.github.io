@@ -32,6 +32,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   `state.js` declares every piece of material state once (a body's heat, fire, wetness, melt and the rest, a
   dispenser's tank, the planes of a body's cells): where it lives, what it means, and what Rewind, saves, a level's
   Retry and the fire lab's fingerprint do with it. The lists those use are made from it (stage 2).
+  `pairs.js` holds every rule for two kinds that meet, one row each (`TOUCH_RULES` for a contact, `MIX_RULES` for
+  two drops mixing), by kind, `solid`, `thing` (a body with no material) or `fuel`; `js/physics/pairs.js` compiles
+  them into one table by the two kinds' numbers. `products.js` names what each reaction leaves (embers, tar,
+  cinders, pebbles, slag, steam) and how many of each the world holds at most (stage 4).
 - `js/physics/`: building bodies, jelly, fluids, materials (heat, fire, melting, breaking), collisions, motors and
   thrusters, the arena walls. A few modules are where the game asks the physics engine, so that moving to
   another engine (`docs/box2d-port.md`) changes them and not their callers: what is touching and how hard
@@ -144,8 +148,10 @@ start-up check says what a new kind is missing.
   `painter`). A kind that burns needs `cellRules` and a `flameLook` too. Each thing that is new to the game
   touches one more file: a new surface pattern is a painter in `js/render/materials.js` (`PAINTERS`, and its
   lines along a stroke in `drawStroke`), a new pattern of char cracks a function in `js/render/char.js`, and a new
-  rule for what happens when it meets another kind a line in a pair-rule table (`CONTACT_RULES` in
-  `js/physics/materials.js`), whose kinds are checked at start-up. Behaviour the game has only for one kind
+  rule for what happens when it meets another kind a row in `js/matter/pairs.js` (`TOUCH_RULES`, or `MIX_RULES`
+  for two drops) naming the function that does it (in `materials.js`, `glassworks.js` or `fuels.js`, `RULES`) and
+  any numbers it takes. A row naming the kind wins over one for `fuel` (any drop of fuel); two rows as specific for the
+  same pair, or a row whose function is missing, stop the game at start-up. Behaviour the game has only for one kind
   (lava's heat, coal's crumbs, a balloon's lift) is a flag or a number the code already reads: give it to the
   new kind and it behaves so too.
 - **A drop** touches `drops.js`, and today also the graphics card's liquid drawing: each drop has a colour
@@ -154,6 +160,11 @@ start-up check says what a new kind is missing.
   `js/render/liquids.js` draws the same look on the canvas where WebGL is missing.
 - **A gas** touches `gases.js` (how it rises, spreads, thins out and looks); `physics/gas.js` makes it from
   there.
+- **Code that is one kind's alone**, run every materials tick (lava cooling and crusting, ash riding a plume,
+  molten glass setting, sand melting), is that kind's `ownTick`: the name of a function in `OWN_TICKS`
+  (`js/physics/materials.js`). A new one is a function there and the name on the kind.
+- **What a reaction leaves**, and the most of it the world holds, is read from `js/matter/products.js`: change a
+  product's kind or a budget there.
 
 `js/dev/mattercheck.js` (`check()`, `[]` is right) and `python dev/namechecks.py` (how many places still test a
 kind by its name) are the checks; the labs under Testing in `CLAUDE.md` show that nothing moved.
