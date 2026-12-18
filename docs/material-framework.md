@@ -1719,6 +1719,52 @@ written for three pictures by hand. Making its source from the number of layers 
 next kind of drop. A new solid, by contrast, gets the kept pictures for nothing: they are painted by its own drawing
 code.
 
+**On the phone (measured after the push, the evening of 2026-12-18).** Honor Magic V2, Chrome 159, Adreno 740, inner
+screen 718x652 CSS pixels at 3x (canvas 1436x1304 at High, 718x652 at Low). The four Benchmarks, stage 3 (the main
+checkout, 5d6cc72 plus stages 4 and 5's first commits, which don't touch the drawing) against the copy from before it
+(35b2ea4, `dev/lab/pre-stage3/`), both from the PC's dev server over `adb reverse`, in turns, minutes apart. Thermal
+status 0 and the skin at 34.9 °C throughout; the caps were 1.34 of 2.02 GHz and 2.23 of 3.19 throughout, and the middle
+cores' moved by themselves (2.32, then 1.79, then 1.65 of 2.80): only runs under the same caps are compared. The screen
+ran at 60 Hz in the High runs and up to 90 Hz in the Low ones (the phone picks the rate; not the 120 Hz of the
+baseline), so Shapes is held by the screen. The phone had no network that evening: the scripts the page takes from
+CDNs were answered from the PC through DevTools.
+
+| fps (drawing ms a frame: script less physics) | Shapes | Liquids | Ropes | Fire |
+|---|---|---|---|---|
+| High, before stage 3 | 59 (4.5) | 36 (4.9) | 32 (12.9) | 21 (19.0) |
+| High, stage 3 | 60 (4.4) | 37 (4.7) | 41 (9.7) | 23 (16.1) |
+| Low, before stage 3 | 85 (3.9) | 41 (1.8) | 54 (7.0) | 35 (5.7) |
+| Low, stage 3 | 88 to 90 (3.3 to 3.5) | 41 (2.1) | 43 to 44 (9.2 to 9.4) | 32 to 34 (5.9 to 6.1) |
+
+(High: one run each under caps of 1.79 GHz; the first pair, at 2.32, had the old copy's caps drop during its run and
+is left out, though it pointed the same way: Ropes 59 against 32, Fire 30 against 22. Low: two runs of stage 3 and one
+of the old copy under 1.79; its other run, at 2.59, is left out.)
+
+- **At High stage 3 helps where bodies are many:** Ropes 32 → 41 fps, Fire 21 → 23 fps with its speed 67 → 71%.
+  Liquids is held by physics and Shapes by the screen.
+- **At Low it costs in Ropes:** 54 → 43 to 44 fps. Fire is about level, 35 → 32 to 34.
+- **It is the WebGL bodies:** Ropes at Low in one page, GL bodies on and off in turns: 42 and 42 fps on (drawing 9.3 to
+  9.4 ms), 48 and 51 off (7.3 to 7.5).
+- **Why: the phone runs the game's script without V8's optimising compilers.** Android's Advanced Protection is on
+  (`settings get secure advanced_protection_mode` is 1), and in Chrome it turns the JavaScript optimisers off. A loop
+  of plain stores into a `Float32Array` (1,200 bodies' worth) takes 5.8 ms on the phone against 0.039 on the PC, 150
+  times as long; the same stores made with `set` and `copyWithin` take 0.72 against 0.077, 9 times. The live site
+  measures the same as localhost. So on this phone each body's script in `bodies-gl.js` (the look, the comparison with
+  its picture's record, its six corners: `keepBody` was 41% of a Ropes frame's samples) costs more than the few canvas
+  calls it replaces when the canvas is small. At High the canvas's own drawing is dearer, and WebGL wins.
+- **Tried and dropped:** `keepBody` rewritten with plain stores in place of the typed-array calls and the closure.
+  Its corners came out the same to the bit (the vertex arrays sent to the card compared in 14 scene and quality pairs,
+  old and new code drawing the same frozen world in one page). On the PC it was 12% faster (0.68 against 0.77 ms for
+  all of Ropes' bodies), on the phone 75% slower (11.6 against 6.6 ms). Not kept. On this phone, script that hands its
+  work to built-in calls (typed-array copies, canvas calls, WebAssembly) wins over script that does it itself.
+- **A lost context on the phone:** frames go on, all 1,145 bodies are drawn on the canvas, WebGL is back on restore,
+  the forced canvas works, no errors (the live site, Fire and Ropes).
+- **What could be done about Low (not done: for the user to choose):** (a) leave it, since High gains more than Low
+  loses; (b) pick the bodies' renderer by timing both, as `render/resolution.js` picks the canvas's size; (c) cut the
+  script a kept body costs: instanced quads (`ANGLE_instanced_arrays`, which the phone has) would write about 30
+  numbers a body instead of 150, and a number counting changes could stand for the 25 comparisons with the picture's
+  record. Neither gain is measured.
+
 ### Named fix made in stage 3
 
 - **F1. Acid's bubbles no longer throw with the labs' stopped clock.** The `IndexSizeError` seen in stage 2
@@ -1746,6 +1792,14 @@ code.
   `performance.now` pinned, the same one three times. So something its steps reach reads the wall clock; not traced
   (the simulation's own reads of it are timing, sound and scorch marks). Shapes and Ropes repeat. The labs pin the
   clock, so their scenes repeat. Not a drawing leak: it happens in a page where nothing has been drawn.
+- **N2. The yardstick phone runs JavaScript without the optimisers** (Android's Advanced Protection, on: see "On the
+  phone" above). It was most likely on for the baseline too, which would explain why the game's script was 7 to 10
+  times slower than the PC there and Box2D's WebAssembly only 3.3. Every phone number in this document is under it.
+  A phone without it will run the script much faster than these numbers say; this one rewards work done in built-in
+  calls and WebAssembly (stage 7) more than most. It is the user's setting, and not touched.
+- **N3. Without a network the game stops at "Loading…".** Tailwind and Lucide come from CDNs; when they fail to load
+  (the phone was offline), the start never finishes and the sandbox doesn't open (`state.mode` stays null). The game's
+  own files were all there. Not traced further.
 
 ## Stage 4: reactions (design)
 
