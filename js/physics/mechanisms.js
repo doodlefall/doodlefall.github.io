@@ -5,7 +5,17 @@ import { wakeBody } from './body-utils.js';
 import { addForce } from './forces.js';
 import { jointStretch, letJointTurn, turnJoint } from './motors.js';
 import { localToWorld } from './queries.js';
+import { poweredShare } from './electricity.js';
 import { driveCarAxle, stepCars } from '../tools/car.js';
+
+// How hard an electric motor turns against its setting (0: it turns freely), by the current through its pin: a current
+// through the pin runs through both its bodies, so the less of theirs (pinned to the world: its one body's)
+function electricTurn(c) {
+    const a = c.bodyA && !c.bodyA.isStatic && c.bodyA.customMeta ? c.bodyA.customMeta.amps || 0 : Infinity;
+    const b = c.bodyB && !c.bodyB.isStatic && c.bodyB.customMeta ? c.bodyB.customMeta.amps || 0 : Infinity;
+    const amps = Math.min(a, b);
+    return amps === Infinity ? 0 : poweredShare(amps);
+}
 
 export function stepMotorsThrustersAndBreakables() {
     const constraints = Composite.allConstraints(world);
@@ -21,9 +31,9 @@ export function stepMotorsThrustersAndBreakables() {
         // A car's axle: driven with the keys (or always, in Auto), braked, or rolling freely
         if (meta.drive) {
             driveCarAxle(c, meta);
-        } else if (meta.jointType === 'pin' && meta.motorEnabled) {
-            // Motorized pin axle spin
-            const targetAngVel = meta.motorSpeed * 0.045;
+        } else if (meta.jointType === 'pin' && meta.motorEnabled && !(meta.motorElectric && !electricTurn(c))) {
+            // Motorized pin axle spin (an electric one by the current through its pin: electricTurn)
+            const targetAngVel = meta.motorSpeed * 0.045 * (meta.motorElectric ? electricTurn(c) : 1);
             wakeBody(c.bodyA);
             wakeBody(c.bodyB);
             const movA = cA && !cA.isStatic ? cA : null;

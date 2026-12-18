@@ -29,6 +29,9 @@ export const state = {
     material: null, // what drawn bodies are made of (physics/materials.js); null: the usual plastic
     jointType: 'rod', // 'rod', 'spring', 'pin'
     motorEnabled: false,
+    motorElectric: false,
+    magnetElectric: false,
+    lampFixed: true,
     motorSpeed: 3.0,
     breakableJoint: false,
     thrustPower: 1.0,

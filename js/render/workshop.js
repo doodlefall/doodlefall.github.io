@@ -10,7 +10,8 @@ import { sizeOf } from '../toys/dispensers.js';
 import { FAN_H, FAN_W } from '../toys/fans.js';
 import { MAGNET_H, MAGNET_W } from '../toys/magnets.js';
 import { BATTERY_H, BATTERY_W } from '../toys/battery.js';
-import { FULL_AMPS, boltFade, facingPoints, liveArcs, liveBodies, liveBolts } from '../physics/electricity.js';
+import { FULL_AMPS, boltFade, facingPoints, lampGlow, liveArcs, liveBodies, liveBolts, poweredShare } from '../physics/electricity.js';
+import { LAMP_D } from '../toys/lamp.js';
 
 const TAU = Math.PI * 2;
 
@@ -95,7 +96,8 @@ function roundRect(x, y, w, h, r) {
 
 // A horseshoe magnet in its own frame, the poles facing down (+y), and its field pulsing round it
 export function drawMagnet(b, meta) {
-    const { pull, strength } = meta.magnet;
+    const { pull, electric } = meta.magnet;
+    const strength = electric ? meta.magnet.strength * poweredShare(meta.amps) : meta.magnet.strength;
     const w = MAGNET_W;
     const h = MAGNET_H;
     const t = performance.now();
@@ -104,7 +106,7 @@ export function drawMagnet(b, meta) {
     ctx.rotate(b.angle);
     // The field: rings that run in (pulling) or out (pushing)
     const phase = ((t / 900) % 1);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (strength > 0 ? 2 : 0); k++) {
         const f = (phase + k / 2) % 1;
         const r = 30 + 70 * Math.sqrt(strength) * (pull ? 1 - f : f);
         ctx.strokeStyle = pull ? `rgba(248,113,113,${(0.22 * Math.sin(f * Math.PI)).toFixed(2)})` : `rgba(96,165,250,${(0.22 * Math.sin(f * Math.PI)).toFixed(2)})`;
@@ -128,6 +130,18 @@ export function drawMagnet(b, meta) {
     ctx.fillRect(w / 2 - arm, h / 2 - 8, arm, 8);
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, 3);
+    if (electric) {
+        // An electromagnet: copper wire wound round its top, glowing a little while a current runs
+        const live = Math.min(1, strength / Math.max(0.01, meta.magnet.strength));
+        ctx.strokeStyle = live > 0 ? `rgb(${Math.round(200 + 55 * live)},${Math.round(120 + 80 * live)},60)` : '#b45309';
+        ctx.lineWidth = 2;
+        for (let x = -w / 2 + 6; x <= w / 2 - 6; x += 4) {
+            ctx.beginPath();
+            ctx.moveTo(x, -h / 2 + 1);
+            ctx.lineTo(x + 2, -h / 2 + h * 0.55 - 1);
+            ctx.stroke();
+        }
+    }
     if (b.isStatic) {
         ctx.strokeStyle = 'rgba(0,0,0,0.45)';
         ctx.setLineDash([3, 4]);
@@ -279,7 +293,7 @@ function drawCurrents(t) {
     liveDrops.length = 0;
     for (const b of liveBodies()) {
         const m = b.customMeta;
-        if (!m || m.consumed || m.battery || !(m.amps > LIVE)) continue;
+        if (!m || m.consumed || m.battery || m.lamp || !(m.amps > LIVE)) continue;
         if (m.isFluid) {
             if (liveDrops.length < MOST_DROPS) liveDrops.push(b);
             continue;
@@ -324,6 +338,62 @@ function drawCurrents(t) {
         ctx.arc(b.position.x, b.position.y, (m.radius || 4) * 0.55, 0, TAU);
         ctx.fill();
     }
+}
+
+// A bulb: a glass globe with a filament and a metal cap. Lit by the power through it (lampGlow): the filament goes
+// orange to white and a warm halo spreads round it
+export function drawLamp(b, meta) {
+    const glow = lampGlow(meta);
+    const r = LAMP_D / 2;
+    ctx.save();
+    ctx.translate(b.position.x, b.position.y);
+    if (glow > 0.01) {
+        ctx.globalCompositeOperation = 'lighter';
+        const reach = r + 70 * glow;
+        const g = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, reach);
+        g.addColorStop(0, `rgba(255,236,170,${(0.55 * glow).toFixed(3)})`);
+        g.addColorStop(0.4, `rgba(253,200,90,${(0.22 * glow).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(253,186,60,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, reach, 0, TAU);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.rotate(b.angle);
+    // The globe
+    ctx.fillStyle = glow > 0.01 ? `rgba(255,${Math.round(240 + 15 * glow)},${Math.round(200 + 40 * glow)},${(0.35 + 0.6 * glow).toFixed(3)})` : 'rgba(226,232,240,0.28)';
+    ctx.beginPath();
+    ctx.arc(0, -2, r - 2, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(241,245,249,0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // The cap
+    ctx.fillStyle = '#9ca3af';
+    roundRect(-r * 0.45, r - 7, r * 0.9, 7, 2);
+    ctx.fill();
+    ctx.fillStyle = '#6b7280';
+    ctx.fillRect(-r * 0.45, r - 4.5, r * 0.9, 1.2);
+    // The filament
+    ctx.strokeStyle = glow > 0.01 ? `rgb(255,${Math.round(150 + 105 * glow)},${Math.round(60 + 195 * glow * glow)})` : '#78716c';
+    ctx.lineWidth = glow > 0.01 ? 1.6 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-4, r - 7);
+    ctx.lineTo(-3, -2);
+    for (let k = 0; k < 4; k++) ctx.lineTo(-3 + (k + 0.5) * 1.5, k % 2 ? -1 : -4);
+    ctx.lineTo(3, -2);
+    ctx.lineTo(4, r - 7);
+    ctx.stroke();
+    if (b.isStatic) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.stroke();
+    }
+    ctx.restore();
 }
 
 export function drawBattery(b, meta) {

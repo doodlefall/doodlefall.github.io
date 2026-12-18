@@ -20,10 +20,13 @@
 //   - changes: how often the set of conducting pairs differs from the last tick's (what a scheme kept up by Box2D's
 //     begin and end events would rebuild for).
 // Each pass runs REPS times a tick and is timed together; ms are per tick (a tick is every second step).
-import { Composite, world, worldAdd } from '../core/engine.js';
+import { Composite, Constraint, world, worldAdd } from '../core/engine.js';
 import { eachContact } from '../physics/contacts.js';
 import { idOf, numbersOf } from '../matter/registry.js';
 import { makeBattery } from '../toys/battery.js';
+import { makeLamp } from '../toys/lamp.js';
+import { makeMagnet } from '../toys/magnets.js';
+import { state } from '../core/state.js';
 import { zapAt } from '../physics/electricity.js';
 import * as fire from './firelab.js';
 
@@ -205,6 +208,54 @@ const SCENES = {
             box(864, FLOOR - 40, 12, 80, 'stone', true);
             battery(800, FLOOR - 23);
             drops(748, FLOOR - 50, 120, 'acid', 12);
+        }
+    },
+    'elec-lamp': {
+        about: 'a bar on each end of a fixed battery, a loose lamp hung from both by rigid links: the current runs through the lamp and lights it',
+        build() {
+            battery(800, FLOOR - 11);
+            box(866, FLOOR - 11, 12, 22, 'stone', true);
+            box(734, FLOOR - 11, 12, 22, 'stone', true);
+            const y = TOP - 4.5;
+            const a = stroke(path([[815, y], [870, y]]), 8, 'metal');
+            const b = stroke(path([[730, y], [785, y]]), 8, 'metal');
+            const lamp = makeLamp({ x: 800, y: y - 26 }, 0, false);
+            worldAdd(lamp);
+            const rel = (body, x, yy) => ({ x: x - body.position.x, y: yy - body.position.y });
+            worldAdd([link(a, rel(a, 822, y), lamp, rel(lamp, 811, y - 26), 24, 1), link(b, rel(b, 778, y), lamp, rel(lamp, 789, y - 26), 24, 1)]);
+        }
+    },
+    'elec-motor': {
+        about: 'a metal wheel pinned by an electric motor to a fixed metal arm on the battery\'s − end, its rim on the + end: the current through the pin turns it',
+        build() {
+            battery(800, FLOOR - 11);
+            const arm = stroke(path([[779, TOP - 2], [779, TOP - 44], [821, TOP - 44]]), 6, 'metal', true);
+            const wheel = shape('circle', 821, TOP - 16.5, 33, 33, 'metal');
+            worldAdd(Constraint.create({
+                bodyA: wheel, pointA: { x: 0, y: 0 }, bodyB: arm, pointB: { x: 821 - arm.position.x, y: TOP - 16.5 - arm.position.y },
+                length: 0, stiffness: 0.95, damping: 0.05,
+                customMeta: { jointType: 'pin', motorEnabled: true, motorSpeed: 5, motorElectric: true }
+            }));
+            return { wheel };
+        }
+    },
+    'elec-magnet': {
+        about: 'a fixed electromagnet 90 px above two steel balls on a stone shelf, wired by fixed metal to a fixed battery: the current through it lifts them',
+        build() {
+            const was = state.magnetElectric;
+            state.magnetElectric = true;
+            const wasFixed = state.magnetFixed;
+            state.magnetFixed = true;
+            const mag = makeMagnet({ x: 800, y: 740 }, false);
+            state.magnetElectric = was;
+            state.magnetFixed = wasFixed;
+            worldAdd(mag);
+            battery(800, 660, 1.5);
+            stroke(path([[828, 668], [840, 668], [840, 736], [826, 736]]), 6, 'metal', true);
+            stroke(path([[772, 668], [760, 668], [760, 736], [774, 736]]), 6, 'metal', true);
+            box(800, 861, 120, 8, 'stone', true);
+            shape('circle', 780, 845, 24, 24, 'metal');
+            shape('circle', 820, 845, 24, 24, 'metal');
         }
     },
     'elec-live-pile': {

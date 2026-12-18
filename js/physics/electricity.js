@@ -34,6 +34,10 @@ const TOLERANCE = 1e-6; // a solve is finished at this residual against what dri
 const KH = 0.07; // heat a tick from I² R, against a 40x40 block of wood's heat store
 const TAU = 90; // ticks: a current heats a body towards its heating a tick times this, no further (what it sheds),
 // so a thick wire on a strength-1 battery settles warm and a thin short one blows in under 2 s
+// ---- Powered things (stage 4) ----
+const LAMP_R = 30; // a lamp's resistance: on a strength-1 battery with short wires it draws 0.09 A, about 0.2 of power
+const LAMP_FULL = 0.2; // the power a lamp is fully lit by
+const COIL_R = 8; // an electromagnet's coil
 const THIN = 6.5; // px: a metal piece this thin or thinner melts through past its blowsAt while a current runs
 const STATIC_EVERY = 15; // ticks between looks for fixed conductors against a fixed battery
 
@@ -46,6 +50,7 @@ const WET_CONDUCTS = Math.max(0, CONDUCTS[idOf('water')] || 0);
 function conductsOf(b) {
     const m = b.customMeta;
     if (!m || m.consumed) return 0;
+    if (m.lamp || (m.magnet && m.magnet.electric)) return 1; // (their resistance is their own: LAMP_R, COIL_R)
     if (m.isFluid) {
         const c = CONDUCTS[idOf(m.fluidKind)];
         return c > 0 ? c : 0;
@@ -125,8 +130,9 @@ function nodeFor(b) {
     } else {
         const c = conductsOf(b);
         if (c > 0) {
+            const m = b.customMeta;
             i = addNode(b, 0);
-            nodeR[i] = resistanceOf(b, c);
+            nodeR[i] = m.lamp ? LAMP_R : m.magnet && m.magnet.electric ? COIL_R : resistanceOf(b, c);
         } else i = -1;
     }
     nodeOf.set(b, i);
@@ -225,6 +231,7 @@ function visitContact(a, b, contact) {
 // each part of a fixed conductor whose box reaches the source's box meets the ends that box spans along the source's
 // length (near enough for fixed things: a stroke across both ends meets both)
 let fixedPairs = [];
+let poweredPairs = []; // [powered, conductor]: a fixed lamp or electromagnet against a fixed conductor it touches
 let fixedStale = true; // (look again next tick: the world was put back, or a fixed piece blew)
 const REACH = 3; // px
 function findFixedPairs(all, srcs) {
@@ -258,6 +265,29 @@ function findFixedPairs(all, srcs) {
             const at = len * (0.5 + TERMINAL) * 0.5; // (the middle of an end)
             if (plus) fixedPairs.push([s, b, s.position.x + c * at, s.position.y + sn * at]);
             if (minus) fixedPairs.push([s, b, s.position.x - c * at, s.position.y - sn * at]);
+        }
+    }
+    // Fixed lamps and electromagnets against the fixed conductors they touch (no material: the heat model's links
+    // don't hold them)
+    poweredPairs = [];
+    let powered = null;
+    for (const p of all) {
+        const m = p.customMeta;
+        if (p.isStatic && m && !m.consumed && (m.lamp || (m.magnet && m.magnet.electric))) (powered || (powered = [])).push(p);
+    }
+    if (powered === null) return;
+    for (const p of powered) {
+        const pb = p.bounds;
+        for (const b of all) {
+            if (b === p || !b.isStatic || isSource(b) || conductsOf(b) === 0) continue;
+            if (b.bounds.min.x > pb.max.x + REACH || b.bounds.max.x < pb.min.x - REACH) continue;
+            if (b.bounds.min.y > pb.max.y + REACH || b.bounds.max.y < pb.min.y - REACH) continue;
+            for (const part of b.parts.length > 1 ? b.parts.slice(1) : [b]) {
+                if (part.bounds.min.x > pb.max.x + REACH || part.bounds.max.x < pb.min.x - REACH) continue;
+                if (part.bounds.min.y > pb.max.y + REACH || part.bounds.max.y < pb.min.y - REACH) continue;
+                poweredPairs.push([p, b]);
+                break;
+            }
         }
     }
 }
@@ -462,6 +492,18 @@ function sourceTouches(srcs) {
     return false;
 }
 
+// How lit a lamp is, 0 to 1, by the power through it at the last tick (render/workshop.js)
+export function lampGlow(meta) {
+    const a = meta.amps || 0;
+    return Math.min(1, (a * a * LAMP_R) / LAMP_FULL);
+}
+
+// How strong an electromagnet or an electric motor is against its setting, 0 to 1.5, by the current through it: full
+// at two thirds of a short's current (toys/magnets.js, physics/mechanisms.js)
+export function poweredShare(amps) {
+    return amps > 0 ? Math.min(1.5, (1.5 * amps) / FULL_AMPS) : 0;
+}
+
 // ---- Sparks where a current breaks, and arcs -------------------------------------------------------------------------
 // Two things carrying a current that part throw sparks where they were touching; carrying more and still close, the
 // current goes on across the gap as an arc for a moment (more resistance the wider it gets), heating both sides and
@@ -613,6 +655,7 @@ export function stepElectricity(all) {
             branch(a, b, p.x, p.y);
         }
     }
+    for (const [p, b] of poweredPairs) if (!gone(p) && !gone(b)) branch(p, b, 0, 0);
     for (const [s, b, x, y] of fixedPairs) {
         if (!s.customMeta.consumed && !b.customMeta.consumed) branch(s, b, x, y);
     }

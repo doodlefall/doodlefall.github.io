@@ -231,6 +231,7 @@ export const FIELDS = {
     fan: f('meta', 'object', 'fans', 'its fan', { load: 'carried' }),
     dispenser: f('meta', 'object', 'dispensers', 'its dispenser (the fields below)', { load: 'carried' }),
     battery: f('meta', 'object', 'batteries', 'its battery: strength, length (docs/electricity.md)', { load: 'carried' }),
+    lamp: f('meta', 'object', 'lamps', 'its lamp: size (docs/electricity.md)', { load: 'carried' }),
     // ---- Electricity (physics/electricity.js) --------------------------------------------------------------------
     volts: f('meta', 'number', 'bodies a current has reached', 'its potential at the last solve (a battery: its + end); the next solve starts from it', {
         rewind: { electric: 'or none' }, save: 'runtime' }),

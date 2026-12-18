@@ -27,6 +27,7 @@ import { dispenserAngle, makeDispenser } from '../toys/dispensers.js';
 import { makeFan } from '../toys/fans.js';
 import { makeMagnet } from '../toys/magnets.js';
 import { makeBattery } from '../toys/battery.js';
+import { makeLamp } from '../toys/lamp.js';
 import { duplicateInPlace } from '../tools/clipboard.js';
 import { selectHover, selectPointerDown, selectPointerMove, selectPointerUp } from '../tools/select.js';
 import { terrainPointerDown, terrainPointerMove, terrainPointerUp } from '../tools/terrain.js';
@@ -367,6 +368,14 @@ function pointerDownAt(e) {
     }
     if (tool === 'welder') {
         state.weldStart = pt;
+        return;
+    }
+    if (tool === 'lamp') {
+        addDrawn(mirrorsOf(pt).map((p, i) => {
+            const lamp = makeLamp(p, mirrorAngle(i));
+            return lamp && { bodies: [lamp], constraints: [] };
+        }).filter(Boolean));
+        autoSaveScene();
         return;
     }
     if (tool === 'battery') {

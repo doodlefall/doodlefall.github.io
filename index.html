@@ -254,6 +254,9 @@
         <button data-tool="zap" data-overflow="5.74" data-label="Zap" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Zap (Click to strike with a bolt from the sky)">
             <i data-lucide="zap" class="w-5 h-5"></i>
         </button>
+        <button data-tool="lamp" data-overflow="5.73" data-label="Lamp" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Lamp (Click to place a bulb; a current lights it)">
+            <i data-lucide="lightbulb" class="w-5 h-5"></i>
+        </button>
 
         <button data-tool="dispenser" data-overflow="5.7" data-label="Dispenser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Dispenser (Drag to place, pouring the way you drag while physics runs)">
             <i data-lucide="fuel" class="w-5 h-5"></i>
@@ -403,6 +406,11 @@
                         <span id="motorSpeedVal" class="text-[11px] font-mono-code text-emerald-400">+3.0</span>
                     </div>
                     <input id="motorSpeedSlider" type="range" min="-8" max="8" step="0.5" value="3.0">
+                    <label class="flex items-center justify-between cursor-pointer pt-1">
+                        <span class="text-xs text-zinc-300">Electric (turns only with a current through the pin)</span>
+                        <input id="motorElectricToggle" type="checkbox" class="sr-only peer">
+                        <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
+                    </label>
                 </div>
                 <label class="flex items-center justify-between pt-0.5 cursor-pointer">
                     <span class="text-xs text-zinc-300">Breakable Under High Force</span>
@@ -543,6 +551,11 @@
                     <input id="magnetFixedToggle" type="checkbox" checked class="sr-only peer">
                     <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-rose-500"></div>
                 </label>
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Electric (pulls only with a current)</span>
+                    <input id="magnetElectricToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
+                </label>
                 <p class="text-[10px] text-zinc-400 leading-snug">Pulls metal only. Shift-click places one that pushes. Turn Fixed off to hang one on a rope or put it on a car.</p>
             </div>
 
@@ -559,6 +572,16 @@
                     <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
                 </label>
                 <p class="text-[10px] text-zinc-400 leading-snug">Touch the + end and the − end with metal to close a circuit. The current heats the wire: a thin one glows and melts through. Metal and charcoal conduct.</p>
+            </div>
+
+            <div id="lampOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Lamp</label>
+                <label class="flex items-center justify-between pt-0.5 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Fixed in place</span>
+                    <input id="lampFixedToggle" type="checkbox" checked class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-amber-500"></div>
+                </label>
+                <p class="text-[10px] text-zinc-400 leading-snug">Wire it to both ends of a battery (through metal, water or other lamps) and it lights. More power, more light.</p>
             </div>
 
             <!-- Fan Sub-options -->

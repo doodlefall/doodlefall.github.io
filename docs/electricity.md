@@ -601,3 +601,27 @@ the labs don't reach.
   planks side by side), `elec-acid` (120 acid drops: 0.13 A). The old 17 scenes matched before the baseline was taken
   again with these three. The pass on the settled pool costs 0.16 ms a tick on the PC.
 - The Zap goes through water too: drops conduct, so a strike on a pool runs through the drops to the floor.
+
+### Stage 4: lamps, electric motors and electromagnets (2026-12-18)
+
+- **Lamp** (`js/toys/lamp.js`, the Lamp tool: fixed or loose): a 24 px bulb (`meta.lamp`, carried on load) that
+  conducts anywhere on it with a resistance of its own, 30 (a battery's is 40). Lit by the power through it:
+  `lampGlow = min(1, amps² × 30 / 0.2)`. On a strength-1 battery with short wires it draws about 0.07 A and glows 0.76;
+  two in a row share the current and glow dimmer. Drawn by `drawLamp` (a globe, a filament orange to white, a warm
+  halo). It takes no heat (no material).
+- **Electric motor:** the joint tool's motor gets an "Electric" toggle (`meta.motorElectric` on the pin). It turns at
+  its set speed times `poweredShare(amps)`, where amps is the lesser current of its two bodies (pinned to the world:
+  its one body's), and turns freely with no current. `poweredShare = min(1.5, 1.5 × amps / 0.15)`: full at two
+  thirds of a short's current. Reading the bodies' `amps` (Rewind's `electric` group) means the joint keeps no state.
+- **Electromagnet:** the magnet's panel gets an "Electric" toggle (`meta.magnet.electric`). It conducts with a coil's
+  resistance, 8, and pulls at its strength times `poweredShare(its amps)`; with no current it pulls nothing. It's drawn
+  with copper wire wound round its top, and its field rings show only while it pulls.
+- **Fixed against fixed:** two fixed bodies never touch in the engine, and the heat model's links only join bodies
+  with a material, so a fixed lamp or electromagnet is paired with the fixed conductors its box touches (within 3 px),
+  in the same look as a fixed battery's (`poweredPairs`).
+- **Lab:** `elec-lamp` (a loose lamp hung by links from bars on each end), `elec-motor` (a metal wheel on an electric
+  pin, turning by the current through it), `elec-magnet` (a fixed electromagnet wired to a battery lifts two steel
+  balls 90 px below it; without the battery they stay). The old 20 scenes matched before the baseline took these in.
+- **The dev server** (`dev/serve.py`) now keeps connections open (HTTP/1.1). A new connection for each of the page's
+  few hundred modules used up the browser's local ports, and module requests failed at random (timed out, or address
+  in use).

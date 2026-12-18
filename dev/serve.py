@@ -21,6 +21,11 @@ port = int(sys.argv[1]) if len(sys.argv) > 1 else 8137
 
 
 class DevHandler(http.server.SimpleHTTPRequestHandler):
+    # Connections kept open (HTTP/1.1): the page asks for a few hundred modules at once, and a connection for each one
+    # used up the browser's local ports, so some module requests failed (timed out, or address in use). Every reply
+    # here gives its length or has no body; send_error closes its connection.
+    protocol_version = 'HTTP/1.1'
+
     # Windows can map these wrongly (.mjs as text/plain), and a browser won't run a module sent as text
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -133,4 +138,5 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
 
 handler = functools.partial(DevHandler, directory=ROOT)
 print(f'Gravity Sketch on http://localhost:{port}/ (level files are writable)')
+
 http.server.ThreadingHTTPServer(('127.0.0.1', port), handler).serve_forever()

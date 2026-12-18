@@ -111,6 +111,11 @@ export const TOOL_META = {
         desc: 'Drag across the place where two things meet to weld them together there.',
         cursor: 'crosshair'
     },
+    lamp: {
+        title: 'Lamp',
+        desc: 'Click to place a bulb. Put it in a circuit (a battery, wires to the bulb and back) and it lights, brighter with more power.',
+        cursor: 'crosshair'
+    },
     zap: {
         title: 'Zap',
         desc: 'Click to strike with a bolt from the sky. Metal carries the jolt down to the ground and heats on the way (a thin wire melts through); paper and wood struck catch fire.',
@@ -217,6 +222,7 @@ export function selectTool(toolName) {
     togglePanel('portalOptions', toolName === 'portal');
     togglePanel('magnetOptions', toolName === 'magnet');
     togglePanel('batteryOptions', toolName === 'battery');
+    togglePanel('lampOptions', toolName === 'lamp');
     togglePanel('fanOptions', toolName === 'fan');
     togglePanel('dispenserOptions', toolName === 'dispenser');
     togglePanel('noteOptions', toolName === 'note');

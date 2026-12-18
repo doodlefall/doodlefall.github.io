@@ -54,7 +54,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   nothing changed), heats what a current runs through by `I² R` and melts thin metal through (drops conduct by their kind, wet things by their water); things carrying a
   current that part throw sparks, and an arc holds across a narrow gap for a moment. Without a battery it costs one
   test a tick. It also does the Zap tool's strike (`zapAt`: the jolt down to the ground; `js/toys/zap.js` is the tool).
-  `js/toys/battery.js` makes the battery body (drawn by `js/render/workshop.js`, with the dashes crawling along live
+  `js/toys/battery.js` and `js/toys/lamp.js` make the battery and lamp bodies (drawn by `js/render/workshop.js`, with the dashes crawling along live
   wires, the arcs and the bolts); `js/dev/eleclab.js` is its lab, against `dev/lab/elecbaseline.json`.
 - `js/physics/gas.js`: the gas field (steam, smoke, soot, fumes, hydrogen) on a 12 px grid: it rises against gravity,
   gathers under ceilings and in upturned cups, thins out, turns back into water on cold things (steam), and pops
@@ -95,7 +95,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
   `js/render/workshop.js`). Magnets, fans, batteries and liquid dispensers are bodies with their own effects:
-  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/battery.js`, `js/toys/dispensers.js` (drawn by
+  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/battery.js`, `js/toys/lamp.js`, `js/toys/zap.js`, `js/toys/dispensers.js` (drawn by
   `js/render/dispensers.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
@@ -460,6 +460,11 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Magnet**: click to place one; Shift-click for one that pushes. It pulls metal only, harder the nearer, and not
   metal glowing past its Curie point (about 770 °C). Its panel sets the strength and whether it is fixed; a loose
   one is pulled back as hard, so on a rope or a car it picks scrap up.
+- **Lamp**: click to place a bulb (under More tools; fixed or loose). Wire it into a circuit, from one end of a battery
+  through the bulb and back to the other end (through metal, water or other lamps), and it lights: more power, more
+  light. The magnet's panel has an **Electric** toggle (an electromagnet: it pulls only while a current runs through
+  it, harder with more), and so has the joint tool's motor (an electric motor: it turns only with a current through
+  its pin, so make the wheel and what it is pinned to of metal).
 - **Zap**: click to strike the point with a bolt from the sky (under More tools). Metal struck carries the jolt down
   through the metal touching it to the ground (anything resting on a fixed body or the floor), heating each piece on
   the way by how thin it is: a thin pole or wire melts through, a thick ball only warms. Paper and wood struck catch

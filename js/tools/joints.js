@@ -66,6 +66,7 @@ export function finalizeJointCreation(start, endPt) {
                     jointType: 'pin',
                     motorEnabled: state.motorEnabled,
                     motorSpeed: state.motorSpeed,
+                    ...(state.motorEnabled && state.motorElectric ? { motorElectric: true } : {}),
                     breakStress
                 }
             });
@@ -90,6 +91,7 @@ export function finalizeJointCreation(start, endPt) {
                     jointType: 'pin',
                     motorEnabled: state.motorEnabled,
                     motorSpeed: state.motorSpeed,
+                    ...(state.motorEnabled && state.motorElectric ? { motorElectric: true } : {}),
                     breakStress
                 }
             });

@@ -306,6 +306,15 @@ export function initUiBindings() {
     document.getElementById('batteryFixedToggle').addEventListener('change', e => {
         state.batteryFixed = e.target.checked;
     });
+    document.getElementById('lampFixedToggle').addEventListener('change', e => {
+        state.lampFixed = e.target.checked;
+    });
+    document.getElementById('magnetElectricToggle').addEventListener('change', e => {
+        state.magnetElectric = e.target.checked;
+    });
+    document.getElementById('motorElectricToggle').addEventListener('change', e => {
+        state.motorElectric = e.target.checked;
+    });
     document.getElementById('fanPowerSlider').addEventListener('input', e => {
         state.fanPower = parseFloat(e.target.value);
         document.getElementById('fanPowerVal').textContent = `${state.fanPower.toFixed(1)}x`;

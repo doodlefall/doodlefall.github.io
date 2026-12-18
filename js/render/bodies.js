@@ -18,7 +18,7 @@ import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
 import { drawDispenser, pourGhosts } from './dispensers.js';
 import { beginBodies, drawsNothing, flushBodies, forgetGone, keepBody } from './bodies-gl.js';
-import { drawBattery, drawFan, drawMagnet } from './workshop.js';
+import { drawBattery, drawFan, drawLamp, drawMagnet } from './workshop.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -254,6 +254,7 @@ function drawRigidBody(b, meta) {
     const meltFade = meta.melt && !etches(b) ? 1 - 0.6 * Math.min(1, meta.melt) : 1;
     if (meta.magnet) return drawMagnet(b, meta);
     if (meta.battery) return drawBattery(b, meta);
+    if (meta.lamp) return drawLamp(b, meta);
     if (meta.fan) return drawFan(b, meta);
     if (meta.dispenser) return drawDispenser(b, meta);
     if (meta.carWheel && b.circleRadius) return drawCarWheel(b, meta, meltFade);

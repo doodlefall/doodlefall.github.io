@@ -8,6 +8,7 @@ import { recordPoseSnapshot, wakeBody } from '../physics/body-utils.js';
 import { FLAG, has } from '../matter/registry.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { addForce } from '../physics/forces.js';
+import { poweredShare } from '../physics/electricity.js';
 
 const G = 0.00045 * 0.95; // gravity's pull on a unit of mass, in the game's force units
 const RANGE = 260; // px a magnet of strength 1 reaches
@@ -23,6 +24,7 @@ export function makeMagnet(p, repel, angle = 0) {
     const body = createPrimitiveShape('rectangle', p.x, p.y, MAGNET_W, MAGNET_H, repel ? '#3b82f6' : '#ef4444', state.magnetFixed);
     if (!body) return null;
     body.customMeta.magnet = { pull: !repel, strength: state.magnetStrength };
+    if (state.magnetElectric) body.customMeta.magnet.electric = true; // (pulls only while a current runs through it)
     if (angle) Body.rotate(body, angle);
     recordPoseSnapshot(body);
     return body;
@@ -37,7 +39,9 @@ export function applyMagnets(all) {
     }
     if (!magnets) return;
     for (const mag of magnets) {
-        const { pull, strength } = mag.customMeta.magnet;
+        const { pull, electric } = mag.customMeta.magnet;
+        const strength = electric ? mag.customMeta.magnet.strength * poweredShare(mag.customMeta.amps) : mag.customMeta.magnet.strength;
+        if (!(strength > 0)) continue; // (an electromagnet with no current: nothing)
         const range = RANGE * Math.sqrt(strength);
         const face = FACE * (mag.customMeta.magnet.size > 0 ? mag.customMeta.magnet.size : 1); // (the Select tool's scaling)
         const sign = pull ? 1 : -1;
