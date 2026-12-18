@@ -48,6 +48,9 @@ export const PROPERTIES = {
     absorbs: p('number', S, "how much of a fire's radiant heat it takes up: about its emissivity, dark things highest", { required: S, record: S }),
     warmAfterWater: p('number', S, 'how warm it stays when water puts its fire out (coal)', { record: S }),
 
+    // ---- Electricity (docs/electricity.md) ---------------------------------------------------------------------
+    conducts: p('number', 'solid plain drop', "how well it carries electricity, against metal's 1 (0: it insulates). A wet thing carries it by its water too (docs/electricity.md)", { required: 'solid plain drop' }),
+
     // ---- Fire (physics/materials.js, burning.js) ---------------------------------------------------------------
     ignite: p('number', S, 'its lighting point', { record: S }),
     cook: p('number', S, 'heat x seconds above its lighting point a 40x40 block has to gather to light (more for a thicker body, by its thickness)', { record: S }),

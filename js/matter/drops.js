@@ -6,6 +6,7 @@
 export const DROPS = {
     water: {
         phase: 'drop',
+        conducts: 0.05, // a little, as tap water does: enough to carry a current, not to be a wire
         label: 'Water', emoji: '💧', color: '#38bdf8', count: 3, radius: 0.3, restitution: 0.15, friction: 0.002, frictionStatic: 0, density: 0.7, frictionAir: 0.008,
         // Beside FLUID_TYPES
         hint: 'Puts fires out and soaks wood. Floats wood and ice.',
@@ -22,6 +23,7 @@ export const DROPS = {
     },
     sand: {
         phase: 'drop',
+        conducts: 0,
         ownTick: 'sandMelts',
         label: 'Sand', emoji: '⏳', color: '#fbbf24', count: 4, radius: 0.26, restitution: 0.05, friction: 0.75, frictionStatic: 0.9, density: 1.6, frictionAir: 0.008,
         // Beside FLUID_TYPES
@@ -40,6 +42,7 @@ export const DROPS = {
     },
     acid: {
         phase: 'drop',
+        conducts: 0.3, // an electrolyte: well
         label: 'Acid', emoji: '🧪', color: '#a3e635', count: 3, radius: 0.3, restitution: 0.1, friction: 0.002, frictionStatic: 0, density: 0.8, frictionAir: 0.008, alwaysAwake: true, corrosion: 1,
         // Beside FLUID_TYPES
         acidic: true,
@@ -61,6 +64,7 @@ export const DROPS = {
     },
     lava: {
         phase: 'drop',
+        conducts: 0.1, // molten rock: some
         ownTick: 'lavaCools',
         label: 'Lava', emoji: '🌋', color: '#f97316', count: 3, radius: 0.34, restitution: 0, friction: 0.35, frictionStatic: 0.5, density: 1.8, frictionAir: 0.04, alwaysAwake: true, corrosion: 1.7,
         // Beside FLUID_TYPES
@@ -85,6 +89,7 @@ export const DROPS = {
     // plume and fades slowly. A thick layer smothers a fire a little.
     ash: {
         phase: 'drop',
+        conducts: 0,
         ownTick: 'ashAges',
         label: 'Ash', emoji: '🌫️', color: '#a8a29e', count: 4, radius: 0.2, restitution: 0.02, friction: 0.6, frictionStatic: 0.8, density: 0.5, frictionAir: 0.15,
         // Beside FLUID_TYPES
@@ -104,6 +109,7 @@ export const DROPS = {
     // lighter than lava, so it floats on a pool of it. It sets into glass beads as it cools. Not on the brush.
     moltenGlass: {
         phase: 'drop',
+        conducts: 0.05, // a little: hot glass's ions move (cold glass doesn't)
         ownTick: 'glassSets',
         label: 'Molten glass', emoji: '🔶', color: '#fdba74', count: 3, radius: 0.3, restitution: 0, friction: 0.15, frictionStatic: 0.2, density: 1.5, frictionAir: 0.06, alwaysAwake: true,
         // Beside FLUID_TYPES
@@ -126,6 +132,7 @@ export const DROPS = {
     // What acid leaves of what it eats (physics/acid.js): grey-green grains that settle like sand and stay
     slag: {
         phase: 'drop',
+        conducts: 0,
         label: 'Slag', emoji: '🟫', color: '#7d8b6a', count: 4, radius: 0.23, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.4, frictionAir: 0.008,
         // Beside FLUID_TYPES
         // What acid leaves: dull grey-green, gritty, with dark and pale flecks
@@ -141,6 +148,7 @@ export const DROPS = {
     // touches); gunpowder pours like sand.
     oil: {
         phase: 'drop',
+        conducts: 0,
         label: 'Oil', emoji: '🛢️', color: '#ca8a04', count: 3, radius: 0.3, restitution: 0.05, friction: 0.001, frictionStatic: 0, density: 0.55, frictionAir: 0.01, fuel: true,
         // Beside FLUID_TYPES
         hint: 'Slippery, and floats on water. Lights from a flame and burns on top of water for half a minute. Water on burning oil makes it spit and spread; sand smothers it.',
@@ -172,6 +180,7 @@ export const DROPS = {
     },
     tar: {
         phase: 'drop',
+        conducts: 0,
         label: 'Tar', emoji: '🌑', color: '#18181b', count: 2, radius: 0.26, restitution: 0, friction: 0.9, frictionStatic: 1, density: 1.1, frictionAir: 0.02, fuel: true, alwaysAwake: true,
         // Beside FLUID_TYPES
         sticky: true,
@@ -197,6 +206,7 @@ export const DROPS = {
     },
     powder: {
         phase: 'drop',
+        conducts: 0,
         label: 'Gunpowder', emoji: '💥', color: '#3f3f46', count: 4, radius: 0.26, restitution: 0.05, friction: 0.7, frictionStatic: 0.85, density: 1.2, frictionAir: 0.008, fuel: true,
         // Beside FLUID_TYPES
         hint: 'Pours like sand. Lit, a trail burns along like a fuse and a heap erupts in a fountain of burning grains and a fireball; packed in a closed box it bangs. Acid fizzes on it and sets it off. Wet, it won\'t light.',
@@ -232,6 +242,7 @@ export const DROPS = {
     // ash. A fuel, so it burns by fuels.js's model, hundreds at a time. Not on the brush.
     cinder: {
         phase: 'drop',
+        conducts: 0,
         label: 'Cinders', emoji: '🔥', color: '#ea580c', count: 3, radius: 0.2, restitution: 0.05, friction: 0.65, frictionStatic: 0.85, density: 0.45, frictionAir: 0.02, fuel: true,
         // Beside FLUID_TYPES
         unlitCools: 0.8,

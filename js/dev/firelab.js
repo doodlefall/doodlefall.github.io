@@ -1244,6 +1244,15 @@ function oilPan() {
 }
 
 // The scene names; 'tuz' only where dev/lab/fire-tuz.json is (dev/lab is kept per machine)
+// Scenes another lab builds with this one's harness (js/dev/eleclab.js): build(), step(), run() and fingerprints()
+// find them by name, and the Rewind check through build(); scenes() and check() leave them out, so this lab's
+// baseline is only ever its own scenes. kit is what they are built with.
+const EXTRA = {};
+export function addScenes(more) {
+    Object.assign(EXTRA, more);
+}
+export const kit = { box, shape, stroke, drops, mound, heap, looseHeap, light, link, seeded, FLOOR };
+
 export async function scenes() {
     await findTuz();
     return Object.keys(SCENES).filter(n => fileScene(n));
@@ -1274,8 +1283,8 @@ function emptyWorld() {
 }
 
 function buildNow(name) {
-    const scene = SCENES[name];
-    if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(SCENES).join(', ')}`);
+    const scene = SCENES[name] || EXTRA[name];
+    if (!scene) throw new Error(`No such scene: ${name}. There are: ${[...Object.keys(SCENES), ...Object.keys(EXTRA)].join(', ')}`);
     if (!fileScene(name)) throw new Error(`No dev/lab file for ${name} here`);
     gameStarted(); // (a page whose main.js didn't run burns without its fuels: holelab.js)
     seedPhysicsRandom(SEED);
@@ -1294,7 +1303,7 @@ export async function build(name) {
     await findTuz();
     stopMenuDemo(); // (its shapes would rain into the scene)
     const made = buildNow(name);
-    return { about: SCENES[name].about, events: made.events.map(e => `${e.at} s: ${e.what}`), watch: Object.keys(made.watch) };
+    return { about: (SCENES[name] || EXTRA[name]).about, events: made.events.map(e => `${e.at} s: ${e.what}`), watch: Object.keys(made.watch) };
 }
 
 // n physics steps of the scene built last, its events on time (stepper: what steps the world, physicsStep unless a

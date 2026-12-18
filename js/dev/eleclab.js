@@ -1,0 +1,447 @@
+// The electricity lab (docs/electricity.md). The game doesn't load this module: import it from the console of a
+// started page served by dev/serve.py,
+//     const el = await import('/js/dev/eleclab.js');
+//     el.names();                                  // its scenes (built with the fire lab's harness: firelab.addScenes)
+//     await el.measure('elec-metal-pile');         // the connectivity prototype on one scene (below)
+//     await el.measureAll();                       // every prototype scene, a row each
+//     await el.takeBaseline(); await el.saveBaseline();   ... after a change:   await el.check();   // []
+// Its scenes are built, seeded and stepped by js/dev/firelab.js (build, step, fingerprints), so they repeat to the bit
+// as the fire lab's do, and the Rewind check takes them by name: rw.check(el.names()). Its baseline is its own,
+// dev/lab/elecbaseline.json: the fire lab's check() and scenes() never list these scenes.
+//
+// The prototype (nothing in the game reads conducts yet). Every materials tick (every second step) of a scene, after
+// the game's own step, and changing nothing:
+//   - full: walk the contacts (eachContact, as the pair pass does), keep the pairs where both things conduct (a kind's
+//     conducts, or water's where it is wet), join them into groups (union-find), and mark the groups a source touches;
+//   - circuit: the same, and whether two poles (the two conductors farthest apart) are in one group;
+//   - split: on the poles' group, the potential at every conductor with the poles held at 1 and 0 and each touching
+//     pair a conductance (the smaller conducts of the two): conjugate gradients to a residual of 1e-9, then the current
+//     through every pair;
+//   - changes: how often the set of conducting pairs differs from the last tick's (what a scheme kept up by Box2D's
+//     begin and end events would rebuild for).
+// Each pass runs REPS times a tick and is timed together; ms are per tick (a tick is every second step).
+import { Composite, world } from '../core/engine.js';
+import { eachContact } from '../physics/contacts.js';
+import { idOf, numbersOf } from '../matter/registry.js';
+import * as fire from './firelab.js';
+
+const REPS = 40;
+const BASELINE_FILE = 'elecbaseline.json';
+const SECONDS = 20;
+const { box, shape, drops, seeded, FLOOR } = fire.kit;
+
+// ---- Scenes ------------------------------------------------------------------------------------------------
+// A pile of count small mixed shapes (14-18 px, turned at random) in staggered rows, as the fire lab's pile-lava,
+// each piece's material from pick(rand, n)
+function pile(rand, count, pick) {
+    const kinds = ['rectangle', 'circle', 'triangle', 'star-hull'];
+    const gap = 28;
+    const perRow = Math.floor(1500 / gap);
+    for (let n = 0; n < count; n++) {
+        const row = Math.floor(n / perRow);
+        const col = n % perRow;
+        const x = 50 + col * gap + (row % 2) * (gap / 2) + (rand() - 0.5) * 4;
+        const y = FLOOR - 16 - row * gap + (rand() - 0.5) * 4;
+        const size = 14 + rand() * 4;
+        shape(kinds[Math.floor(rand() * kinds.length)], x, y, size, size, pick(rand, n), false, rand() * Math.PI * 2);
+    }
+}
+
+const SCENES = {
+    'elec-metal-pile': {
+        about: '600 small metal pieces dropped in a heap: every touching pair conducts (the prototype\'s worst case for solids)',
+        build(rand) {
+            pile(rand, 600, () => 'metal');
+        }
+    },
+    'elec-metal-pile-big': {
+        about: '1,200 small metal pieces: the same, twice as many',
+        build(rand) {
+            pile(rand, 1200, () => 'metal');
+        }
+    },
+    'elec-mixed-pile': {
+        about: '900 pieces, metal, wood and stone at random: conductors among insulators',
+        build(rand) {
+            const mats = ['metal', 'wood', 'stone'];
+            pile(rand, 900, r => mats[Math.floor(r() * 3)]);
+        }
+    },
+    'elec-water': {
+        about: '1,000 water drops in a fixed stone tub: a pool where every drop conducts a little',
+        build() {
+            box(800, FLOOR - 6, 520, 12, 'stone', true);
+            box(546, FLOOR - 120, 12, 240, 'stone', true);
+            box(1054, FLOOR - 120, 12, 240, 'stone', true);
+            drops(560, FLOOR - 20, 1000, 'water', 56);
+        }
+    },
+    'elec-cold': {
+        about: '600 plain shapes: nothing conducts (what a world without electricity must cost: nothing)',
+        build(rand) {
+            pile(rand, 600, () => null);
+        }
+    }
+};
+
+let added = false;
+function register() {
+    if (!added) fire.addScenes(SCENES);
+    added = true;
+}
+
+export function names() {
+    return Object.keys(SCENES);
+}
+
+// ---- What conducts -----------------------------------------------------------------------------------------
+const CONDUCTS = numbersOf('conducts');
+const WATER = CONDUCTS[idOf('water')];
+const WET = 0.2; // wetter than this, a thing carries a current by its water
+
+function conductsOf(b) {
+    const m = b.customMeta;
+    if (!m) return 0;
+    const id = idOf(m.fluidKind || m.material || 'plain');
+    let c = id < 0 ? 0 : CONDUCTS[id];
+    if (!(c > 0)) c = 0;
+    if (m.wet > WET && c < WATER * m.wet) c = WATER * m.wet;
+    return c;
+}
+
+// ---- The passes --------------------------------------------------------------------------------------------
+// Scratch, grown as needed
+let parent = new Int32Array(1024);
+let edgeA = new Int32Array(4096);
+let edgeB = new Int32Array(4096);
+let edgeG = new Float64Array(4096);
+const nodeOf = new Map(); // body id -> node
+let nodeBody = [];
+let nodes = 0;
+let edges = 0;
+
+function find(i) {
+    while (parent[i] !== i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    return i;
+}
+
+function node(b) {
+    let i = nodeOf.get(b.id);
+    if (i === undefined) {
+        i = nodes++;
+        if (i >= parent.length) {
+            const p = new Int32Array(parent.length * 2);
+            p.set(parent);
+            parent = p;
+        }
+        parent[i] = i;
+        nodeOf.set(b.id, i);
+        nodeBody[i] = b;
+    }
+    return i;
+}
+
+function addEdge(i, j, g) {
+    if (edges >= edgeA.length) {
+        const grow = (old, Make) => {
+            const n = new Make(old.length * 2);
+            n.set(old);
+            return n;
+        };
+        edgeA = grow(edgeA, Int32Array);
+        edgeB = grow(edgeB, Int32Array);
+        edgeG = grow(edgeG, Float64Array);
+    }
+    edgeA[edges] = i;
+    edgeB[edges] = j;
+    edgeG[edges] = g;
+    edges++;
+}
+
+function visit(a, b) {
+    const ca = conductsOf(a);
+    if (ca === 0) return;
+    const cb = conductsOf(b);
+    if (cb === 0) return;
+    const i = node(a);
+    const j = node(b);
+    addEdge(i, j, ca < cb ? ca : cb);
+    const ri = find(i);
+    const rj = find(j);
+    if (ri !== rj) parent[ri < rj ? rj : ri] = ri < rj ? ri : rj; // (the lower root wins: the same on every run)
+}
+
+// The full pass: the conducting graph from the contacts, its groups, and how many conductors a source's group holds
+function fullPass(sources) {
+    nodeOf.clear();
+    nodes = 0;
+    edges = 0;
+    eachContact(visit);
+    let live = 0;
+    const liveRoots = new Set();
+    for (const s of sources) {
+        const i = nodeOf.get(s.id);
+        if (i !== undefined) liveRoots.add(find(i));
+    }
+    if (liveRoots.size > 0) for (let i = 0; i < nodes; i++) if (liveRoots.has(find(i))) live++;
+    return live;
+}
+
+// The poles in one group? (after fullPass)
+function closed(p, q) {
+    const i = nodeOf.get(p.id);
+    const j = nodeOf.get(q.id);
+    return i !== undefined && j !== undefined && find(i) === find(j);
+}
+
+// The current split by conductance on the poles' group (after fullPass): conjugate gradients on the group's
+// Laplacian with the poles held at 1 and 0. Returns { n, iterations, residual, current } (current: the total from p)
+let V = new Float64Array(0), R = V, P = V, AP = V, D = V, local = new Int32Array(0);
+function split(p, q) {
+    const ip = nodeOf.get(p.id);
+    const iq = nodeOf.get(q.id);
+    const root = find(ip);
+    if (local.length < nodes) {
+        local = new Int32Array(nodes * 2);
+        V = new Float64Array(nodes * 2);
+        R = new Float64Array(nodes * 2);
+        P = new Float64Array(nodes * 2);
+        AP = new Float64Array(nodes * 2);
+        D = new Float64Array(nodes * 2);
+    }
+    // The group's nodes, numbered 0..n-1; the poles are fixed (left out of the unknowns)
+    let n = 0;
+    for (let i = 0; i < nodes; i++) local[i] = find(i) === root && i !== ip && i !== iq ? n++ : -1;
+    V.fill(0, 0, n);
+    R.fill(0, 0, n);
+    D.fill(0, 0, n);
+    // b = what the pole at 1 pushes in; D the diagonal
+    for (let e = 0; e < edges; e++) {
+        const a = edgeA[e];
+        const b = edgeB[e];
+        const g = edgeG[e];
+        const la = local[a];
+        const lb = local[b];
+        if (la >= 0) D[la] += g;
+        if (lb >= 0) D[lb] += g;
+        if (la >= 0 && b === ip) R[la] += g;
+        if (lb >= 0 && a === ip) R[lb] += g;
+    }
+    // Jacobi-preconditioned CG from V = 0: r = b
+    const apply = (x, out) => {
+        for (let i = 0; i < n; i++) out[i] = D[i] * x[i];
+        for (let e = 0; e < edges; e++) {
+            const la = local[edgeA[e]];
+            const lb = local[edgeB[e]];
+            if (la >= 0 && lb >= 0) {
+                const g = edgeG[e];
+                out[la] -= g * x[lb];
+                out[lb] -= g * x[la];
+            }
+        }
+    };
+    let rz = 0;
+    let bb = 0;
+    for (let i = 0; i < n; i++) {
+        const di = D[i] > 0 ? D[i] : 1;
+        P[i] = R[i] / di;
+        rz += R[i] * P[i];
+        bb += R[i] * R[i];
+    }
+    let it = 0;
+    let rr = bb;
+    while (it < 500 && rr > 1e-18 * (bb || 1)) {
+        apply(P, AP);
+        let pap = 0;
+        for (let i = 0; i < n; i++) pap += P[i] * AP[i];
+        if (!(pap > 0)) break;
+        const alpha = rz / pap;
+        let rzNew = 0;
+        rr = 0;
+        for (let i = 0; i < n; i++) {
+            V[i] += alpha * P[i];
+            R[i] -= alpha * AP[i];
+            rr += R[i] * R[i];
+        }
+        // z = R / D, kept in AP
+        for (let i = 0; i < n; i++) {
+            AP[i] = R[i] / (D[i] > 0 ? D[i] : 1);
+            rzNew += R[i] * AP[i];
+        }
+        const beta = rzNew / rz;
+        rz = rzNew;
+        for (let i = 0; i < n; i++) P[i] = AP[i] + beta * P[i];
+        it++;
+    }
+    // The current out of p: the sum over its pairs of g x (1 - V of the other end)
+    let current = 0;
+    for (let e = 0; e < edges; e++) {
+        const a = edgeA[e];
+        const b = edgeB[e];
+        if (a !== ip && b !== ip) continue;
+        const other = a === ip ? b : a;
+        const vo = other === iq ? 0 : local[other] >= 0 ? V[local[other]] : 0;
+        current += edgeG[e] * (1 - vo);
+    }
+    return { n: n + 2, iterations: it, residual: Math.sqrt(rr / (bb || 1)), current };
+}
+
+// A signature of the set of conducting pairs this tick (after fullPass), to count the ticks it changes
+function signature() {
+    let h = edges;
+    let x = 0;
+    for (let e = 0; e < edges; e++) {
+        const a = nodeBody[edgeA[e]].id;
+        const b = nodeBody[edgeB[e]].id;
+        const lo = a < b ? a : b;
+        const hi = a < b ? b : a;
+        x ^= Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca77);
+        h = (h + Math.imul(lo, 31) + hi) | 0;
+    }
+    return `${edges}:${x}:${h}`;
+}
+
+const mean = list => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+const median = list => {
+    const s = [...list].sort((a, b) => a - b);
+    return s.length ? s[Math.floor(s.length / 2)] : 0;
+};
+const r4 = x => Math.round(x * 1e4) / 1e4;
+
+// The two conductors farthest apart in x (the poles), or null
+function poles() {
+    let lo = null;
+    let hi = null;
+    for (const b of Composite.allBodies(world)) {
+        if (b.isStatic || conductsOf(b) === 0) continue;
+        if (!lo || b.position.x < lo.position.x) lo = b;
+        if (!hi || b.position.x > hi.position.x) hi = b;
+    }
+    return lo && hi && lo !== hi ? [lo, hi] : null;
+}
+
+// The prototype on one scene: settle seconds, then ticks materials ticks measured
+export async function measure(name, { settle = 10, ticks = 150 } = {}) {
+    register();
+    await fire.build(name);
+    try {
+        fire.step(settle * 60);
+        const all = Composite.allBodies(world);
+        const conductors = all.filter(b => conductsOf(b) > 0).length;
+        const pq = poles();
+        const t = { step: [], full: [], circuit: [], split: [], iterations: [], nodes: [], edges: [], live: [], group: [] };
+        let changes = 0;
+        let last = null;
+        let isClosed = 0;
+        let resid = 0;
+        for (let k = 0; k < ticks; k++) {
+            let t0 = performance.now();
+            fire.step(2);
+            t.step.push((performance.now() - t0) / 2);
+            // full: the graph, its groups, and the group a source (the first pole) touches
+            const sources = pq ? [pq[0]] : [];
+            let live = 0;
+            t0 = performance.now();
+            for (let r = 0; r < REPS; r++) live = fullPass(sources);
+            t.full.push((performance.now() - t0) / REPS);
+            t.nodes.push(nodes);
+            t.edges.push(edges);
+            t.live.push(live);
+            const sig = signature();
+            if (last !== null && sig !== last) changes++;
+            last = sig;
+            if (!pq) continue;
+            // circuit: the same, and the poles' test
+            let c = false;
+            t0 = performance.now();
+            for (let r = 0; r < REPS; r++) {
+                fullPass(sources);
+                c = closed(pq[0], pq[1]);
+            }
+            t.circuit.push((performance.now() - t0) / REPS);
+            if (!c) continue;
+            isClosed++;
+            // split: the solve alone (the graph from the last full pass)
+            let s = null;
+            t0 = performance.now();
+            for (let r = 0; r < REPS; r++) s = split(pq[0], pq[1]);
+            t.split.push((performance.now() - t0) / REPS);
+            t.iterations.push(s.iterations);
+            t.group.push(s.n);
+            resid = Math.max(resid, s.residual);
+        }
+        return {
+            scene: name,
+            bodies: all.length,
+            conductors,
+            'pairs (median)': median(t.edges),
+            'conductors touching (median)': median(t.nodes),
+            'live from one source (median)': median(t.live),
+            'step ms (mean)': r4(mean(t.step)),
+            'full ms a tick': r4(mean(t.full)),
+            'circuit ms a tick': r4(mean(t.circuit)),
+            'closed ticks': `${isClosed} of ${ticks}`,
+            'split ms a tick': r4(mean(t.split)),
+            'split group (median)': median(t.group),
+            'split iterations (median, most)': `${median(t.iterations)}, ${Math.max(0, ...t.iterations)}`,
+            'split worst residual': resid,
+            'ticks the graph changed': `${changes} of ${ticks - 1}`
+        };
+    } finally {
+        fire.done();
+    }
+}
+
+export async function measureAll(opts = {}) {
+    const out = [];
+    for (const name of names()) out.push(await measure(name, opts));
+    return out;
+}
+
+// The same pass twice on one world gives the same groups and currents to the bit (it reads the contacts in the
+// engine's order and nothing else)
+export async function repeats(name = 'elec-metal-pile') {
+    register();
+    await fire.build(name);
+    try {
+        fire.step(600);
+        const pq = poles();
+        const once = () => {
+            fullPass([pq[0]]);
+            const groups = Array.from({ length: nodes }, (_, i) => `${nodeBody[i].id}>${nodeBody[find(i)].id}`).join(',');
+            const s = closed(pq[0], pq[1]) ? split(pq[0], pq[1]) : null;
+            return `${groups}|${s ? s.current : 'open'}|${s ? s.iterations : ''}`;
+        };
+        return once() === once();
+    } finally {
+        fire.done();
+    }
+}
+
+// ---- The lab's own baseline --------------------------------------------------------------------------------
+const taken = {};
+
+export async function takeBaseline(list = names(), seconds = SECONDS) {
+    register();
+    Object.assign(taken, await fire.fingerprints(list, seconds));
+    return Object.keys(taken).length;
+}
+
+export async function saveBaseline() {
+    await fetch(`/__out/${BASELINE_FILE}`, { method: 'POST', body: JSON.stringify({ seconds: SECONDS, scenes: taken }, null, 1) });
+    return Object.keys(taken).length;
+}
+
+// The scenes that no longer run as in the baseline ([] is right)
+export async function check(list = null) {
+    register();
+    const res = await fetch(`/__lab/${BASELINE_FILE}`, { cache: 'reload' });
+    if (!res.ok) throw new Error(`No ${BASELINE_FILE} yet: takeBaseline() and saveBaseline() first`);
+    const baseline = await res.json();
+    const all = list || Object.keys(baseline.scenes);
+    const now = await fire.fingerprints(all, baseline.seconds);
+    return all.filter(n => now[n] !== baseline.scenes[n]);
+}

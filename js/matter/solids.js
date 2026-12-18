@@ -7,6 +7,7 @@ import { CHARS, FLAKES, GLOWS, MELTS } from './cell-rules.js';
 export const SOLIDS = {
     wood: {
         phase: 'solid',
+        conducts: 0, // dry wood doesn't (wet, it does by its water: docs/electricity.md)
         tidal: 9,
         hint: "Light, floats. Thin sticks light fast, thick logs slowly and burn long, but a lone log goes out; wet, it won't burn. Acid chars it black and eats it slowly.",
         label: 'Wood', emoji: '🪵', color: '#b45309', density: 0.4, friction: 0.6, restitution: 0.2,
@@ -45,6 +46,7 @@ export const SOLIDS = {
     },
     paper: {
         phase: 'solid',
+        conducts: 0,
         tidal: 5,
         hint: 'Light and thin. A spark lights it, and it burns in seconds with tall flames, leaving flakes of ash: a stroke of it is a fuse. Wet, it goes limp, tears easily and won\'t light.',
         label: 'Paper', emoji: '📜', color: '#f3ecd8', density: 0.3, friction: 0.5, restitution: 0.05,
@@ -82,6 +84,7 @@ export const SOLIDS = {
     },
     metal: {
         phase: 'solid',
+        conducts: 1, // the conductor: every other value is against it
         tidal: 3.5,
         hint: 'Heavy, sinks. Heats fast and glows dull red, cherry, orange, then yellow-white; never burns. Red-hot it softens: a hot beam folds under a load, joints on it stretch. Water cools it fast. Acid etches it where it lies: it pits, wears thin and gives way, fizzing hydrogen that burns.',
         label: 'Metal', emoji: '🔩', color: '#94a3b8', density: 3, friction: 0.3, restitution: 0.1,
@@ -110,6 +113,7 @@ export const SOLIDS = {
     },
     coal: {
         phase: 'solid',
+        conducts: 0,
         tidal: 13,
         hint: 'Hard to light: it takes a long, strong heat (lava does it slowly). Then glows for minutes, very hot, cracking and spitting sparks as it burns. Acid barely touches it.',
         label: 'Coal', emoji: '⚫', color: '#292524', density: 1.3, friction: 0.7, restitution: 0.05,
@@ -151,6 +155,7 @@ export const SOLIDS = {
     },
     charcoal: {
         phase: 'solid',
+        conducts: 0.02, // a little: it is carbon
         tidal: 8,
         hint: 'What wood leaves when its flames are done: black and light. Lights far more easily than coal and glows hot with hardly a flame, so a burnt-out fire can be lit again.',
         label: 'Charcoal', emoji: '⬛', color: '#2b2b30', density: 0.3, friction: 0.6, restitution: 0.1,
@@ -189,6 +194,7 @@ export const SOLIDS = {
     },
     ice: {
         phase: 'solid',
+        conducts: 0,
         tidal: 15,
         hint: 'Slippery and floats. Melts into water near heat, or in acid; a hard hit cracks it.',
         label: 'Ice', emoji: '🧊', color: '#a5f3fc', density: 0.63, friction: 0.02, frictionStatic: 0.02, // (0.9 of
@@ -212,6 +218,7 @@ export const SOLIDS = {
     },
     glass: {
         phase: 'solid',
+        conducts: 0,
         tidal: 20,
         hint: "Shatters when something heavy or fast hits it. Acid can't eat it; lava melts it.",
         label: 'Glass', emoji: '🔷', color: '#bae6fd', density: 1.2, friction: 0.2, restitution: 0.15,
@@ -232,6 +239,7 @@ export const SOLIDS = {
     },
     rubber: {
         phase: 'solid',
+        conducts: 0, // the insulator
         tidal: 4.5,
         hint: 'Very bouncy and grippy. Hot, it goes soft and loses its bounce; then it catches at once, burns hot with black smoke and melts into burning tar that drips onto what is below. Acid barely touches it.',
         label: 'Rubber', emoji: '🟣', color: '#db2777', density: 0.9, friction: 1, frictionStatic: 1.2,
@@ -274,6 +282,7 @@ export const SOLIDS = {
     },
     stone: {
         phase: 'solid',
+        conducts: 0,
         tidal: 11,
         hint: 'Heavy and tough: acid and lava barely touch it, and it never burns. Slow to heat, and a big stone stays hot a long time; hot, water cracks it apart.',
         label: 'Stone', emoji: '🪨', color: '#78716c', density: 2.4, friction: 0.8, restitution: 0.05,
@@ -292,6 +301,7 @@ export const SOLIDS = {
     },
     tnt: {
         phase: 'solid',
+        conducts: 0,
         tidal: 9,
         hint: 'Heat lights the fuse, a hard knock sets it off. Water puts the fuse out. The blast is a wave: what it overpowers breaks its own way, what hides behind something solid is spared, and boxed in, it blows out of the open side.',
         label: 'TNT', emoji: '🧨', color: '#dc2626', density: 0.7, friction: 0.6, restitution: 0.1,
@@ -311,6 +321,7 @@ export const SOLIDS = {
     },
     balloon: {
         phase: 'solid',
+        conducts: 0,
         tidal: 0,
         hint: 'Floats up and lifts what it is tied to. Pops easily: heat, sharp things, a blast or a little acid.',
         label: 'Balloon', emoji: '🎈', color: '#f472b6', density: 0.12, friction: 0.3, restitution: 0.6,
@@ -334,6 +345,7 @@ export const SOLIDS = {
     // about it
     plain: {
         phase: 'plain',
+        conducts: 0, // a body with no material insulates
         foodWord: 'plain things',
         acidEats: { eats: 450, fumes: 1, slag: 0.7 },
         breakStyle: { pattern: 'cells', cell: 20, seg: 5, amp: 2.4, teeth: 0.1, smooth: false },
