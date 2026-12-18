@@ -8,7 +8,7 @@ import { carLayout, carPlacement } from '../tools/car.js';
 import { drawJetAim } from '../tools/select.js';
 import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 import { DISPENSER_DEFAULT_ANGLE, dispenserAngle } from '../toys/dispensers.js';
-import { drawDispenserGhost } from './workshop.js';
+import { drawDispenserGhost } from './dispensers.js';
 import { drawTerrainGhost } from './terrain.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 

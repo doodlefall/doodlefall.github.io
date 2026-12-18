@@ -70,7 +70,7 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   car types, building, driving), terrain (`js/tools/terrain.js`), and the workshop tools: laser cutter (`laser.js`, drawn by
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
   `js/render/workshop.js`). Magnets, fans and liquid dispensers are bodies with their own effects:
-  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/dispensers.js`.
+  `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/dispensers.js` (drawn by `js/render/dispensers.js`).
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -336,7 +336,10 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   capacity. Its panel picks what it pours (water, sand, acid, lava, ash, oil or gunpowder, the same particle
   materials as the Liquid / Sand brush) and sets the volume, rate, capacity and whether it is fixed. Turning
   physics on again (or Reset Pose) refills it. Select a placed one to change the same settings, see how full it
-  is and refill it; acid and lava don't eat it.
+  is and refill it; acid and lava don't eat it. The tank shows what is left as liquid that lies level and sloshes
+  when knocked; a liquid leaves the nozzle as one jet, grains as a trickle. A light on the tank shows green while
+  it pours, amber while it waits for physics and red once empty. While placing one, a dotted arc shows where the
+  stream will go. At most 1500 dispensed drops are in the world at once: past that, dispensers wait.
 - **Portals**: click twice for a linked orange and blue pair. Things come out at the speed they went in, jellies in one piece. The grab tool moves either end.
 - **Note blocks**: static bars that play a note when hit. Pitch follows the height on screen, or pick one.
 - **Acid and lava**: fluids that melt anything that moves. Walls, jelly and the challenge ball are safe. Things made

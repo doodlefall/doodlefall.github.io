@@ -261,7 +261,7 @@ function drawGrains(list, look) {
 function drawSparkles(list, look) {
     const now = performance.now() / 1000;
     for (const b of list) {
-        if (b.id % 5 !== 0) continue;
+        if (b.id % 5 !== 0 || b.customMeta.ghost) continue;
         const phase = (now * 0.8 + (b.id % 17) / 17) % 1;
         const r = b.circleRadius * (look.bubbles ? 0.35 + phase * 0.4 : 0.3);
         ctx.globalAlpha = (1 - phase) * (look.bubbles ? 0.7 : 0.9);

@@ -4,7 +4,8 @@ A plan, 2026-12-18, for the dispenser work that is in the working tree but not c
 and its hooks in the pointer, the loop, the toolbar and its panel, render/workshop.js, serialize, rewind, blast,
 swap and the level editor's tool list.
 
-**Where it stands:** stages 1 and 2 are built (2026-12-18). Stage 3 is not, and the open questions are still open.
+**Where it stands:** stages 1, 2 and 3 are built (2026-12-18), but not the optional sound. The open questions are
+still open.
 
 ## Where it stands
 
@@ -133,6 +134,26 @@ from `liquid-looks.js`, so a tank's liquid matches the puddle it makes.
 - **Speed:** a cap on live dispenser drops in the whole world (about 1500): above it, dispensers wait. A dispenser
   scene in `js/dev/bench.js`, timed before and after the ribbon; the canvas fallback checked with
   `setLiquidRenderer('canvas')`.
+
+**As built:** in `render/dispensers.js` (out of `workshop.js`). The tank is 40×46. The liquid is the glass window
+clipped by a level surface found by bisection for the share left, so it lies flat at any angle; the surface leans on
+a damped spring from the tank's change of speed (against gravity's pull: a knock is a short hard push) and its
+turning. Water, acid and oil bubble, faster while pouring; lava has a crust, embers and a glow round the tank;
+sand, ash and gunpowder show grains, with no surface line or slosh. A valve turns while it pours; a light is green,
+amber (waiting for physics) or red and blinking (empty, glass dimmed, a few drips for 1.6 s); a refill rises at
+1.8 tanks a second. **The pour:** drops leave from the nozzle's mouth in a narrow jet (spread 0.05 rad for liquids,
+0.12 for grains), pushed up to 60% harder at 60 a second. `pourGhosts()` gives blobs from the mouth along the newest
+10 drops (64 px at most, broken at a 22 px gap) that the liquid renderers draw as drops, so both join them into one
+stream; only while pouring, never for grains (they get a dust puff at the mouth). **The ghost's arc** steps a drop
+as the game does (air drag, gravity per step); the head of a fast stream goes faster than one drop, because each new
+drop is born overlapping the last, so `streamSpeed()` adds up to 40% by how much they overlap. Measured against real
+streams for six settings: within 10 px after 55 steps, except small drops shot steeply upward (27 px). **Cap:**
+1500 live dispensed drops (`meta.dispensed`), then every dispenser waits.
+**Speed** (`bench.js`'s new `dispensers` scene: six pouring, 600 drops): building the blobs 0.02 ms, the six tanks
+0.35 ms, liquids on the graphics card 1.4 ms with or without the blobs. The canvas fallback takes 15 to 23 ms there,
+as in the old `pour` scene: streams spread over the whole screen. Both renderers look alike. Seen in passing, not
+from this change: the canvas fallback draws faint vertical lines at the edge of a lava stream's glow.
+**Not done:** the sound; a sloped top on a grain heap (it lies flat).
 
 ## Testing
 

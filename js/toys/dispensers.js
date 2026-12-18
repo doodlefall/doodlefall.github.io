@@ -4,7 +4,8 @@
 // size, remaining, carry }), saved, undone, erased and moved as any other; size is what the Select tool scaled it
 // by. Its drops are derived pieces: a level's Retry clears them and Rewind takes them away again. Acid and lava
 // leave it alone (its own puddle would eat it). Its settings are changed through setDispenserField, from the
-// tool's panel and the Select panel alike (ui/dispenser-panel.js).
+// tool's panel and the Select panel alike (ui/dispenser-panel.js). render/dispensers.js draws it, and joins the
+// newest drops of a liquid to the nozzle so they read as one pour (streamOf keeps them).
 import { Body, Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { recordPoseSnapshot } from '../physics/body-utils.js';
@@ -13,17 +14,22 @@ import { FLUID_TYPES } from '../physics/fluids.js';
 import { physicsRandom } from '../physics/random.js';
 import { makeDrop } from './holes/matter.js';
 
-export const DISPENSER_W = 32; // the tank
-export const DISPENSER_H = 34;
+export const DISPENSER_W = 40; // the tank, along the way it pours...
+export const DISPENSER_H = 46; // ...and across
 export const NOZZLE_LEN = 12; // the cone's painted length past the tank
 export const DISPENSER_KINDS = ['water', 'sand', 'acid', 'lava', 'ash', 'oil', 'powder'];
+export const GRAINY = ['sand', 'ash', 'powder']; // poured as grains: a trickle, not a jet
 export const DISPENSER_DEFAULT_ANGLE = Math.PI / 2; // a click pours straight down
 
 const BASE_RADIUS = 4.2; // a drop at volume 1 (a water drop at the brush's default size, 14 * 0.3)
-const PUSH_SPEED = 2.2; // px a step a fresh drop is pushed out of the nozzle
-const SPREAD = 0.14; // radians either way
+const PUSH_SPEED = 2.2; // px a step a fresh drop is pushed out of the nozzle at 15 a second...
+const PUSH_BY_RATE = 0.6; // ...and this much more at 60 a second: a faster pour is a stronger jet
+const SPREAD = 0.05; // radians either way a liquid's drop leaves at...
+const GRAIN_SPREAD = 0.12; // ...and a grain's
 const STEP_RATE = 60; // physics steps a second: the rate is drops a second
 const MOST_PER_STEP = 2; // even a rate set past the sliders' limit can't flood one step
+const MOST_LIVE = 1500; // dispensed drops in the world at once: past this every dispenser waits
+const STREAM = 10; // newest drops a dispenser keeps for its pour's look
 
 // What each setting may be: the panel's sliders, and what a level may fix (editor/level.js)
 export const DISPENSER_LIMITS = {
@@ -98,15 +104,44 @@ export function makeDispenser(p, angle) {
     return body;
 }
 
+// The radius of a dispenser's drops, the speed they leave the nozzle at (px a step), and where they appear: this
+// far from the dispenser's middle along the way it points. The aiming ghost works out the same (render/dispensers.js).
+export const dropRadius = d => Math.max(1.6, BASE_RADIUS * Math.max(0.2, d.volume || 1));
+export const pourSpeed = d => PUSH_SPEED * (1 + PUSH_BY_RATE * Math.max(0, Math.min(1, ((d.rate || 0) - 15) / 45)));
+export const mouthOf = d => (DISPENSER_W / 2 + NOZZLE_LEN) * sizeOf(d) + dropRadius(d) + 1;
+// How fast the head of the stream really leaves: a drop born overlapping the one before shoves it on, so a fast pour
+// of big drops carries further than one drop would (measured: up to a third more speed at 60 a second, volume 2)
+export function streamSpeed(d) {
+    const speed = pourSpeed(d);
+    const gap = (speed * STEP_RATE) / Math.max(1, d.rate || 0);
+    const overlap = Math.max(0, Math.min(1, 1 - gap / (2 * dropRadius(d))));
+    return speed * (1 + 0.4 * overlap);
+}
+
+// The newest drops a dispenser poured, newest first (for its look: they may have gone since)
+const streams = new WeakMap();
+export function streamOf(b) {
+    return streams.get(b) || null;
+}
+
 // Each physics step (loop.js): pour out of every dispenser that still has some left. The drops spawn just past
-// the nozzle, pushed the way it points with a little spread.
+// the nozzle, pushed the way it points with a little spread. Too many dispensed drops in the world, and they wait.
 export function applyDispensers(all) {
     let spawned = null;
+    let taps = null;
+    let live = 0;
     for (let i = 0; i < all.length; i++) {
-        const b = all[i];
-        const meta = b.customMeta;
-        const d = meta && meta.dispenser;
-        if (!d || meta.consumed) continue;
+        const meta = all[i].customMeta;
+        if (!meta) continue;
+        if (meta.dispensed) {
+            if (!meta.consumed) live++;
+        } else if (meta.dispenser && !meta.consumed) {
+            (taps || (taps = [])).push(all[i]);
+        }
+    }
+    if (!taps) return;
+    for (const b of taps) {
+        const d = b.customMeta.dispenser;
         if (!(d.remaining > 0)) {
             d.carry = 0;
             continue;
@@ -114,12 +149,18 @@ export function applyDispensers(all) {
         const perStep = Math.min(MOST_PER_STEP, Math.max(0, d.rate || 0) / STEP_RATE);
         d.carry = Math.min(MOST_PER_STEP, Math.max(0, d.carry || 0) + perStep);
         let n = 0;
-        while (d.carry >= 1 - 1e-9 && d.remaining > 0 && n < MOST_PER_STEP) {
+        while (d.carry >= 1 - 1e-9 && d.remaining > 0 && n < MOST_PER_STEP && live < MOST_LIVE) {
             d.carry -= 1;
             d.remaining -= 1;
             n++;
+            live++;
             const drop = spawnDrop(b, d);
-            if (drop) (spawned || (spawned = [])).push(drop);
+            if (!drop) continue;
+            (spawned || (spawned = [])).push(drop);
+            const stream = streams.get(b) || [];
+            stream.unshift(drop);
+            if (stream.length > STREAM) stream.length = STREAM;
+            streams.set(b, stream);
         }
         if (d.remaining <= 0) d.carry = 0;
     }
@@ -128,20 +169,22 @@ export function applyDispensers(all) {
 
 function spawnDrop(b, d) {
     const kind = kindOf(d.kind);
-    const size = sizeOf(d);
-    const r = Math.max(1.6, BASE_RADIUS * Math.max(0.2, d.volume || 1));
+    const grainy = GRAINY.includes(kind);
+    const r = dropRadius(d);
     const dx = Math.cos(b.angle);
     const dy = Math.sin(b.angle);
-    const turn = (physicsRandom() - 0.5) * 2 * SPREAD;
+    const turn = (physicsRandom() - 0.5) * 2 * (grainy ? GRAIN_SPREAD : SPREAD);
     const ax = dx * Math.cos(turn) - dy * Math.sin(turn);
     const ay = dx * Math.sin(turn) + dy * Math.cos(turn);
-    const across = (physicsRandom() - 0.5) * Math.min(DISPENSER_H * 0.45 * size, r * 2.2);
-    const out = (DISPENSER_W / 2 + NOZZLE_LEN) * size + r + 1;
+    // Out of the nozzle's mouth: a liquid as one narrow jet, grains a little wider
+    const across = (physicsRandom() - 0.5) * r * (grainy ? 1.6 : 0.7);
+    const out = mouthOf(d);
     const x = b.position.x + dx * out - dy * across;
     const y = b.position.y + dy * out + dx * across;
     const drop = makeDrop(kind, x, y, r);
     if (!drop) return null;
-    const speed = PUSH_SPEED * (0.9 + 0.2 * physicsRandom());
+    drop.customMeta.dispensed = true; // (counted against MOST_LIVE)
+    const speed = pourSpeed(d) * (0.95 + 0.1 * physicsRandom());
     Body.setVelocity(drop, { x: ax * speed, y: ay * speed });
     return drop;
 }

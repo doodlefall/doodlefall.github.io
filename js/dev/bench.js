@@ -8,12 +8,13 @@
 import { loadChallenge } from '../challenges/challenge.js';
 import { CHALLENGES } from '../challenges/levels.js';
 import { ctx } from '../core/canvas.js';
-import { Bodies, Composite, Engine, engine, world, worldAdd } from '../core/engine.js';
+import { Bodies, Body, Composite, Engine, engine, world, worldAdd } from '../core/engine.js';
 import { useWorldTransform } from '../core/view.js';
 import { physicsStep } from '../loop.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { makeFluidDrop } from '../physics/fluids.js';
 import { buildGround } from '../terrain/build.js';
+import { DISPENSER_H, DISPENSER_W } from '../toys/dispensers.js';
 import { addWell, makeWell } from '../toys/holes/core.js';
 import { drawPhysicsBodies } from '../render/bodies.js';
 import { finishLiquidsGl } from '../render/liquids-gl.js';
@@ -66,6 +67,19 @@ export const BENCH_SCENES = {
             pool(300, 'water', 100, 500);
             pool(300, 'lava', 600, 1000, 4.76);
             pool(300, 'sand', 1100, 1500, 3.64);
+        }
+    },
+    // Six dispensers pouring into a basin, each with its stream joined to its nozzle (render/dispensers.js)
+    dispensers: {
+        settle: 150,
+        build() {
+            basin(200, 1400, 260);
+            ['water', 'lava', 'sand', 'acid', 'oil', 'water'].forEach((kind, i) => {
+                const d = { kind, volume: 1, rate: 40, capacity: 300, size: 1, remaining: 300, carry: 0 };
+                const body = Bodies.rectangle(300 + i * 200, 300, DISPENSER_W, DISPENSER_H, { isStatic: true, customMeta: { color: '#38bdf8', dispenser: d } });
+                Body.rotate(body, Math.PI / 2 + (i % 2 ? 0.4 : -0.4));
+                worldAdd(body);
+            });
         }
     },
     // Like water being poured: 40 separate splashes of 8 drops each

@@ -14,7 +14,8 @@ import { drawGas } from './gas.js';
 import { drawSparks } from './sparks.js';
 import { cellOverlayOn, drawCellOverlay } from './cells.js';
 import { drawCrackFlash, drawMaterialBody, drawStrokeEnds, traceRough } from './materials.js';
-import { drawDispenser, drawFan, drawMagnet } from './workshop.js';
+import { drawDispenser, pourGhosts } from './dispensers.js';
+import { drawFan, drawMagnet } from './workshop.js';
 
 export function drawPhysicsBodies() {
     const bodies = Composite.allBodies(world);
@@ -89,12 +90,15 @@ export function drawPhysicsBodies() {
 
     // Water, acid and lava as one liquid surface (low graphics: plain droplets); sand stays as grains
     let loose = droplets;
+    if (perf.on) perfNote('drops', droplets.length);
+    // (the blobs that join a dispenser's jet into one stream are drawn with the drops: render/dispensers.js)
+    const ghosts = droplets.length > 0 && !lowGraphics() ? pourGhosts(bodies) : null;
+    if (ghosts) droplets.push(...ghosts);
     if (droplets.length > 0 && !lowGraphics()) {
         const liquidsStart = perf.on ? performance.now() : 0;
         loose = drawLiquids(droplets);
         if (perf.on) perfAdd('liquids', performance.now() - liquidsStart);
     }
-    if (perf.on) perfNote('drops', droplets.length);
     const fluidBatches = new Map();
     loose.forEach(b => {
         const key = b.customMeta.color || '#38bdf8';
