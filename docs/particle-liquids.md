@@ -1,0 +1,335 @@
+# Particle liquids: drops that are not bodies
+
+A plan, nothing built in the game yet (written 2026-12-18). Today every drop of water, lava, acid, oil, tar, molten
+glass and every grain of sand, ash, slag, gunpowder and cinders is a Box2D circle body. This plan moves them into a
+particle simulation of their own, after LiquidFun's method (github.com/google/liquidfun, archived February 2026), so
+that liquids behave like liquids, cost less, and can be many more.
+
+## Status (2026-12-18)
+
+- **Prototype built, apart from the game:** `js/dev/liquidlab/` (`solver.js`, `scenes.js`, `lab.js`, `compare.js`) and
+  the page `dev/liquidlab.html`. Water against fixed shapes, in script, in flat typed arrays. Uncommitted.
+- **Nothing in the game uses it.** Every stage below is still to do.
+
+## Why, and what the prototype showed
+
+LiquidFun itself can't be used: it is a modified copy of the old Box2D 2.x with the particles built into that
+engine's world, and the game runs Box2D v3. Its method can be: a drop is a point with a speed, drops closer than a
+diameter push apart by how crowded they are, and that is all a liquid needs.
+
+Measured on the PC, the same scene built both ways in one tab and stepped in turns of 60 (`compare.js`), settled
+pools, the particle radius set to 5.8 px so both fill to the same depth, ms a step:
+
+| Drops | Box2D drops, the whole `physicsStep` | Particles, two sub-steps |
+|---|---|---|
+| 1,000 | 1.06 | 0.30 |
+| 1,500 | 1.68 | 0.43 |
+| 5,000 | 5.75 | 1.48 |
+| 10,000 | 11.5 | 3.18 |
+| 2,000, a dam break still moving | 2.73 | 0.52 |
+
+What it does well: two arms joined at the bottom level themselves; a light liquid floats on a heavy one by its
+weight alone; a thick liquid runs thick; a dam break crosses the tank, climbs the far wall and sloshes back. Two runs
+from the same start are equal to the last bit. No drop left a pool's walls in 900 steps, up to 10,000 drops.
+
+What it does badly, each with a stage below that has to fix it:
+
+- **Deep water squeezes.** In a pool of 5,000 the lower half holds 25% more drops than the upper at two sub-steps,
+  17% at four, and the pool's depth changes with the number of sub-steps.
+- **Splashes are too lively:** spray rises above the height the water started at.
+- **LiquidFun's "powder" does not pile.** Grains scatter flat. The game's sand, which is rigid circles with friction
+  and rolling resistance, piles far better.
+- **One drop in 1,800 crossed a 3 px wall** under a jet at top speed.
+- **A pool takes about 10 s to go fully calm,** and there is no sleeping: a still pool costs as much as a moving one.
+
+**The phone is not measured.** The Honor Magic V2 was locked, its tab ran hidden, and the readings swung by five
+times between runs. Two alternating runs gave the script solver about 1.4 times the speed of Box2D's drops, against
+3.5 times on the PC. That is what Advanced Protection predicts: the phone runs script without the optimiser (about
+100 times slower than the PC here) and WebAssembly at about a third of the PC's speed. So on the device where liquids
+are slowest the gain depends on the solver being WebAssembly, and stage 0 measures exactly that before anything else
+is built.
+
+## What must stay true
+
+These come from decisions already taken for the material framework and the Box2D port, and they shape the design.
+
+- **The same result on every device, to the last bit.** Rewind, level solutions and shared scenes depend on it. So the
+  solver has one implementation, in WebAssembly with 32-bit floats, and no script twin. It takes no sines or cosines
+  from script: a body's turn comes from Box2D as the cosine and sine it already holds.
+- **Same first, change later.** Restructuring must leave holelab, firelab, eleclab, rewindlab, the levels and the
+  solutions `[]`. A change in how something moves is a named step the user can refuse. Stage 2 is the restructuring;
+  every kind's switch to particles after it is a named change of its own.
+- **Quality settings change looks only,** never the simulation.
+- **No build step for the game.** The solver's `.wasm` is a checked-in file like `vendor/box2d3-wasm/`, rebuilt by
+  hand only when its source changes.
+- **Pushing `main` publishes.** A kind's switch reaches players only once its levels are checked.
+
+## What the game does with drops today
+
+Surveyed 2026-12-18 over everything outside `js/dev/`. This is the checklist for stages 2 to 5: each line is code
+that today relies on a drop being a body.
+
+- **The kinds** (`js/matter/drops.js`): eleven, all `phase: 'drop'`. No property says liquid or grain. By how they
+  should move: **liquids** water, acid, lava, molten glass, oil, tar; **grains** sand, ash, slag, gunpowder
+  (`powder`), cinders. Sour water is water with `meta.sour`; thinned acid is acid with `meta.strength`.
+- **Made by:** `makeFluidDrop` (`physics/fluids.js`) and `makeDrop` (`toys/holes/matter.js`), from the brush,
+  dispensers, white holes and holes re-pouring what they ate, terrain, steam condensing, acid leaving slag, fire
+  leaving ash, tar and cinders, glass melting, level load, paste, the presets, and undo, redo, Rewind and Retry
+  bringing drop objects back. Melting ice builds its water by hand (`materials.js` `waterDrop`) and skips the
+  factory.
+- **Removed by:** `consumeBodies` (`toys/common.js`) for holes, boiling, quenching, burning out, dissolving and
+  fading; the eraser, Select's delete, undo of a pour, Rewind, Retry and Clear.
+- **Pushed or moved by:** holes (pull, whirl, orbits, gun, jets, mergers), slow-time zones (`body.timeScale`), fans,
+  portals (a teleport), blasts (a push, then a suck back), Pulse, the hammer, grabbing (a single drop can be
+  grabbed today), tar sticking (forces at a contact), oil spits and powder bursts, ash riding a fire's plume, and a
+  thruster, which can be mounted on a drop.
+- **Rules that run on contacts:** the touch and mix rules (`js/matter/pairs.js`, about thirty rows naming a drop
+  kind) through `eachContact` every second step; splashes on a first touch, which need the point and the closing
+  speed; acid lying against a thing every eighth step; lava pooling (a union-find over lava touching lava: thirty
+  or more is a pool); glass setting in groups; electricity through touching drops. Fuel fire is the exception: it
+  spreads by its own 16 px grid of drops, not by contacts.
+- **State a drop can carry** (`js/matter/state.js`): heat, burning, cook, wet and a dozen more on fuel drops; lava's
+  cooling; ash's life; acid's strength and what it has spent; water's `sour` and `dewDrop`; sand melting to glass;
+  volts and amps. Drops have no material-grid cells.
+- **Referred to later:** by `body.id` (trails, start poses, grain shading, ash flutter, splash dedupe), and by object
+  in a dozen sets and lists (fuels' lit drops, acid's spending drops, undo history, the selection, Rewind's body
+  list, dispensers' streams).
+- **Counted and capped:** 1,500 dispensed drops, 1,500 drops before terrain brings none, 350 and 150 a landscape,
+  400 a level's pour, 150 a hole's spit, and the budgets in `js/matter/products.js`, each by its own scan of all
+  bodies.
+- **Drawn from:** `drawPhysicsBodies` picks the fluid circles out of the world list and hands them to `liquids.js`
+  and `liquids-gl.js`, which read position, radius, kind, colour, heat, fade, acid strength, wet and the id.
+- **Saved as:** a full body record a drop (scene format 3, levels 4), with no speed, and with most of the state
+  above written but lost again on load. Rewind keeps six float32 a loose body every second step, 300 deep, plus
+  each module's own snapshot.
+- **In the campaign:** 20 levels hold about 2,390 drops (water 1,037, lava 636, acid 308, sand 261, gunpowder 148),
+  and 21 hand out the liquid brush or a dispenser. No goal is about liquid.
+- **In the engine:** Box2D's sleeping is off, so a still pool costs a full step today too. The bridge reads every
+  body's place, turn (as cosine and sine), speed and spin in one block of eight float32 a body (`box2d/step.js`).
+- **Gravity off** stops the physics step altogether, so drops hang still. Toggling gravity also overwrites every
+  drop's air drag with one value, so each kind's own drag is lost today (ash 0.15, lava 0.04): a bug this plan
+  need not keep.
+
+## The design
+
+### 1. The solver: C compiled to WebAssembly, a module of its own
+
+Source in `native/liquid/`, the built file in `vendor/liquid/` with a loader of a few dozen lines. It is the lab's
+solver with 32-bit floats throughout, and it knows nothing about the game: drops, shapes and poses go in as flat
+arrays, places, contacts and pushes come out.
+
+- **Its own module, not a rebuild of Box2D.** The shipped `box2d3-wasm` stays as it is. The two share nothing but
+  blocks of numbers copied between their memories in one call each way.
+- **No C library.** The solver needs only arithmetic and square roots, so it compiles freestanding with `clang
+  --target=wasm32` and no Emscripten.
+- **A step:** sort drops into a grid a diameter wide; find contacts between drops and with shapes; weights,
+  pressure, damping, and each kind's own viscosity, tension and stickiness; stop a drop at a shape's edge; move.
+  Sub-steps a step fixed for every device.
+- **Stable ids.** The sort reorders drops every sub-step, so every drop has an id that never changes while it
+  lives, and everything the game keeps about a drop is found by id.
+- **A clock a drop**, for slow-time zones: a drop at 0.5 lives through half the step.
+- **What stage 0 and 1 must add to the lab's version:** moving shapes and circles, pushes on bodies, a fix for the
+  squeeze in deep water (more sub-steps, LiquidFun's static-pressure pass, or a density constraint, chosen by
+  measurement), calmer splashes, and no leaks: a drop found inside a shape is put back on the side it came from,
+  and a drop's path is tested against a shape's movement as well as its own.
+
+### 2. Drops and bodies
+
+- **Shapes in:** when the bridge makes, rebuilds or removes a body (`box2d/body.js`), its parts go to the solver in
+  the body's own coordinates: convex polygons, and true circles for round parts, as Box2D has them.
+- **Poses in:** after Box2D's step, the block of eight float32 a body is copied straight into the solver. Cosine
+  and sine come from Box2D, so script computes no angle.
+- **Pushes out:** the solver sums, for each body it touched, a force and a turning force. Script adds them to
+  `body.force` and `body.torque`, which the bridge already passes to Box2D on the next step. Floating and being
+  carried along come from this alone, as they come from contacts today: there is no buoyancy code now and none is
+  planned.
+- **Order in `physicsStep`:** Box2D steps, then the liquid steps against where the bodies ended up, then portals,
+  swallowing and the rules, as now.
+- **Kinds that are still bodies** meet particle kinds as any body does. That is what lets the kinds move over one
+  at a time.
+
+### 3. What a drop is to the game: the drop store
+
+A new module, `js/physics/drops/`, is the only way the game makes, removes, finds, pushes and lists drops. It has two
+backends behind one interface: today's bodies, and the particle solver. Which backend a kind uses is one table.
+
+- **Hot data in the solver's memory:** place, speed, kind, radius, clock, id.
+- **A drop object only for drops a rule touches.** The rules read `drop.position`, `drop.velocity`, `drop.id` and
+  `drop.customMeta`, and keep drops in sets. So a particle drop that reaches a rule gets a small object with those
+  same fields (place and speed read through from the arrays), made once and kept while the drop lives. Rule code
+  then reads a drop the same way from either backend. A pool of plain water makes none.
+- **Writes go through the store:** create, remove, set speed, kick, drag, move (portals), and "every drop within r
+  of a point" for holes, fans, blasts, the eraser and Select. The store answers range questions from the solver's
+  grid, where today each asks by scanning all bodies.
+- **Counts by kind** kept as drops come and go, replacing the per-tick scans behind the caps and budgets.
+
+### 4. Drops and the rules
+
+The solver writes three lists, only on the steps the game asks for them (every second step for the rules, every
+eighth for acid at rest):
+
+- **Drop against body:** drop id, body, the point, the normal, how deep, the closing speed, and whether the touch
+  is new this step (for splashes). Only for bodies flagged as having a rule with that kind.
+- **Drop against drop,** only for pairs of kinds that have a rule (lava with lava for pooling, acid with water,
+  oil with water, and so on), chosen by a table made from `pairs.js`.
+- **A drop's crowding** (its summed weight), free from the solve: it tells surface from depth for the drawing, and
+  replaces the lava pool's union-find where a count of neighbours is enough.
+
+`eachContact` then yields these beside Box2D's own pairs, so `touchPair` and the rest dispatch as they do now.
+
+### 5. Each kind's physics
+
+New properties in `js/matter/schema.js`, set once a kind in `drops.js` and checked by `mattercheck`:
+
+- `flows: 'liquid' | 'grain'`, which the registry lacks today.
+- For particle kinds: `weight` (from today's density: oil 0.55 floats on water 0.7, lava 1.8 sinks), `viscous`
+  (water and acid 0, oil a little, lava and molten glass thick, tar thickest), `tension`, `sticks` (tar).
+- Bounce, friction, static friction and rolling resistance stop meaning anything for a kind once it is particles.
+
+### 6. Saves, Rewind, levels, links
+
+- **Loading converts.** A drop saved as a body record becomes a drop in whichever backend its kind uses. No level
+  file is rewritten, so the solutions' level hashes hold.
+- **A new scene format** writes drops compactly, a kind at a time, as places rounded to a tenth of a pixel, with
+  the state the registry marks as saved. Shared links get shorter. Old scenes and links still load.
+- **Rewind** copies the solver's columns every second step in place of six numbers a body. At 21 bytes a drop and
+  300 snapshots, 1,500 drops take 9 MB and 10,000 take 63 MB, so **Rewind's memory, not speed, sets the cap on
+  drops** unless Rewind keeps fewer snapshots when there are many drops. Stage 3 measures and proposes.
+
+### 7. Drawing
+
+`liquids-gl.js` and the canvas fallback take places, radii and kinds from the solver's arrays instead of a list of
+bodies: one upload, no objects. The looks in `liquid-looks.js` stay. Particle drops at rest sit closer than their
+drawn size and overlap, so the field pictures get denser input; the look is compared scene by scene with `drawlab`.
+
+### 8. Rollout
+
+- Each kind's move to particles is a **named change** with its own baselines, level checks and yes from the user.
+- Until a kind's levels are checked it runs as particles only with `?liquid=particles` in the address, so the
+  live site keeps today's behaviour and the user can compare both on any device.
+- The body backend for a kind is deleted only in stage 6.
+
+## Stages
+
+Each ends in something that can be checked, and 0, 1 and 5 are gates where the plan can stop.
+
+### Stage 0: the solver in WebAssembly, and the phone (gate). Small.
+
+- Install a compiler (LLVM's `clang` and `wasm-ld`; the user's yes needed), port `solver.js` to C, load it on
+  `dev/liquidlab.html` beside the script one.
+- **Same on every device:** `liquidlab` fingerprints of the fixed scenes equal in Chrome on the PC, Chrome on the
+  phone and Node.
+- **Speed on the phone, unlocked and awake,** thermal status and speed caps recorded: 1,500, 5,000 and 10,000 drops
+  against Box2D's drops in the same tab, in turns.
+- **Done when** the numbers are in this document. **Go on only if** the WebAssembly solver is at least three times
+  as fast as Box2D's drops on the phone at 1,500 drops. If it is not, stop: the prototype stays a lab.
+
+### Stage 1: bodies, and the liquid's quality (gate). Medium. Still in the lab.
+
+- Moving polygons and circles, poses in, pushes out, on a test page with Box2D bodies: a crate in a pool, a
+  plank, a ball dropped in, a piston, a rope, a jelly.
+- **Checks:** a floating box rests at the depth its weight predicts within 10%; the pushes on a closed tank's
+  walls and floor sum to the water's weight within 2%; a pool's lower half holds at most 8% more drops than its
+  upper; no spray rises above the starting height in the dam break; no drop crosses a 3 px wall or a moving
+  piston in a 10,000-step torture run; a step with coupling stays within 1.5 times stage 0's.
+- **The user looks** at the page against the game's water and says whether it is better. That is the second gate.
+
+### Stage 2: the drop store, on bodies. Large. No behaviour change.
+
+- `js/physics/drops/` with the body backend only, and every line of the survey above moved onto it: creation and
+  removal, the pushes and teleports, range questions, counts and caps, the renderers' list, undo, Select, the
+  eraser, Rewind's list, saves.
+- `waterDrop` goes through the factory. Loops over all bodies that mean "and drops too" say so.
+- **Checks:** holelab `check()` and `checkLevels()`, firelab, eleclab, rewindlab, `checkSolutions()`, mattercheck
+  and drawlab all `[]`. `namechecks.py` counts no new name tests. A step no slower.
+- Anything that cannot stay bit-equal (an order of random draws, the air-drag bug) is listed as a named change and
+  left out until the user says.
+
+### Stage 3: water as particles. Large. The first named change.
+
+- The particle backend in the game: the solver in `physicsStep`, shapes and poses from the bridge, pushes back,
+  the three contact lists, drop objects for rules, compact saves, Rewind's columns, the renderers' input.
+- Water's rules on it: wetting, dousing, boiling to steam, condensing, thinning acid, sour water, conducting,
+  melting ice, holes eating and pouring it, fans, blasts, portals, slow time.
+- **Named changes that come with it,** for the user to accept or refuse: water levels itself and transmits
+  pressure; a single drop can no longer be grabbed or carry a thruster; drops rest closer together.
+- **Checks:** new `liquidlab` scenes with a baseline in `dev/lab/`; every lab scene and level without water still
+  `[]`; the baselines of scenes with water retaken after a look at each; every level that holds water or hands
+  out the brush replayed, and re-solved with the level AI where its solution fails; `drawlab` pairs for the look;
+  the Liquids benchmark on the PC and the phone.
+- **Done when** the user has played the water levels with `?liquid=particles` and says to make it the default.
+
+### Stage 4: acid, oil, lava, tar, molten glass. Large, one kind at a time.
+
+In this order, each a named change with stage 3's checks:
+
+1. **Acid:** corrosion at rest and on a splash, strength and spending, etching, slag, mixing with water and ash.
+2. **Oil:** floats on water by weight, soaks, burns drop by drop (the fuels' own grid carries over).
+3. **Lava:** thick; heats what it touches, lights and is quenched, cools to stone alone or as a crust on a pool
+   (the pool found from crowding and lava-lava contacts). Today lava half piles like a grain; as a liquid it will
+   spread flatter. The 636 drops of lava in levels make this the kind most likely to change a level.
+4. **Tar:** thickest, and sticky: holding on at a contact becomes the solver's `sticks`.
+5. **Molten glass:** thick, sets into beads and panes by groups in contact.
+
+### Stage 5: the grains (gate). Medium to large.
+
+Sand, ash, slag, gunpowder and cinders. LiquidFun's powder does not pile, and the game's piles are good.
+
+- Build a grain model in the solver (friction between grains that holds a slope) and test it against today's
+  measures: a poured pile of sand 77 px high and 280 to 370 px wide at the foot, a gunpowder trail that stays a
+  trail, ash that drifts.
+- **Go on only if** it matches within 15%. Otherwise the grains stay Box2D bodies for good: they already meet
+  particle liquids as bodies, and the store hides which is which.
+
+### Stage 6: clean up and raise the limits. Medium.
+
+- Delete the body backend for every kind that moved, and `?liquid=`.
+- Skip the solve where a pool has been still for a while, if the phone's numbers ask for it.
+- Raise the caps (dispensers, terrain, a level's pour) to what the phone holds at 60 frames a second and what
+  Rewind's memory allows.
+- README ("Code layout", "Adding a kind of matter", the caps), `CLAUDE.md`'s testing notes, and the Benchmarks.
+
+## Checks, in one place
+
+- **Same first:** stage 2 leaves every existing check `[]`.
+- **`liquidlab.check()`** (new): fixed particle scenes fingerprinted against `dev/lab/liquidbaseline.json`, the
+  quality measures of stage 1 as pass or fail, and the same fingerprints on the phone.
+- **Levels:** `checkSolutions()` after every kind's switch; a failing level is re-solved by the level AI and
+  looked at before its solution is replaced.
+- **Rewind:** rewindlab's round trip on particle scenes.
+- **Speed:** `compare.js` in turns in one tab; on the phone only unlocked, awake, with its caps recorded.
+
+## Risks
+
+- **The phone gains too little.** Stage 0 is there to find out for the price of a port.
+- **Levels play differently.** 36 of the 119 level files hold drops or hand out a liquid tool. Each kind's switch
+  changes those levels on purpose; the checks find the ones that break, but a level that still solves can still
+  feel different. Only playing them tells.
+- **Leaks.** Acid or lava through a wall breaks a level outright. Stage 1's torture run is the bar, and it has to
+  hold against moving bodies, thin strokes and jelly.
+- **Two backends for months.** Until stage 6 every drop feature exists twice behind the store. Stage 2 is large
+  for that reason, and worth doing even if the plan stops at a gate: it removes the scans of all bodies and the
+  scattered caps.
+- **Rewind's memory** at high drop counts, as above.
+- **Floating changes.** Things float by contacts today and by pressure after. Wood, ice and balloons need a look in
+  every level that has them near liquid.
+- **Work in flight.** Electricity is being built in the same files (`materials.js`, `contacts.js`, `state.js`).
+  Stage 2 should start after it lands.
+
+## Decisions for the user
+
+1. **Install LLVM's clang on this PC** to build the solver? (Recommended: yes. Nothing else can answer the phone
+   question.)
+2. **Grains:** try a grain model in stage 5 and keep bodies if it falls short, as written? Or leave grains as
+   bodies and drop stage 5?
+3. **Levels:** when a kind's switch breaks a level, may its layout be re-tuned in the editor, or must the liquid be
+   tuned until the old solution works?
+4. **Single drops:** grabbing one drop and mounting a thruster on one go away with particles. Acceptable?
+5. **How many drops** is the aim on the phone: today's 1,500 but faster, or several thousand?
+6. **Rewind** with many drops: fewer snapshots, or a lower cap on drops?
+
+## Not in this plan
+
+- Gases stay as they are (`physics/gas.js`).
+- No new kinds of liquid, and no new looks.
+- The graphics card does not simulate: the solver runs on the processor, the same on every device.
