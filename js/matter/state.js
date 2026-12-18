@@ -175,7 +175,7 @@ export const FIELDS = {
     crackFlash: f('meta', 'number', 'broken pieces', 'the flash of a fresh crack, drawn', { save: 'never' }),
     nextFractureAt: f('meta', 'tick', 'broken pieces', 'the step it may break again from', { save: 'never' }),
     nextBiteAt: f('meta', 'tick', 'pieces a black hole bit', 'the step it may be bitten again from', { save: 'never' }),
-    nextTearAt: f('meta', 'tick', 'strokes a black hole tore', 'the step it may be torn again from (saved: a gap)', { save: 'kept' }),
+    nextTearAt: f('meta', 'tick', 'strokes a black hole tore', 'the step it may be torn again from', { save: 'never' }),
     blastWear: f('meta', 'number', 'things blasts hit', 'strength lost to blasts (blast.js; Rewind keeps it on bodies with a material; saved, kept on load by balls, boxes and hull pieces only)', { rewind: { material: 'number' }, save: 'kept' }),
     chimeLit: f('meta', 'flag', "a level's chimes", 'rung', { save: 'never', retry: { chime: false } }),
 
@@ -185,20 +185,20 @@ export const FIELDS = {
     derived: f('meta', 'flag', 'what the simulation made', "a level's Retry takes it away", { save: 'kept' }),
     etchArea: f('meta', 'number', 'metal acid ate', 'the area acid has etched (etch.js)', { save: 'kept' }),
     blastCracks: f('meta', 'list', 'things blasts hit', 'the cracks a blast drew on it (blast.js)', { save: 'kept' }),
-    streakUntil: f('meta', 'clock', 'fast blast debris', 'when its streak ends, by the wall clock (blast.js)', { save: 'kept' }),
+    streakUntil: f('meta', 'clock', 'fast blast debris', 'when its streak ends, by the wall clock (blast.js)', { save: 'never' }),
     thinned: f('meta', 'flag', 'water and acid drops', 'mixed, waiting to be replaced (fluids.js)', { save: 'kept' }),
     sour: f('meta', 'flag', 'water drops', 'thinned acid (fluids.js)', { save: 'kept' }),
     dewDrop: f('meta', 'flag', 'water drops', 'condensed from steam (gas.js)', { save: 'kept' }),
     quenched: f('meta', 'flag', 'coal, charcoal', 'doused hot, to crack (materials.js)', { save: 'kept' }),
-    brokeAt: f('meta', 'tick', 'char chunks, pieces of cells', 'the step it broke at (burning.js)', { save: 'kept' }),
+    brokeAt: f('meta', 'tick', 'char chunks, pieces of cells', 'the step it broke at (burning.js)', { save: 'never' }),
     ghost: f('meta', 'flag', 'charcoal embers', 'the ember of a log still lying there (burning.js)', { save: 'kept' }),
     bead: f('meta', 'flag', 'glass beads and lumps', 'set molten glass (glassworks.js)', { save: 'kept' }),
     cellShape: f('meta', 'flag', 'pieces made from cells', 'drawn by its cells (burning.js)', { save: 'kept' }),
     cellSize: f('meta', 'number', 'pieces made from cells', 'the cell size it was made at', { save: 'kept' }),
     cellsArea: f('meta', 'number', 'pieces made from cells', 'its area when it was made', { save: 'kept' }),
     wholeArea: f('meta', 'number', 'things acid eats by cells', 'its area at the first bite (acid.js)', { save: 'kept' }),
-    _lastRing: f('meta', 'clock', 'note blocks', 'when it last rang, by the wall clock (toys/notes.js)', { save: 'kept' }),
-    flash: f('meta', 'number', 'note blocks', 'its ring flash, faded as it is drawn', { save: 'kept' }),
+    _lastRing: f('meta', 'clock', 'note blocks', 'when it last rang, by the wall clock (toys/notes.js)', { save: 'never' }),
+    flash: f('meta', 'number', 'note blocks', 'its ring flash, faded as it is drawn', { save: 'never' }),
 
     // ---- What a body is, carried over when a save is loaded (scene/serialize.js addParts) ---------------------------
     note: f('meta', 'text', 'note blocks', 'its note', { load: 'carried' }),
@@ -260,10 +260,6 @@ export const CHANGES = {
     retryClearsMarks: {
         means: "A level's Retry takes away a face's char and what blasts wore off a thing (today wood stays black, and a wall a blast cracked stays weaker, after Retry)",
         fields: { faceChar: { retry: { material: [0, 'if set'] } }, blastWear: { retry: { material: [0, 'if set'] } } }
-    },
-    tearNotSaved: {
-        means: "A save leaves out when a torn stroke may be torn again, as it leaves out when a bitten piece may be bitten",
-        fields: { nextTearAt: { save: 'never' } }
     }
 };
 const switched = new Set();
@@ -297,7 +293,7 @@ function fieldsNow() {
 
 // ---- The lists ----------------------------------------------------------------------------------------------------
 // Arrays and objects filled in place by initState, so a module may hold them from import on.
-export const RUNTIME_KEYS = []; // a save leaves these out, and a body with any of them is changing for now
+export const RUNTIME_KEYS = []; // a save leaves these out, and a body with one of them set is changing for now (changing())
 export const NEVER_SAVED = []; // a save leaves these out too
 export const CARRIED_ON_LOAD = []; // a loaded body made by a factory takes these from the save, in this order
 export const AFTER_MATERIAL_ON_LOAD = []; // ...and these after its material and grip, in an exact save
@@ -308,6 +304,7 @@ export const CELL_PLANES = { always: [], ifBurnt: [], ifThere: [], perGrid: [], 
 const groups = {}; // rewind group -> { keys, size, keep, putBack, blank, lists, clear, restart }
 const resets = {}; // retry group -> function(meta)
 let reviveNow = null;
+let changingNow = null;
 let keepMotion = null;
 let built = false;
 
@@ -391,6 +388,8 @@ export function initState() {
     for (const [k, d] of entries) if (d.saveAs !== undefined) SAVED_AS[k] = d.saveAs;
     for (const g of Object.keys(REWIND_GROUPS)) groups[g] = compileGroup(fields, g);
     for (const g of Object.keys(RETRY_GROUPS)) resets[g] = compileReset(fields, g);
+    // (a key at its empty value, as Rewind and Retry leave every body with a material, is not changing)
+    changingNow = new Function('m', `return !!(${RUNTIME_KEYS.map(k => `(${prop(k)} && ${prop(k)} !== ${lit(fields[k].empty === undefined ? 0 : fields[k].empty)})`).join(' || ') || 'false'});`);
     reviveNow = new Function('m', entries.filter(([, d]) => d.revive !== undefined).map(([k, d]) => `${prop(k)} = ${lit(d.revive)};`).join('\n'));
     keepMotion = new Function('bodies', 'out', `for (let i = 0, o = 0; i < bodies.length; i++, o += ${MOTION.length}) {\nconst b = bodies[i];\n${MOTION.map((k, j) => `out[o + ${j}] = b.${fields[k].path};`).join('\n')}\n}`);
     const cells = Object.entries(CELL_FIELDS);
@@ -414,6 +413,13 @@ export function rewindGroup(group) {
 export function retryOf(group) {
     if (!built) initState();
     return resets[group];
+}
+
+// Whether a body's grip, bounce and weight are changed for now, so a save doesn't write them exactly: one of its
+// runtime keys holds more than its empty value (a function of a customMeta)
+export function changing() {
+    if (!built) initState();
+    return changingNow;
 }
 
 // What Rewind or Retry sets on a body it brings back (a function of a customMeta)

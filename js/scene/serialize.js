@@ -10,7 +10,7 @@ import { Vertices } from '../physics/model/vertices.js';
 import { FLUID_TYPES, makeFluidDrop } from '../physics/fluids.js';
 import { FLAG, has } from '../matter/registry.js';
 import { MATERIALS, applyMaterial } from '../physics/materials.js';
-import { AFTER_MATERIAL_ON_LOAD, CARRIED_ON_LOAD, NEVER_SAVED, RUNTIME_KEYS, SAVED_AS } from '../matter/state.js';
+import { AFTER_MATERIAL_ON_LOAD, CARRIED_ON_LOAD, changing as changingOf, NEVER_SAVED, RUNTIME_KEYS, SAVED_AS } from '../matter/state.js';
 import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
 import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
@@ -128,7 +128,7 @@ const loadedAs = new WeakMap();
 function serializeBody(b) {
     const meta = { ...(b.customMeta || {}) };
     // Burning, wet or melting bodies have their bounce and grip changed for now: keep only what they are
-    const changing = RUNTIME_KEYS.some(k => meta[k] !== undefined);
+    const changing = changingOf()(meta);
     RUNTIME_KEYS.forEach(k => delete meta[k]);
     NEVER_SAVED.forEach(k => delete meta[k]);
     if (meta.isHero) {
