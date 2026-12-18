@@ -215,7 +215,9 @@ Stage 1 did: compat's `Engine.update` steps Box2D, and `worldClear` forgets Box2
 - [x] **`world.js`:** the world: gravity, 4 substeps, sleep off, the friction callback, contact settings, and
   one static ground body for joints tied to a point in the world. **`step.js`:** gravity and fields changed by
   the game in, forces in (× 1e6, Matter's px/ms² to px/s²), the time-scale wrap, `b2World_Step`, then each
-  moving body's state read in one call (`b2Body_GetStateInto`) and written back. **`contacts.js`:** begin and
+  moving body's state read and written back (a call a body, `b2Body_GetStateInto`, until 2026-12-18; since
+  then all of them in one call from a `BodyStateBuffer`, where each body's slot is its place in `b2.bodies`:
+  the same numbers, a tenth of the time). **`contacts.js`:** begin and
   end touch events and sensor events keep the list of what touches, for `eachContact`; `depth` and `point`
   are read from Box2D only when asked. Impacts for `onImpact` come from begin-touch events, with the speeds
   from before the step, as Matter's `collisionStart` had them.

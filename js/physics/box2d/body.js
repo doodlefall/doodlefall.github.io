@@ -215,6 +215,13 @@ export function realizeBody(body) {
     addShapes(body, rec);
     if (!isStatic) B.b2Body_UpdateMassFromShapes(id);
     listAdd(b2.bodies, body);
+    // Its slot in the state buffer is its place in b2.bodies
+    if (rec.slot < b2.stateSlots) {
+        b2.states.Set(rec.slot, id);
+    } else {
+        b2.states.Add(id);
+        b2.stateSlots++;
+    }
 }
 
 // Takes body's Box2D body away (its joints with it: they wait for it to come back)
@@ -229,6 +236,11 @@ export function destroyBody(body) {
     for (const c of rec.joints) forgetJoint(c);
     B.b2DestroyBody(rec.id);
     listRemove(b2.bodies, body);
+    // The state buffer follows the list: the last body took this one's place (unless this was the last),
+    // and the slot it left is empty
+    const last = b2.bodies.length;
+    if (rec.slot < last) b2.states.Set(rec.slot, b2.bodies[rec.slot]._b2.id);
+    b2.states.Remove(last);
     body._b2 = null;
 }
 

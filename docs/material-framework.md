@@ -232,7 +232,7 @@ file, and a commit. Stages 1 to 5 change nothing that happens, except fixes name
    and 2, so it comes first). After every step the game reads each moving body's state with one call into Box2D
    and then moves every corner of every part in script (`moveTo` in `box2d/step.js`). On the phone that is a third
    of Liquids' step. Two fixes, each measured on the phone before and after, with the speed caps logged:
-   - **One read of all bodies' states instead of a call a body: built 2026-12-18, not committed.** No rebuilt
+   - **One read of all bodies' states instead of a call a body: built 2026-12-18.** No rebuilt
      file was needed: the shipped one has a `BodyStateBuffer` (bodies registered once, then position, angle
      and speeds of all of them in one call, as the float32 numbers Box2D itself keeps). Each body's slot in it
      is its place in `b2.bodies` (`body.js`), and `step.js` reads the block. Most of the old cost was not the

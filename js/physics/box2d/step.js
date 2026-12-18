@@ -4,7 +4,7 @@ import { box2d as B } from './load.js';
 import { passOnChanges, rebuildBody } from './body.js';
 import { readContactEvents } from './contacts.js';
 import { realizeWaitingJoints, steadyCarBodies, turnJointEnds } from './joints.js';
-import { FORCE_TO_BOX2D, PER_SECOND, SUBSTEPS, b2, heap64 } from './world.js';
+import { FORCE_TO_BOX2D, PER_SECOND, SUBSTEPS, b2, heap32 } from './world.js';
 
 const rebuilds = [];
 
@@ -84,15 +84,19 @@ export function stepWorld(engine, deltaMs, allJoints) {
     B.b2World_Step(b2.world, deltaMs / 1000, SUBSTEPS);
     if (timing) lap('step');
 
-    const f64 = heap64();
-    const out = b2.scratch;
-    const k = out >> 3;
+    // Every body's state in one call, eight float32 each at its slot (its place in bodies): x, y, cos, sin,
+    // vx, vy, spin, awake. They are Box2D's own numbers: it keeps them as float32. (A call a body, with the
+    // body's id passed across each time, took half of the write-back.)
+    const states = b2.states;
+    states.Update();
+    const f32 = heap32();
+    const first = states.GetDataPointer() >> 2; // (the block moves when the buffer grows)
     for (let i = 0; i < bodies.length; i++) {
         const body = bodies[i];
         const rec = body._b2;
         if (!rec.isStatic) {
-            B.b2Body_GetStateInto(rec.id, out); // [x, y, cos, sin, vx, vy, spin, awake]
-            moveTo(body, rec, f64[k], f64[k + 1], f64[k + 2], f64[k + 3], f64[k + 4], f64[k + 5], f64[k + 6]);
+            const k = first + i * 8;
+            moveTo(body, rec, f32[k], f32[k + 1], f32[k + 2], f32[k + 3], f32[k + 4], f32[k + 5], f32[k + 6]);
         }
         body.force.x = 0;
         body.force.y = 0;

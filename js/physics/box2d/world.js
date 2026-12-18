@@ -29,8 +29,11 @@ export const b2 = {
     shapeDef: null,
     filter: null,     // a b2Filter of its own, reused to change a shape's filter
     scratch: 0,       // byte offset of the module's scratch block (results of the ...Into calls)
-    pages: -1,        // the heap's size when f64 was made: a grown heap needs a new view
-    f64: null         // a Float64Array over the whole heap
+    states: null,     // a BodyStateBuffer: every body in bodies at its own slot, read in one call (step.js)
+    stateSlots: 0,    // how many slots states has (it never shrinks: slots past the last body are empty)
+    pages: -1,        // the heap's size when the views were made: a grown heap needs new ones
+    f64: null,        // a Float64Array over the whole heap
+    f32: null         // and a Float32Array
 };
 
 // About the bindings' objects (embind handles): a field of struct type (def.base, shapeDef.material,
@@ -39,15 +42,25 @@ export const b2 = {
 // returns (b2DefaultShapeDef(), b2Contact_GetData(), manifold.GetPoint(i)) and what `new` makes are copies
 // that belong to the caller, who deletes them.
 
-// The heap as float64, current: wasm memory can grow (and its old views go empty) during any call
-export function heap64() {
+// The heap as float64 or float32, current: wasm memory can grow (and its old views go empty) during any call
+function refreshViews() {
     const pages = B.b2Heap_GetPageCount();
     if (pages !== b2.pages) {
         b2.pages = pages;
         B.b2Heap_RefreshViews();
         b2.f64 = new Float64Array(B.HEAPU8.buffer);
+        b2.f32 = new Float32Array(B.HEAPU8.buffer);
     }
+}
+
+export function heap64() {
+    refreshViews();
     return b2.f64;
+}
+
+export function heap32() {
+    refreshViews();
+    return b2.f32;
 }
 
 // How two things touching grip each other. Matter takes the lower friction of the two, so ice stays
@@ -74,6 +87,9 @@ export function dampingOf(frictionAir) {
     return (Math.pow(keep, -1 / SUBSTEPS) - 1) * SUBSTEPS * PER_SECOND;
 }
 
+// Room for this many bodies' states before the buffer has to grow (it grows by itself)
+const STATE_SLOTS_AT_START = 2048;
+
 // Creates the world, and what is reused for every body and shape (once). engine: the game's engine object;
 // its gravity is read every step.
 export function createWorld(engine) {
@@ -83,6 +99,7 @@ export function createWorld(engine) {
     b2.shapeDef = B.b2DefaultShapeDef();
     b2.filter = B.b2DefaultFilter();
     b2.scratch = B.b2Scratch_GetPointer();
+    b2.states = new B.BodyStateBuffer(STATE_SLOTS_AT_START);
 }
 
 // A new, empty world in place of the old one, for a scene built from nothing (the world is cleared). Box2D
@@ -94,6 +111,8 @@ export function renewWorld() {
     B.b2DestroyWorld(b2.world);
     b2.shapeOwner.length = 0;
     b2.shapePart.length = 0;
+    b2.states.Clear();
+    b2.stateSlots = 0;
     makeWorld();
 }
 
