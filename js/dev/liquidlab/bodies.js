@@ -14,7 +14,7 @@ import { WasmLiquid, BODY_IN } from './wasm.js';
 
 export const RADIUS = 5.8;
 export const GRAVITY = 0.1188;            // px a step², the game's
-export const DROP_AREA = 59.9;            // px² a drop of water takes up at rest (checks.js: calibrate())
+export const DROP_AREA = 61.2;            // px² a drop of water takes up at rest with the settings in use (checks.js: calibrate())
 const PER_SECOND = 60;
 
 let box2d = null;

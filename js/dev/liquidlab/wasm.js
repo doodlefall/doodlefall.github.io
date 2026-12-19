@@ -27,7 +27,7 @@ export class WasmLiquid {
         w.lq_init(o.max, o.width, o.height, o.radius, o.gravity, o.iterations, o.pressure, o.maxPressure, o.damping,
             o.tensionPressure, o.tensionNormal, o.powder);
         KINDS.forEach((k, i) => w.lq_set_kind(i, k.mass, k.viscous, k.tensile ? 1 : 0, k.powder ? 1 : 0));
-        for (const [name, id] of Object.entries(SETTINGS)) if (o[name] !== undefined) w.lq_set(id, o[name]);
+        for (const [name, id] of Object.entries(SETTINGS)) if (o[name] !== undefined) { this[name] = o[name]; w.lq_set(id, o[name]); }
         this.views = new Map();
         this.buffer = null;
         this.sync();

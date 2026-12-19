@@ -12,9 +12,9 @@ that liquids behave like liquids, cost less, and can be many more.
 - **Stage 0 done, and its gate passed:** the solver in C (`native/liquid/`), built to `vendor/liquid/` by
   `dev/build-liquid.py`. On the phone it is 10 times as fast as Box2D's drops at 1,500 drops (the bar was 3). The
   results are under "Stage 0 results" below.
-- **Stage 1 built, in the lab:** Box2D bodies in the liquid, fixes for the squeeze and the spray, and `check()`.
-  The page is `dev/liquidbodies.html`. The liquid's own checks pass; floating a box set down gently and the speed
-  bar fail (see "Stage 1 results"). Waiting on the user's look, the second gate.
+- **Stage 1 done, and its gate passed:** Box2D bodies in the liquid, on the page `dev/liquidbodies.html`, with
+  `check()`. The user looked and chose **LiquidFun's own settings** over stage 1's firmer trial ones, accepting that
+  deep water squeezes and splashes are lively (see "Stage 1 results"). Stage 2 is next.
 - **Nothing in the game uses it.**
 
 ## Why, and what the prototype showed
@@ -310,10 +310,39 @@ What the numbers say:
 
 #### Stage 1 results (2026-12-19)
 
-**Where it stands: the page is ready for the user's look, and four of the plan's checks fail.** The liquid's own
-checks all pass. A box dropped into the water floats at about the right depth; a box set down gently on still
-water rides too high, because the fix for the squeeze makes packed water hold a light load the way sand does.
-Stage 1's settings cost about 1.6 times stage 0's per step, against a bar of 1.5.
+**The gate passed (2026-12-19): the user looked at the page and said it looked good, and preferred LiquidFun's own
+settings** (stage 0's, the solver's defaults) to the firm ones built here. So `QUALITY` in `lab.js`, the page's
+default and `check()` use LiquidFun's settings, and the firm ones stay in the lab as `FIRM`, a choice on the page.
+That gives up two of the plan's bars on purpose: deep water squeezes (30% at 10,000 drops) and spray rises well
+above where the water started. Everything else holds:
+
+| Check, LiquidFun's settings | Result | Bar | |
+|---|---|---|---|
+| Squeeze, 10,000 / 5,000 / 1,500 drops | 29.8 / 23.3 / 13.7% more below | at most 8% | fails, accepted |
+| Dam break, spray above the start | 153 px | none above | fails, accepted |
+| Closed tank, pushes against the water's weight | off by 0.04% | within 2% | pass |
+| Jet at a 3 px wall, 10,000 steps | none across | none | pass |
+| Piston, 10,000 steps | no drop above it | none | pass |
+| Box 200×120, density 0.5, set down / dropped in | 58.5 / 61 px under, 60 predicted (−2.5 / +1.7%) | within 10% | pass |
+| Box 120×80, density 0.25, set down / dropped in | 15 / 18 px under, 20 predicted (−25 / −10%) | within 10% | fail |
+| A step with 45 bodies against stage 0's | 1.17 times | at most 1.5 | pass |
+
+The small light box rides 2 to 5 px high: the top layer of drops has no pressure (LiquidFun's drops push only when
+more crowded than a drop inside the water), so a body that sits only 20 px deep rests partly on a layer that bears
+it by contact alone. It is a known limit of the method, to look at in the game. The floating checks now take the
+water's density from `calibrate()` in the same settings (a drop takes up 61.2 px² at rest with LiquidFun's settings,
+`DROP_AREA` in `bodies.js`), and average over 600 steps. The squeeze check averages its last 100 steps. The jet's
+walls now reach 1,500 px up: under LiquidFun's livelier spray one drop flew 345 px high and came down over the old
+900 px wall, which the check counted as crossing it.
+
+**Tried after the look, before the choice, and dropped:** keeping the density limit's push as a pressure for the
+next sub-step. Set-down boxes then float at their depth, since the pressure spreads a load sideways and the packed
+water stops bearing it like sand. But the water turns springy again: the pool stands taller and squeezes 7 to 11%,
+the spray check flips from pass to fail with small changes of setting, and a third pass of the limit is needed,
+which costs speed. A held box also showed the firm settings push about 4 px of depth too hard on any body. None of
+it is in the code.
+
+What follows is the stage 1 work as first reported, with the firm settings.
 
 **What was built.**
 - **Bodies in the solver** (`native/liquid/liquid.c`, 36 KB built): convex polygons and circles on bodies, up to
@@ -390,9 +419,8 @@ answered), and `dev/build-liquid.py` finds it first. It and wasi-sdk's clang 23.
 - Not measured: the phone with stage 1, drawing particle water in the game's look (the page draws plain dots or
   blobs), and a pool's cost once it is still.
 
-**The second gate is the user's look:** open `dev/liquidbodies.html` (on the dev server) beside the game's water
-and say whether it is better, and whether the sand-like hold is acceptable, worth more work in the lab, or a reason
-to trade some squeeze back for floating.
+**The second gate was the user's look** at `dev/liquidbodies.html` beside the game's water: passed, with LiquidFun's
+settings chosen (above).
 
 ### Stage 2: the drop store, on bodies. Large. No behaviour change.
 
@@ -487,9 +515,8 @@ Sand, ash, slag, gunpowder and cinders. LiquidFun's powder does not pile, and th
 4. **Single drops:** grabbing one drop and mounting a thruster on one go away with particles. Acceptable?
 5. **How many drops** is the aim on the phone: today's 1,500 but faster, or several thousand?
 6. **Rewind** with many drops: fewer snapshots, or a lower cap on drops?
-7. **Stage 1's gate:** is the particle water on `dev/liquidbodies.html` better than the game's? And the trade-off
-   in "Stage 1 results": water that doesn't squeeze but holds a gently set-down box too high, more work on that in
-   the lab, or some squeeze traded back for floating?
+7. ~~Stage 1's gate~~ Passed 2026-12-19: the user liked the page and chose LiquidFun's own settings over the firm
+   ones, deep-water squeeze and lively spray included (see "Stage 1 results").
 
 ## Not in this plan
 

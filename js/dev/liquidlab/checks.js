@@ -27,14 +27,16 @@ export function squeezeOf(l) {
     return (below / (l.n - below) - 1) * 100;
 }
 
-// A deep pool settled: its lower half may hold at most 8% more drops than its upper
+// A deep pool settled: its lower half may hold at most 8% more drops than its upper, on average over its last 100 steps
 export function squeeze(count = 10000, steps = 1500) {
     const l = liquid();
     const x0 = 100, x1 = 1500;
     l.setShapeList(polys([...worldBoxes(), [x0 - 8, 900 - 440, 16, 880, 0], [x1 + 8, 900 - 440, 16, 880, 0]]));
     l.fill(x0, 0, x1, FLOOR, 0, l.D * 0.83, null, count);
-    for (let i = 0; i < steps; i++) l.step();
-    const more = squeezeOf(l);
+    // Settled, then the mean of 10 looks 10 steps apart: a deep pool still moves a little
+    for (let i = 0; i < steps - 100; i++) l.step();
+    let more = 0;
+    for (let k = 0; k < 10; k++) { for (let i = 0; i < 10; i++) l.step(); more += squeezeOf(l) / 10; }
     return { check: `squeeze, ${count} drops`, value: round(more, 1), bar: '<= 8 (% more below)', pass: more <= 8 };
 }
 
@@ -82,11 +84,12 @@ export function tankWeight({ count = 1500, settle = 900, steps = 120, dropMass =
     return { check: 'tank: pushes against the weight', value: round(off, 2), bar: 'within 2 %', pass: Math.abs(off) <= 2, sideways: round(sx / weight * 100, 2) };
 }
 
-// A jet at top speed against a 3 px wall, for `steps`: no drop may end up on the wall's far side
+// A jet at top speed against a 3 px wall, for `steps`: no drop may end up on the wall's far side. The walls reach
+// 1,500 px above the floor, higher than any splash goes, so only a drop through the wall counts.
 export function wallJet({ steps = 10000, rate = 2, most = 1500 } = {}) {
     const l = liquid();
     const wallX = 900;
-    l.setShapeList(polys([...worldBoxes(), [wallX + 1.5, 450, 3, 900, 0], [100 - 8, 450, 16, 900, 0]]));
+    l.setShapeList(polys([...worldBoxes(), [wallX + 1.5, 150, 3, 1500, 0], [100 - 8, 150, 16, 1500, 0]]));
     const critical = l.D * l.iterations;
     let crossed = 0, made = 0, seed = 7;
     const rand = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
@@ -149,15 +152,17 @@ function areaBelow(pts, level) {
 async function bodiesModule() { return import('./bodies.js'); }
 
 // Boxes on a pool, settled: each rests at the depth its weight predicts, within 10%. scene 'float' sets them down
-// upright on the water, 'crate' drops them in from above.
+// upright on the water, 'crate' drops them in from above. The prediction takes the water's density from
+// calibrate() in the same settings: a drop's mass over the area it really takes up at rest.
 export async function floating({ scene = 'float', settle = 1500, steps = 120 } = {}) {
-    const { buildBodies, DROP_AREA } = await bodiesModule();
+    const { buildBodies } = await bodiesModule();
+    const area = calibrate().value;
     const c = await buildBodies(scene);
     for (let i = 0; i < settle; i++) c.tick();
     const rows = [];
     // Archimedes: the area of each box below the water's surface line against the area of water its mass is
     const sums = c.bodies.map(() => ({ under: 0, turn: 0, y: 0 }));
-    const u = Math.sqrt(DROP_AREA);
+    const u = Math.sqrt(area), density = c.liquid.dropMass / area;
     for (let k = 0; k < steps; k++) {
         c.tick();
         const surface = surfaceTop(c.liquid, 300, 1300, x => c.bodies.some((_, j) => Math.abs(x - c.state(j).x) < c.bodies[j].w)) - u / 2;
@@ -169,7 +174,7 @@ export async function floating({ scene = 'float', settle = 1500, steps = 120 } =
         });
     }
     c.bodies.forEach((b, i) => {
-        const under = sums[i].under / steps, predicted = b.mass / c.water, off = (under / predicted - 1) * 100;
+        const under = sums[i].under / steps, predicted = b.mass / density, off = (under / predicted - 1) * 100;
         rows.push({ check: `${scene === 'float' ? 'set down' : 'dropped in'}: box ${b.w}x${b.h}, density ${round(b.mass / (b.w * b.h), 2)}: area under water off by`, value: round(off, 1), bar: 'within 10 %',
             pass: Math.abs(off) <= 10, depth: round(under / b.w, 1), predicted: round(predicted / b.w, 1), turned: round(sums[i].turn / steps, 3), y: round(sums[i].y / steps, 1) });
     });
@@ -196,8 +201,8 @@ export async function piston({ steps = 10000 } = {}) {
 }
 
 // A step with bodies against stage 0's: the 'all' scene's liquid step and coupling (not Box2D's own step) against
-// stage 0's solver on a pool of as many drops, timed in turns. msStage1 is stage 1's settings on that pool without
-// bodies, so msWithBodies - msStage1 is what the bodies cost and msStage1 - msStage0 what the quality fixes cost.
+// stage 0's solver on a pool of as many drops, timed in turns. msSettings is the settings in use (QUALITY) on that
+// pool without bodies, so msWithBodies - msSettings is what the bodies cost.
 export async function couplingSpeed({ settle = 300, rounds = 4, chunk = 60 } = {}) {
     const { buildBodies } = await bodiesModule();
     const c = await buildBodies('all');
@@ -209,20 +214,20 @@ export async function couplingSpeed({ settle = 300, rounds = 4, chunk = 60 } = {
         for (let i = 0; i < settle; i++) l.step();
         return l;
     };
-    const plain = pool({}), firm = pool(QUALITY);   // stage 0's settings, and stage 1's
+    const plain = pool({}), used = pool(QUALITY);   // stage 0's settings, and the ones in use
     let b = 0, q = 0;
     const timed = l => { const t = performance.now(); for (let i = 0; i < chunk; i++) l.step(); return performance.now() - t; };
     c.timing.liquid = c.timing.coupling = c.timing.box2d = 0;
     for (let r = 0; r < rounds; r++) {
         for (let i = 0; i < chunk; i++) c.tick();
         b += timed(plain);
-        q += timed(firm);
+        q += timed(used);
     }
     const a = c.timing.liquid + c.timing.coupling;
     const steps = rounds * chunk, ratio = a / b;
     c.free();
     return { check: 'a step with bodies against stage 0\'s', value: round(ratio, 2), bar: '<= 1.5 times', pass: ratio <= 1.5,
-        msWithBodies: round(a / steps, 3), msStage1: round(q / steps, 3), msStage0: round(b / steps, 3), msBox2D: round(c.timing.box2d / steps, 3),
+        msWithBodies: round(a / steps, 3), msSettings: round(q / steps, 3), msStage0: round(b / steps, 3), msBox2D: round(c.timing.box2d / steps, 3),
         drops: plain.n, bodies: c.bodies.length };
 }
 

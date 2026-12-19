@@ -14,10 +14,11 @@ import { WasmLiquid, loadWasmLiquid } from './wasm.js';
 
 export const ready = loadWasmLiquid;
 
-// Stage 1's settings for the WebAssembly solver (docs/particle-liquids.md, "Stage 1 results"): the density limit
-// that keeps deep water from squeezing, and the calming of spray. Pass them to build() or WasmLiquid; without them
-// the solver is stage 0's.
-export const QUALITY = { limitIterations: 2, limitRelax: 0.5, limitWeight: 1.05, surfaceDamping: 0.3, calmSpeed: 4, surfaceWeight: 0.5 };
+// The settings in use (docs/particle-liquids.md, "Stage 1 results"): LiquidFun's own, the solver's defaults. The user
+// chose them on 2026-12-19 over FIRM, stage 1's trial: a density limit that keeps deep water from squeezing and calmer
+// spray, but water that holds a box set gently on it too high. Pass either to build() or WasmLiquid.
+export const QUALITY = {};
+export const FIRM = { limitIterations: 2, limitRelax: 0.5, limitWeight: 1.05, surfaceDamping: 0.3, calmSpeed: 4, surfaceWeight: 0.5 };
 export const SOLVERS = { script: Liquid, wasm: WasmLiquid };
 
 // opts: solver ('script', the default, or 'wasm'), the solver's own (radius, iterations, pressure, ...), seed, and

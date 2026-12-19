@@ -20,36 +20,35 @@
     <label>Scene <select id="scene"></select></label>
     <button id="restart">Restart</button>
     <button id="pause">Pause</button>
-    <label>Liquid <select id="quality"><option value="1">stage 1 (firm, calm spray)</option><option value="0">stage 0 (as LiquidFun)</option></select></label>
+    <label>Liquid <select id="quality"><option value="0">LiquidFun (in use)</option><option value="1">firm (stage 1's trial: no squeeze, calm spray)</option></select></label>
     <label><input id="blobs" type="checkbox" checked> Blobs</label>
     <button id="check">Run the checks</button>
     <span id="stats"></span>
 </div>
 <canvas id="view" width="1600" height="900"></canvas>
 <p>Stage 1 of the particle liquid (docs/particle-liquids.md), still a lab apart from the game: the WebAssembly solver
-with real Box2D bodies. Box2D moves the bodies, the liquid steps against where they ended up, and the drops' pushes
+with real Box2D bodies, with LiquidFun's settings (the firm ones are stage 1's trial, to compare). Box2D moves the bodies, the liquid steps against where they ended up, and the drops' pushes
 go back to the bodies. A body of density 0.5 should float half under. Drag on the picture to pour water. "Run the
-checks" runs every stage 1 check (about a minute) and lists them below.</p>
+checks" runs every stage 1 check with the settings in use (about a minute) and lists them below.</p>
 <pre id="out"></pre>
 <script type="module">
 import { BODY_SCENES, buildBodies, loadBox2D } from '../js/dev/liquidlab/bodies.js';
-import { QUALITY } from '../js/dev/liquidlab/lab.js';
+import { FIRM } from '../js/dev/liquidlab/lab.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), ctx = canvas.getContext('2d');
 const query = new URLSearchParams(location.search);
 for (const name of Object.keys(BODY_SCENES)) $('scene').add(new Option(name, name));
 if (BODY_SCENES[query.get('scene')]) $('scene').value = query.get('scene');
-if (query.get('quality') === '0') $('quality').value = '0';
+if (query.get('quality') === '1') $('quality').value = '1';
 await loadBox2D();
 
 let run = null, paused = false, pouring = null;
 const times = { step: [], draw: [] };
-const STAGE0 = Object.fromEntries(Object.keys(QUALITY).map(k => [k, 0]));
 
 async function restart() {
     if (run) run.free();
-    run = await buildBodies($('scene').value, $('quality').value === '1' ? {} : STAGE0);
+    run = await buildBodies($('scene').value, $('quality').value === '1' ? FIRM : {});
     times.step.length = times.draw.length = 0;
     draw();
 }
