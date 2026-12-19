@@ -433,6 +433,9 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   changing its kind, strength, spin or behaviours changes the hole at once. Drag it to move it; Delete removes
   it. A level's own holes can't be selected.
 - Cars: **D** / **→** drives right, **A** / **←** left (in the air they tilt the car instead), **S** / **↓** brakes, **H** honks.
+- On a touch screen, buttons for those keys show while a car (or a rocket that fires on W) is in the world: ← and → in the
+  bottom-left corner, Honk, Brake and Boost (W: a car's booster and the rockets) in the bottom-right. Hold them like
+  the keys; several at once work.
 - **Ctrl+Z** undoes the last thing you drew; **Ctrl+Y** (or Ctrl+Shift+Z, or the redo button) brings it back. Drawing something new clears what can be redone.
 - Hold **R** to run time backwards. The **Time** button (the clock at the top bar's right end, lit while gravity runs) opens the time controls in a row below it: hold to rewind, scrub the last 10 seconds, replay in slow motion, or resume from any moment. Holding R opens the row by itself. In a level, **R** restarts the level instead (the same as its Restart button).
 - Sound starts muted; the speaker button in the top bar turns it on. With sound on, buttons tick softly and the

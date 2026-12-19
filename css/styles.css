@@ -60,6 +60,34 @@ input[type="range"]::-webkit-slider-thumb:hover {
     border-width: 1.5px;
     box-shadow: 0 0 6px rgba(129, 140, 248, 0.6);
 }
+/* The touch driving buttons (js/ui/car-pad.js), in the bottom corners clear of the tool bar; lit while held */
+.car-pad-side {
+    position: fixed;
+    z-index: 30;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    display: flex;
+    gap: 0.75rem;
+    touch-action: none;
+}
+.car-pad-left {
+    left: max(5.5rem, calc(env(safe-area-inset-left) + 4.5rem));
+}
+.car-pad-right {
+    right: max(1rem, env(safe-area-inset-right));
+}
+.car-key {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+}
+.car-key.pressed {
+    background: rgb(99 102 241 / 0.85);
+    color: white;
+}
+body[data-mode="menu"] #carPad,
+body[data-mode="editor"] #carPad {
+    display: none !important;
+}
 /* While the time row is open under the top bar, the brush panel moves down below it (timebar.js sets the row's
    bottom edge) */
 @media (min-width: 640px) {

@@ -877,6 +877,20 @@
         </button>
     </div>
 
+    <!-- Touch screens: buttons for the driving keys, while a car or a rocket that fires on W is in the world
+         (js/ui/car-pad.js). Drive left and right in the bottom-left corner; Brake, Boost and Honk in the bottom-right -->
+    <div id="carPad" class="hidden">
+        <div class="car-pad-side car-pad-left">
+            <button data-key="a" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Drive left (A)" aria-label="Drive left"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+            <button data-key="d" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Drive right (D)" aria-label="Drive right"><i data-lucide="arrow-right" class="w-6 h-6"></i></button>
+        </div>
+        <div class="car-pad-side car-pad-right">
+            <button data-key="h" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Honk (H)" aria-label="Honk"><i data-lucide="megaphone" class="w-5 h-5"></i></button>
+            <button data-key="s" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Brake (S)" aria-label="Brake"><i data-lucide="octagon" class="w-6 h-6 text-rose-300"></i></button>
+            <button data-key="w" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Boost and rockets (W)" aria-label="Boost"><i data-lucide="rocket" class="w-6 h-6 text-amber-300"></i></button>
+        </div>
+    </div>
+
     <!-- Phones held upright: the world is landscape -->
     <div id="rotateHint" class="fixed inset-0 z-[60] flex-col items-center justify-center gap-5 p-8 text-center bg-zinc-950/95 backdrop-blur">
         <i data-lucide="smartphone" class="w-12 h-12 text-indigo-300 rotate-hint-icon"></i>
