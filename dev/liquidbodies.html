@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid lab: particle water with Box2D bodies</title>
+<style>
+    html, body { margin: 0; background: #0f172a; color: #e2e8f0; font: 14px/1.4 system-ui, sans-serif; }
+    #bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; background: #1e293b; }
+    #bar label { display: flex; gap: 6px; align-items: center; }
+    select, button { font: inherit; color: inherit; background: #334155; border: 1px solid #475569; border-radius: 6px; padding: 3px 8px; }
+    #stats { margin-left: auto; font-variant-numeric: tabular-nums; color: #94a3b8; }
+    canvas { display: block; width: 100%; height: auto; touch-action: none; background: #0b1220; }
+    p { margin: 8px 12px; color: #94a3b8; max-width: 72em; }
+    pre { margin: 8px 12px; color: #cbd5e1; font-size: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="bar">
+    <label>Scene <select id="scene"></select></label>
+    <button id="restart">Restart</button>
+    <button id="pause">Pause</button>
+    <label>Liquid <select id="quality"><option value="1">stage 1 (firm, calm spray)</option><option value="0">stage 0 (as LiquidFun)</option></select></label>
+    <label><input id="blobs" type="checkbox" checked> Blobs</label>
+    <button id="check">Run the checks</button>
+    <span id="stats"></span>
+</div>
+<canvas id="view" width="1600" height="900"></canvas>
+<p>Stage 1 of the particle liquid (docs/particle-liquids.md), still a lab apart from the game: the WebAssembly solver
+with real Box2D bodies. Box2D moves the bodies, the liquid steps against where they ended up, and the drops' pushes
+go back to the bodies. A body of density 0.5 should float half under. Drag on the picture to pour water. "Run the
+checks" runs every stage 1 check (about a minute) and lists them below.</p>
+<pre id="out"></pre>
+<script type="module">
+import { BODY_SCENES, buildBodies, loadBox2D } from '../js/dev/liquidlab/bodies.js';
+import { QUALITY } from '../js/dev/liquidlab/lab.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('view'), ctx = canvas.getContext('2d');
+const query = new URLSearchParams(location.search);
+for (const name of Object.keys(BODY_SCENES)) $('scene').add(new Option(name, name));
+if (BODY_SCENES[query.get('scene')]) $('scene').value = query.get('scene');
+if (query.get('quality') === '0') $('quality').value = '0';
+await loadBox2D();
+
+let run = null, paused = false, pouring = null;
+const times = { step: [], draw: [] };
+const STAGE0 = Object.fromEntries(Object.keys(QUALITY).map(k => [k, 0]));
+
+async function restart() {
+    if (run) run.free();
+    run = await buildBodies($('scene').value, $('quality').value === '1' ? {} : STAGE0);
+    times.step.length = times.draw.length = 0;
+    draw();
+}
+
+const colours = { box: '#b45309', rope: '#a3a3a3', ball: '#e11d48', jelly: '#22c55e', piston: '#64748b' };
+function draw() {
+    const l = run.liquid;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Fixed boxes
+    ctx.fillStyle = '#475569';
+    for (const b of run.statics) {
+        ctx.save(); ctx.translate(b.cx, b.cy); ctx.rotate(b.angle); ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.restore();
+    }
+    // Water
+    const r = l.D * 0.5;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    for (let i = 0; i < l.n; i++) {
+        if ($('blobs').checked) { ctx.moveTo(l.x[i] + r, l.y[i]); ctx.arc(l.x[i], l.y[i], r, 0, 6.2832); } else ctx.rect(l.x[i] - 2, l.y[i] - 2, 4, 4);
+    }
+    ctx.fill();
+    // Bodies, from Box2D's poses
+    run.bodies.forEach((b, i) => {
+        const s = run.state(i);
+        ctx.save();
+        ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.s, s.c));
+        ctx.fillStyle = colours[b.kind] || '#b45309';
+        ctx.globalAlpha = 0.9;
+        if (b.r) { ctx.beginPath(); ctx.arc(0, 0, b.r, 0, 6.2832); ctx.fill(); ctx.strokeStyle = '#0008'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(b.r, 0); ctx.stroke(); }
+        else ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
+    });
+}
+
+function tick() {
+    const l = run.liquid;
+    if (pouring) for (let k = 0; k < 3; k++) l.add(pouring.x + (Math.random() - 0.5) * 30, pouring.y + (Math.random() - 0.5) * 30, 0, 1, 0);
+    const t = performance.now();
+    run.tick();
+    times.step.push(performance.now() - t);
+}
+
+const mean = a => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+function frame() {
+    if (!paused && run) tick();
+    if (run) {
+        const t = performance.now();
+        draw();
+        times.draw.push(performance.now() - t);
+        for (const a of [times.step, times.draw]) while (a.length > 60) a.shift();
+        $('stats').textContent = `${run.liquid.n} drops · ${run.bodies.length} bodies · step ${mean(times.step).toFixed(2)} ms (Box2D and liquid) · picture ${mean(times.draw).toFixed(2)} ms`;
+    }
+    requestAnimationFrame(frame);
+}
+
+const at = e => {
+    const rc = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - rc.left) / rc.width) * canvas.width, y: ((e.clientY - rc.top) / rc.height) * canvas.height };
+};
+canvas.addEventListener('pointerdown', e => { pouring = at(e); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (pouring) pouring = at(e); });
+canvas.addEventListener('pointerup', () => { pouring = null; });
+canvas.addEventListener('pointercancel', () => { pouring = null; });
+$('restart').onclick = restart;
+$('scene').onchange = restart;
+$('quality').onchange = restart;
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; };
+$('check').onclick = async () => {
+    $('out').textContent = 'Running the checks…';
+    paused = true;
+    await new Promise(r => setTimeout(r, 50));
+    const rows = await (await import('../js/dev/liquidlab/checks.js')).report();
+    $('out').textContent = rows.map(r => `${r.pass ? 'pass' : 'FAIL'}  ${r.check}: ${r.value} (bar ${r.bar})`).join('\n');
+    paused = false;
+};
+
+await restart();
+requestAnimationFrame(frame);
+// For the console, where frames may not run: lab.step(600); lab.draw()
+window.lab = { get run() { return run; }, restart, draw, step(n = 1) { for (let i = 0; i < n; i++) tick(); draw(); return run.liquid.n; } };
+</script>
+</body>
+</html>

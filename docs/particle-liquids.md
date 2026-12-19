@@ -12,7 +12,10 @@ that liquids behave like liquids, cost less, and can be many more.
 - **Stage 0 done, and its gate passed:** the solver in C (`native/liquid/`), built to `vendor/liquid/` by
   `dev/build-liquid.py`. On the phone it is 10 times as fast as Box2D's drops at 1,500 drops (the bar was 3). The
   results are under "Stage 0 results" below.
-- **Nothing in the game uses it.** Stage 1 is next.
+- **Stage 1 built, in the lab:** Box2D bodies in the liquid, fixes for the squeeze and the spray, and `check()`.
+  The page is `dev/liquidbodies.html`. The liquid's own checks pass; floating a box set down gently and the speed
+  bar fail (see "Stage 1 results"). Waiting on the user's look, the second gate.
+- **Nothing in the game uses it.**
 
 ## Why, and what the prototype showed
 
@@ -305,6 +308,92 @@ What the numbers say:
   piston in a 10,000-step torture run; a step with coupling stays within 1.5 times stage 0's.
 - **The user looks** at the page against the game's water and says whether it is better. That is the second gate.
 
+#### Stage 1 results (2026-12-19)
+
+**Where it stands: the page is ready for the user's look, and four of the plan's checks fail.** The liquid's own
+checks all pass. A box dropped into the water floats at about the right depth; a box set down gently on still
+water rides too high, because the fix for the squeeze makes packed water hold a light load the way sand does.
+Stage 1's settings cost about 1.6 times stage 0's per step, against a bar of 1.5.
+
+**What was built.**
+- **Bodies in the solver** (`native/liquid/liquid.c`, 36 KB built): convex polygons and circles on bodies, up to
+  2,048 bodies. Each step the lab hands in every body's pose and speed (from `b2Body_GetStateInto`) with its
+  inverse mass and inertia; the liquid moves the shapes from the old pose to the new within the step, so a drop
+  meets a body where it is during each sub-step. The drops' pushes come back as one impulse a body, given to Box2D
+  before its next step. A push shares the change of speed between drop and body by their masses, so light bodies
+  are pushed and heavy ones push. A drop found inside a body (a body moved onto it) is put back out at the body's
+  surface speed and pushes nothing, so bodies can't be launched by drops they landed on. The shapes' grid is rebuilt
+  only when a body moved.
+- **The test page** `dev/liquidbodies.html`, with real Box2D bodies (`js/dev/liquidlab/bodies.js`, its own Box2D
+  instance): crate, float, plank, ball, piston (a kinematic body going up and down in a cylinder), rope (30 links),
+  jelly (25 circles on springs) and all of them at once. Drag on the picture to pour water. "Liquid" switches
+  between stage 1's settings and stage 0's to compare. A body of density 0.5 should float half under.
+- **The checks** in `js/dev/liquidlab/checks.js`: `check()` returns the failing ones (`[]` when all pass),
+  `report()` all of them. Under Node (`node dev/liquidlab-node.mjs check`) it runs the liquid's own; in the browser
+  the bodies' too. "Run the checks" on the page runs them all (about 40 s).
+
+**The fixes, and the settings chosen** (`QUALITY` in `lab.js`):
+- **Deep-water squeeze: a density limit** after position-based fluids. Where the drops are about to go, a drop
+  more crowded than `limitWeight` 1.05 is moved apart from its neighbours, 2 passes a sub-step taking half the
+  correction each. It only pushes apart, so the surface is not pulled in. The pool of 10,000 squeezed 29% before,
+  5% now. Tried and dropped: LiquidFun's static pressure (it fixed the squeeze but the pool jittered and grew) and a
+  kept pressure that integrates crowding (the pool boiled).
+- **Lively splashes: surface damping.** A drop that has left the water (crowded less than `surfaceWeight` 0.5) and
+  moves faster than `calmSpeed` 4 px a step loses 30% of its speed beyond that each sub-step, as spray loses speed
+  to the air. Spray falls back rather than rising above where the water started; the dam's front reaches the far
+  wall at step 128, one or two steps later than without it.
+- **Leaks:** the ray clip already stopped drops at walls; moving bodies are clipped against the shape's pose at the
+  sub-step's start and end. No drop got through a 3 px wall or past the piston in the torture runs.
+
+**The checks** (PC, Chrome and Node agree):
+
+| Check | Result | Bar | |
+|---|---|---|---|
+| Squeeze, 10,000 / 5,000 / 1,500 drops | 5.1 / 3.3 / 4.6% more below | at most 8% | pass |
+| Dam break, spray above the start | 0.3 px below it | none above | pass |
+| Closed tank, pushes against the water's weight | off by 0.03% | within 2% | pass |
+| Jet at a 3 px wall, 10,000 steps, 18,798 drops made | none across | none | pass |
+| Piston, 10,000 steps | no drop above it | none | pass |
+| Box 200×120, density 0.5, dropped in | 63.6 px under, 60 predicted (+6%) | within 10% | pass |
+| Box 120×80, density 0.25, dropped in | 10.7 px under, 20 predicted (−47%) | within 10% | fail |
+| Box 200×120, density 0.5, set down | 26.2 px under, 60 predicted | within 10% | fail |
+| Box 120×80, density 0.25, set down | 1.4 px under, 20 predicted | within 10% | fail |
+| A step with 45 bodies against stage 0's | 1.7 to 1.8 times | at most 1.5 | fail |
+
+**Why the floating checks fail.** With the density limit the packed water bears a light, slow load without
+flowing, like sand: a box set gently on it stays near the top. The same box placed at its predicted depth stays
+there (64 px under for 60, 15 for 20), and a box that falls in pushes the water aside and settles near the right
+depth. With stage 0's settings (no limit) the set-down big box floats 59 px under for 60, but deep water squeezes
+29%. Letting the water compress more trades one for the other: `limitWeight` 1.3 lets the big box sink to 50 px
+and the squeeze grow to 9 to 18%. Counting bodies in the density limit made boxes ride higher still, and was
+taken out. The small light box sits high in every setting, by more than the big one; why is not found yet.
+
+**Why the speed check fails.** It is the density limit, not the bodies. On the same 4,500-drop pool, stage 1's
+settings without bodies take 2.21 ms a step and with the 45 bodies 2.38 ms (bodies cost 8%), against 1.39 ms for
+stage 0's (Chrome, pane hidden, so slower than the stage 0 tables). Under Node, stage 1's settings take 1.57 times
+stage 0's on plain pools of 1,500, 5,000 and 10,000 drops (0.56, 2.21 and 4.99 ms). On the phone that would be
+about 1.9 ms at 1,500 drops against Box2D's 12.2: still about 6 times as fast, but not measured.
+
+**Same on every device.** Stage 1's code changes how stage 0's fixed scenes move (the push sharing and the drops
+put back out of bodies), so their fingerprints are new: `pool 1000:805c693b, dam 2000:f98ea95, utube
+1200:1e5ef8f9, ramps 900:bd4da800, layers 1860:455da371, thick 1200:a3310e6b, dew 300:8c7e75`, the same in Chrome
+on the PC and under Node. Not checked on the phone again.
+
+**The compiler.** LLVM 23.1.7 is now installed too (`C:\Program Files\LLVM`, after the administrator prompt was
+answered), and `dev/build-liquid.py` finds it first. It and wasi-sdk's clang 23.1.6 build byte-for-byte the same
+`liquid.wasm`.
+
+**Known limits, for the look:**
+- The sand-like hold above: light things set down on still water ride high; a body at rest in a packed pool can stay
+  tilted a little (0.1 rad seen).
+- The bottom of a deep pool trembles below a pixel (0.3 px a step), unseen at the game's scale.
+- Not measured: the phone with stage 1, drawing particle water in the game's look (the page draws plain dots or
+  blobs), and a pool's cost once it is still.
+
+**The second gate is the user's look:** open `dev/liquidbodies.html` (on the dev server) beside the game's water
+and say whether it is better, and whether the sand-like hold is acceptable, worth more work in the lab, or a reason
+to trade some squeeze back for floating.
+
 ### Stage 2: the drop store, on bodies. Large. No behaviour change.
 
 - `js/physics/drops/` with the body backend only, and every line of the survey above moved onto it: creation and
@@ -398,6 +487,9 @@ Sand, ash, slag, gunpowder and cinders. LiquidFun's powder does not pile, and th
 4. **Single drops:** grabbing one drop and mounting a thruster on one go away with particles. Acceptable?
 5. **How many drops** is the aim on the phone: today's 1,500 but faster, or several thousand?
 6. **Rewind** with many drops: fewer snapshots, or a lower cap on drops?
+7. **Stage 1's gate:** is the particle water on `dev/liquidbodies.html` better than the game's? And the trade-off
+   in "Stage 1 results": water that doesn't squeeze but holds a gently set-down box too high, more work on that in
+   the lab, or some squeeze traded back for floating?
 
 ## Not in this plan
 

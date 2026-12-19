@@ -13,6 +13,11 @@ import { SCENES, worldBoxes } from './scenes.js';
 import { WasmLiquid, loadWasmLiquid } from './wasm.js';
 
 export const ready = loadWasmLiquid;
+
+// Stage 1's settings for the WebAssembly solver (docs/particle-liquids.md, "Stage 1 results"): the density limit
+// that keeps deep water from squeezing, and the calming of spray. Pass them to build() or WasmLiquid; without them
+// the solver is stage 0's.
+export const QUALITY = { limitIterations: 2, limitRelax: 0.5, limitWeight: 1.05, surfaceDamping: 0.3, calmSpeed: 4, surfaceWeight: 0.5 };
 export const SOLVERS = { script: Liquid, wasm: WasmLiquid };
 
 // opts: solver ('script', the default, or 'wasm'), the solver's own (radius, iterations, pressure, ...), seed, and
@@ -68,7 +73,9 @@ export function parts(name, { settle = 300, steps = 120, ...opts } = {}) {
     const dt = 1 / l.iterations;
     const clock = (key, fn) => { const t = performance.now(); fn(); sum[key] += performance.now() - t; };
     for (let i = 0; i < steps; i++) {
+        if (l.beginStep) l.beginStep();
         for (let s = 0; s < l.iterations; s++) {
+            if (l.place) l.place(s);
             clock('sort', () => l.sort());
             clock('contacts', () => l.findContacts());
             clock('shapeContacts', () => l.findShapeContacts());

@@ -1,19 +1,26 @@
-// The particle liquid's solver, in C for WebAssembly: js/dev/liquidlab/solver.js ported with 32-bit floats
-// throughout (docs/particle-liquids.md, stage 0). Built freestanding for wasm32 with no C library by
-// dev/build-liquid.py into vendor/liquid/liquid.wasm; vendor/liquid/liquid.js loads it.
+// The particle liquid's solver, in C for WebAssembly (docs/particle-liquids.md): js/dev/liquidlab/solver.js ported
+// with 32-bit floats throughout (stage 0), then given bodies and a firmer, calmer liquid (stage 1). Built
+// freestanding for wasm32 with no C library by dev/build-liquid.py into vendor/liquid/liquid.wasm;
+// vendor/liquid/liquid.js loads it.
 //
 // One instance of the module is one liquid. A drop is a point with a speed. Each sub-step:
 //   1. the drops are sorted into a grid one diameter wide, and every pair closer than a diameter is a contact with
 //      a weight (1 touching centre to centre, 0 a diameter apart) and a normal;
-//   2. each drop near a fixed shape gets a contact with it the same way;
+//   2. each drop near a shape gets a contact with it the same way, the shape where its body will be at the end of
+//      the sub-step;
 //   3. a drop's weights add up to how crowded it is, and crowding over 1 is pressure, which pushes the pair apart;
-//   4. damping takes away the speed two drops close at, a thick liquid also shares its speed sideways (viscous),
-//      a beading one pulls its surface in (tensile), and grains only push apart (powder);
-//   5. a drop about to cross a fixed shape's edge stops just outside it, and then every drop moves.
+//      static pressure, carried from step to step, adds what a column of liquid above a drop weighs (stage 1);
+//   4. damping takes away the speed two drops (or a drop and a body) close at, a thick liquid also shares its speed
+//      sideways (viscous), a beading one pulls its surface in (tensile), and grains only push apart (powder);
+//   5. a drop whose path, seen from the shape as the shape moves, would enter a shape stops just outside it, and a
+//      drop found inside a shape is put back out by the nearest side; then every drop moves.
+// Every push between a drop and a body's shape is an impulse, and the body gets the opposite one: they are summed
+// a body for the caller to give to Box2D.
 // Lengths are px and times are physics steps (one step is 1/60 s), as in the game.
 //
 // Same result on every device: only + - * / and square roots on 32-bit floats, which WebAssembly defines to the
-// last bit, no fused multiply-adds (the build passes -ffp-contract=off) and nothing from script but the inputs.
+// last bit, no fused multiply-adds (the build passes -ffp-contract=off) and nothing from script but the inputs. A
+// body's turn comes in as its cosine and sine.
 
 typedef float f32;
 typedef int i32;
@@ -65,36 +72,69 @@ static void *alloc(u32 bytes) {
 #define POWDER_MIN 0.25f     // grains push apart past this weight (1 - b2_particleStride)
 #define MAX_TENSION 0.5f     // b2_maxParticleForce
 #define SLOP 0.1f            // px a stopped drop is left outside the edge it hit
-#define SHAPE_CELL 32.0f     // px, the grid the fixed shapes are sorted into
+#define SHAPE_CELL 32.0f     // px, the grid the shapes are sorted into
 #define MAXK 16
+#define MAXB 2048            // bodies
+#define BODY_IN 11           // floats a body in: x, y, cos, sin, vx, vy, spin, centre x, centre y, 1/mass, 1/inertia
+#define POLYGON 0
+#define CIRCLE 1
 
 static i32 maxDrops, n, steps, iterations;
 static f32 width, height, gravity, pressure, maxPressure, damping, tensionPressure, tensionNormal, powderStrength;
 static f32 D, inv, ox, oy;
 static i32 cols, rows, cells;
 
-static i32 *cellStart, *cursor, *cellOf, *sCell;
-static f32 *x, *y, *vx, *vy, *sx, *sy, *svx, *svy, *weight, *accum, *ax, *ay;
+// Stage 1's settings (lq_set): LiquidFun's static pressure, the mass of a drop of a kind of mass 1, and the calming
+// of fast drops at the surface
+static f32 staticStrength = 0.2f, staticRelaxation = 0.2f, maxStatic = 0.25f, dropMass = 1;
+static i32 staticIterations = 0;
+static f32 surfaceDamping = 0;   // share of a lone drop's speed above `calmSpeed` taken a sub-step
+static f32 calmSpeed = 0;        // px a step
+static f32 surfaceWeight = 1.0f; // a drop crowded less than this is at the surface
+static f32 densityGain = 0;      // kept pressure gained a sub-step for each unit of crowding over restWeight
+static f32 restWeight = 1.0f;    // the crowding a drop at rest in the liquid has
+static f32 densityLeak = 0;      // share of its kept pressure a drop loses a sub-step
+static i32 limitIterations = 0;  // passes of the density limit a sub-step (0: off)
+static f32 limitWeight = 1.2f;   // the most crowding the limit lets a drop have
+static f32 limitRelax = 0.5f;    // share of a pass's correction taken
+static f32 limitSpeed = 1.0f;    // share of the correction that becomes speed (the rest only moves the drop)
+
+static i32 *cellStart, *cursor, *cellOf, *sCell, *dropId, *sDropId;
+static i32 nextId;
+static f32 *x, *y, *vx, *vy, *sx, *sy, *svx, *svy, *sp, *ssp, *weight, *accum, *ax, *ay;
 static u8 *kind, *skind;
 
 static i32 capC, contacts, overflow;
 static i32 *ca, *cb;
 static f32 *cw, *cnx, *cny;
 static i32 capB, bodyContacts;
-static i32 *bi;
+static i32 *bi, *bbody;
 static f32 *bw, *bnx, *bny;
 static i32 hits;
 
 static i32 K;
-static f32 kMass[MAXK], kViscous[MAXK], share[MAXK * MAXK], pairViscous[MAXK * MAXK];
+static f32 kMass[MAXK], kInvMass[MAXK], kViscous[MAXK], share[MAXK * MAXK], pairViscous[MAXK * MAXK];
 static u8 kTensile[MAXK], kPowder[MAXK], kNoPressure[MAXK];
 
-static i32 shapes, shapeVerts;
-static i32 *pStart, *inCount;
-static f32 *inXY, *PX, *PY, *NX, *NY, *EL2, *minX, *minY, *maxX, *maxY;
-static i32 gcols, grows;
+// Bodies: the pose the last step ended at (0) and this step's (1), speeds, mass, and the impulses given to them
+static i32 bodies;
+static f32 bodyIn[MAXB * BODY_IN];
+static f32 b0x[MAXB], b0y[MAXB], b0c[MAXB], b0s[MAXB], b1x[MAXB], b1y[MAXB], b1c[MAXB], b1s[MAXB];
+static f32 bLcx[MAXB], bLcy[MAXB];                   // the centre of mass in the body's own frame
+static f32 bVx[MAXB], bVy[MAXB], bAng[MAXB], bInvM[MAXB], bInvI[MAXB];
+static f32 bImpulse[MAXB * 3];                       // x, y, turning: summed over the step
+static u8 bKnown[MAXB], bMoving[MAXB];
+// Where each body is at the start (a) and end (b) of the current sub-step, and its centre at the end
+static f32 tax[MAXB], tay[MAXB], tac[MAXB], tas[MAXB], tbx[MAXB], tby[MAXB], tbc[MAXB], tbs[MAXB], tcx[MAXB], tcy[MAXB];
+
+// Shapes: convex polygons and circles, each on a body (-1: on none, fixed in the world), in the body's own frame.
+// A circle keeps its centre as its one vertex and its radius in SR.
+static i32 shapes, shapeVerts, anyMoving, gridBuilt, needPlace;
+static i32 *pStart, *sType, *sBody, *inHead;
+static f32 *inData, *LX, *LY, *LNX, *LNY, *PX, *PY, *NX, *NY, *EL2, *SR, *minX, *minY, *maxX, *maxY;
+static i32 gcols, grows, gcap;
 static f32 gox, goy;
-static i32 *gStart, *gItems;
+static i32 *gStart, *gFill, *gItems;
 
 static void setShapesEmpty(void);
 
@@ -105,7 +145,7 @@ void lq_init(i32 max, f32 w, f32 h, f32 r, f32 g, i32 iters, f32 press, f32 maxP
     maxDrops = max; width = w; height = h; gravity = g; iterations = iters;
     pressure = press; maxPressure = maxPress; damping = damp; tensionPressure = tensP; tensionNormal = tensN; powderStrength = powder;
     D = r * 2; inv = 1 / D;
-    n = 0; steps = 0; contacts = 0; bodyContacts = 0; overflow = 0; hits = 0;
+    n = 0; steps = 0; contacts = 0; bodyContacts = 0; overflow = 0; hits = 0; bodies = 0;
     // The grid reaches past the world, so a splash over the top or a drop on its way out is still sorted
     ox = -D * 4;
     oy = -400;
@@ -113,18 +153,48 @@ void lq_init(i32 max, f32 w, f32 h, f32 r, f32 g, i32 iters, f32 press, f32 maxP
     rows = (i32)ceilf_((h - oy + D * 4) * inv);
     cells = cols * rows;
     cellStart = NEW(i32, cells + 1); cursor = NEW(i32, cells + 1);
-    x = NEW(f32, max); y = NEW(f32, max); vx = NEW(f32, max); vy = NEW(f32, max);
-    sx = NEW(f32, max); sy = NEW(f32, max); svx = NEW(f32, max); svy = NEW(f32, max);
+    x = NEW(f32, max); y = NEW(f32, max); vx = NEW(f32, max); vy = NEW(f32, max); sp = NEW(f32, max);
+    sx = NEW(f32, max); sy = NEW(f32, max); svx = NEW(f32, max); svy = NEW(f32, max); ssp = NEW(f32, max);
     kind = NEW(u8, max); skind = NEW(u8, max);
     cellOf = NEW(i32, max); sCell = NEW(i32, max);
+    dropId = NEW(i32, max); sDropId = NEW(i32, max); nextId = 0;
     weight = NEW(f32, max); accum = NEW(f32, max); ax = NEW(f32, max); ay = NEW(f32, max);
     capC = max * 12;
     ca = NEW(i32, capC); cb = NEW(i32, capC); cw = NEW(f32, capC); cnx = NEW(f32, capC); cny = NEW(f32, capC);
     capB = max * 4;
-    bi = NEW(i32, capB); bw = NEW(f32, capB); bnx = NEW(f32, capB); bny = NEW(f32, capB);
+    bi = NEW(i32, capB); bbody = NEW(i32, capB); bw = NEW(f32, capB); bnx = NEW(f32, capB); bny = NEW(f32, capB);
+    gox = ox; goy = oy;
+    gcols = (i32)ceilf_((w - gox * 2) / SHAPE_CELL);
+    grows = (i32)ceilf_((h - goy + D * 4) / SHAPE_CELL);
+    gStart = NEW(i32, gcols * grows + 1); gFill = NEW(i32, gcols * grows + 1);
     K = 0;
     shapeMark = heapTop;
     setShapesEmpty();
+}
+
+// Stage 1's settings: 0 static pressure strength, 1 its relaxation, 2 its iterations a sub-step (0: off), 3 the
+// most static pressure, 4 a drop's mass (of a kind of mass 1), 5 surface damping, 6 calm speed, 7 surface weight
+EXPORT(lq_set)
+void lq_set(i32 which, f32 v) {
+    switch (which) {
+        case 0: staticStrength = v; break;
+        case 1: staticRelaxation = v; break;
+        case 2: staticIterations = (i32)v; break;
+        case 3: maxStatic = v; break;
+        case 4: dropMass = v; break;
+        case 5: surfaceDamping = v; break;
+        case 6: calmSpeed = v; break;
+        case 7: surfaceWeight = v; break;
+        case 8: densityGain = v; break;
+        case 9: restWeight = v; break;
+        case 10: densityLeak = v; break;
+        case 11: limitIterations = (i32)v; break;
+        case 12: limitWeight = v; break;
+        case 13: limitRelax = v; break;
+        case 14: limitSpeed = v; break;
+        default: break;
+    }
+    for (i32 k = 0; k < K; k++) kInvMass[k] = 1 / (kMass[k] * dropMass);
 }
 
 // A kind of drop: index k (in order from 0), its mass, viscosity, and whether it beads (tensile) or is a grain
@@ -133,6 +203,7 @@ void lq_set_kind(i32 k, f32 mass, f32 viscous, i32 tensile, i32 powder) {
     if (k < 0 || k >= MAXK) return;
     kMass[k] = mass; kViscous[k] = viscous; kTensile[k] = tensile ? 1 : 0; kPowder[k] = powder ? 1 : 0;
     kNoPressure[k] = (tensile || powder) ? 1 : 0;
+    kInvMass[k] = 1 / (mass * dropMass);
     if (k + 1 > K) K = k + 1;
     // How a push between two drops is shared by their masses (1 and 1 for equal ones)
     for (i32 a = 0; a < K; a++) for (i32 b = 0; b < K; b++) {
@@ -141,82 +212,105 @@ void lq_set_kind(i32 k, f32 mass, f32 viscous, i32 tensile, i32 powder) {
     }
 }
 
-// ---- Fixed shapes ----------------------------------------------------------------------------------------------
-// Convex polygons in either winding. lq_shapes_begin(count, verts) returns where to write them: count i32 vertex
-// counts, then 2 * verts f32 (x, y of each vertex, polygon after polygon); lq_shapes_end() takes them.
+// ---- Bodies -----------------------------------------------------------------------------------------------------
+// Every step, before lq_step: the bodies' state as Box2D left it, BODY_IN floats each at lq_ptr(9), then
+// lq_bodies(count). Speeds are px and radians a step. A static body has 1/mass and 1/inertia 0 (and may still move,
+// as a kinematic one does). A body seen for the first time (or after lq_body_reset) starts the step where it ends.
 
-EXPORT(lq_shapes_begin)
-u32 lq_shapes_begin(i32 count, i32 verts) {
-    heapTop = shapeMark;
-    shapes = count; shapeVerts = verts;
-    inCount = NEW(i32, count + 1);
-    inXY = NEW(f32, verts * 2 + 2);
-    return (u32)inCount;
+EXPORT(lq_bodies)
+void lq_bodies(i32 count) {
+    if (count > MAXB) count = MAXB;
+    for (i32 b = bodies; b < count; b++) bKnown[b] = 0;
+    bodies = count;
+    for (i32 b = 0; b < count; b++) if (!bKnown[b]) needPlace = 1;
+    anyMoving = 0;
+    for (i32 b = 0; b < count; b++) {
+        const f32 *in = bodyIn + b * BODY_IN;
+        f32 px = in[0], py = in[1], c = in[2], s = in[3];
+        if (bKnown[b]) { b0x[b] = b1x[b]; b0y[b] = b1y[b]; b0c[b] = b1c[b]; b0s[b] = b1s[b]; }
+        else { b0x[b] = px; b0y[b] = py; b0c[b] = c; b0s[b] = s; bKnown[b] = 1; }
+        b1x[b] = px; b1y[b] = py; b1c[b] = c; b1s[b] = s;
+        bMoving[b] = (b0x[b] != px || b0y[b] != py || b0c[b] != c || b0s[b] != s) ? 1 : 0;
+        if (bMoving[b]) anyMoving = 1;
+        bVx[b] = in[4]; bVy[b] = in[5]; bAng[b] = in[6];
+        f32 dx = in[7] - px, dy = in[8] - py;
+        bLcx[b] = c * dx + s * dy; bLcy[b] = -s * dx + c * dy;
+        bInvM[b] = in[9]; bInvI[b] = in[10];
+    }
 }
 
-EXPORT(lq_shapes_input_xy)
-u32 lq_shapes_input_xy(void) { return (u32)inXY; }
+// A body that jumped (a teleport, a new body in an old slot): its next step starts where it ends
+EXPORT(lq_body_reset)
+void lq_body_reset(i32 b) { if (b >= 0 && b < MAXB) { bKnown[b] = 0; needPlace = 1; } }
+
+// A body's pose a share t of the way through the step, cosine and sine blended and made a unit again
+static void poseAt(i32 b, f32 t, f32 *px, f32 *py, f32 *pc, f32 *ps) {
+    if (!bMoving[b] || t >= 1) { *px = b1x[b]; *py = b1y[b]; *pc = b1c[b]; *ps = b1s[b]; return; }
+    f32 c = b0c[b] + (b1c[b] - b0c[b]) * t, s = b0s[b] + (b1s[b] - b0s[b]) * t;
+    f32 len = sqrtf_(c * c + s * s);
+    if (len > 0) { c /= len; s /= len; } else { c = 1; s = 0; }
+    *px = b0x[b] + (b1x[b] - b0x[b]) * t; *py = b0y[b] + (b1y[b] - b0y[b]) * t; *pc = c; *ps = s;
+}
+
+// ---- Shapes -----------------------------------------------------------------------------------------------------
+// lq_shapes_begin(count, floats) returns where to write them: 3 i32 a shape (type, body, vertices), then at
+// lq_shapes_input_data() the floats, shape after shape: a polygon's vertices x, y (convex, either winding), a
+// circle's centre x, y and radius. On a body they are in its own frame (Box2D's local coordinates); on none (-1),
+// in the world's. lq_shapes_end() takes them.
+
+EXPORT(lq_shapes_begin)
+u32 lq_shapes_begin(i32 count, i32 floats) {
+    heapTop = shapeMark;
+    shapes = count; shapeVerts = floats;   // (as many vertices as floats, at most)
+    inHead = NEW(i32, count * 3 + 1);
+    inData = NEW(f32, floats + 2);
+    return (u32)inHead;
+}
+
+EXPORT(lq_shapes_input_data)
+u32 lq_shapes_input_data(void) { return (u32)inData; }
+
+static void placeShapes(f32 t, i32 all);
 
 EXPORT(lq_shapes_end)
 void lq_shapes_end(void) {
     i32 count = shapes, verts = shapeVerts;
-    pStart = NEW(i32, count + 1);
+    pStart = NEW(i32, count + 1); sType = NEW(i32, count + 1); sBody = NEW(i32, count + 1);
+    LX = NEW(f32, verts + 1); LY = NEW(f32, verts + 1); LNX = NEW(f32, verts + 1); LNY = NEW(f32, verts + 1);
     PX = NEW(f32, verts + 1); PY = NEW(f32, verts + 1); NX = NEW(f32, verts + 1); NY = NEW(f32, verts + 1); EL2 = NEW(f32, verts + 1);
+    SR = NEW(f32, count + 1);
     minX = NEW(f32, count + 1); minY = NEW(f32, count + 1); maxX = NEW(f32, count + 1); maxY = NEW(f32, count + 1);
     i32 at = 0, src = 0;
     for (i32 p = 0; p < count; p++) {
-        i32 m = inCount[p];
-        f32 *v = inXY + src * 2;
+        i32 type = inHead[p * 3], body = inHead[p * 3 + 1], m = inHead[p * 3 + 2];
+        sType[p] = type; sBody[p] = body < MAXB ? body : -1;
+        pStart[p] = at;
+        f32 *v = inData + src;
+        if (type == CIRCLE) {
+            LX[at] = v[0]; LY[at] = v[1]; SR[p] = v[2];
+            at++; src += 3;
+            continue;
+        }
         f32 area = 0;
         for (i32 i = 0; i < m; i++) {
             i32 j = i + 1 < m ? i + 1 : 0;
             area += v[i * 2] * v[j * 2 + 1] - v[j * 2] * v[i * 2 + 1];
         }
         i32 reverse = area < 0;   // area >= 0: clockwise on a screen with y down, as wanted
-        pStart[p] = at;
-        f32 x0 = INF, y0 = INF, x1 = -INF, y1 = -INF;
         for (i32 i = 0; i < m; i++) {
             i32 ia = reverse ? m - 1 - i : i, ib = reverse ? (ia > 0 ? ia - 1 : m - 1) : (i + 1 < m ? i + 1 : 0);
             f32 axv = v[ia * 2], ayv = v[ia * 2 + 1], bxv = v[ib * 2], byv = v[ib * 2 + 1];
             f32 ex = bxv - axv, ey = byv - ayv, len = sqrtf_(ex * ex + ey * ey);
             if (len == 0) len = 1;
-            PX[at] = axv; PY[at] = ayv;
-            NX[at] = ey / len; NY[at] = -ex / len;
+            LX[at] = axv; LY[at] = ayv;
+            LNX[at] = ey / len; LNY[at] = -ex / len;
             EL2[at] = ex * ex + ey * ey;
-            x0 = minf(x0, axv); y0 = minf(y0, ayv); x1 = maxf(x1, axv); y1 = maxf(y1, ayv);
             at++;
         }
-        minX[p] = x0; minY[p] = y0; maxX[p] = x1; maxY[p] = y1;
-        src += m;
+        src += m * 2;
     }
     pStart[count] = at;
-    // The shapes near each cell of a coarse grid: those within two diameters, as far as a drop can be from a shape
-    // it touches or reaches in a sub-step. Two passes: count each cell's shapes, then fill the cells in the order of
-    // the shapes.
-    const f32 G = SHAPE_CELL, reach = D * 2;
-    gox = ox; goy = oy;
-    gcols = (i32)ceilf_((width - gox * 2) / G);
-    grows = (i32)ceilf_((height - goy + D * 4) / G);
-    i32 gcells = gcols * grows;
-    gStart = NEW(i32, gcells + 1);
-    i32 *fill = NEW(i32, gcells + 1);
-    for (i32 pass = 0; pass < 2; pass++) {
-        if (pass == 1) {
-            i32 total = 0;
-            for (i32 c = 0; c < gcells; c++) { i32 k = fill[c]; gStart[c] = total; fill[c] = total; total += k; }
-            gStart[gcells] = total;
-            gItems = NEW(i32, total + 1);
-        }
-        for (i32 p = 0; p < count; p++) {
-            i32 cx0 = maxi(0, (i32)floorf_((minX[p] - reach - gox) / G)), cx1 = mini(gcols - 1, (i32)floorf_((maxX[p] + reach - gox) / G));
-            i32 cy0 = maxi(0, (i32)floorf_((minY[p] - reach - goy) / G)), cy1 = mini(grows - 1, (i32)floorf_((maxY[p] + reach - goy) / G));
-            for (i32 cy = cy0; cy <= cy1; cy++) for (i32 cx = cx0; cx <= cx1; cx++) {
-                i32 c = cy * gcols + cx;
-                if (pass == 0) fill[c]++;
-                else gItems[fill[c]++] = p;
-            }
-        }
-    }
+    gItems = 0; gcap = 0; gridBuilt = 0; needPlace = 1;
 }
 
 static void setShapesEmpty(void) {
@@ -224,18 +318,88 @@ static void setShapesEmpty(void) {
     lq_shapes_end();
 }
 
-// ---- Drops ------------------------------------------------------------------------------------------------------
+// Puts every shape whose body moves (all of them when `all`) where its body is a share t through the step
+static void placeShapes(f32 t, i32 all) {
+    for (i32 p = 0; p < shapes; p++) {
+        i32 b = sBody[p];
+        if (!all && (b < 0 || !bMoving[b])) continue;
+        f32 bx = 0, by = 0, c = 1, s = 0;
+        if (b >= 0 && b < bodies) poseAt(b, t, &bx, &by, &c, &s);
+        for (i32 k = pStart[p], en = pStart[p + 1]; k < en; k++) {
+            PX[k] = bx + c * LX[k] - s * LY[k]; PY[k] = by + s * LX[k] + c * LY[k];
+            NX[k] = c * LNX[k] - s * LNY[k]; NY[k] = s * LNX[k] + c * LNY[k];
+        }
+    }
+}
 
+// The box a shape covers between the step's start and its end, into minX..maxY
+static void sweptBox(i32 p) {
+    f32 x0 = INF, y0 = INF, x1 = -INF, y1 = -INF;
+    i32 b = sBody[p];
+    i32 ends = (b >= 0 && b < bodies && bMoving[b]) ? 2 : 1;
+    for (i32 e = 0; e < ends; e++) {
+        f32 bx = 0, by = 0, c = 1, s = 0;
+        if (b >= 0 && b < bodies) {
+            if (e == 0) { bx = b1x[b]; by = b1y[b]; c = b1c[b]; s = b1s[b]; }
+            else { bx = b0x[b]; by = b0y[b]; c = b0c[b]; s = b0s[b]; }
+        }
+        for (i32 k = pStart[p], en = pStart[p + 1]; k < en; k++) {
+            f32 wx = bx + c * LX[k] - s * LY[k], wy = by + s * LX[k] + c * LY[k];
+            f32 r = sType[p] == CIRCLE ? SR[p] : 0;
+            x0 = minf(x0, wx - r); y0 = minf(y0, wy - r); x1 = maxf(x1, wx + r); y1 = maxf(y1, wy + r);
+        }
+    }
+    minX[p] = x0; minY[p] = y0; maxX[p] = x1; maxY[p] = y1;
+}
+
+// The shapes near each cell of a coarse grid: those within two diameters of where they are during the step, as far
+// as a drop can be from a shape it touches or reaches in a sub-step. Two passes: count each cell's shapes, then fill
+// the cells in the order of the shapes. Built again only when a body moved.
+static void buildShapeGrid(void) {
+    if (gridBuilt && !anyMoving) return;
+    gridBuilt = 1;
+    for (i32 p = 0; p < shapes; p++) sweptBox(p);
+    const f32 G = SHAPE_CELL, reach = D * 2;
+    i32 gcells = gcols * grows;
+    for (i32 c = 0; c <= gcells; c++) gFill[c] = 0;
+    for (i32 pass = 0; pass < 2; pass++) {
+        if (pass == 1) {
+            i32 total = 0;
+            for (i32 c = 0; c < gcells; c++) { i32 k = gFill[c]; gStart[c] = total; gFill[c] = total; total += k; }
+            gStart[gcells] = total;
+            if (total + 1 > gcap) {
+                // Grows into fresh memory past the shapes' arrays (given back when the shapes are set again)
+                gcap = (total + 1) * 2;
+                gItems = NEW(i32, gcap);
+            }
+        }
+        for (i32 p = 0; p < shapes; p++) {
+            i32 cx0 = maxi(0, (i32)floorf_((minX[p] - reach - gox) / G)), cx1 = mini(gcols - 1, (i32)floorf_((maxX[p] + reach - gox) / G));
+            i32 cy0 = maxi(0, (i32)floorf_((minY[p] - reach - goy) / G)), cy1 = mini(grows - 1, (i32)floorf_((maxY[p] + reach - goy) / G));
+            for (i32 cy = cy0; cy <= cy1; cy++) for (i32 cx = cx0; cx <= cx1; cx++) {
+                i32 c = cy * gcols + cx;
+                if (pass == 0) gFill[c]++;
+                else gItems[gFill[c]++] = p;
+            }
+        }
+    }
+}
+
+// ---- Drops ------------------------------------------------------------------------------------------------------
+// A drop's id never changes while it lives (the sort moves drops every sub-step): everything kept about a drop
+// elsewhere is found by its id. Ids count up from 0 and are not reused.
+
+// Adds a drop: its id, or -1 when the liquid is full
 EXPORT(lq_add)
 i32 lq_add(f32 px, f32 py, f32 pvx, f32 pvy, i32 k) {
-    if (n >= maxDrops) return 0;
+    if (n >= maxDrops) return -1;
     i32 i = n++;
-    x[i] = px; y[i] = py; vx[i] = pvx; vy[i] = pvy; kind[i] = (u8)k;
-    return 1;
+    x[i] = px; y[i] = py; vx[i] = pvx; vy[i] = pvy; kind[i] = (u8)k; sp[i] = 0; dropId[i] = nextId++;
+    return dropId[i];
 }
 
 EXPORT(lq_clear)
-void lq_clear(void) { n = 0; steps = 0; }
+void lq_clear(void) { n = 0; steps = 0; nextId = 0; }
 
 // ---- A step's parts ---------------------------------------------------------------------------------------------
 
@@ -253,12 +417,15 @@ void lq_sort(void) {
     for (i32 c = 0; c <= cells; c++) cursor[c] = cellStart[c];
     for (i32 i = 0; i < n; i++) {
         i32 c = cellOf[i], k = cursor[c]++;
-        sx[k] = x[i]; sy[k] = y[i]; svx[k] = vx[i]; svy[k] = vy[i]; skind[k] = kind[i]; sCell[k] = c;
+        sx[k] = x[i]; sy[k] = y[i]; svx[k] = vx[i]; svy[k] = vy[i]; ssp[k] = sp[i]; skind[k] = kind[i]; sCell[k] = c;
+        sDropId[k] = dropId[i];
     }
     f32 *t;
     t = x; x = sx; sx = t;   t = y; y = sy; sy = t;   t = vx; vx = svx; svx = t;   t = vy; vy = svy; svy = t;
+    t = sp; sp = ssp; ssp = t;
     u8 *tk = kind; kind = skind; skind = tk;
     i32 *tc = cellOf; cellOf = sCell; sCell = tc;
+    tc = dropId; dropId = sDropId; sDropId = tc;
 }
 
 EXPORT(lq_find_contacts)
@@ -300,6 +467,7 @@ static i32 shapeCell(f32 xi, f32 yi) {
     return gy * gcols + gx;
 }
 
+// Each drop against each shape near it, the shape where it is at the end of the sub-step (PX, PY, NX, NY)
 EXPORT(lq_find_shape_contacts)
 void lq_find_shape_contacts(void) {
     i32 m = 0;
@@ -311,33 +479,66 @@ void lq_find_shape_contacts(void) {
                 i32 p = gItems[q];
                 if (xi < minX[p] - D || xi > maxX[p] + D || yi < minY[p] - D || yi > maxY[p] + D) continue;
                 i32 s = pStart[p], en = pStart[p + 1];
-                f32 best = -INF;
-                i32 e = s;
-                for (i32 k = s; k < en; k++) {
-                    f32 sep = (xi - PX[k]) * NX[k] + (yi - PY[k]) * NY[k];
-                    if (sep > best) { best = sep; e = k; }
-                }
-                if (best >= D) continue;
-                f32 nx = NX[e], ny = NY[e], d = best;
-                if (best > 0) {
-                    // Outside: nearest to the edge itself, or past one of its ends, to that corner
-                    i32 e2 = e + 1 < en ? e + 1 : s;
-                    f32 t = (xi - PX[e]) * (PX[e2] - PX[e]) + (yi - PY[e]) * (PY[e2] - PY[e]);
-                    if (t < 0 || t > EL2[e]) {
-                        i32 cc = t < 0 ? e : e2;
-                        f32 dx = xi - PX[cc], dy = yi - PY[cc];
-                        d = sqrtf_(dx * dx + dy * dy);
-                        if (d >= D) continue;
-                        if (d > 1e-6f) { nx = dx / d; ny = dy / d; }
+                f32 nx, ny, d;
+                if (sType[p] == CIRCLE) {
+                    f32 dx = xi - PX[s], dy = yi - PY[s], dist = sqrtf_(dx * dx + dy * dy);
+                    d = dist - SR[p];
+                    if (d >= D) continue;
+                    if (dist > 1e-6f) { nx = dx / dist; ny = dy / dist; } else { nx = 0; ny = -1; }
+                } else {
+                    f32 best = -INF;
+                    i32 e = s;
+                    for (i32 k = s; k < en; k++) {
+                        f32 sep = (xi - PX[k]) * NX[k] + (yi - PY[k]) * NY[k];
+                        if (sep > best) { best = sep; e = k; }
+                    }
+                    if (best >= D) continue;
+                    nx = NX[e]; ny = NY[e]; d = best;
+                    if (best > 0) {
+                        // Outside: nearest to the edge itself, or past one of its ends, to that corner
+                        i32 e2 = e + 1 < en ? e + 1 : s;
+                        f32 t = (xi - PX[e]) * (PX[e2] - PX[e]) + (yi - PY[e]) * (PY[e2] - PY[e]);
+                        if (t < 0 || t > EL2[e]) {
+                            i32 cc = t < 0 ? e : e2;
+                            f32 dx = xi - PX[cc], dy = yi - PY[cc];
+                            d = sqrtf_(dx * dx + dy * dy);
+                            if (d >= D) continue;
+                            if (d > 1e-6f) { nx = dx / d; ny = dy / d; }
+                        }
                     }
                 }
                 if (m >= capB) continue;
-                bi[m] = i; bw[m] = minf(1 - d * inv, 2); bnx[m] = -nx; bny[m] = -ny;
+                bi[m] = i; bbody[m] = sBody[p]; bw[m] = minf(1 - d * inv, 2); bnx[m] = -nx; bny[m] = -ny;
                 m++;
             }
         }
     }
     bodyContacts = m;
+}
+
+// ---- Drops and bodies: speeds and impulses ----------------------------------------------------------------------
+
+// The speed of body b's surface at (px, py), as it is during the sub-step
+static void surfaceSpeed(i32 b, f32 px, f32 py, f32 *ux, f32 *uy) {
+    if (b < 0 || b >= bodies) { *ux = 0; *uy = 0; return; }
+    *ux = bVx[b] - bAng[b] * (py - tcy[b]);
+    *uy = bVy[b] + bAng[b] * (px - tcx[b]);
+}
+
+// 1 / the mass a push along (nx, ny) at (px, py) meets: the drop's and the body's together
+static f32 invEffective(i32 b, f32 invDrop, f32 px, f32 py, f32 nx, f32 ny) {
+    if (b < 0 || b >= bodies) return invDrop;
+    f32 rn = (px - tcx[b]) * ny - (py - tcy[b]) * nx;
+    return invDrop + bInvM[b] + bInvI[b] * rn * rn;
+}
+
+// Gives body b the impulse (jx, jy) at (px, py): its speed changes at once (later contacts in the sub-step see
+// it) and the impulse is summed for the caller
+static void pushBody(i32 b, f32 jx, f32 jy, f32 px, f32 py) {
+    if (b < 0 || b >= bodies) return;
+    f32 turn = (px - tcx[b]) * jy - (py - tcy[b]) * jx;
+    bImpulse[b * 3] += jx; bImpulse[b * 3 + 1] += jy; bImpulse[b * 3 + 2] += turn;
+    bVx[b] += bInvM[b] * jx; bVy[b] += bInvM[b] * jy; bAng[b] += bInvI[b] * turn;
 }
 
 EXPORT(lq_solve)
@@ -365,11 +566,14 @@ void lq_solve(f32 dt) {
             vx[a] += fx * sa; vy[a] += fy * sa; vx[b] -= fx * sb; vy[b] -= fy * sb;
         }
         for (i32 c = 0; c < B; c++) {
-            i32 a = bi[c];
-            f32 s = kViscous[kind[a]];
+            i32 a = bi[c], body = bbody[c], k = kind[a];
+            f32 s = kViscous[k];
             if (s == 0) continue;
-            f32 f = minf(s * bw[c], 1);
-            vx[a] -= f * vx[a]; vy[a] -= f * vy[a];
+            f32 f = minf(s * bw[c], 1), ux, uy;
+            surfaceSpeed(body, x[a], y[a], &ux, &uy);
+            f32 dvx = -f * (vx[a] - ux), dvy = -f * (vy[a] - uy), m = kMass[k] * dropMass;
+            vx[a] += dvx; vy[a] += dvy;
+            pushBody(body, -m * dvx, -m * dvy, x[a], y[a]);
         }
     }
     if (anyPowder) {
@@ -404,18 +608,54 @@ void lq_solve(f32 dt) {
     const f32 g = gravity * dt;
     for (i32 i = 0; i < n; i++) vy[i] += g;
 
-    // Pressure: crowding over the least weight, as a share of the most a sub-step can undo
+    // Static pressure (LiquidFun's b2_staticPressureParticle): a pressure each drop keeps from step to step and
+    // relaxes toward the weighted mean of its neighbours' plus its own crowding, so the bottom of a pool bears the
+    // pool's weight without being squeezed for it. Not for grains and beading drops.
     const f32 strength = pressure, most = maxPressure;
+    if (staticIterations > 0) {
+        for (i32 t = 0; t < staticIterations; t++) {
+            for (i32 i = 0; i < n; i++) accum[i] = 0;
+            for (i32 c = 0; c < C; c++) {
+                i32 a = ca[c], b = cb[c];
+                f32 w = cw[c];
+                accum[a] += w * sp[b];
+                accum[b] += w * sp[a];
+            }
+            for (i32 i = 0; i < n; i++) {
+                if (kNoPressure[kind[i]]) { sp[i] = 0; continue; }
+                f32 w = weight[i];
+                f32 h = (accum[i] + staticStrength * (w - MIN_WEIGHT)) / (w + staticRelaxation);
+                sp[i] = h < 0 ? 0 : h < maxStatic ? h : maxStatic;
+            }
+        }
+    } else if (densityGain > 0) {
+        // Kept pressure: grows while a drop is more crowded than at rest and shrinks while it is less, so at rest
+        // every drop is as crowded as restWeight however deep it is, and its kept pressure carries the liquid above
+        const f32 keep = 1 - densityLeak;
+        for (i32 i = 0; i < n; i++) {
+            if (kNoPressure[kind[i]]) { sp[i] = 0; continue; }
+            f32 h = sp[i] * keep + densityGain * (weight[i] - restWeight);
+            sp[i] = h < 0 ? 0 : h < maxStatic ? h : maxStatic;
+        }
+    } else {
+        for (i32 i = 0; i < n; i++) sp[i] = 0;
+    }
+
+    // Pressure: crowding over the least weight, as a share of the most a sub-step can undo, plus the static pressure
     for (i32 i = 0; i < n; i++) {
         if (kNoPressure[kind[i]]) { accum[i] = 0; continue; }
         f32 w = weight[i];
         f32 h = strength * ((w < MAX_WEIGHT ? w : MAX_WEIGHT) - MIN_WEIGHT);
-        accum[i] = h <= 0 ? 0 : h < most ? h : most;
+        accum[i] = (h <= 0 ? 0 : h < most ? h : most) + sp[i];
     }
     for (i32 c = 0; c < B; c++) {
-        i32 a = bi[c];
-        f32 w = bw[c], f = critical * w * (accum[a] + strength * w);
-        vx[a] -= f * bnx[c]; vy[a] -= f * bny[c];
+        i32 a = bi[c], body = bbody[c], k = kind[a];
+        f32 w = bw[c], dv = critical * w * (accum[a] + strength * w);
+        f32 nx = bnx[c], ny = bny[c], invDrop = kInvMass[k];
+        // The impulse that would give the drop dv against a fixed shape, shared with the body by their masses
+        f32 j = dv / invEffective(body, invDrop, x[a], y[a], nx, ny);
+        vx[a] -= j * invDrop * nx; vy[a] -= j * invDrop * ny;
+        pushBody(body, j * nx, j * ny, x[a], y[a]);
     }
     for (i32 c = 0; c < C; c++) {
         i32 a = ca[c], b = cb[c];
@@ -431,15 +671,20 @@ void lq_solve(f32 dt) {
         }
     }
 
-    // Damping: the speed two drops close at, taken away by their weight or, when fast, by up to half each
+    // Damping: the speed two drops (or a drop and a body's surface) close at, taken away by their weight or, when
+    // fast, by up to half each
     const f32 linear = damping, quad = 1 / critical;
     for (i32 c = 0; c < B; c++) {
-        i32 a = bi[c];
-        f32 nx = bnx[c], ny = bny[c], vn = -(vx[a] * nx + vy[a] * ny);
+        i32 a = bi[c], body = bbody[c], k = kind[a];
+        f32 nx = bnx[c], ny = bny[c], ux, uy;
+        surfaceSpeed(body, x[a], y[a], &ux, &uy);
+        f32 vn = -((vx[a] - ux) * nx + (vy[a] - uy) * ny);
         if (vn >= 0) continue;
         f32 lin = linear * bw[c] < 1 ? linear * bw[c] : 1, q = -quad * vn, qq = q < 0.5f ? q : 0.5f;
-        f32 f = (lin > qq ? lin : qq) * vn;
-        vx[a] += f * nx; vy[a] += f * ny;
+        f32 dv = (lin > qq ? lin : qq) * vn, invDrop = kInvMass[k];
+        f32 j = dv / invEffective(body, invDrop, x[a], y[a], nx, ny);
+        vx[a] += j * invDrop * nx; vy[a] += j * invDrop * ny;
+        pushBody(body, -j * nx, -j * ny, x[a], y[a]);
     }
     for (i32 c = 0; c < C; c++) {
         i32 a = ca[c], b = cb[c];
@@ -457,6 +702,19 @@ void lq_solve(f32 dt) {
         }
     }
 
+    // Calmer splashes: a drop that has left the liquid (crowded less than a lone surface drop) loses a share of
+    // its speed over calmSpeed, as spray loses speed to the air
+    if (surfaceDamping > 0) {
+        const f32 keep = 1 - surfaceDamping, calm2 = calmSpeed * calmSpeed;
+        for (i32 i = 0; i < n; i++) {
+            if (weight[i] >= surfaceWeight) continue;
+            f32 v2 = vx[i] * vx[i] + vy[i] * vy[i];
+            if (v2 <= calm2) continue;
+            f32 v = sqrtf_(v2), s = (calmSpeed + (v - calmSpeed) * keep) / v;
+            vx[i] *= s; vy[i] *= s;
+        }
+    }
+
     const f32 c2 = critical * critical;
     for (i32 i = 0; i < n; i++) {
         f32 v2 = vx[i] * vx[i] + vy[i] * vy[i];
@@ -464,7 +722,57 @@ void lq_solve(f32 dt) {
     }
 }
 
-// A drop whose path this sub-step enters a fixed shape stops just outside the edge it would cross
+// The density limit (after position-based fluids): where the drops are about to go, a drop crowded past
+// limitWeight by the drops it touches is moved apart from them, in Jacobi passes over the sub-step's
+// contacts, each pair sharing the correction by the two drops' excess. Speeds change to take the drops there.
+// Only compression is undone, so it holds a deep pool up without pulling the surface in.
+EXPORT(lq_limit_density)
+void lq_limit_density(f32 dt) {
+    if (limitIterations <= 0) return;
+    const i32 C = contacts;
+    const f32 D2 = D * D;
+    // Where each drop would go, kept in the sort's spare arrays
+    for (i32 i = 0; i < n; i++) { sx[i] = x[i] + vx[i] * dt; sy[i] = y[i] + vy[i] * dt; }
+    for (i32 t = 0; t < limitIterations; t++) {
+        for (i32 i = 0; i < n; i++) { weight[i] = 0; accum[i] = 0; }
+        // Crowding where the drops would go, and the sum of squared gradients (each pair's is 1/D², so a count)
+        for (i32 c = 0; c < C; c++) {
+            i32 a = ca[c], b = cb[c];
+            f32 dx = sx[b] - sx[a], dy = sy[b] - sy[a], d2 = dx * dx + dy * dy;
+            if (d2 >= D2) { cw[c] = 0; continue; }
+            f32 d = sqrtf_(d2), w = 1 - d * inv;
+            cw[c] = w;
+            if (d > 1e-6f) { cnx[c] = dx / d; cny[c] = dy / d; }
+            weight[a] += w; weight[b] += w;
+            accum[a] += 1; accum[b] += 1;
+        }
+        // lambda: how far (in units of D) the drop's neighbours must move apart for it to be at the limit
+        for (i32 i = 0; i < n; i++) {
+            f32 excess = weight[i] - limitWeight;
+            accum[i] = (excess > 0 && !kNoPressure[kind[i]]) ? limitRelax * excess / (accum[i] + 1) : 0;
+        }
+        for (i32 c = 0; c < C; c++) {
+            if (cw[c] == 0) continue;
+            i32 a = ca[c], b = cb[c];
+            f32 l = accum[a] + accum[b];
+            if (l == 0) continue;
+            f32 move = 0.5f * l * D;
+            sx[a] -= move * cnx[c]; sy[a] -= move * cny[c]; sx[b] += move * cnx[c]; sy[b] += move * cny[c];
+        }
+    }
+    // The correction, (s - (x + v dt)): a share limitSpeed of it as speed, the rest moving the drop now
+    const f32 keep = 1 - limitSpeed;
+    for (i32 i = 0; i < n; i++) {
+        f32 cx = sx[i] - (x[i] + vx[i] * dt), cy = sy[i] - (y[i] + vy[i] * dt);
+        vx[i] += limitSpeed * cx / dt; vy[i] += limitSpeed * cy / dt;
+        x[i] += keep * cx; y[i] += keep * cy;
+    }
+}
+
+// A drop's path this sub-step, seen from each shape near it as the shape moves (from its pose at the sub-step's
+// start, a, to its end, b): if it enters the shape, the drop stops just outside the side it would cross, where that
+// side is at the sub-step's end; if it is already inside, it goes back out by the nearest side. The drop's change of
+// momentum goes to the body.
 EXPORT(lq_collide)
 void lq_collide(f32 dt) {
     hits = 0;
@@ -475,25 +783,88 @@ void lq_collide(f32 dt) {
         for (i32 q = gStart[g], qe = gStart[g + 1]; q < qe; q++) {
             i32 p = gItems[q];
             if (xi < minX[p] - D || xi > maxX[p] + D || yi < minY[p] - D || yi > maxY[p] + D) continue;
-            f32 dx = vx[i] * dt, dy = vy[i] * dt;
-            f32 enter = 0, exit = 1;
-            i32 edge = -1, miss = 0;
-            for (i32 k = pStart[p], en = pStart[p + 1]; k < en; k++) {
-                f32 num = (PX[k] - xi) * NX[k] + (PY[k] - yi) * NY[k], den = dx * NX[k] + dy * NY[k];
-                if (den == 0) {
-                    if (num < 0) { miss = 1; break; }
-                } else if (den < 0) {
-                    f32 t = num / den;
-                    if (t > enter) { enter = t; edge = k; }
-                } else {
-                    f32 t = num / den;
-                    if (t < exit) exit = t;
-                }
-                if (enter > exit) { miss = 1; break; }
+            i32 body = sBody[p], on = body >= 0 && body < bodies;
+            f32 ex = xi + vx[i] * dt, ey = yi + vy[i] * dt;   // where the drop would end
+            // The path in the shape's own frame: start against pose a, end against pose b
+            f32 l0x = xi, l0y = yi, l1x = ex, l1y = ey;
+            f32 Bx = 0, By = 0, Bc = 1, Bs = 0;
+            if (on) {
+                f32 dx = xi - tax[body], dy = yi - tay[body];
+                l0x = tac[body] * dx + tas[body] * dy; l0y = -tas[body] * dx + tac[body] * dy;
+                Bx = tbx[body]; By = tby[body]; Bc = tbc[body]; Bs = tbs[body];
+                dx = ex - Bx; dy = ey - By;
+                l1x = Bc * dx + Bs * dy; l1y = -Bs * dx + Bc * dy;
             }
-            if (miss || edge < 0) continue;
-            vx[i] = (dx * enter + SLOP * NX[edge]) / dt;
-            vy[i] = (dy * enter + SLOP * NY[edge]) / dt;
+            f32 dx = l1x - l0x, dy = l1y - l0y;
+            f32 tx, ty, tnx, tny;   // where the drop goes, in the shape's frame, and the side's normal
+            i32 s0 = pStart[p], started = 0;   // started: the drop began the sub-step inside the shape
+            if (sType[p] == CIRCLE) {
+                f32 fx = l0x - LX[s0], fy = l0y - LY[s0], R = SR[p];
+                f32 cc = fx * fx + fy * fy - R * R;
+                if (cc < 0) {
+                    started = 1;
+                    f32 len = sqrtf_(fx * fx + fy * fy);
+                    if (len > 1e-6f) { tnx = fx / len; tny = fy / len; } else { tnx = 0; tny = -1; }
+                    tx = LX[s0] + tnx * (R + SLOP); ty = LY[s0] + tny * (R + SLOP);
+                } else {
+                    f32 a = dx * dx + dy * dy, b = fx * dx + fy * dy;
+                    if (a == 0 || b >= 0) continue;
+                    f32 disc = b * b - a * cc;
+                    if (disc < 0) continue;
+                    f32 t = (-b - sqrtf_(disc)) / a;
+                    if (t > 1) continue;
+                    if (t < 0) t = 0;
+                    f32 hx = fx + dx * t, hy = fy + dy * t, len = sqrtf_(hx * hx + hy * hy);
+                    if (len > 1e-6f) { tnx = hx / len; tny = hy / len; } else { tnx = 0; tny = -1; }
+                    tx = LX[s0] + hx + SLOP * tnx; ty = LY[s0] + hy + SLOP * tny;
+                }
+            } else {
+                f32 enter = 0, exit = 1, inside = -INF;
+                i32 edge = -1, miss = 0, nearest = s0;
+                for (i32 k = s0, en = pStart[p + 1]; k < en; k++) {
+                    f32 num = (LX[k] - l0x) * LNX[k] + (LY[k] - l0y) * LNY[k], den = dx * LNX[k] + dy * LNY[k];
+                    if (-num > inside) { inside = -num; nearest = k; }   // -num: how far outside side k the start is
+                    if (miss) continue;
+                    if (den == 0) {
+                        if (num < 0) miss = 1;
+                    } else if (den < 0) {
+                        f32 t = num / den;
+                        if (t > enter) { enter = t; edge = k; }
+                    } else {
+                        f32 t = num / den;
+                        if (t < exit) exit = t;
+                    }
+                    if (enter > exit) miss = 1;
+                }
+                if (inside < 0) {
+                    // Starts inside: out by the nearest side
+                    started = 1;
+                    tnx = LNX[nearest]; tny = LNY[nearest];
+                    tx = l0x + (SLOP - inside) * tnx; ty = l0y + (SLOP - inside) * tny;
+                } else {
+                    if (miss || edge < 0) continue;
+                    tnx = LNX[edge]; tny = LNY[edge];
+                    tx = l0x + dx * enter + SLOP * tnx; ty = l0y + dy * enter + SLOP * tny;
+                }
+            }
+            // Back to the world, where the shape is at the sub-step's end
+            f32 wx = on ? Bx + Bc * tx - Bs * ty : tx, wy = on ? By + Bs * tx + Bc * ty : ty;
+            if (started) {
+                // A drop found inside (a body made or moved onto it): put outside at once, moving with the shape's
+                // surface, and no push either way: it brings the body no momentum
+                f32 ux, uy;
+                surfaceSpeed(on ? body : -1, wx, wy, &ux, &uy);
+                x[i] = wx - ux * dt; y[i] = wy - uy * dt; vx[i] = ux; vy[i] = uy;
+                xi = x[i]; yi = y[i];
+                hits++;
+                continue;
+            }
+            f32 nvx = (wx - xi) / dt, nvy = (wy - yi) / dt;
+            if (on) {
+                f32 m = kMass[kind[i]] * dropMass;
+                pushBody(body, m * (vx[i] - nvx), m * (vy[i] - nvy), wx, wy);
+            }
+            vx[i] = nvx; vy[i] = nvy;
             hits++;
         }
     }
@@ -512,42 +883,77 @@ void lq_cull(void) {
     for (i32 i = 0; i < m; i++) {
         if (x[i] > left && x[i] < right && y[i] < bottom && y[i] == y[i]) continue;
         m--;
-        x[i] = x[m]; y[i] = y[m]; vx[i] = vx[m]; vy[i] = vy[m]; kind[i] = kind[m];
+        x[i] = x[m]; y[i] = y[m]; vx[i] = vx[m]; vy[i] = vy[m]; sp[i] = sp[m]; kind[i] = kind[m]; dropId[i] = dropId[m];
         i--;
     }
     n = m;
 }
 
+// Sub-step s of a step of `count`: where every moving body is at its start and its end, and its shapes at the end
+static void placeBodies(i32 s, i32 count) {
+    f32 ta = (f32)s / (f32)count, tb = (f32)(s + 1) / (f32)count;
+    for (i32 b = 0; b < bodies; b++) {
+        poseAt(b, ta, &tax[b], &tay[b], &tac[b], &tas[b]);
+        poseAt(b, tb, &tbx[b], &tby[b], &tbc[b], &tbs[b]);
+        tcx[b] = tbx[b] + tbc[b] * bLcx[b] - tbs[b] * bLcy[b];
+        tcy[b] = tby[b] + tbs[b] * bLcx[b] + tbc[b] * bLcy[b];
+    }
+    if (anyMoving) placeShapes(tb, 0);
+}
+
+// Puts every shape where its body is now (for a picture before the first step)
+EXPORT(lq_place_shapes)
+void lq_place_shapes(void) { placeShapes(1, 1); }
+
+EXPORT(lq_place_bodies)
+void lq_place_bodies(i32 s) { placeBodies(s, iterations); }
+
+EXPORT(lq_begin_step)
+void lq_begin_step(void) {
+    for (i32 k = 0; k < bodies * 3; k++) bImpulse[k] = 0;
+    if (needPlace) { placeShapes(1, 1); gridBuilt = 0; needPlace = 0; }
+    buildShapeGrid();
+}
+
 EXPORT(lq_substep)
-void lq_substep(f32 dt) {
+void lq_substep(i32 s) {
+    const f32 dt = 1.0f / (f32)iterations;
+    placeBodies(s, iterations);
     lq_sort();
     lq_find_contacts();
     lq_find_shape_contacts();
     lq_solve(dt);
+    lq_limit_density(dt);
     lq_collide(dt);
     lq_move(dt);
 }
 
-// What ends a step, after its sub-steps (for a caller that runs the parts itself)
+// What ends a step, after its sub-steps (for a caller that runs the parts itself). Bodies that took part in this
+// step are where it left them: the next step starts there unless lq_bodies says otherwise.
 EXPORT(lq_finish_step)
 void lq_finish_step(void) {
     lq_cull();
+    for (i32 b = 0; b < bodies; b++) bMoving[b] = 0;
+    anyMoving = 0;
     steps++;
 }
 
-// One physics step: `count` steps when count > 1, so a caller timing many steps crosses into the module once
+// One physics step: `count` steps when count > 1, so a caller timing many steps crosses into the module once (the
+// bodies stand still after the first of them)
 EXPORT(lq_step)
 void lq_step(i32 count) {
-    const f32 dt = 1.0f / (f32)iterations;
     for (i32 k = 0; k < count; k++) {
-        for (i32 s = 0; s < iterations; s++) lq_substep(dt);
+        lq_begin_step();
+        for (i32 s = 0; s < iterations; s++) lq_substep(s);
         lq_finish_step();
     }
 }
 
 // ---- What script reads ------------------------------------------------------------------------------------------
 // Where an array is now (sorting swaps the drops' arrays every sub-step): 0 x, 1 y, 2 vx, 3 vy, 4 kind (u8),
-// 5 pStart (i32), 6 PX, 7 PY
+// 5 pStart (i32), 6 PX, 7 PY (the shapes in the world, as of the last sub-step), 8 the shapes' types (i32),
+// 9 the bodies' input, 10 the impulses given to bodies in the last step (x, y, turning; mass·px a step),
+// 11 the shapes' radii, 12 the drops' static pressure, 13 the shapes' bodies (i32), 14 the drops' ids (i32)
 EXPORT(lq_ptr)
 u32 lq_ptr(i32 which) {
     switch (which) {
@@ -559,11 +965,18 @@ u32 lq_ptr(i32 which) {
         case 5: return (u32)pStart;
         case 6: return (u32)PX;
         case 7: return (u32)PY;
+        case 8: return (u32)sType;
+        case 9: return (u32)bodyIn;
+        case 10: return (u32)bImpulse;
+        case 11: return (u32)SR;
+        case 12: return (u32)sp;
+        case 13: return (u32)sBody;
+        case 14: return (u32)dropId;
         default: return 0;
     }
 }
 
-// Counters: 0 drops, 1 steps, 2 contacts, 3 shape contacts, 4 overflow, 5 hits, 6 shapes
+// Counters: 0 drops, 1 steps, 2 contacts, 3 shape contacts, 4 overflow, 5 hits, 6 shapes, 7 bodies
 EXPORT(lq_get)
 i32 lq_get(i32 which) {
     switch (which) {
@@ -574,6 +987,7 @@ i32 lq_get(i32 which) {
         case 4: return overflow;
         case 5: return hits;
         case 6: return shapes;
+        case 7: return bodies;
         default: return 0;
     }
 }
