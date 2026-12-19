@@ -133,7 +133,10 @@ function note() {
     const w = {
         'state.stepCounter': state.stepCounter, 'world.burning': burningBodies().size, 'world.burningDrops': burningDrops().size,
         'world.thrusters': state.thrusters.length, 'world.holes': state.attractors.length, 'world.portals': state.portals.length,
-        'world.jellies': state.jellyGroups.length
+        'world.jellies': state.jellyGroups.length,
+        // (a wooden rope's fire is kept on its joint, noted with the joint's meta above; a rope it parted leaves the
+        // world, which the joints' map notes as gone or new: pulleys' stage 4)
+        'world.ropesLit': Composite.allConstraints(world).filter(c => c.customMeta && c.customMeta.ropeLit).length
     };
     const gas = gasTotals();
     for (const k in gas) w[`gas.${k}`] = gas[k];

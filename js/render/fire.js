@@ -17,6 +17,7 @@ import { FLAME_LOOKS } from '../matter/tables.js';
 import { WORLD } from '../core/view.js';
 import { BURNING, GONE, burnsInCells, eachCellState } from '../physics/grid.js';
 import { burningBodies, burningDrops } from '../physics/materials.js';
+import { ropeFlames } from './pulleys.js';
 
 // How each material burns in the picture: flame (how tall), ember (how much it glows inside), soot (darker,
 // redder flames) and sparks
@@ -791,6 +792,9 @@ function gather() {
         if (meta && !meta.consumed && here.has(b)) lit.push(b);
     }
     for (const b of burningDrops()) if (!b.customMeta.consumed) lit.push(b); // (drops of fuel: small flames)
+    // (burning wooden pulley ropes: their burning stretch, laid in as a thin piece of wood: render/pulleys.js)
+    const ropes = ropeFlames();
+    for (let i = 0; i < ropes.length; i++) lit.push(ropes[i]);
     return lit.length;
 }
 

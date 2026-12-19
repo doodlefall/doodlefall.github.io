@@ -16,12 +16,12 @@
 //   falls apart. Crumbs too small to be embers are cinders too.
 // Everything made here is marked derived (a level's Retry clears it) and wasConsumed (Rewind takes it away again).
 import { playFxNote } from '../audio/audio.js';
-import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove } from '../core/engine.js';
+import { Bodies, Body, Composite, Constraint, REALISTIC_DENSITY, engine, world, worldAdd, worldRemove, worldReordered } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { createStrokeRigidBody } from './factories.js';
-import { jointAllIn, remakeJoint } from './joint-bodies.js';
+import { isPulley, jointAllIn, remakeJoint } from './joint-bodies.js';
 import { makeFluidDrop } from './fluids.js';
 import { addKick } from './forces.js';
 import {
@@ -833,7 +833,21 @@ export function letGoMark() {
     return letGoNow;
 }
 
+// A joint the player took away (the eraser, Undo, the laser, hammer and drill: scene/editing.js, tools/swap.js) is not
+// fire's to put back, even if fire had let it go before: Rewind and Retry pass it by until the player puts it back
+// (Undo, Redo) or something else does (addJointsInOrder)
+let takenAway = new WeakSet();
+export function markTakenAway(joints) {
+    for (const c of joints) takenAway.add(c);
+}
+export function unmarkTakenAway(joints) {
+    for (const c of joints) takenAway.delete(c);
+}
+
+const waiting = []; // the ropes Rewind would put back but for a fixed body of theirs that comes back after (restoreLetGoLate)
+
 export function restoreLetGo(mark) {
+    waiting.length = 0;
     const to = Math.min(mark, letGo.length);
     if (to === letGoNow) return;
     const present = new Set(Composite.allBodies(world));
@@ -842,18 +856,86 @@ export function restoreLetGo(mark) {
     const remove = [];
     for (let i = Math.min(to, letGoNow); i < Math.max(to, letGoNow); i++) {
         const c = letGo[i];
-        if (i >= to) {
-            if (!joined.has(c) && jointAllIn(c, present)) add.push(c);
-        } else if (joined.has(c)) remove.push(c);
+        if (i < to) {
+            if (joined.has(c)) remove.push(c);
+        } else if (!joined.has(c) && !takenAway.has(c)) {
+            if (jointAllIn(c, present)) add.push(c);
+            else if (isPulley(c)) waiting.push(c);
+        }
     }
     letGoNow = to;
-    if (add.length > 0) worldAdd(add);
+    if (add.length > 0) addJointsInOrder(add);
     if (remove.length > 0) worldRemove(remove);
+}
+
+// After restoreLetGo, once the fixed bodies burnt since are back (materials.js restoreMaterialSnapshot): the ropes that
+// waited for one of them. (A rope only: other joints let go keep the order they had, and wait for nothing.)
+export function restoreLetGoLate() {
+    if (waiting.length === 0) return;
+    const present = new Set(Composite.allBodies(world));
+    const back = waiting.filter(c => jointAllIn(c, present));
+    waiting.length = 0;
+    if (back.length > 0) addJointsInOrder(back);
+}
+
+// Puts joints back in the world (Rewind, Retry): a pulley rope where it stands among the world's ropes in the order
+// they were made (their ids, physics/model/ids.js), not at the end. Ropes are solved in the world's order
+// (physics/pulleys.js stepPulleys), and two on one load pull it a little differently in the other order.
+export function addJointsInOrder(joints) {
+    if (joints.length === 0) return;
+    unmarkTakenAway(joints);
+    worldAdd(joints);
+    const k = world.constraints;
+    let moved = false;
+    for (const c of joints) {
+        if (!isPulley(c)) continue;
+        const from = k.indexOf(c);
+        let to = 0;
+        while (to < k.length && !(isPulley(k[to]) && k[to].id > c.id)) to++;
+        if (to >= from) continue; // (no rope made after it comes before it)
+        k.splice(from, 1);
+        k.splice(to, 0, c);
+        moved = true;
+    }
+    if (moved) worldReordered();
+}
+
+// A wooden pulley rope its own fire parted (physics/rope-fire.js): taken out of the world here and put on the same
+// list, so Rewind brings it back as it brings back a joint fire let go. (docs/pulleys.md, section 7)
+let fireParted = new WeakSet();
+export function letGoRope(c) {
+    worldRemove([c]);
+    letGo.length = letGoNow;
+    letGo.push(c);
+    letGoNow = letGo.length;
+    fireParted.add(c);
+}
+
+// A level's Retry (materials.js resetMaterialState, before forgetLetGo): the ropes their own fire parted come back,
+// whole once rope-fire.js resets them, where everything they hold is in the world. They are read from the list of
+// what fire let go up to the moment the world is at, so a rope a Rewind has put back since is not among them, and one
+// the player took away is passed by.
+export function ropesPartedBack() {
+    const add = [];
+    let present = null, joined = null;
+    for (let i = 0; i < letGoNow; i++) {
+        const c = letGo[i];
+        if (!fireParted.has(c) || takenAway.has(c)) continue;
+        if (present === null) {
+            present = new Set(Composite.allBodies(world));
+            joined = new Set(Composite.allConstraints(world));
+        }
+        if (!joined.has(c) && jointAllIn(c, present)) add.push(c);
+    }
+    if (add.length > 0) addJointsInOrder(add);
 }
 
 export function forgetLetGo() {
     letGo.length = 0;
     letGoNow = 0;
+    waiting.length = 0;
+    fireParted = new WeakSet();
+    takenAway = new WeakSet();
     shrinkTick = -1; // (a world started over can count its ticks from 0 again: the test benches do)
 }
 

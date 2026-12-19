@@ -76,10 +76,11 @@ const TOOL_SETTINGS = {
     batteryStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 3,
     batteryFixed: v => typeof v === 'boolean',
     // The player's Pulley tool (docs/pulleys.md): whether it may place wheels (false: ropes over the level's own
-    // wheels only), the wheels' radius, and whether its ropes are Breakable, with the pull they snap over
+    // wheels only), the wheels' radius, whether its ropes are Breakable, with the pull they snap over, and wooden
     pulleyWheels: v => typeof v === 'boolean',
     pulleyWheelR: v => typeof v === 'number' && Number.isFinite(v) && v >= WHEEL_R_MIN && v <= WHEEL_R_MAX,
     pulleyBreakable: v => typeof v === 'boolean',
+    pulleyWood: v => typeof v === 'boolean', // (wooden ropes, which burn: physics/rope-fire.js)
     pulleyLoad: v => typeof v === 'number' && Number.isFinite(v) && v >= BREAK_LOAD_MIN && v <= BREAK_LOAD_MAX
 };
 

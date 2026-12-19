@@ -15,6 +15,7 @@ import { horizonOf } from '../toys/holes/size.js';
 import { clearRewindHistory } from '../toys/rewind.js';
 import { showToast } from '../ui/toast.js';
 import { clearBlasts } from '../physics/blast.js';
+import { markTakenAway, unmarkTakenAway } from '../physics/burning.js';
 import { rejoinFire, resetMaterialState } from '../physics/materials.js';
 import { rejoinGrid } from '../physics/grid.js';
 import {
@@ -26,6 +27,7 @@ function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGrou
     let orphanConstraints = [];
     if (constraintsToRemove.length > 0) {
         worldRemove(constraintsToRemove);
+        markTakenAway(constraintsToRemove); // (not fire's to put back: physics/burning.js)
     }
     if (bodiesToRemove.length > 0) {
         const bodySet = new Set(bodiesToRemove);
@@ -33,6 +35,7 @@ function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGrou
         orphanConstraints = Composite.allConstraints(world).filter(c => jointTouches(c, bodySet));
         if (orphanConstraints.length > 0) {
             worldRemove(orphanConstraints);
+            markTakenAway(orphanConstraints);
         }
         bodiesToRemove.forEach(b => {
             state.initialSnapshots.delete(b.id);
@@ -134,7 +137,10 @@ export function redoLastAction() {
     // Joints come back only if all they hold is there (both ends, a pulley's wheels)
     const present = new Set(Composite.allBodies(world));
     const joints = [...new Set([...(entry.constraints || []), ...rec.orphans])].filter(c => jointAllIn(c, present));
-    if (joints.length > 0) worldAdd(joints);
+    if (joints.length > 0) {
+        worldAdd(joints);
+        unmarkTakenAway(joints);
+    }
     [entry.jellyGroup, ...(entry.jellyGroups || [])].forEach(g => {
         if (g && !state.jellyGroups.includes(g)) state.jellyGroups.push(g);
     });
@@ -225,7 +231,10 @@ function restoreDeleted(deleted) {
     });
     const present = new Set(Composite.allBodies(world));
     const joints = deleted.constraints.filter(c => jointAllIn(c, present));
-    if (joints.length > 0) worldAdd(joints);
+    if (joints.length > 0) {
+        worldAdd(joints);
+        unmarkTakenAway(joints);
+    }
     deleted.jellyGroups.forEach(g => { if (!state.jellyGroups.includes(g)) state.jellyGroups.push(g); });
     deleted.thrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     wakeAllBodies();
@@ -301,6 +310,7 @@ export function eraseAtPoint(pt) {
                 removeEntities(jg.nodes, [], jg, null);
             } else {
                 worldRemove(c);
+                markTakenAway([c]);
                 wakeBody(c.bodyA);
                 wakeBody(c.bodyB);
             }

@@ -43,6 +43,7 @@ function levelNotes(c) {
             ? 'Pulley: drag a rope across the level\'s own wheels (no new wheels in this level)'
             : 'Pulley: click places a wheel, a drag across wheels threads a rope');
         if (set.pulleyBreakable) notes.push(`Your ropes are Breakable: one snaps when it pulls harder than ${set.pulleyLoad || BREAK_LOAD} (a jolt pulls far harder than a weight hanging still)`);
+        if (set.pulleyWood) notes.push('Your ropes are wood: fire, lava or the blowtorch lights one, and it parts where it caught a few seconds later');
     }
     return notes;
 }

@@ -6,6 +6,8 @@
 //     await pl.gate();                              // stage 0's gate, scene by scene
 //     await pl.repeats();                           // every scene run twice: [] if both runs are equal to the bit
 //     await pl.inWorld();                           // stage 1: what a save, the eraser, Rewind and a copy do to a rope
+//     await pl.fires(); await pl.woodState();       // stage 4: when the wooden ropes catch and part; a save and Retry
+//     await pl.fireEdits(); await pl.ropeOrder(); await pl.torchReach();   // stage 4's review: each [] when right
 //     await pl.takeBaseline(); await pl.saveBaseline();   ... after a change:   await pl.check();   // []
 // Its scenes are built, seeded and stepped by js/dev/firelab.js (build, step, fingerprints), so they repeat to the bit
 // as the fire lab's do, and the Rewind check takes them by name: rw.check(pl.names()). Since stage 1 they are built
@@ -14,16 +16,16 @@
 //
 // Masses are the game's (a 40 px box of plain matter weighs 3.5); gravity pulls G px a step², and a rope's pull is
 // read as its impulse a step (rope.lambda, mass·px a step), so a rope holding mass m still pulls m·G.
-import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd, worldReordered } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { LOAD_UNIT, makePulley, makeWheel, pulleyPath, pulleySettings, snappedRopes } from '../physics/pulley-joints.js';
+import { LOAD_UNIT, makePulley, makeWheel, pulleyPath, pulleySettings, pulleysInWorld, snappedRopes } from '../physics/pulley-joints.js';
 import { consumeBodies } from '../toys/common.js';
 import { startBlast } from '../physics/blast.js';
 import { fireLaser } from '../tools/laser.js';
 import { eraseAtPoint, redoLastAction, removeBodies, undoLastAction } from '../scene/editing.js';
 import { addParts, deserializeScene, serializeParts, serializeScene } from '../scene/serialize.js';
 import { setGravityState } from '../scene/simulation.js';
-import { resumeFromRewind } from '../toys/rewind.js';
+import { restoreRewindSnapshot, resumeFromRewind } from '../toys/rewind.js';
 import * as fire from './firelab.js';
 
 const BASELINE_FILE = 'pulleybaseline.json';
@@ -273,8 +275,68 @@ const SCENES = {
         const stone = weight(860, 300, 24, 24, 5.92);
         rope(tie(block, 752, 300), [over(w, 1)], tie(stone, 848, 300));
         return { watch: { block, stone } };
+    }),
+    // ---- Stage 4: fire (physics/rope-fire.js) ---------------------------------------------------------------------
+    'pulley-wood-lava': scene(`a wooden rope from a fixed tie runs level over a tray of lava (48 drops, 7 px under it) to a wheel and down to a weight of 5: it catches over the lava, and parts where it caught`, () => {
+        const { load } = woodLine('wood');
+        lavaTray();
+        return { watch: { load } };
+    }),
+    'pulley-plain-lava': scene('the same over the same lava, the rope plain: it never burns, and the weight hangs on', () => {
+        const { load } = woodLine(null);
+        lavaTray();
+        return { watch: { load } };
+    }),
+    'pulley-wood-torch': scene('the same wooden rope with no lava: at 1 s the blowtorch is held 10 px from its fixed tie for 1.5 s; it catches at that end, burns along and parts there', () => {
+        state.torchAt = null;
+        const { load } = woodLine('wood');
+        return {
+            watch: { load },
+            events: [
+                { at: 1, what: 'the blowtorch held at the fixed tie', run: () => { state.torchAt = [{ x: WOOD_X0 + 10, y: WOOD_Y }]; } },
+                { at: 2.5, what: 'the blowtorch let go', run: () => { state.torchAt = null; } }
+            ]
+        };
+    }),
+    'pulley-wood-crate': scene('a wood crate (40 px) hanging from a wooden rope over a wheel 250 px above it, the other end tied to a fixed point; at 1 s the crate is lit: the rope catches over it, the fire climbs, and the crate falls', () => {
+        const w = wheel(820, WOOD_Y - 250, 20);
+        const crate = box(840, WOOD_Y, 40, 40, 'wood');
+        rope(fixed(700, WOOD_Y - 270), [over(w, 1)], tie(crate, 840, WOOD_Y - 20)).customMeta.ropeKind = 'wood';
+        return { watch: { crate }, events: [{ at: 1, what: 'the crate lit (heatBody 1.5 for a second)', run: () => fire.kit.light(crate) }] };
+    }),
+    'pulley-wood-rewind-catch': scene('pulley-wood-lava; at 3 s (after it caught) Rewind goes back 2.5 s, to before it caught, and it runs on from there', () => {
+        const { load } = woodLine('wood');
+        lavaTray();
+        return { watch: { load }, events: [{ at: 3, what: 'Rewind 2.5 s', run: () => rewindBack(2.5) }] };
+    }),
+    'pulley-wood-rewind-part': scene('pulley-wood-lava; at 8 s (after it parted) Rewind goes back 4 s, to between its catching and its parting, and it runs on from there', () => {
+        const { load } = woodLine('wood');
+        lavaTray();
+        return { watch: { load }, events: [{ at: 8, what: 'Rewind 4 s', run: () => rewindBack(4) }] };
     })
 };
+
+// Stage 4's rope: from a fixed tie at (WOOD_X0, WOOD_Y) level to a fixed wheel (r 20) at x 900, and down to a weight of
+// 5, of kind ('wood' or null: plain)
+const WOOD_Y = FLOOR - 200;
+const WOOD_X0 = 460;
+const LAVA_GAP = 7; // px from the strand to the top of the lava
+function woodLine(kind) {
+    const w = wheel(900, WOOD_Y + 20, 20);
+    const load = weight(920, WOOD_Y + 180, 40, 40, 5);
+    const c = rope(fixed(WOOD_X0, WOOD_Y), [over(w, 1)], tie(load, 920, WOOD_Y + 163));
+    if (kind) c.customMeta.ropeKind = kind;
+    return { load, w, c };
+}
+
+// A fixed stone tray of lava (two rows of 24 drops) under the level strand, from x 530 to 750
+function lavaTray() {
+    const top = WOOD_Y + LAVA_GAP + 4.2 + 8.8 + 4.2; // (the floor's top: under two rows of drops)
+    box(640, top + 5, 240, 10, 'stone', true);
+    box(515, top - 15, 10, 40, 'stone', true);
+    box(765, top - 15, 10, 40, 'stone', true);
+    fire.kit.drops(530, top - 4.2, 48, 'lava', 24);
+}
 
 // 10 against 8.2 over a fixed wheel of radius 40 at (800, 300), the light weight on the right
 function atwood40() {
@@ -876,6 +938,318 @@ export async function levelRetry() {
     function exitLevel() {
         clearCanvas(true);
     }
+}
+
+// ---- Stage 4: fire ------------------------------------------------------------------------------------------------
+const STAGE4 = ['pulley-wood-lava', 'pulley-plain-lava', 'pulley-wood-torch', 'pulley-wood-crate', 'pulley-wood-rewind-catch', 'pulley-wood-rewind-part'];
+const FIRE_KEYS = ['ropeCook', 'ropeLit', 'ropeLitAt', 'ropeLo', 'ropeHi', 'ropeBurnt'];
+const fireOf = c => FIRE_KEYS.map(k => c.customMeta[k]);
+
+// Each of stage 4's scenes: the steps its rope caught (ropeLit set), went out of the world (parted) and came back
+// (Rewind), where it caught (px along its length), its burnt time the step before it parted (its fire is blank once it
+// has: rope-fire.js partRope), and whether it is there at the end
+export async function fires(list = STAGE4, seconds = SECONDS) {
+    register();
+    const out = {};
+    for (const name of list) {
+        const o = { caught: [], at: [], parted: [], burnt: [], back: [], end: null };
+        let lit = false;
+        let there = true;
+        let c = null;
+        let burnt = 0;
+        await stepping(name, Math.round(seconds * 60), i => {
+            if (i === 0) c = ropes[0];
+            const m = c.customMeta;
+            if (!!m.ropeLit !== lit) {
+                lit = !!m.ropeLit;
+                if (lit) { o.caught.push(i); o.at.push(r3(m.ropeLitAt)); }
+            }
+            const now = pulleysInWorld().includes(c);
+            if (now !== there) {
+                there = now;
+                if (now) o.back.push(i);
+                else { o.parted.push(i); o.burnt.push(r3(burnt)); }
+            }
+            if (now) burnt = m.ropeBurnt || 0;
+        });
+        o.end = there ? (lit ? 'there, alight' : 'there') : 'parted';
+        out[name] = o;
+    }
+    return out;
+}
+
+// A wooden rope half burnt (pulley-wood-lava at 4 s: alight, not parted) saved and loaded again, as a save or a share
+// link is: its fire the same after the load, and it parts as many steps after the load as the rope not saved parts
+// after 4 s; and Retry (resetMaterialState, as a level's Retry calls it) after it parted: the rope back, whole and cold
+export async function woodState() {
+    const { resetMaterialState } = await import('../physics/materials.js');
+    register();
+    const out = {};
+    const AT = 240;
+    let partedAt = null;
+    await stepping('pulley-wood-lava', 600, i => {
+        if (partedAt === null && i > 0 && !pulleysInWorld().includes(ropes[0])) partedAt = i;
+    });
+    out['not saved: parted at step'] = partedAt;
+    await fire.build('pulley-wood-lava');
+    try {
+        fire.step(AT);
+        const before = fireOf(ropes[0]);
+        saveAndLoad();
+        const c = ropesNow()[0];
+        out['fire before the save, after the load'] = [before, fireOf(c)];
+        out['fire the same'] = before.every((v, k) => Object.is(v, fireOf(c)[k]));
+        out['kind after the load'] = c.customMeta.ropeKind;
+        let after = null;
+        for (let i = 1; i <= 600 && after === null; i++) {
+            fire.step(1);
+            if (!pulleysInWorld().includes(c)) after = AT + i;
+        }
+        out['loaded: parted at step'] = after;
+        // Retry after it parted
+        const all = Composite.allBodies(world);
+        resetMaterialState(all);
+        const back = pulleysInWorld().filter(r => r.customMeta.ropeKind === 'wood');
+        out['after Retry: wooden ropes in the world'] = back.length;
+        out['after Retry: its fire'] = back.map(fireOf);
+    } finally {
+        fire.done();
+    }
+    return out;
+}
+
+// ---- Stage 4's review: what the player and Rewind do to a rope fire has touched ----------------------------------
+const inWorldNow = c => Composite.allConstraints(world).includes(c);
+const snapOf = step => Math.round(step / 2) - 1; // (the Rewind snapshot taken at a step: one every 2 steps)
+const coldFire = c => !c.customMeta.ropeLit && !(c.customMeta.ropeCook > 0) && !(c.customMeta.ropeBurnt > 0);
+
+// pulley-wood-lava (its rope catches at step 91 and parts at 381) and the player's tools on it. Each case is a name and
+// whether it came out right: the list of the wrong ones ([] is right), and every case's numbers.
+//  - A rope fire parted, put back by Rewind and then taken away (eraser, laser) or undone, is not brought back by Retry
+//    nor by Rewind going forward and back; one left alone is.
+//  - A rope's fire is set by Rewind and Retry out of the world too (taken away with its load, then Undo); a parted one
+//    undone and redone is back whole and cold, and stays.
+//  - A rope tied to a fixed thing that burns away after the rope parts comes back with it on Rewind.
+export async function fireEdits() {
+    const { resetMaterialState } = await import('../physics/materials.js');
+    register();
+    const cases = {};
+    const scene = async () => {
+        await fire.build('pulley-wood-lava');
+        state.actionHistory = [];
+        state.redoStack = [];
+        const c = ropes[0];
+        state.actionHistory.push({ bodies: [], constraints: [c] }); // (as if the player had made it)
+        return { c, load: c.bodyB, x: c.pointA.x + 30, y: c.pointA.y };
+    };
+    const retry = () => resetMaterialState(Composite.allBodies(world));
+    const run = async (name, body) => {
+        try {
+            cases[name] = await body();
+        } finally {
+            fire.done();
+        }
+    };
+    await run('parted, Retry: back', async () => {
+        const { c } = await scene();
+        fire.step(400);
+        const parted = !inWorldNow(c);
+        retry();
+        return { ok: parted && inWorldNow(c) && coldFire(c), parted, back: inWorldNow(c) };
+    });
+    await run('parted, Rewind to before it caught, erased, Retry: not back', async () => {
+        const { c, x, y } = await scene();
+        fire.step(400);
+        restoreRewindSnapshot(snapOf(60));
+        const rewound = inWorldNow(c);
+        eraseAtPoint({ x, y });
+        const erased = !inWorldNow(c);
+        retry();
+        return { ok: rewound && erased && !inWorldNow(c), rewound, erased, back: inWorldNow(c) };
+    });
+    await run('parted, Rewind to before it caught, lasered, Retry: not back', async () => {
+        const { c, x, y } = await scene();
+        fire.step(400);
+        restoreRewindSnapshot(snapOf(60));
+        fireLaser([[{ x, y: y - 40 }, { x, y: y + 40 }]]);
+        const cut = !inWorldNow(c);
+        retry();
+        return { ok: cut && !inWorldNow(c), cut, back: inWorldNow(c) };
+    });
+    await run('parted, Rewind to before it caught, erased, Rewind on past the part and back: not back', async () => {
+        const { c, x, y } = await scene();
+        fire.step(400);
+        restoreRewindSnapshot(snapOf(60));
+        eraseAtPoint({ x, y });
+        restoreRewindSnapshot(snapOf(390));
+        restoreRewindSnapshot(snapOf(60));
+        return { ok: !inWorldNow(c), back: inWorldNow(c) };
+    });
+    await run('parted, undone, Retry: not back', async () => {
+        const { c } = await scene();
+        fire.step(400);
+        undoLastAction();
+        retry();
+        return { ok: !inWorldNow(c), back: inWorldNow(c) };
+    });
+    await run('parted, undone, redone: back whole and cold, and stays', async () => {
+        const { c } = await scene();
+        fire.step(400);
+        undoLastAction();
+        redoLastAction();
+        const back = inWorldNow(c), cold = coldFire(c);
+        fire.step(60);
+        return { ok: back && cold && inWorldNow(c), back, cold, 'there 60 steps on': inWorldNow(c) };
+    });
+    await run('alight, its load erased, Rewind to before it caught, Undo: cold', async () => {
+        const { c, load } = await scene();
+        fire.step(200);
+        const lit = !!c.customMeta.ropeLit;
+        removeBodies([load]);
+        restoreRewindSnapshot(snapOf(60));
+        undoLastAction();
+        return { ok: lit && inWorldNow(c) && !c.customMeta.ropeLit, lit, back: inWorldNow(c), 'alight after': !!c.customMeta.ropeLit };
+    });
+    await run('alight, its load erased, Rewind to while it was alight, Undo: alight as then', async () => {
+        const { c, load } = await scene();
+        fire.step(150);
+        const then = c.customMeta.ropeBurnt;
+        fire.step(50);
+        removeBodies([load]);
+        restoreRewindSnapshot(snapOf(150));
+        undoLastAction();
+        return { ok: !!c.customMeta.ropeLit && c.customMeta.ropeBurnt === then, then, now: c.customMeta.ropeBurnt };
+    });
+    await run('alight, its load erased, Retry, Undo: cold', async () => {
+        const { c, load } = await scene();
+        fire.step(200);
+        removeBodies([load]);
+        retry();
+        undoLastAction();
+        return { ok: inWorldNow(c) && coldFire(c), back: inWorldNow(c), cold: coldFire(c) };
+    });
+    await run('tied to a fixed paper block that burns away after it parts: Rewind to before it parted brings it back', async () => {
+        await fire.build('pulley-hang');
+        const Y = 400;
+        const T = box(460, Y - 15, 30, 30, 'paper', true);
+        const w = wheel(880, Y + 20, 20);
+        const L = weight(900, Y + 150, 40, 40, 5);
+        const c = rope(tie(T, 460, Y), [over(w, 1)], tie(L, 900, Y + 130));
+        c.customMeta.ropeKind = 'wood';
+        state.torchAt = [{ x: 460, y: Y + 6 }];
+        fire.step(120);
+        state.torchAt = null;
+        fire.step(380);
+        const gone = !inWorldNow(c) && !Composite.allBodies(world).includes(T);
+        rewindBack(5); // (to step 200: alight, not parted)
+        return { ok: gone && inWorldNow(c) && Composite.allBodies(world).includes(T), gone, 'rope back': inWorldNow(c), 'block back': Composite.allBodies(world).includes(T) };
+    });
+    return { wrong: Object.keys(cases).filter(k => !cases[k].ok), cases };
+}
+
+// Two ropes on one load, the first a wooden one that parts (lit by the torch at step 30, parted near step 363), in the
+// world's order (A, then B) before, after a Rewind to while it burnt and after a Retry once it parted; the level's rope
+// and the player's after stage 3's level Retry (levelRetry); and how far apart the load is, 120 steps after that
+// Rewind, with the ropes in the other order (B, A) than in the order they were made. wrong: [] is right.
+export async function ropeOrder() {
+    const { resetMaterialState } = await import('../physics/materials.js');
+    register();
+    const out = {};
+    const build = async () => {
+        await fire.build('pulley-hang');
+        const Y = 400;
+        const w1 = wheel(880, Y + 20, 20);
+        const w2 = wheel(980, Y + 20, 20);
+        const L = weight(1010, Y + 150, 60, 40, 8);
+        const A = rope(fixed(460, Y), [over(w1, 1)], tie(L, 990, Y + 130), 40);
+        A.customMeta.ropeKind = 'wood';
+        const B = rope(fixed(1400, Y), [over(w2, -1)], tie(L, 1030, Y + 130), 40);
+        const order = () => pulleysInWorld().filter(c => c === A || c === B).map(c => (c === A ? 'A' : 'B')).join('');
+        return { A, B, L, Y, order };
+    };
+    const runTo = (Y, from, to) => {
+        for (let s = from; s <= to; s++) {
+            if (s === 30) state.torchAt = [{ x: 612, y: Y }];
+            if (s === 120) state.torchAt = null;
+            fire.step(1);
+        }
+    };
+    const after = {};
+    for (const swap of [false, true]) {
+        try {
+            const { A, B, L, Y, order } = await build();
+            out['before'] = order();
+            runTo(Y, 1, 420);
+            out['A parted'] = !inWorldNow(A);
+            rewindBack(4); // (to step 180: A alight)
+            out['after Rewind'] = order();
+            if (swap) {
+                const k = world.constraints;
+                k.splice(k.indexOf(B), 1);
+                k.splice(k.indexOf(A), 0, B);
+                worldReordered();
+            }
+            runTo(Y, 181, 300);
+            after[swap ? 'BA' : 'AB'] = [L.position.x, L.position.y];
+        } finally {
+            fire.done();
+        }
+    }
+    out['load apart 120 steps after the Rewind, ropes B, A against A, B (px)'] = Math.hypot(after.AB[0] - after.BA[0], after.AB[1] - after.BA[1]);
+    try {
+        const { A, Y, order } = await build();
+        runTo(Y, 1, 420);
+        resetMaterialState(Composite.allBodies(world));
+        out['A back after Retry'] = inWorldNow(A);
+        out['after Retry'] = order();
+    } finally {
+        fire.done();
+    }
+    const level = await levelRetry();
+    out['level Retry: at the start'] = level['ropes at the start'].map(r => r.split(' ')[1]).join(', ');
+    out['level Retry: after'] = level['ropes after Retry'].map(r => r.split(' ')[1]).join(', ');
+    out.wrong = ['after Rewind', 'after Retry'].filter(k => out[k] !== out.before);
+    if (out['level Retry: after'] !== out['level Retry: at the start']) out.wrong.push('level Retry');
+    return out;
+}
+
+// The blowtorch held on a level rope (no other fire), at brush sizes 6, 9 and 14, on a test point and up to midway
+// between two: the steps it takes to catch (null: not in 5 s). wrong: the ones that didn't catch ([] is right).
+export async function torchReach() {
+    register();
+    const out = {};
+    const wrong = [];
+    const saved = state.brushSize;
+    try {
+        for (const brush of [6, 9, 14]) {
+            const row = {};
+            for (const off of [0, 4, 8, 12]) {
+                await fire.build('pulley-hang');
+                const Y = 500;
+                const w = wheel(900, Y + 20, 20);
+                const L = weight(920, Y + 180, 40, 40, 5);
+                const c = rope(fixed(400, Y), [over(w, 1)], tie(L, 920, Y + 163));
+                c.customMeta.ropeKind = 'wood';
+                const n = Math.ceil(c.length / 24), sp = c.length / n; // (the test points: rope-fire.js POINT_EVERY)
+                state.brushSize = brush;
+                state.torchAt = [{ x: 400 + sp * 2.5 + (off * sp) / 24, y: Y }];
+                let caught = null;
+                for (let s = 1; s <= 300 && caught === null; s++) {
+                    fire.step(1);
+                    if (c.customMeta.ropeLit) caught = s;
+                }
+                state.torchAt = null;
+                fire.done();
+                row[`${off} px off a point`] = caught;
+                if (caught === null) wrong.push(`brush ${brush}, ${off} px off`);
+            }
+            out[`brush ${brush}`] = row;
+        }
+    } finally {
+        state.brushSize = saved;
+        state.torchAt = null;
+    }
+    return { wrong, ...out };
 }
 
 // ---- The lab's own baseline --------------------------------------------------------------------------------

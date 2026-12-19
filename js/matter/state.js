@@ -7,7 +7,8 @@
 // declarations, and made again when a named change is switched (switchChange).
 //
 // A field: f(where, type, of, means, how). where: 'meta' (a key of body.customMeta), 'body' (a field of the body
-// itself), 'dispenser' (a key of customMeta.dispenser). how, each optional:
+// itself), 'dispenser' (a key of customMeta.dispenser), 'joint' (a key of a joint's customMeta: a joint's customMeta is
+// saved, copied and written into a level whole, so save is 'kept' for these). how, each optional:
 //   rewind: { group: codec }: which of Rewind's groups keeps it, and how (below). Not there: Rewind doesn't keep it
 //     (stage 0's rewindlab lists what that leaves behind).
 //   retry: { group: value }: what a level's Retry (and a cleared canvas) sets it to, in that group's reset; [value,
@@ -46,7 +47,8 @@ export const REWIND_GROUPS = {
     dispenser: 'every dispenser (toys/dispensers.js dispenserSnapshot)',
     motion: 'every loose body and the fixed ones that come and go, as float32 (toys/rewind.js)',
     cells: 'the cells of every body that holds them (physics/grid.js gridSnapshot)',
-    electric: 'every body a current has reached (physics/electricity.js electricSnapshot)'
+    electric: 'every body a current has reached (physics/electricity.js electricSnapshot)',
+    rope: 'every wooden pulley rope in the world (physics/rope-fire.js ropeFireSnapshot, kept with the material group)'
 };
 
 // Retry's groups (and a cleared canvas's), by who they are set on
@@ -57,7 +59,8 @@ export const RETRY_GROUPS = {
     eaten: 'everything acid has bitten (physics/acid.js resetAcid)',
     acid: 'acid drops that have eaten (physics/acid.js resetAcid)',
     melting: 'every body (physics/glassworks.js resetGlass)',
-    chime: "the level's chimes (challenges/challenge.js)"
+    chime: "the level's chimes (challenges/challenge.js)",
+    rope: 'every pulley rope (physics/rope-fire.js resetRopeFire, from materials.js resetMaterialState)'
 };
 
 function f(where, type, of, means, how = {}) {
@@ -247,6 +250,17 @@ export const FIELDS = {
     // ---- A dispenser (customMeta.dispenser) -----------------------------------------------------------------------
     remaining: f('dispenser', 'number', 'dispensers', 'drops it has left', { rewind: { dispenser: 'as is' }, saveAs: 'full' }),
     carry: f('dispenser', 'number', 'dispensers', 'part of a drop owed from the last step', { rewind: { dispenser: 'number' }, saveAs: 0 }),
+
+    // ---- A wooden pulley rope on fire (physics/rope-fire.js, docs/pulleys.md section 7): on the joint --------------
+    // (u: px of rope from its first tie, along the rope as it is made)
+    ropeCook: f('joint', 'number', 'wooden pulley ropes', 'how far heat has cooked it towards catching (by its hottest point)', {
+        rewind: { rope: 'number' }, retry: { rope: [0, 'if set'] } }),
+    ropeLit: f('joint', 'flag', 'wooden pulley ropes', 'on fire', { rewind: { rope: 'flag' }, retry: { rope: [false, 'if set'] } }),
+    ropeLitAt: f('joint', 'number', 'wooden pulley ropes', 'u where it caught: it parts there', { rewind: { rope: 'number' }, retry: { rope: [0, 'if set'] } }),
+    ropeLo: f('joint', 'number', 'wooden pulley ropes', 'u of the end of its burning stretch nearer its first tie', {
+        rewind: { rope: 'number' }, retry: { rope: [0, 'if set'] } }),
+    ropeHi: f('joint', 'number', 'wooden pulley ropes', 'u of the other end of its burning stretch', { rewind: { rope: 'number' }, retry: { rope: [0, 'if set'] } }),
+    ropeBurnt: f('joint', 'number', 'wooden pulley ropes', 'seconds it has burnt since it caught', { rewind: { rope: 'number' }, retry: { rope: [0, 'if set'] } }),
 
     // ---- The body itself ------------------------------------------------------------------------------------------
     x: f('body', 'number', 'every body', 'where it is, across', { path: 'position.x', rewind: { motion: 'float32' } }),

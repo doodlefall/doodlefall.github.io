@@ -1,7 +1,7 @@
 // The blowtorch: hold it on something to heat the spot under the flame. The heat goes into the cells there
 // (physics/grid.js), so a big thing gets hot where the flame is, and the materials step does the rest as it does for
 // any heat: metal glows and gives way under a load, glass softens and melts, wood and paper char and catch, ice
-// melts, a balloon pops, TNT's fuse lights. It works while things move (with gravity on or off), not while drawing.
+// melts, a balloon pops, TNT's fuse lights, a wooden pulley rope catches (physics/rope-fire.js). It works while things move (with gravity on or off), not while drawing.
 import { playHiss } from '../audio/audio.js';
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
@@ -9,6 +9,7 @@ import { DT, heatStoreOf } from '../physics/heat.js';
 import { addHeatAt, gridable, heatAtPoint } from '../physics/grid.js';
 import { MATERIALS, isBurning } from '../physics/materials.js';
 import { distToBody } from './swap.js';
+import { torchRopes } from '../physics/rope-fire.js';
 
 const FLAME = 1.3; // the flame's heat (about 1,300 °C): above glass's melting point, and wood lights in a second or two
 const POWER = 0.9; // how fast it heats: of what a 40 px block of wood would take, a share a second
@@ -49,6 +50,15 @@ export function torchStep() {
             any = true;
         }
     }
+    // A wooden pulley rope under the flame cooks at its hottest point, and catches there (physics/rope-fire.js)
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of at) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    torchRopes({ at, minX, minY, maxX, maxY }, r, FLAME, DT);
     if (any) playHiss();
 }
 

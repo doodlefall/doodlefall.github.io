@@ -11,6 +11,7 @@ import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
 import { dropFixedSwapsBefore, fixedSwapMark, forgetFixedSwaps, restoreFixedSwaps } from './holes/ground.js';
 import { acidSnapshot, restoreAcid } from '../physics/acid.js';
 import { blastSnapshot, restoreBlasts } from '../physics/blast.js';
+import { addJointsInOrder } from '../physics/burning.js';
 import { gasSnapshot, restoreGas } from '../physics/gas.js';
 import { materialSnapshot, restoreMaterialSnapshot } from '../physics/materials.js';
 import { MOTION, motionKeeper, reviver } from '../matter/state.js';
@@ -117,7 +118,7 @@ export function restoreRewindSnapshot(index) {
             joined.add(c);
             back.push(c);
         }));
-        if (back.length > 0) worldAdd(back);
+        if (back.length > 0) addJointsInOrder(back); // (a rope among the others where it was: physics/burning.js)
     }
     if (snap.mat) restoreMaterialSnapshot(snap.mat);
     restoreBlasts(snap.blast);

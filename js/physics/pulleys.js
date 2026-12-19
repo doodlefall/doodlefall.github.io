@@ -327,6 +327,93 @@ export function ropeNearest(rope, p) {
     return best;
 }
 
+// ---- Points along the rope (stage 4: fire) ----------------------------------------------------------------
+// The cosine and sine of φ (|φ| up to about 2π) with + − × / only: an eighth of it by the series (to the 17th power,
+// the next term under 1e-17 for |φ/8| ≤ 0.8), then doubled three times
+const trig = { c: 1, s: 0 };
+function cosSin(phi) {
+    const h = phi / 8;
+    const x = h * h;
+    // sin h = h (1 − x/(2·3) (1 − x/(4·5) (...)))
+    let s = 1;
+    s = 1 - (x * s) / (16 * 17);
+    s = 1 - (x * s) / (14 * 15);
+    s = 1 - (x * s) / (12 * 13);
+    s = 1 - (x * s) / (10 * 11);
+    s = 1 - (x * s) / (8 * 9);
+    s = 1 - (x * s) / (6 * 7);
+    s = 1 - (x * s) / (4 * 5);
+    s = 1 - (x * s) / (2 * 3);
+    s *= h;
+    let c = 1;
+    c = 1 - (x * c) / (15 * 16);
+    c = 1 - (x * c) / (13 * 14);
+    c = 1 - (x * c) / (11 * 12);
+    c = 1 - (x * c) / (9 * 10);
+    c = 1 - (x * c) / (7 * 8);
+    c = 1 - (x * c) / (5 * 6);
+    c = 1 - (x * c) / (3 * 4);
+    c = 1 - (x * c) / (1 * 2);
+    for (let k = 0; k < 3; k++) {
+        const s2 = 2 * s * c;
+        c = c * c - s * s;
+        s = s2;
+    }
+    trig.c = c;
+    trig.s = s;
+    return trig;
+}
+
+// The rope's shape now ({ nodes, strands, wraps, length }: ropeShape), or null while a body of it is out of the world
+export function ropeShapeOf(rope) {
+    return ropeShape(rope);
+}
+
+// The point s px along a shape from tie a, and the rope's direction there, towards tie b: into out { x, y, ux, uy }.
+// s is held to [0, length]. Only + − × / and Math.sqrt: fire on a rope (physics/rope-fire.js) decides with it.
+export function shapePointAt(shape, s, out) {
+    if (s < 0) s = 0;
+    let along = 0;
+    const ns = shape.strands.length;
+    for (let k = 0; k < ns; k++) {
+        const st = shape.strands[k];
+        const e = strandEnds(shape, k);
+        if (s <= along + st.len || k + 1 >= ns) {
+            const u = st.len > 0 ? (s - along) / st.len : 0;
+            const v = u < 0 ? 0 : u > 1 ? 1 : u;
+            out.x = e.x0 + (e.x1 - e.x0) * v;
+            out.y = e.y0 + (e.y1 - e.y0) * v;
+            out.ux = st.ux;
+            out.uy = st.uy;
+            return out;
+        }
+        along += st.len;
+        const node = shape.nodes[k + 1];
+        const R = node.r < 0 ? -node.r : node.r;
+        const arc = R * shape.wraps[k];
+        if (s <= along + arc) {
+            // From where the rope meets the rim (centre − r·n of strand k), round by s / R the way it goes
+            const side = node.r < 0 ? -1 : 1;
+            const mx = -node.r * st.nx, my = -node.r * st.ny;
+            const t = cosSin((side * (s - along)) / R);
+            const rx = mx * t.c - my * t.s, ry = mx * t.s + my * t.c;
+            out.x = node.x + rx;
+            out.y = node.y + ry;
+            // (the rope at X = centre − r·n runs along (n.y, −n.x))
+            const nx = -rx / node.r, ny = -ry / node.r;
+            out.ux = ny;
+            out.uy = -nx;
+            return out;
+        }
+        along += arc;
+    }
+    out.x = shape.nodes[0].x;
+    out.y = shape.nodes[0].y;
+    out.ux = 1;
+    out.uy = 0;
+    return out;
+}
+
 // The rope's path now, for drawing and the lab: { length, points: [{ x, y }] (the ties and the tangent points,
 // in order along the rope), wheels: [{ index, x, y, r, from, wrap }] (each touched wheel: where the rope meets its
 // rim, as an angle in the screen's frame that only drawing may read, and how far round it goes) }, or null while

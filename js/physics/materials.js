@@ -27,7 +27,7 @@ import { powerOf } from '../toys/holes/size.js';
 import { bodyTime, recordPoseSnapshot, wakeBody } from './body-utils.js';
 import {
     ageAsh, beginRemainsTick, breakInCells, liftScrap, burnOut, charBlow, crumble, crumbleChar, flushRemains, forgetLetGo, frontCut, letGoMark, mayCut, noteRemains,
-    eatenDue, releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, scaleBody, shrinkBurning, snapUnderLoad
+    eatenDue, releaseBurntJoints, reshapeDue, reshapeFromCells, restoreLetGo, restoreLetGoLate, scaleBody, shrinkBurning, snapUnderLoad
 } from './burning.js';
 import { eachContact } from './contacts.js';
 import { resetAcid } from './acid.js';
@@ -45,6 +45,7 @@ import { gapWithin, meetingPoint } from './overlap.js';
 import { physicsRandom } from './random.js';
 import { clearSolids, quenchShock, solidTick, stepSolids, wetBlow } from './solids.js';
 import { clearSparks, sparkBurst, spit, stepSparks } from './sparks.js';
+import { resetRopeFire, restoreRopeFire, ropeFireSnapshot, stepRopeFire } from './rope-fire.js';
 
 // What each material is, how it moves and how it reacts (density, conduct, ignite, burnTime, brittle and the rest):
 // its definition in js/matter/solids.js, each property explained in js/matter/schema.js. MATERIALS is made from
@@ -164,6 +165,8 @@ const LAVA_SKIN = 0.15;
 const CONDUCTOR = 0.1;
 // Water and ice:
 const BOILS = 0.1; // water on a thing hotter than this (100 °C) boils away
+// What a wooden pulley rope's points are heated by (physics/rope-fire.js): the same reach of fires, lava and hot things
+const ROPE_REACH = Object.freeze({ HOT_REACH, FIRE_REACH, PLUME, CELL_FULL, FLAMES_SHINE, FLAME_DOWN, LAVA_HEAT, HOT_GLOWS, COOK_FADES });
 const ICE_LATENT = 0.21; // heat (over its melting point) that melts ice through: latent heat 334 J/g at 2.1 J/g·K is
 // about 0.16, slowed for the game (a 40x40 block takes what it took when ice was lighter, 0.45: 0.3 then)
 
@@ -1882,7 +1885,10 @@ export function stepMaterials() {
     touching = null;
     applyFlows(all);
     if (electric !== null) electric.step(all); // (a current's heat goes through this tick's lighting: docs/electricity.md)
-    if ((state.stepCounter / TICK) % RADIANT_EVERY === 0) radiate(all);
+    const radiant = (state.stepCounter / TICK) % RADIANT_EVERY === 0;
+    if (radiant) radiate(all);
+    // Wooden pulley ropes catch from this pass's fires, lava and hot things, and burn (physics/rope-fire.js)
+    stepRopeFire(all, radiant, DT * RADIANT_EVERY, ROPE_REACH, upNow, isBurning);
     // Heat spreads inside each thing that holds cells (grid.js)
     stepGrids(conductOfBody, DT, all);
     if (fuel) fuel.step(all, tickNow, upNow); // drops of fuel, and rubber softening and dripping tar (fuels.js)
@@ -2129,7 +2135,7 @@ export function materialSnapshot() {
     // glass have melted)
     return {
         bodies, rowOf, values: snapRows.slice(0, kept * row), row, lava, left, dropRow,
-        letGo: letGoMark(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot()
+        letGo: letGoMark(), ropes: ropeFireSnapshot(), glass: glassSnapshot(all), fuel: fuel ? fuel.snapshot() : null, grids: gridSnapshot()
     };
 }
 
@@ -2160,6 +2166,7 @@ export function restoreMaterialSnapshot(snap) {
         } else lavaGroup.putBack(meta, snap.left, snap.dropRow * d);
     });
     if (snap.letGo !== undefined) restoreLetGo(snap.letGo);
+    restoreRopeFire(snap.ropes); // (after the ropes fire parted since are back)
     const revive = [];
     const v = snap.values;
     const comeBack = reviver();
@@ -2188,6 +2195,7 @@ export function restoreMaterialSnapshot(snap) {
         if (meta.iceMelt > 0) melting.add(b);
     });
     if (revive.length > 0) worldAdd(revive);
+    restoreLetGoLate(); // (a rope fire let go that is tied to one of them: burning.js)
     // Heat as it lay in their cells then (grid.js); the rest are even
     for (let i = 0; i < all.length; i++) if (all[i].customMeta) all[i].customMeta.hottest = all[i].customMeta.heat || 0;
     restoreGridSnapshot(snap.grids);
@@ -2218,6 +2226,7 @@ export function resetMaterialState(bodies) {
         reset(meta);
     });
     resetGlass(bodies);
+    resetRopeFire(); // (the ropes fire parted come back, whole: before the list of what fire let go is forgotten)
     forgetLetGo();
     if (fuel) fuel.reset(bodies);
 }

@@ -104,7 +104,9 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   round body, fixed or pinned to a loose one; a rope is one of the game's joints, `customMeta.jointType: 'pulley'`, its
   wheels in `via` and its sides in `sides`; and what snaps a rope: the laser's beam across its path, a blast, a
   Breakable rope's own pull), `js/physics/joint-bodies.js` names every body a joint holds (a rope's ends and wheels),
-  and `js/render/pulleys.js` draws ropes and wheels, and a snapped rope's ends falling away. `js/dev/pulleylab.js` is
+  and `js/render/pulleys.js` draws ropes and wheels, and a snapped rope's ends falling away. A wooden rope's fire is
+  `js/physics/rope-fire.js` (it catches from the heat the materials tick gathers, burns along and parts; its state is on
+  the joint), drawn charred by `js/render/pulleys.js` and in the flames of `js/render/fire.js`. `js/dev/pulleylab.js` is
   its lab, against `dev/lab/pulleybaseline.json`.
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
@@ -204,6 +206,10 @@ it, and the lists are made from that:
 - `save: 'runtime'` (a save leaves it out: anything that changes as the game runs) or `'never'`; not given, a save
   writes it as it is. `load: 'carried'` for what a loaded body must take from the save.
 - `fingerprint: true` only for what the fire lab's fingerprint has always held (its baselines would move).
+
+State on a joint (a wooden rope's fire, in its `customMeta`) is declared the same way with `where: 'joint'`: its own
+Rewind and Retry group (`rope`), kept by the joint's module (`js/physics/rope-fire.js`, from the materials snapshot),
+and never in a body's lists. A save writes it as it is, so a rope saved half burnt loads burning.
 
 A piece of state that is more than a copy (a set a module keeps, a size to scale back to, a shape) is `'hook'`:
 its group's module keeps it with its own code, and the declaration says so. A cell plane is declared in
@@ -353,8 +359,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   and that upright pentagon is what the spray's Pentagon makes.
 - The Liquid panel's **Flow** sets how much pours at a time, from a trickle (¼×) to a gush (3×).
 - The **Pulley** tool (under More tools): click to place a wheel, then drag from one thing across the wheels to another
-  to thread a rope over them (see Toys). Its panel sets the wheels' size, and whether the next ropes are
-  Breakable and at what pull they snap.
+  to thread a rope over them (see Toys). Its panel sets the wheels' size, whether the next ropes are
+  Breakable and at what pull they snap, and whether they are Wooden.
 - When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
@@ -496,6 +502,12 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   rope never snaps by its pull. A snapped rope's two ends hang from their ties (or the last wheel they still run
   over) and fade; it doesn't come back on Rewind (as a snapped rod doesn't), but the laser's cut does with Undo.
   Wheels are never cut or broken: the laser, drill and hammer leave them whole, and so does a blast.
+  A **Wooden** rope (the panel's switch; brown, with a twist drawn along it) burns: it catches where it runs through
+  fire (a flame, lava, a burning thing, the blowtorch), after about a second in a flame as a wood stick would, burns
+  along both ways from there (40 px a second up, 12 sideways, 4 down) and parts where it caught 4.8 s after: its two
+  ends fall away charred. Its fire heats what it is tied to when it reaches a tie, and what its burning stretch runs
+  through. Water doesn't put it out (drops pass through a rope). A plain rope never burns. Rewind and Retry bring a
+  burnt rope back as it was; a save keeps its fire.
 - **Lamp**: click to place a bulb (under More tools; fixed or loose). Wire it into a circuit, from one end of a battery
   through the bulb and back to the other end (through metal, water or other lamps), and it lights: more power, more
   light. The magnet's panel has an **Electric** toggle (an electromagnet: it pulls only while a current runs through
@@ -960,7 +972,7 @@ toolbar's Shape button), the liquid's flow (how much pours at a time) and how mu
 the pointer shows the drops left while the player pours), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
 (kind, strength, spin, behaviours), hole gun and dispenser (what it pours, drop size, rate and tank; the level's brief
 names it for the player) are like, whether the player's Pulley tool may place wheels (and how big) or only thread
-ropes over the level's own wheels, whether the player's ropes are Breakable (and at what pull they snap), and what
+ropes over the level's own wheels, whether the player's ropes are Breakable (and at what pull they snap) and Wooden, and what
 the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
@@ -970,8 +982,8 @@ what is missing.
 
 Wheels and ropes placed with the Pulley tool in the editor are the level's: in play the eraser and the player's
 tools leave them, and the player threads ropes over them. The laser and blasts snap the level's ropes as they snap
-its rods, and Retry brings them back; a rope you make Breakable in the editor (the Pulley panel) is Breakable in
-the level. While a level is laid out, a rope whose things Select moves, turns or scales is measured again, so it
+its rods, and Retry brings them back; a rope you make Breakable or Wooden in the editor (the Pulley panel) is so in
+the level, and Retry brings a burnt one back whole. While a level is laid out, a rope whose things Select moves, turns or scales is measured again, so it
 stays taut.
 
 Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first

@@ -74,6 +74,13 @@ export function worldRemove(things) {
     worldChanges++;
 }
 
+// The world's lists were put in another order in place (physics/burning.js addJointsInOrder): what was given out from
+// them is out of date
+export function worldReordered() {
+    Composite.setModified(world, true, true, false);
+    worldChanges++;
+}
+
 // Takes everything out
 export function worldClear() {
     Composite.clear(world, false);

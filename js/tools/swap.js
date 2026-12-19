@@ -6,6 +6,7 @@
 // its cells where it lies (physics/grid.js inheritCells): a piece with fire in it burns on, char stays char.
 import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { markTakenAway } from '../physics/burning.js';
 import { inheritCells } from '../physics/grid.js';
 import { thicknessOf } from '../physics/heat.js';
 import { MATERIALS, kindle } from '../physics/materials.js';
@@ -30,6 +31,7 @@ export function retire(set, list, x) {
 // The record as one undo step (editing.js puts the bodies back and takes the pieces away). False if nothing changed.
 export function pushRecord(rec) {
     if (rec.made.size + rec.gone.length + rec.lostJoints.length + rec.madeJoints.size + rec.lostJellies.length === 0) return false;
+    markTakenAway(rec.lostJoints); // (cut or broken off: not fire's to put back, physics/burning.js)
     state.actionHistory.push({
         bodies: [...rec.made],
         constraints: [...rec.madeJoints],

@@ -19,8 +19,19 @@
 // Each difference is a line of text naming the scene, the moment, the body and the field.
 import { CARRIED_ON_LOAD, FINGERPRINT, MOTION, NEVER_SAVED, RUNTIME_KEYS, CELL_PLANES, rewindGroup, retryOf, reviver } from '../matter/state.js';
 
-const OLD_ROOT = '/dev/lab/state-old/js/';
-const NEW_ROOT = '/js/';
+let OLD_ROOT = '/dev/lab/state-old/js/';
+let NEW_ROOT = '/js/';
+let OLD_LAYOUT = 'old'; // (how the old copy's Rewind snapshot is laid out: a4b55a2's, or the declarations')
+
+// Two copies of the code under dev/lab/<name>/ against each other instead (the committed code and a change, say),
+// before anything else is run: sc.compareCopies('/dev/lab/ref/js/', '/dev/lab/new/js/'), then check() and saves().
+// Both copies are only imported, so both get the same start-up calls; both snapshots are read in the new layout.
+export function compareCopies(oldRoot, newRoot) {
+    if (sides) throw new Error('compareCopies() must come before the first check in this page');
+    OLD_ROOT = oldRoot;
+    NEW_ROOT = newRoot;
+    OLD_LAYOUT = 'new';
+}
 const SEED = 20240229;
 const STOPPED_CLOCK = -1e12;
 const FIRST_ID = 1e6; // (both copies number their bodies from here for each scene, so ids can be compared)
@@ -69,6 +80,13 @@ export const OLD = {
     revive: { consumed: false, melt: 0 },
     // challenge.js
     retryChime: { chimeLit: false }
+};
+
+// A wooden rope's fire, on the joint (js/matter/state.js, where 'joint'; docs/pulleys.md section 7): what Rewind keeps,
+// in this order, and what Retry puts back where a rope has it
+export const ROPE = {
+    keys: ['ropeCook', 'ropeLit', 'ropeLitAt', 'ropeLo', 'ropeHi', 'ropeBurnt'],
+    retry: { ropeCook: 0, ropeLit: false, ropeLitAt: 0, ropeLo: 0, ropeHi: 0, ropeBurnt: 0 }
 };
 
 // What a reset function sets, found by running it on an empty object (always) and on one where every key reads 7
@@ -130,6 +148,14 @@ export function lists() {
     sameValues(OLD.retryMelting, retryOf('melting'), 'Retry, melting', out, { onlyWhereSet: ['glassMelt', 'meltDue'] });
     sameValues(OLD.revive, reviver(), 'brought back', out);
     sameValues(OLD.retryChime, retryOf('chime'), 'Retry, chimes', out);
+    // A wooden rope's fire (pulleys' stage 4) is the first state kept on a joint: its group as written in the plan,
+    // and none of it in a body's lists (a body list that took a joint field would show above as a key not in the old)
+    sameOrder(ROPE.keys, rewindGroup('rope').keys, 'Rewind group rope', out);
+    sameValues(ROPE.retry, retryOf('rope'), 'Retry, rope', out, { onlyWhereSet: Object.keys(ROPE.retry) });
+    for (const k of ROPE.keys) {
+        for (const g of ['material', 'fuel', 'eaten', 'acid', 'melting', 'dispenser']) if (rewindGroup(g).keys.includes(k)) out.push(`Rewind group ${g} has the rope's ${k}`);
+        if (RUNTIME_KEYS.includes(k) || NEVER_SAVED.includes(k) || CARRIED_ON_LOAD.includes(k)) out.push(`a body's save list has the rope's ${k}`);
+    }
     return out;
 }
 
@@ -152,14 +178,20 @@ async function loadSides() {
     };
     const fresh = await load(NEW_ROOT);
     const old = await load(OLD_ROOT);
-    // The old copy is only imported: make the start-up calls its main.js would have
-    (await import(OLD_ROOT + 'matter/registry.js')).initMatter();
-    old.materials.initMaterials();
-    (await import(OLD_ROOT + 'toys/holes/features.js')).initHoles();
-    (await import(OLD_ROOT + 'physics/collisions.js')).initCollisions();
-    old.gas.initGas((await import(OLD_ROOT + 'toys/bomb.js')).blast);
-    (await import(OLD_ROOT + 'physics/fuels.js')).initFuels();
-    old.state.state.mode = 'sandbox';
+    // A copy is only imported: make the start-up calls its main.js would have
+    const startUp = async (root, side) => {
+        (await import(root + 'matter/registry.js')).initMatter();
+        side.materials.initMaterials();
+        (await import(root + 'toys/holes/features.js')).initHoles();
+        (await import(root + 'physics/collisions.js')).initCollisions();
+        side.gas.initGas((await import(root + 'toys/bomb.js')).blast);
+        (await import(root + 'physics/fuels.js')).initFuels();
+        // (electricity came after a4b55a2: a copy that has it gets its start-up call)
+        if (OLD_LAYOUT === 'new') (await import(root + 'physics/electricity.js')).initElectricity();
+        side.state.state.mode = 'sandbox';
+    };
+    await startUp(OLD_ROOT, old);
+    if (NEW_ROOT !== '/js/') await startUp(NEW_ROOT, fresh);
     await fresh.fire.scenes();
     await old.fire.scenes();
     sides = { new: fresh, old };
@@ -339,6 +371,9 @@ function readSnapshot(snap, layout) {
             const planes = [...CELL_PLANES.always, ...CELL_PLANES.ifBurnt.map(([k]) => k), ...CELL_PLANES.ifThere, ...CELL_PLANES.perGrid];
             const row = 2 + planes.length;
             if (mat.grids) for (let i = 0; i < mat.grids.length; i += row) planes.forEach((f, j) => put('cells', mat.grids[i], f, mat.grids[i + 2 + j]));
+            // A wooden rope's fire, by joint id (pulleys' stage 4: only a scene with a wooden rope alight has it)
+            const rope = rewindGroup('rope');
+            if (mat.ropes) mat.ropes.ropes.forEach((c, k) => rope.keys.forEach((f, j) => put('rope', c, f, mat.ropes.values[k * rope.size + j])));
         }
     }
     if (snap.acid) {
@@ -393,7 +428,7 @@ function saveText(side) {
 function checkpoint(name, at, step, out) {
     const where = `${name} @${at}`;
     compareNow(where, out);
-    const snaps = both((s, k) => readSnapshot(s.state.state.history[s.state.state.history.length - 1] || { bodies: [], data: [] }, k));
+    const snaps = both((s, k) => readSnapshot(s.state.state.history[s.state.state.history.length - 1] || { bodies: [], data: [] }, k === 'old' ? OLD_LAYOUT : 'new'));
     compareSnapshots(snaps.new, snaps.old, where, out);
     const saved = both(s => saveText(s));
     if (saved.new !== saved.old) out.push(`${where}: the save differs (${saved.old.length} characters old, ${saved.new.length} new; first at ${[...saved.new].findIndex((c, i) => c !== saved.old[i])})`);

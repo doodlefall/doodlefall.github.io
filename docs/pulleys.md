@@ -1,6 +1,6 @@
 # Pulleys: wheels and a rope threaded over them
 
-A plan (written 2026-12-19); stages 0 to 3 are built. A pulley is a new thing to build levels with: wheels,
+A plan (written 2026-12-19); stages 0 to 4 are built. A pulley is a new thing to build levels with: wheels,
 and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
 it itself as one rule: the rope's length never grows.
 
@@ -34,7 +34,16 @@ it itself as one rule: the rope's length never grows.
   a blast snaps a rope by `JOINT_HOLDS.pulley` (5.5, the rod's), measured to the nearest point of its path; a
   Breakable rope (`customMeta.breakLoad`, the panel, the tool settings `pulleyBreakable` and `pulleyLoad`) snaps when
   its pull passes its load, which is the weight it holds still; the laser, drill, hammer and blasts leave a wheel
-  whole; a snapped rope's ends fall away and fade. Not committed. Results under "Stage 3 results". Stage 4 is next.
+  whole; a snapped rope's ends fall away and fade. Results under "Stage 3 results".
+- **Stage 4 built (2026-12-19):** a rope is plain (as before) or wooden (`customMeta.ropeKind: 'wood'`: the Pulley
+  panel's switch, the tool setting `pulleyWood`, the level's settings, the pause menu's note). A wooden rope catches
+  from the game's own fire (flames, lava, hot things, the blowtorch), burns along both ways and parts where it caught
+  4.8 s later, its ends falling away charred; it heats what it is tied to and what its burning stretch runs through.
+  Its state is on the joint, declared in `js/matter/state.js` (`where: 'joint'`, the `rope` group), so Rewind, Retry
+  and saves keep it. A plain rope is untouched and every older lab is unchanged. A review found five faults (ropes the
+  player took away coming back, fire state on ropes out of the world, the torch's dead spots, the ropes' order after
+  Rewind and Retry, a rope on a fixed thing burnt away): all fixed, under "Found in review". Not committed. Results
+  under "Stage 4 results". Stage 5 (the levels) is next.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -842,6 +851,213 @@ tool's own handlers made it. The clicks, the panel, the laser, Go, Retry and the
 
 - Section 7. State on a joint in `js/matter/state.js`, Rewind and Retry for it, `rewindlab` and `statecheck`.
 - `pulleylab` scenes: a rope over lava, a rope lit at one end, a burning crate hanging from one.
+
+### Stage 4 results
+
+**What was built.**
+
+- **The rope's kind.** `customMeta.ropeKind: 'wood'` on the joint (absent: plain, as before), so saves, copies, share
+  links and level files carry it as they carry `breakLoad`. The Pulley panel has a **Wooden rope (burns)** switch
+  (`state.pulleyWood`, a tool setting, so a level can give the player wooden ropes: `LEVEL_TOOL_DEFAULTS`, the level
+  file's validator, the editor's settings window "The player's ropes are wood (they burn)", the pause menu's note).
+  A rope made in the editor with the switch on is the level's and wooden. Metal (a cable) is stage 6 and not offered.
+- **Fire on it:** `js/physics/rope-fire.js`, run in the materials tick right after the radiant pass, and from the
+  blowtorch's step (`torchRopes`). It uses only + − × / and `Math.sqrt`: points along the rope come from the solver's
+  own shape (`ropeShapeOf`, and `shapePointAt` in `js/physics/pulleys.js`, whose turn round an arc is a sin and cos
+  series of its own, not `Math.sin`).
+  - *Catching:* points every 24 px are each as hot as what burns near them: the fire cells `gatherFires` found in
+    this radiant pass (burning bodies and drops of fuel, their flames and plume, with the reaches and the "flames
+    shine less below" rule the bodies use, passed in from `materials.js`), a lava drop within 20 px, a hot thing
+    (heat ≥ 0.3) within 20 px. The blowtorch is measured to the nearest point of the rope's path (`ropeNearest`),
+    not to the test points. The hottest point cooks the rope as a body's hottest cell cooks
+    a body: above wood's lighting point (0.3) by how much hotter, below it the cooking fades. It catches there once it
+    has cooked a stick's share: a rope counts as a wooden stick 8 px thick (`ROPE_THICK`), so its share is wood's
+    cook × 8 / 28 = 0.686.
+  - *Burning:* two fronts run out from where it caught at wood's own flame speeds (`cell-rules.js`: 40 px a second
+    up, 12 sideways, 4 down, by the way the rope runs there), and the place it caught parts after wood's burnTime × 8
+    = 4.8 s. One fire to a rope.
+  - *Parting:* `noteSnapped` (stage 3's drawing of the ends, now charred and with sparks), then the joint goes on
+    `burning.js`'s let-go list (`letGoRope`), so Rewind puts it back as it puts back a joint whose body burnt away,
+    with its fire as it was then. The parted rope's own fire is blanked: anything else that puts it back (Redo) puts
+    back the rope as it was made.
+  - *Passing it on:* once a front is within 4 px of a tie, the tied body is heated at that end; every 8 px of the
+    burning stretch heats a body with a material that the point lies inside, once per body per tick: the
+    blowtorch's sum at power 0.3 (the torch's own is 0.9), at the point, up to wood's flame heat.
+- **State:** `ropeCook`, `ropeLit`, `ropeLitAt`, `ropeLo`, `ropeHi`, `ropeBurnt` on the joint's `customMeta`,
+  declared in `js/matter/state.js` with `where: 'joint'`: Rewind's `rope` group (kept by the materials snapshot as
+  `ropes`, restored after the let-go list), Retry's `rope` group (0 and false where set). No save key: a save writes
+  them as they are. The body lists filter on `where: 'meta'`, so none of them is in a body's lists. Rewind and Retry
+  set it on the ropes out of the world too (a rope erased with its load, an undone one): `rope-fire.js` keeps the
+  ropes that have had fire in a set, `fired`, and snapshots them with the ones in the world.
+- **Retry** brings back the ropes fire parted (`ropesPartedBack`, read from the let-go list up to the moment the world
+  is at, leaving out any the player took away) and makes every rope whole and cold.
+- **Drawing:** `js/render/pulleys.js`. A wooden rope is brown (#b7793a) and a little thicker (2.6 px), with a darker
+  twist dashed along it, so it reads apart from a plain one at a glance. Its burnt stretch is black with an orange
+  glow, a bright spot where it caught. The flames are the game's own: `render/fire.js` takes stand-ins for the
+  burning stretches (`ropeFlames`: thin quads along it, as wood) into the one blaze it draws. Drawing reads the
+  rope's state and writes none.
+- **Labs.** `pulleylab`: six scenes (`pulley-wood-lava`, `pulley-plain-lava`, `pulley-wood-torch`,
+  `pulley-wood-crate`, `pulley-wood-rewind-catch`, `pulley-wood-rewind-part`), `fires()` (when each rope caught,
+  parted, came back) and `woodState()` (a half-burnt rope saved and loaded, then Retry). The fire lab's fingerprint
+  adds the wooden ropes' fire only when a scene has one, so no older baseline moves. `statecheck`: `lists()` checks
+  the `rope` group and that no body list holds a rope field; snapshots are read with the ropes' fire; and
+  `compareCopies(old, new)` compares two copies under `dev/lab/` instead of the page with an old commit.
+  `rewindlab` notes how many ropes are alight (joints' meta it already noted). After the review, `pulleylab` also has
+  `fireEdits()`, `ropeOrder()` and `torchReach()` (each gives `wrong: []` when right; under "Found in review").
+
+**Measured** (`pulleylab.fires()`, 15 s a scene, steps of 1/60 s; after the review's fixes. "Burnt" is read the step
+before it parted, since its fire is blank once it has: 4.8 s, the tick that parts it making it 4.833):
+
+| Scene | Caught (step, px along) | Parted (step, burnt s) | Notes |
+|---|---|---|---|
+| `pulley-wood-lava` | 91, 177.235 | 381, 4.8 | over the middle of the lava |
+| `pulley-plain-lava` | never | never | the plain rope has no fire field at all |
+| `pulley-wood-torch` | 105, 10 | 393, 4.8 | the torch from step 60: 0.75 s (before the review: 109 at 11.816, the nearest test point) |
+| `pulley-wood-crate` | 193, 369.497 | 483, 4.8 | the crate lit at step 60; the fire climbs to the crate's tie |
+| `pulley-wood-rewind-catch` | 91, then 241 at 177.235 | 531, 4.8 | Rewind 2.5 s (150 steps): the same, 150 steps later |
+| `pulley-wood-rewind-part` | 91, 177.235; back alight at 481 | 381; back at 481; 621, 4.8 | Rewind 4 s (240 steps): parts again 240 steps later |
+
+`woodState()`: the lava rope saved and loaded at step 240 has the same six fire numbers to the bit and parts at
+step 381, as the rope not saved; Retry after it parted brings it back with every fire field 0 or false.
+
+Passing it on (a wooden rope tied to the bottom of a thing on a shelf, lit 65 px under the tie, from the console):
+the front reaches the tie about 1.5 s after catching. It lights paper (40×30) 1.6 s after that and a 12 px wood stick
+just before the rope parts; a 40×30 wood block only heats (to 0.46, cooked 1.54, not enough to light it) and coal stays cold. The
+same block with no rope stays at 0 throughout. So it serves as a fuse to paper and thin wood, as a small flame does.
+
+**Checks** (browser pane, port 8137, the PC; run again after the review's fixes, with these results):
+
+| Check | Result |
+|---|---|
+| `pulleylab.fireEdits()`, `ropeOrder()`, `torchReach()` (after the review) | `wrong: []` each |
+| `pulleylab.check()` against the baseline taken before the review | only `pulley-wood-torch` moved (finding 3); the baseline was retaken |
+| `pulleylab.check()`, the 24 older scenes, before retaking the baseline | `[]`; and fingerprinted in one tab by the committed code and this stage's, copied under `dev/lab/`: all 24 equal |
+| `pulleylab` baseline retaken for 30 scenes; `repeats()`; `check()` | `[]`, `[]` |
+| `pulleylab.gate()`, `woodState()`, `levelRetry()` | stage 0's numbers unchanged (2 to 1 and 4 to 1 off by 0%, Atwood 100%, rest 0 px, snatch 1.1668, plank −1.5698, tray 251.373, table 144.544, two runs equal) |
+| `holelab.check()`, `checkLevels()` | `[]`, `[]` |
+| `firelab.check()`, `eleclab.check()` | `[]`, `[]` |
+| `checkSolutions()`, `mattercheck.check()` | `[]`, `[]` |
+| `drawlab.checks()` (fresh page) | all `[]`, no module failed |
+| `drawlab.pair()` with a rope alight (`fewest: 1`) | `pulley-wood-lava` at 4 s: 0.000% of pixels off by more than 32 (0.206% at all, largest 24); `pulley-wood-crate` at 5 s: 0.001% (largest 40), none past 64; `pulley-wood-torch` at 6.7 s: 0.000% (largest 21); noise 0.000% in each |
+| `rewindlab.check()`, the committed code against this stage's, copies side by side in one fresh tab | all 265 scenes (the fire, hole, level and 24 older pulley scenes) the same, scene by scene (no errors, 23 clean, 63 with the same continuation, `preset:cradle` unexplained in both) |
+| `rewindlab.check()` on the six new scenes | no errors, none unexplained; not restored: `body.cornersAt`, `state.stepCounter`, `angle` (last bits) and `cells.spare` (the lava tray's stone; 52 of the 241 older scenes list it too), and no rope field and no joint gone or new; apart at most 0.04 px |
+| `statecheck`, `compareCopies` of the committed code and this stage's in one fresh tab | `lists()` has no line about ropes (its 63 lines are the standing differences from the commit it was written against); `check()` (241 scenes) and `saves()` add nothing to them |
+
+**By hand** (browser pane, sandbox unless said; before the review: its fixes were checked from the console with the
+tools' own functions, `eraseAtPoint`, `undoLastAction`, `redoLastAction`, `fireLaser`, Rewind's restore and Retry's
+reset, in the `pulleylab` measures above, not by hand). The panel's switches, Play, the share button (first time), the
+Rewind bar's Resume, Test, the level settings' checkbox and the pause menu's Retry were the mouse's own. A rope
+(which bends over a wheel) was threaded by sending the canvas the pointer events a mouse sends, as in stage 3; the
+blowtorch was held the same way; the Rewind bar's slider was set and sent its `input` event.
+
+- **A wooden rope made with the panel, lit with the blowtorch:** the switch on, a wheel placed by a click, a block
+  drawn with the Shape tool, the rope threaded from empty space over the wheel to the block. The torch held 2 s was
+  let go just short (it had cooked 0.53 of 0.69, which then faded); held again, it caught where the flame was (59.7 px
+  from the tie) about 1.7 s in, burnt both ways, parted 4.83 s later, and the block fell to the floor; the two ends
+  hung charred and faded.
+- **A plain rope in the same flame:** threaded with the switch off, 12 px under the wooden one, in the same torch
+  flame: no fire field was ever set on it and it held its block throughout.
+- **Water:** 160 drops poured from the Liquid tool over the burning stretch while it burnt: the rope burnt on and
+  parted at 4.833 s, as the plan is silent and a rope touches nothing (the first try poured too late to tell).
+- **Rewind:** a wooden rope over a wood block on a shelf, the block lit with the torch; the rope caught over it
+  (35.2118… px). Rewound with the bar to before it caught (rope cold, cooked 0.44, block burning) and resumed: it
+  caught again at exactly 35.21182109205919 px and parted after 4.833 s. Rewound to between catching and parting
+  (−8.6 s: the parted rope back in the world, alight, 2.0 s burnt) and resumed: it parted at 4.833 s with the same
+  charred stretch to the last bit (0 to 95.91657134559627 px).
+- **Save and share link of a rope half burnt:** the share button pressed 1.0 s after a rope caught: the link carries
+  its fire (lit at 107.16 px, 95.3 to 119.7 burnt, 1.0 s). Opened in a fresh tab, the rope stands alight with the
+  world still; Play: it parted at 4.833 s, charred from 49.932466971513904 to 167.86449526068446 px. The scene the
+  sandbox keeps (written by a Pulley click on that loaded scene), after a reload without the link: the same fire, and
+  run on, it parted at the same step with the same stretch to the last bit.
+- **A level played from the editor:** a new level, the settings window's "The player's ropes are wood" ticked, Test.
+  In play the Pulley tool's ropes come out wooden: a wheel placed above the ball, a rope from the air over it to the
+  ball. Go, the torch on the rope: it caught at 80.8 px, parted after 4.833 s, the ball fell. The pause menu's Retry:
+  the same rope back, whole and cold (every fire field 0 or false), tied to the ball at its start, drawn brown.
+- Screenshots were taken of a rope alight in the sandbox, of the Rewind bar holding a burning rope brought back, and
+  of the half-burnt rope loaded from the link.
+
+**Done differently from the plan, and the numbers chosen.**
+
+- **Water** doesn't put a rope out: section 7 is silent and a rope touches nothing, so drops pass through it.
+- **One cook number** a rope, driven by its hottest point, as a body's hottest cell drives a body, instead of a count
+  per point; the point that lights it is the hottest one at that moment. It cooks on the radiant ticks (every third
+  materials tick, 0.1 s at a time), where the fire cells are gathered; the torch cooks it every tick.
+- **8 px of wood** sets the times, so they come from wood's own numbers rather than new ones: about a second in a
+  flame to catch (measured 0.75 s under the torch, 1.5 s over lava) and 4.8 s to part, where the plan said "about a
+  second" and "a set time". The fronts move at wood's flame speeds (40, 12, 4 px a second), so a fire climbs a
+  hanging rope fast and creeps down one slowly. Points every 24 px as the plan says; a burning stretch heats every
+  8 px; a tie counts as reached within 4 px.
+- **Heat passed on** at 0.3 of the torch's power: it lights paper and thin wood, warms a block and lights nothing
+  thicker before the rope parts (above). Bodies' slowed time (a black hole's time warp) isn't applied to a rope.
+- The plan named `gatherNear`; the rope reads the cells the radiant pass already gathered (`lastFireCells`), and lava
+  drops and hot bodies by distance, so no second gathering runs.
+- **Retry** brings back ropes fire parted, the player's too (fire is the world's doing, as a body burnt away comes
+  back), and every rope cold. A save keeps a rope burning.
+- The pause menu's note about wooden ropes shows, like the Breakable one, only in a level whose tool list names the
+  Pulley; a level with every tool shows no pulley notes (as since stage 2).
+- `statecheck` gained `compareCopies()`, so it compares two copies of the code with each other rather than the page
+  with one copy.
+- **Not bit-exact everywhere:** what decides that a rope catches, how its fire runs and where it parts uses only
+  + − × / and `Math.sqrt`, but the heat a burning rope gives a body goes in through the grid's own `toLocal`
+  (`js/physics/grid.js`, `Math.cos` and `Math.sin` of the body's angle), as all heat into a body does. So a body a
+  rope heats is as exact across devices as a body the blowtorch heats, no more.
+
+**Not done or not verified.**
+
+- No phone was run. Still to try on a real one: `pulleylab.check()` (the six new scenes' fingerprints against the
+  PC's: the arc points use the series sin and cos, so they should match), the panel's Wooden switch and the settings
+  window's box by touch, the blowtorch on a rope by finger, and how the rope's flames and charring draw at the phone's
+  frame rate.
+- Ropes and the torch were driven by sent pointer events, not a real mouse drag or hold (see "By hand"); the second
+  share link was pressed from the console in the same moment as the lighting, as the first press came after it had
+  parted.
+- The Save button's download wasn't pressed: the share link and the sandbox's kept scene use the same
+  `serializeScene`, and `woodState()` round-trips it to the bit.
+- A rope over a fire that stays still is tested in the scenes; one moving fast through a fire (a swinging load) is
+  not, and the points are tested only on radiant ticks, so a rope may pass through a small flame between them.
+- Speed wasn't measured: with no rope in the world `stepRopeFire` returns at once and a plain rope is skipped; a
+  wooden one costs a few dozen points a radiant tick, and its burning stretch a point every 8 px a tick.
+- No level in `levels/` has a wooden rope yet (stage 5), so `checkSolutions()` holds none.
+
+**Found in review.** A read of the diff named five faults. Each was first shown to be real with a console run on the
+code as it stood, then fixed; the `pulleylab` measures named below run the same cases and give `wrong: []` now.
+
+1. **A rope the player took away came back.** Retry brought back every rope fire had parted from a set kept apart from
+   the let-go list, which Rewind didn't move and the eraser, Undo and the laser didn't touch. Shown: a rope parted,
+   Rewound to before it caught, then erased or lasered, came back on Retry; so did one parted and then undone; and
+   Rewind alone, moved on past the parting and back, brought back one erased in between (the let-go list's own
+   restore, for any joint). Fixed in `burning.js`: the set is gone; Retry reads the ropes fire parted from the let-go
+   list up to the moment the world is at (so a Rewind is taken into account), and a joint the player takes away (the
+   eraser and Undo in `scene/editing.js`; the laser, hammer and drill in `tools/swap.js`) is marked so that neither
+   Retry nor Rewind's restore of the let-go list puts it back, until Undo or Redo puts it back itself.
+   `pulleylab.fireEdits()`.
+2. **Fire state was set only on ropes in the world.** Shown: a burning rope erased with its load, then Rewound to
+   before it caught (or Retry), then the erase undone: it came back alight. A rope parted, undone and redone came back
+   alight at 4.833 s burnt and parted again within two steps. Fixed in `rope-fire.js`: the ropes that have had fire are
+   kept (`fired`), snapshotted, restored and reset with the ones in the world; a parted rope's fire is blanked as it
+   parts (Rewind puts back its fire as it was before). `pulleylab.fireEdits()`.
+3. **The blowtorch had dead spots.** It measured to the test points, up to 24 px apart, so at brush sizes up to 9
+   (10 px of reach) a flame held midway between two never lit the rope (shown: not in 5 s; on a point, 0.75 s; at
+   brush 14, 2 s midway). Fixed: it measures to the nearest point of the rope's path (`ropeNearestOf`, + − × / and
+   `Math.sqrt` only). Now 0.75 s anywhere along it at every size: `pulleylab.torchReach()`. This moved
+   `pulley-wood-torch` (it now catches at step 105, 10 px from its tie, under the flame), and the baseline was retaken.
+4. **The ropes' order after Rewind and Retry.** A rope put back went to the end of the world's joints, and ropes are
+   solved in that order. Shown with two ropes on one load, the first parting: after Rewind the order was B, A, and the
+   load 120 steps later was 0.0013 px from where it is with A, B (both about 0.3 px from the run never rewound, the
+   snapshot's float32). Stage 3's Retry of a lasered level rope had the same fault (level, player became player,
+   level). Fixed in `burning.js` (`addJointsInOrder`): a rope put back by Rewind (the let-go list, and a rope brought
+   back with a body eaten or burnt away), by Retry (fire-parted ropes, the level's lost joints) goes before the first
+   rope in the world made after it (ids are given in the order things are made). Other joints are put back as
+   before. `pulleylab.ropeOrder()`: A, B after Rewind and Retry; level, player after the level's Retry.
+5. **A rope on a fixed thing burnt away didn't come back on Rewind.** Shown: a rope tied to a fixed paper block, the
+   rope parted and later the block burnt away; Rewound to before the parting, the block came back but the rope didn't
+   (the let-go list is restored before fixed bodies are revived). Fixed for ropes only: a rope that waits on a body not
+   yet back is tried again once the fixed bodies are (`restoreLetGoLate`). Other joints keep the order they had, so
+   they still have this limit: a joint fire let go, on a fixed thing that burnt away after it let go, stays off after
+   a Rewind to before it let go. `pulleylab.fireEdits()` (its last case).
+
+Not a fault, recorded under "Done differently": a rope's heat goes into a body through the grid's `toLocal`, which uses
+`Math.cos` and `Math.sin` as all heat into a body does.
 
 ### Stage 5: the levels. Medium.
 

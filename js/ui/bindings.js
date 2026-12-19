@@ -329,6 +329,9 @@ export function initUiBindings() {
     document.getElementById('pulleyBreakableToggle').addEventListener('change', e => {
         state.pulleyBreakable = e.target.checked;
     });
+    document.getElementById('pulleyWoodToggle').addEventListener('change', e => {
+        state.pulleyWood = e.target.checked;
+    });
     document.getElementById('pulleyLoadSlider').addEventListener('input', e => {
         state.pulleyLoad = parseInt(e.target.value, 10);
         document.getElementById('pulleyLoadVal').textContent = `${state.pulleyLoad}`;

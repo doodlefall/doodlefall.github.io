@@ -9,7 +9,9 @@
 //   where it let go, and runs over each wheel the drag crossed, in order, on the side of the wheel's middle the
 //   drag passed (side +1: clockwise on the screen, over the top moving right). A drag that crossed no wheel makes
 //   nothing and says why. With Breakable on (state.pulleyBreakable, a level's tool setting too) the rope snaps
-//   when it pulls harder than state.pulleyLoad (customMeta.breakLoad: physics/pulley-joints.js).
+//   when it pulls harder than state.pulleyLoad (customMeta.breakLoad: physics/pulley-joints.js). With Wood on
+//   (state.pulleyWood, a level's tool setting too) it is a wooden rope, which burns (customMeta.ropeKind 'wood':
+//   physics/rope-fire.js); otherwise plain, which nothing harms.
 //
 // The level AI replays a player's actions on other devices (js/dev/levelai/), so what is made from a drag uses
 // only + − × / and Math.sqrt: which wheels it crosses and on which side are worked out on the segments between
@@ -211,6 +213,7 @@ function threadRope(pressTie, path, add) {
     const end = path[path.length - 1];
     const rope = makePulley(tieNow(pressTie), wheels, tieNow(tieAt(end)));
     if (state.pulleyBreakable) rope.customMeta.breakLoad = clampLoad(state.pulleyLoad);
+    if (state.pulleyWood) rope.customMeta.ropeKind = 'wood';
     const added = add([{ bodies: [], constraints: [rope] }]);
     if (added.length > 0) {
         const args = path.flatMap(p => [p.x, p.y]);

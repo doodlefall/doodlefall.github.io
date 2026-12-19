@@ -2,16 +2,22 @@
 // solver's own geometry (physics/pulleys.js ropePath), a slack rope sagging in its lowest strand; and a wheel's look,
 // a grooved rim, spokes and a hub, the spokes turned by the rope that runs over it. Drawing writes nothing: how far a
 // wheel has turned is worked out from the rope each time it is drawn (physics/pulley-joints.js wheelTurn). A rope that
-// snapped (the laser, a blast, its own pull) leaves two ends that fall away and fade (drawSnappedRopes).
+// snapped (the laser, a blast, its own pull, fire) leaves two ends that fall away and fade (drawSnappedRopes). A wooden
+// rope is brown and twisted; where it burns it is charred and glows, and its flames are the game's own (render/fire.js
+// lays the burning stretch in as a thin piece of wood: ropeFlames).
 import { ctx } from '../core/canvas.js';
 import { engine } from '../core/engine.js';
-import { pulleyPath, snappedRopes, wheelTurn } from '../physics/pulley-joints.js';
+import { pulleyPath, pulleysInWorld, snappedRopes, wheelTurn } from '../physics/pulley-joints.js';
 import { ropePath } from '../physics/pulleys.js';
+import { WOOD, ropeFireOf } from '../physics/rope-fire.js';
 
 const TAU = Math.PI * 2;
 const ROPE = '#e7d9b0';
 const BREAKABLE_ROPE = '#fda4af'; // (a Breakable rope: rose, as a Breakable rod is)
 const ROPE_EDGE = 'rgba(41,37,36,0.85)';
+const WOOD_ROPE = '#b7793a'; // (a wooden rope: brown, twisted)
+const WOOD_TWIST = '#6b3f17';
+const CHAR = '#1c1917'; // (where it burns: charred, glowing)
 const SAG_MOST = 160; // px a slack strand hangs at most
 const SPOKES = 5;
 const SNAP_MS = 1000; // a snapped rope's ends fade out over this...
@@ -81,10 +87,23 @@ export function drawPulleyRope(c, meta) {
     ctx.strokeStyle = ROPE_EDGE;
     ctx.lineWidth = 4;
     ctx.stroke();
-    const cord = meta.color || (meta.breakLoad ? BREAKABLE_ROPE : ROPE);
+    const isWood = meta.ropeKind === WOOD;
+    const cord = meta.color || (meta.breakLoad ? BREAKABLE_ROPE : isWood ? WOOD_ROPE : ROPE);
     ctx.strokeStyle = cord;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = isWood ? 2.6 : 2.2;
     ctx.stroke();
+    if (isWood) {
+        // (twisted: short dark strokes across the cord)
+        ctx.setLineDash([1.6, 2.4]);
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = WOOD_TWIST;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+        const fire = ropeFireOf(c, path.length);
+        if (fire) drawCharred(path, fire);
+    }
     // The ties: a knot on a body, a peg in the world
     const pts = path.points;
     for (const [p, body] of [[pts[0], c.bodyA], [pts[pts.length - 1], c.bodyB]]) {
@@ -97,6 +116,135 @@ export function drawPulleyRope(c, meta) {
         ctx.stroke();
     }
     ctx.restore();
+}
+
+// ---- A burning wooden rope ------------------------------------------------------------------------------------
+
+// The stretch of a drawn path from s0 to s1 px along it, into the current path (drawing only: the sag is left out)
+function traceStretch(path, s0, s1) {
+    const pts = path.points;
+    let run = 0;
+    let started = false;
+    const go = (x, y) => {
+        if (started) ctx.lineTo(x, y);
+        else {
+            ctx.moveTo(x, y);
+            started = true;
+        }
+    };
+    for (let k = 0; k + 1 < pts.length; k += 2) {
+        const p = pts[k], q = pts[k + 1];
+        const L = Math.hypot(q.x - p.x, q.y - p.y);
+        if (s1 >= run && s0 <= run + L && L > 0) {
+            const a = Math.max(0, (s0 - run) / L), b = Math.min(1, (s1 - run) / L);
+            go(p.x + (q.x - p.x) * a, p.y + (q.y - p.y) * a);
+            ctx.lineTo(p.x + (q.x - p.x) * b, p.y + (q.y - p.y) * b);
+        }
+        run += L;
+        const w = path.wheels[k / 2];
+        if (!w) continue;
+        const arc = w.r * w.wrap;
+        if (s1 >= run && s0 <= run + arc && arc > 0) {
+            const a = Math.max(0, s0 - run) / w.r, b = Math.min(arc, s1 - run) / w.r;
+            const from = w.from + w.side * a;
+            go(w.x + Math.cos(from) * w.r, w.y + Math.sin(from) * w.r);
+            ctx.arc(w.x, w.y, w.r, from, w.from + w.side * b, w.side < 0);
+        }
+        run += arc;
+    }
+    return started;
+}
+
+// Where rope c burns: charred black from where it caught out to its fronts, glowing as it goes
+function drawCharred(path, fire) {
+    const flicker = 0.75 + 0.25 * Math.sin(performance.now() / 90);
+    ctx.beginPath();
+    if (!traceStretch(path, fire.lo, fire.hi)) return;
+    ctx.strokeStyle = CHAR;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(249,115,22,${(0.55 * flicker * (1 - 0.5 * fire.burnt)).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // (where it caught, burning through: thinner, and glowing hotter)
+    const half = 3 + 5 * fire.burnt;
+    ctx.beginPath();
+    if (traceStretch(path, fire.at - half, fire.at + half)) {
+        ctx.strokeStyle = `rgba(253,224,71,${(0.5 + 0.4 * fire.burnt * flicker).toFixed(3)})`;
+        ctx.lineWidth = 2.2 - 1.2 * fire.burnt;
+        ctx.stroke();
+    }
+}
+
+// Every burning wooden rope's burning stretch, for render/fire.js to draw flames over: each a stand-in for a burning
+// body (bounds, and its outline as thin pieces in customMeta.rough, in world coordinates), a piece of wood burning as
+// strongly as the rope does. Made each frame; drawing only.
+const NO_FLAMES = [];
+const ROPE_FLAME_WIDTH = 4; // px: how thick the burning stretch counts as
+export function ropeFlames() {
+    const list = pulleysInWorld();
+    if (list.length === 0) return NO_FLAMES;
+    let out = null;
+    for (const c of list) {
+        if (c.customMeta.ropeKind !== WOOD || !c.customMeta.ropeLit) continue;
+        const path = pulleyPath(c);
+        if (!path) continue;
+        const fire = ropeFireOf(c, path.length);
+        const pts = stretchPoints(path, fire.lo, fire.hi, 5);
+        if (pts.length < 2) continue;
+        const rough = [];
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const h = ROPE_FLAME_WIDTH / 2;
+        for (let k = 0; k + 1 < pts.length; k++) {
+            const p = pts[k], q = pts[k + 1];
+            const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+            const nx = (-(q.y - p.y) / L) * h, ny = ((q.x - p.x) / L) * h;
+            rough.push([{ x: p.x + nx, y: p.y + ny }, { x: q.x + nx, y: q.y + ny }, { x: q.x - nx, y: q.y - ny }, { x: p.x - nx, y: p.y - ny }]);
+            x0 = Math.min(x0, p.x - h, q.x - h);
+            y0 = Math.min(y0, p.y - h, q.y - h);
+            x1 = Math.max(x1, p.x + h, q.x + h);
+            y1 = Math.max(y1, p.y + h, q.y + h);
+        }
+        const area = Math.max(1, (fire.hi - fire.lo) * ROPE_FLAME_WIDTH);
+        const strength = 0.8;
+        (out || (out = [])).push({
+            bounds: { min: { x: x0, y: y0 }, max: { x: x1, y: y1 } },
+            position: { x: 0, y: 0 }, angle: 0, area, parts: [],
+            customMeta: { material: 'wood', heat: 1, fireStrength: strength, fireSize: area * strength, burnTotal: 1, burnLeft: 1 - fire.burnt, rough }
+        });
+    }
+    return out || NO_FLAMES;
+}
+
+// Points every `step` px along a drawn path from s0 to s1 (drawing only)
+function stretchPoints(path, s0, s1, step) {
+    const out = [];
+    const n = Math.max(1, Math.ceil((s1 - s0) / step));
+    for (let k = 0; k <= n; k++) out.push(pointOnPath(path, s0 + ((s1 - s0) * k) / n));
+    return out;
+}
+
+function pointOnPath(path, s) {
+    const pts = path.points;
+    let run = 0;
+    for (let k = 0; k + 1 < pts.length; k += 2) {
+        const p = pts[k], q = pts[k + 1];
+        const L = Math.hypot(q.x - p.x, q.y - p.y);
+        if (s <= run + L || k + 2 >= pts.length) {
+            const t = L > 0 ? Math.max(0, Math.min(1, (s - run) / L)) : 0;
+            return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+        }
+        run += L;
+        const w = path.wheels[k / 2];
+        if (!w) continue;
+        if (s <= run + w.r * w.wrap) {
+            const ang = w.from + (w.side * (s - run)) / w.r;
+            return { x: w.x + Math.cos(ang) * w.r, y: w.y + Math.sin(ang) * w.r };
+        }
+        run += w.r * w.wrap;
+    }
+    const last = pts[pts.length - 1];
+    return { x: last.x, y: last.y };
 }
 
 // ---- A snapped rope's ends ------------------------------------------------------------------------------------
@@ -209,9 +357,15 @@ export function drawSnappedRopes() {
             ctx.strokeStyle = ROPE_EDGE;
             ctx.lineWidth = 4;
             ctx.stroke();
-            ctx.strokeStyle = snap.color || ROPE;
+            ctx.strokeStyle = snap.burnt ? CHAR : snap.color || ROPE;
             ctx.lineWidth = 2.2;
             ctx.stroke();
+            if (snap.burnt) {
+                // (burnt through: the ends glow as they fall, and go out)
+                ctx.strokeStyle = `rgba(249,115,22,${(0.6 * (1 - e)).toFixed(3)})`;
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+            }
         }
         ctx.restore();
     }

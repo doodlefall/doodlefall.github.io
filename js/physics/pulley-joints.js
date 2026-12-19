@@ -29,7 +29,7 @@ import { state } from '../core/state.js';
 import { wakeBody } from './body-utils.js';
 import { createPrimitiveShape } from './factories.js';
 import { isPulley } from './joint-bodies.js';
-import { PASSES, ropeCrossing, ropeNearest, ropePath, stepPulleys } from './pulleys.js';
+import { PASSES, ropeCrossing, ropeNearest, ropePath, ropeShapeOf, stepPulleys } from './pulleys.js';
 import { linkCollisionGroups } from './queries.js';
 
 export const WHEEL_R = 16; // px: a wheel's radius by default...
@@ -217,7 +217,7 @@ const SNAPPED_MOST = 24;
 
 // Rope c's path as drawn when it snapped, s px along it from tie a: noted for drawing (before it leaves the world).
 // Drawing only: it may use anything.
-export function noteSnapped(c, s) {
+export function noteSnapped(c, s, extra = null) {
     const path = pulleyPath(c);
     if (!path) return;
     const total = Math.max(path.length, c.length);
@@ -263,8 +263,9 @@ export function noteSnapped(c, s) {
     snappedRopes.push({
         a: half(c.bodyA, pts[0], wheelsA, cut, dir.x, dir.y, pts[pts.length - 1]),
         b: half(c.bodyB, pts[pts.length - 1], wheelsB, total - cut, -dir.x, -dir.y, pts[0]),
-        color: c.customMeta.color || (c.customMeta.breakLoad ? '#fda4af' : null),
-        born: performance.now()
+        color: c.customMeta.color || (c.customMeta.breakLoad ? '#fda4af' : c.customMeta.ropeKind === 'wood' ? '#b7793a' : null),
+        born: performance.now(),
+        burnt: !!(extra && extra.burnt) // (fire parted it: its ends are drawn charred, the tips glowing)
     });
     if (snappedRopes.length > SNAPPED_MOST) snappedRopes.shift();
     // A puff of fibres where it parted
@@ -272,7 +273,8 @@ export function noteSnapped(c, s) {
     for (let k = 0; k < 7; k++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = 0.8 + Math.random() * 2.2;
-        state.particles.push({ x: at.x, y: at.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.8, color: k % 2 ? '#e7d9b0' : '#a8a29e' });
+        const burnt = extra && extra.burnt;
+        state.particles.push({ x: at.x, y: at.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.8, color: burnt ? (k % 2 ? '#f97316' : '#fde047') : k % 2 ? '#e7d9b0' : '#a8a29e' });
     }
 }
 
@@ -332,6 +334,12 @@ export function ropeCrossingOf(c, p, q) {
 // can't be worked out (a body of it out of the world). Only + − × / and Math.sqrt: a blast decides with it.
 export function ropeNearestOf(c, p) {
     return ropeNearest(ropeView(c), p);
+}
+
+// Rope c's shape now (physics/pulleys.js ropeShapeOf: { nodes, strands, wraps, length }), from the joint's own ends,
+// or null while a body of it is out of the world. Only + − × / and Math.sqrt: fire on a rope decides with it.
+export function ropeShapeOfJoint(c) {
+    return ropeShapeOf(ropeView(c));
 }
 
 // Turns every rope's pointA and pointB with their bodies (after Box2D's step, and after Select moves or turns things),

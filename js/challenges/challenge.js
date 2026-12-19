@@ -7,6 +7,7 @@ import { formatTime, scoreRun } from './scoring.js';
 import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { prevPosition, recordPoseSnapshot } from '../physics/body-utils.js';
+import { addJointsInOrder } from '../physics/burning.js';
 import { resetMaterialState } from '../physics/materials.js';
 import { BREAK_LOAD, WHEEL_R, snappedRopes } from '../physics/pulley-joints.js';
 import { retryOf, reviver } from '../matter/state.js';
@@ -35,7 +36,7 @@ const LEVEL_TOOL_DEFAULTS = {
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false, motorElectric: false, pinGenerator: false, magnetElectric: false, lampFixed: true,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, batteryStrength: 1, batteryFixed: true, fanPower: 1, fanFixed: true,
-    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true, pulleyWheels: true, pulleyWheelR: WHEEL_R, pulleyBreakable: false, pulleyLoad: BREAK_LOAD,
+    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true, pulleyWheels: true, pulleyWheelR: WHEEL_R, pulleyBreakable: false, pulleyLoad: BREAK_LOAD, pulleyWood: false,
     gravityDir: 'down'
 };
 let sandboxToolSettings = null;
@@ -212,7 +213,8 @@ export function retryChallenge() {
     if (missing.length > 0) worldAdd(missing);
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
-    if (lostConstraints.length > 0) worldAdd(lostConstraints);
+    // (a rope among the others where it was, not after the player's: physics/burning.js)
+    if (lostConstraints.length > 0) addJointsInOrder(lostConstraints);
     snappedRopes.length = 0; // (a snapped rope's ends falling away: drawing only, and its rope may be back)
     c.levelThrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     resetMaterialState(Composite.allBodies(world));
