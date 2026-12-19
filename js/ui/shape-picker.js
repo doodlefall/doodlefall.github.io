@@ -32,7 +32,8 @@ function place() {
     const bar = document.getElementById('leftToolbar');
     if (!bar) return;
     const r = bar.getBoundingClientRect();
-    const btn = bar.querySelector('[data-tool="shape"]');
+    // the Shape button, or the button of the group it sits in (js/ui/toolbar.js)
+    const btn = bar.querySelector('[data-tool="shape"]') || bar.querySelector('[data-group-head="draw"]');
     const b = btn && btn.offsetParent ? btn.getBoundingClientRect() : r;
     if (r.height > r.width) {
         picker.style.left = `${r.right + GAP}px`;

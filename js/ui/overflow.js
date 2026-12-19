@@ -27,14 +27,26 @@ export function onScreen(el) {
 
 // bar: the element holding the buttons. fits(): true when nothing in it overflows. moreWrap / moreBtn: the
 // "more" button and the element that shows and hides it. menu: where the buttons go. shown: the class that
-// displays the open menu. place(): puts the open menu on the screen. onLayout(): called after each layout.
-// Returns { layout, close }.
-export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex', place, onLayout }) {
-    const items = [...bar.querySelectorAll('[data-overflow]')].map((el, index) => {
-        const marker = document.createComment('overflow');
-        el.after(marker);
-        return { el, marker, index, order: Number(el.dataset.overflow), hideOnly: el.hasAttribute('data-overflow-hide') };
-    });
+// displays the open menu. place(): puts the open menu on the screen. arrange(): called before each layout, with
+// every button back in the bar, to change which buttons the bar holds (the tool bar's groups). onLayout(): called
+// after each layout. Returns { layout, close }.
+export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex', place, arrange, onLayout }) {
+    const markers = new WeakMap(); // each button's place in the bar, to go back to from the menu
+    const restyled = new MutationObserver(() => relayout());
+    let items = [];
+
+    // The buttons the bar holds now, each with a marker just after it
+    function scan() {
+        items = [...bar.querySelectorAll('[data-overflow]')].map((el, index) => {
+            let marker = markers.get(el);
+            if (!marker) {
+                marker = document.createComment('overflow');
+                markers.set(el, marker);
+            }
+            el.after(marker);
+            return { el, marker, index, order: Number(el.dataset.overflow), hideOnly: el.hasAttribute('data-overflow-hide') };
+        });
+    }
 
     function close() {
         if (menu.classList.contains('hidden')) return;
@@ -50,13 +62,16 @@ export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex'
         place();
     }
 
-    // Put everything back in the bar, then move out what doesn't fit, least needed first
+    // Put everything back in the bar, let arrange() choose what it holds, then move out what doesn't fit, least
+    // needed first
     function layout() {
         close();
         items.forEach(it => {
             it.el.classList.remove(COLLAPSED);
             if (it.el.parentNode === menu) it.marker.parentNode.insertBefore(it.el, it.marker);
         });
+        if (arrange) arrange();
+        scan();
         moreWrap.classList.add('hidden');
         if (isShown(bar) && !fits()) { // a hidden bar (a menu screen, a level) keeps all its buttons
             moreWrap.classList.remove('hidden');
@@ -105,9 +120,8 @@ export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex'
     if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
     // Each mode shows different buttons (the sandbox's Save and Share, the editor's own tools)...
     new MutationObserver(relayout).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
-    // ...and so does each level, which hides the tools it doesn't allow one by one
-    const restyled = new MutationObserver(relayout);
-    items.forEach(it => restyled.observe(it.el, { attributes: true, attributeFilter: ['style'] }));
+    // ...and so does each level, which hides the tools it doesn't allow one by one (wherever arrange() put them)
+    bar.querySelectorAll('[data-overflow]').forEach(el => restyled.observe(el, { attributes: true, attributeFilter: ['style'] }));
     layout();
     return { layout, close };
 }

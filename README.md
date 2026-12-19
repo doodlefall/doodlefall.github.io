@@ -149,7 +149,8 @@ everything; `setSceneRenderer('canvas')` forces that. The backdrop and
   doesn't load (see Measuring speed). `js/dev/levelai/` is the level AI: a solver for the campaign's levels
   (see Level AI).
 - `js/ui/`: tool switching, button and keyboard bindings, colours and toasts. `overflow.js` moves the buttons a
-  bar has no room for into its "more" menu, for the top bar (`topbar.js`) and the toolbar (`toolbar.js`).
+  bar has no room for into its "more" menu, for the top bar (`topbar.js`) and the toolbar (`toolbar.js`, which
+  also folds the tools into their groups: `data-group` in `index.html`, `GROUPS` in the module).
   `loupe.js` is the touch magnifier.
 - `js/ui/screens.js` and `js/ui/screens/`: the menus. Each screen has its own `#route`: `#menu`, `#levels`, `#play/<n>`,
   `#sandbox`, `#editor/<id>`, `#test/<id>`, `#mylevels`, `#mine/<id>`, `#level=<code>` (a shared level),
@@ -358,10 +359,16 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   six convex parts. Stars made before real stars came out as upright pentagons: saved ones still load as those,
   and that upright pentagon is what the spray's Pentagon makes.
 - The Liquid panel's **Flow** sets how much pours at a time, from a trickle (¼×) to a gush (3×).
-- The **Pulley** tool (under More tools): click to place a wheel, then drag from one thing across the wheels to another
+- The **Pulley** tool (in the Build group): click to place a wheel, then drag from one thing across the wheels to another
   to thread a rope over them (see Toys). Its panel sets the wheels' size, whether the next ropes are
   Breakable and at what pull they snap, and whether they are Wooden.
-- When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
+- The toolbar holds its tools in groups: **Draw** (Freehand, Shape, Spray, Jelly, Liquid, Kaleidoscope), **Build**
+  (Rope, Wall, Terrain, Joint, Pulley, Portal, Note block), **Machines** (Thruster, Car, Fan, Magnet, Dispenser),
+  **Electric** (Battery, Zap, Lamp) and **Destroy** (Bomb, Black hole, Hole gun, Laser, Blowtorch, Hammer, Drill,
+  Welder); Select, Grab and the eraser stand on their own. A group's button shows the tool last used from it (a
+  small corner mark says it holds more): a click takes that tool and opens the group's tools beside the bar, and
+  a pick there swaps the tool. A level that allows six tools or fewer shows them without groups.
+- When the toolbar has no room for every button (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
 - Pause the sandbox (Esc or the menu button) and pick Load a preset: a preset loads straight away. The Materials presets each set off a
@@ -954,7 +961,7 @@ starts the clock and the pickups over.
 ## Level editor
 
 Level Editor (on the main menu) builds levels for the same rules as the challenges. Every sandbox tool works, plus the
-level's own pieces at the top of the toolbar:
+level's own pieces in the **Level parts** group at the top of the toolbar:
 
 - **Ball**: the golden ball. A level has one; clicking again moves it.
 - **Goal zone**: drag a rectangle. Drawing a new one replaces the old one. With **Select**, click the goal (where no
