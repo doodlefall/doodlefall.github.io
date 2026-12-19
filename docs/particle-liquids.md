@@ -5,11 +5,14 @@ glass and every grain of sand, ash, slag, gunpowder and cinders is a Box2D circl
 particle simulation of their own, after LiquidFun's method (github.com/google/liquidfun, archived February 2026), so
 that liquids behave like liquids, cost less, and can be many more.
 
-## Status (2026-12-18)
+## Status (2026-12-19)
 
-- **Prototype built, apart from the game:** `js/dev/liquidlab/` (`solver.js`, `scenes.js`, `lab.js`, `compare.js`) and
-  the page `dev/liquidlab.html`. Water against fixed shapes, in script, in flat typed arrays.
-- **Nothing in the game uses it.** Every stage below is still to do.
+- **Prototype built, apart from the game:** `js/dev/liquidlab/` (`solver.js`, `scenes.js`, `lab.js`, `compare.js`,
+  `wasm.js`) and the page `dev/liquidlab.html`. Water against fixed shapes, in script and in WebAssembly.
+- **Stage 0 done, and its gate passed:** the solver in C (`native/liquid/`), built to `vendor/liquid/` by
+  `dev/build-liquid.py`. On the phone it is 10 times as fast as Box2D's drops at 1,500 drops (the bar was 3). The
+  results are under "Stage 0 results" below.
+- **Nothing in the game uses it.** Stage 1 is next.
 
 ## Why, and what the prototype showed
 
@@ -47,7 +50,7 @@ times between runs. Two alternating runs gave the script solver about 1.4 times 
 3.5 times on the PC. That is what Advanced Protection predicts: the phone runs script without the optimiser (about
 100 times slower than the PC here) and WebAssembly at about a third of the PC's speed. So on the device where liquids
 are slowest the gain depends on the solver being WebAssembly, and stage 0 measures exactly that before anything else
-is built.
+is built. (Measured since: 10 times as fast on the phone in WebAssembly. See "Stage 0 results".)
 
 ## What must stay true
 
@@ -224,6 +227,74 @@ Each ends in something that can be checked, and 0, 1 and 5 are gates where the p
 - **Done when** the numbers are in this document. **Go on only if** the WebAssembly solver is at least three times
   as fast as Box2D's drops on the phone at 1,500 drops. If it is not, stop: the prototype stays a lab.
 
+#### Stage 0 results (2026-12-19)
+
+**Verdict: the gate passes.** On the phone at 1,500 drops the WebAssembly solver takes 1.20 ms a step against 12.25
+ms for Box2D's drops: 10.2 times as fast, where the bar was 3. The script solver there is only 1.1 times as fast.
+
+**The compiler.** `winget install LLVM.LLVM` needs administrator rights, and its prompt went unanswered, so the build
+uses **wasi-sdk 35** (github.com/WebAssembly/wasi-sdk, the WebAssembly project's own LLVM build: clang 23.1.6 and
+wasm-ld), unpacked without installing into `C:\Users\david\tools\wasi-sdk-35.0-x86_64-windows`. Its clang is LLVM's
+clang. The build uses none of wasi-sdk's C library: `--target=wasm32 -ffreestanding -nostdlib`. `dev/build-liquid.py`
+finds that clang, or an LLVM install, or one named by `LLVM_BIN`. A trivial freestanding file compiled with it and
+called from Node gave the right answer before the port was built.
+
+**What was built.**
+- `native/liquid/liquid.c`: `solver.js` line for line with 32-bit floats, no C library, about 500 lines. One module
+  instance is one liquid; its memory is a bump allocator. Only `+ - * /` and square roots, no fused multiply-adds
+  (`-ffp-contract=off`), no SIMD. The kinds' masses and viscosities come in from the lab's `KINDS` table.
+- `vendor/liquid/liquid.wasm` (22 KB, checked in) and `liquid.js`, the loader: it compiles the module once, makes an
+  instance a liquid, and reads the file under Node too.
+- `js/dev/liquidlab/wasm.js`: `WasmLiquid`, the same face as the script `Liquid` (its arrays are views into the
+  module's memory; the measures and the fingerprint are `solver.js`'s own code). `lab.js` and the page take
+  `solver: 'wasm' | 'script'`; the page runs WebAssembly by default (`?solver=script` for the other).
+  `compare.js` times Box2D drops, the script solver and the WebAssembly one in turns of 60 steps in one tab.
+  `dev/liquidlab-node.mjs` runs the lab under Node.
+
+**Same on every device.** `lab.fingerprints()` (seven fixed scenes, 300 steps each, the WebAssembly solver) gave the
+same seven fingerprints in Chrome on the PC, under Node 22 and in Chrome on the phone:
+`pool 1000:69368724, dam 2000:76b863bb, utube 1200:7c2b1dcf, ramps 900:25d565ed, layers 1860:a1126dda,
+thick 1200:96cb149c, dew 300:8c7e75`.
+
+**The port against the script solver**, by measures after 600 steps (`lab.measures()`, radius 5.8): pool tops
+within 1.1 px, bottoms within 0.6 px, lower-half shares within 0.006, no drop out of any scene on either. Widths
+agree within 1.5% except where a stream's spread is chaotic (`thick` 1,306 against 1,243 px, `dew` 1,493 against
+1,543 px). They differ in the last bits from the first step on (script computes in doubles), so chaotic scenes part
+ways while every settled measure stays the same.
+
+**Speed on the PC** (Chrome, the game page, `compare.js`, settled pools, radius 5.8, two sub-steps, ms a step; two
+runs agreed within 5%):
+
+| Drops | Box2D drops | Script | WebAssembly | WebAssembly against Box2D |
+|---|---|---|---|---|
+| 1,500 | 1.75 | 0.46 | 0.26 | 6.6 times |
+| 5,000 | 6.1 | 1.51 | 0.88 | 7.0 times |
+| 10,000 | 13.4 | 3.24 | 1.89 | 7.1 times |
+| 2,000, a dam break still moving | 2.70 | 0.53 | 0.31 | 8.8 times |
+
+**Speed on the phone** (Honor Magic V2, Chrome, unlocked and awake with a screen wake lock held, page served from
+this PC through `adb reverse`, the same `compare.js` calls; Advanced Protection on, as the user keeps it):
+
+| Drops | Box2D drops | Script | WebAssembly | WebAssembly against Box2D |
+|---|---|---|---|---|
+| 1,500 (two runs) | 12.22 / 12.29 | 11.42 / 11.30 | 1.200 / 1.204 | 10.2 times |
+| 5,000 | 50.5 | 44.7 | 4.98 | 10.1 times |
+| 10,000 | 110.4 | 100.4 | 11.10 | 9.9 times |
+| 2,000, a dam break still moving | 24.3 | 16.3 | 1.87 | 13.0 times |
+
+The phone's state through all of it: Thermal Status 0, screen at 90 Hz, no cooling device active. Its caps were held
+below top speed the whole time: big core 2.23 of 3.19 GHz, little cores 1.34 of 2.02 GHz; the middle cores' cap fell
+from 2.32 to 1.79 of 2.80 GHz after the 1,500 runs. The sides take turns, so each saw the same caps. The two 1,500
+runs agree within 1%.
+
+What the numbers say:
+- **WebAssembly runs the solver at about 4 to 6 times the PC's time on the phone** (1.20 against 0.26 ms), while
+  script runs it at about 25 times and Box2D's drops at about 7 to 8 times (most of their step is the bridge's
+  script, which the phone runs without the optimiser). So the gain is larger on the phone than on the PC.
+- **The phone could step 10,000 particle drops in 11 ms**, where today's 1,500 Box2D drops take 12 ms. A frame
+  holds 16.7 ms at 60 Hz, and the drawing and the rest of the game still need their share.
+- Not measured yet: drawing particle drops, coupling with bodies (stage 1), and a pool's cost once it sleeps.
+
 ### Stage 1: bodies, and the liquid's quality (gate). Medium. Still in the lab.
 
 - Moving polygons and circles, poses in, pushes out, on a test page with Box2D bodies: a crate in a pool, a
@@ -318,8 +389,8 @@ Sand, ash, slag, gunpowder and cinders. LiquidFun's powder does not pile, and th
 
 ## Decisions for the user
 
-1. **Install LLVM's clang on this PC** to build the solver? (Recommended: yes. Nothing else can answer the phone
-   question.)
+1. ~~Install LLVM's clang on this PC~~ Done 2026-12-19: wasi-sdk's clang, without administrator rights (see
+   "Stage 0 results").
 2. **Grains:** try a grain model in stage 5 and keep bodies if it falls short, as written? Or leave grains as
    bodies and drop stage 5?
 3. **Levels:** when a kind's switch breaks a level, may its layout be re-tuned in the editor, or must the liquid be
