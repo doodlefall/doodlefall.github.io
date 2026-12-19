@@ -18,6 +18,7 @@
 <body>
 <div id="bar">
     <label>Scene <select id="scene"></select></label>
+    <label>Solver <select id="solver"><option value="wasm">WebAssembly</option><option value="script">script</option></select></label>
     <button id="restart">Restart</button>
     <button id="pause">Pause</button>
     <label>Pour with the mouse <select id="kind"></select></label>
@@ -29,9 +30,10 @@
 <canvas id="view" width="1600" height="900"></canvas>
 <p>A lab prototype, apart from the game: drops here are points pushed apart by crowding (LiquidFun's method), not
 Box2D bodies. Drag on the picture to pour. The numbers are the drops, the contacts between them, and the time one
-physics step and one picture take, averaged over the last 60.</p>
+physics step and one picture take, averaged over the last 60. The solver is the WebAssembly one
+(<code>native/liquid/</code>) or the script one it was ported from (<code>js/dev/liquidlab/solver.js</code>).</p>
 <script type="module">
-import { build } from '../js/dev/liquidlab/lab.js';
+import { build, ready } from '../js/dev/liquidlab/lab.js';
 import { SCENES } from '../js/dev/liquidlab/scenes.js';
 import { KINDS, kindIndex } from '../js/dev/liquidlab/solver.js';
 
@@ -43,12 +45,14 @@ for (const k of KINDS) $('kind').add(new Option(k.name, k.name));
 if (SCENES[query.get('scene')]) $('scene').value = query.get('scene');
 if (query.get('iterations')) $('iterations').value = query.get('iterations');
 if (query.get('radius')) $('radius').value = query.get('radius');
+if (query.get('solver')) $('solver').value = query.get('solver');
+await ready();
 
 let run = null, paused = false, pouring = null;
 const times = { step: [], draw: [] };
 
 function restart() {
-    run = build($('scene').value, { iterations: Number($('iterations').value), radius: Number($('radius').value) });
+    run = build($('scene').value, { solver: $('solver').value, iterations: Number($('iterations').value), radius: Number($('radius').value) });
     times.step.length = times.draw.length = 0;
     draw();
 }
@@ -94,7 +98,7 @@ function frame() {
     times.draw.push(performance.now() - t);
     for (const a of [times.step, times.draw]) while (a.length > 60) a.shift();
     const l = run.liquid;
-    $('stats').textContent = `${l.n} drops · ${l.contacts} contacts · step ${mean(times.step).toFixed(2)} ms · picture ${mean(times.draw).toFixed(2)} ms`;
+    $('stats').textContent = `${l.solver === 'wasm' ? 'wasm' : 'script'} · ${l.n} drops · ${l.contacts} contacts · step ${mean(times.step).toFixed(2)} ms · picture ${mean(times.draw).toFixed(2)} ms`;
     requestAnimationFrame(frame);
 }
 
@@ -110,6 +114,7 @@ $('restart').onclick = restart;
 $('scene').onchange = restart;
 $('iterations').onchange = restart;
 $('radius').onchange = restart;
+$('solver').onchange = restart;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; };
 
 restart();

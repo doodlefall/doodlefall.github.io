@@ -1,0 +1,95 @@
+// The liquid lab's WebAssembly solver (native/liquid/liquid.c, loaded by vendor/liquid/liquid.js), behind the same
+// face as the script one in solver.js, so lab.js, compare.js and the lab page run either. The drops' arrays are
+// views into the module's memory; the measures and the fingerprint are solver.js's own code, run over them.
+//     await loadWasmLiquid();  const l = new WasmLiquid({ radius: 5.8 });
+import { loadLiquid, newLiquidInstance } from '../../../vendor/liquid/liquid.js';
+import { KINDS, Liquid } from './solver.js';
+
+export const loadWasmLiquid = loadLiquid;
+
+const F = { x: 0, y: 1, vx: 2, vy: 3, kind: 4, pStart: 5, PX: 6, PY: 7 };
+const G = { n: 0, steps: 1, contacts: 2, bodyContacts: 3, overflow: 4, hits: 5, shapes: 6 };
+
+export class WasmLiquid {
+    constructor(opts = {}) {
+        const o = { width: 1600, height: 900, radius: 5, gravity: 0.1188, iterations: 2, max: 20000,
+            pressure: 0.05, maxPressure: 0.25, damping: 1, tensionPressure: 0.2, tensionNormal: 0.2, powder: 0.5, ...opts };
+        Object.assign(this, o);
+        this.D = o.radius * 2;
+        this.solver = 'wasm';
+        const w = this.w = newLiquidInstance();
+        w.lq_init(o.max, o.width, o.height, o.radius, o.gravity, o.iterations, o.pressure, o.maxPressure, o.damping,
+            o.tensionPressure, o.tensionNormal, o.powder);
+        KINDS.forEach((k, i) => w.lq_set_kind(i, k.mass, k.viscous, k.tensile ? 1 : 0, k.powder ? 1 : 0));
+        this.views = new Map();
+        this.buffer = null;
+        this.sync();
+    }
+
+    // The drops' arrays move every sub-step (the sort swaps them): read them through these after any call
+    view(which, Type, length) {
+        const buf = this.w.memory.buffer;
+        if (buf !== this.buffer) { this.views.clear(); this.buffer = buf; }
+        const ptr = this.w.lq_ptr(which), key = ptr * 8 + which;
+        let v = this.views.get(key);
+        if (!v) { v = new Type(buf, ptr, length); this.views.set(key, v); }
+        return v;
+    }
+
+    sync() {
+        const m = this.max;
+        this.x = this.view(F.x, Float32Array, m); this.y = this.view(F.y, Float32Array, m);
+        this.vx = this.view(F.vx, Float32Array, m); this.vy = this.view(F.vy, Float32Array, m);
+        this.kind = this.view(F.kind, Uint8Array, m);
+    }
+
+    get n() { return this.w.lq_get(G.n); }
+    get steps() { return this.w.lq_get(G.steps); }
+    get contacts() { return this.w.lq_get(G.contacts); }
+    get bodyContacts() { return this.w.lq_get(G.bodyContacts); }
+    get overflow() { return this.w.lq_get(G.overflow) !== 0; }
+    get hits() { return this.w.lq_get(G.hits); }
+    get shapes() { return this.w.lq_get(G.shapes); }
+
+    // polygons: convex, each an array of { x, y } in either winding
+    setShapes(polygons) {
+        const w = this.w;
+        let verts = 0;
+        for (const p of polygons) verts += p.length;
+        const at = w.lq_shapes_begin(polygons.length, verts), xyAt = w.lq_shapes_input_xy();
+        const counts = new Int32Array(w.memory.buffer, at, polygons.length), xy = new Float32Array(w.memory.buffer, xyAt, verts * 2);
+        let k = 0;
+        polygons.forEach((p, i) => {
+            counts[i] = p.length;
+            for (const v of p) { xy[k++] = v.x; xy[k++] = v.y; }
+        });
+        w.lq_shapes_end();
+        const count = this.shapes;
+        this.pStart = this.view(F.pStart, Int32Array, count + 1);
+        this.PX = this.view(F.PX, Float32Array, verts);
+        this.PY = this.view(F.PY, Float32Array, verts);
+        this.sync();
+    }
+
+    add(x, y, vx = 0, vy = 0, kind = 0) {
+        return this.w.lq_add(x, y, vx, vy, kind) !== 0;
+    }
+
+    clear() { this.w.lq_clear(); }
+
+    // count steps in one call into the module
+    step(count = 1) { this.w.lq_step(count); this.sync(); }
+
+    // A step's parts, for lab.js's parts()
+    sort() { this.w.lq_sort(); this.sync(); }
+    findContacts() { this.w.lq_find_contacts(); }
+    findShapeContacts() { this.w.lq_find_shape_contacts(); }
+    solve(dt) { this.w.lq_solve(dt); }
+    collide(dt) { this.w.lq_collide(dt); }
+    move(dt) { this.w.lq_move(dt); }
+    cull() { this.w.lq_cull(); }
+    finishStep() { this.w.lq_finish_step(); }
+}
+
+// The same fill, measures and fingerprint as the script solver: they read only n, x, y, vx, vy and D
+for (const name of ['fill', 'meanSpeed', 'extent', 'fingerprint']) WasmLiquid.prototype[name] = Liquid.prototype[name];

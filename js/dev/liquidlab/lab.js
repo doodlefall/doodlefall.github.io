@@ -1,16 +1,28 @@
 // The liquid lab's runner: builds a scene (scenes.js) for the particle solver (solver.js) and steps and times it.
 // It imports nothing from the game, so it runs on /dev/liquidlab.html, from the game's console and under Node:
 //     const lab = await import('/js/dev/liquidlab/lab.js');
-//     console.table(lab.timeAll());             // ms a step for each pool
-//     const run = lab.build('dam'); for (let i = 0; i < 600; i++) run.tick(); run.liquid.extent();
+//     await lab.ready();                        // loads the WebAssembly solver
+//     console.table(lab.timeAll());             // ms a step for each pool, script solver
+//     console.table(lab.timeAll(undefined, { solver: 'wasm' }));
+//     const run = lab.build('dam', { solver: 'wasm' }); for (let i = 0; i < 600; i++) run.tick(); run.liquid.extent();
+//     lab.fingerprints()                        // the fixed scenes on the WebAssembly solver: equal on every device
+//     console.table(lab.measures())             // script against WebAssembly, by measures
+// Under Node: node dev/liquidlab-node.mjs (see its header).
 import { Liquid, box, kindIndex, seededRandom } from './solver.js';
 import { SCENES, worldBoxes } from './scenes.js';
+import { WasmLiquid, loadWasmLiquid } from './wasm.js';
 
-// opts: the solver's own (radius, iterations, pressure, ...), seed, and spacing for the scene's blocks of drops
+export const ready = loadWasmLiquid;
+export const SOLVERS = { script: Liquid, wasm: WasmLiquid };
+
+// opts: solver ('script', the default, or 'wasm'), the solver's own (radius, iterations, pressure, ...), seed, and
+// spacing for the scene's blocks of drops
 export function build(name, opts = {}) {
     const scene = SCENES[name];
     if (!scene) throw new Error(`No such scene: ${name}. There are: ${Object.keys(SCENES).join(', ')}`);
-    const liquid = new Liquid(opts);
+    const Solver = SOLVERS[opts.solver ?? 'script'];
+    if (!Solver) throw new Error(`No such solver: ${opts.solver}`);
+    const liquid = new Solver(opts);
     liquid.setShapes([...worldBoxes(), ...scene.boxes].map(b => box(...b)));
     const rand = seededRandom(opts.seed ?? 1);
     const spacing = opts.spacing ?? liquid.D * 0.83;
@@ -40,7 +52,7 @@ export function time(name, { settle = 300, steps = 120, ...opts } = {}) {
     for (let i = 0; i < steps; i++) run.tick();
     const ms = (performance.now() - t) / steps;
     const l = run.liquid, e = l.extent();
-    return { scene: name, drops: l.n, iterations: l.iterations, msStep: round(ms), contacts: l.contacts, shapeContacts: l.bodyContacts,
+    return { scene: name, solver: opts.solver ?? 'script', drops: l.n, iterations: l.iterations, msStep: round(ms), contacts: l.contacts, shapeContacts: l.bodyContacts,
         meanSpeed: round(l.meanSpeed()), top: e && Math.round(e.top), width: e && Math.round(e.x1 - e.x0), fingerprint: l.fingerprint() };
 }
 
@@ -62,14 +74,59 @@ export function parts(name, { settle = 300, steps = 120, ...opts } = {}) {
             clock('shapeContacts', () => l.findShapeContacts());
             clock('solve', () => l.solve(dt));
             clock('collide', () => l.collide(dt));
-            clock('move', () => { for (let k = 0; k < l.n; k++) { l.x[k] += l.vx[k] * dt; l.y[k] += l.vy[k] * dt; } });
+            clock('move', () => { if (l.move) l.move(dt); else for (let k = 0; k < l.n; k++) { l.x[k] += l.vx[k] * dt; l.y[k] += l.vy[k] * dt; } });
         }
-        l.cull();
-        l.steps++;
+        if (l.finishStep) l.finishStep();
+        else { l.cull(); l.steps++; }
     }
-    const out = { scene: name, drops: l.n };
+    const out = { scene: name, solver: opts.solver ?? 'script', drops: l.n };
     let total = 0;
     for (const k of Object.keys(sum)) { out[k] = round(sum[k] / steps); total += sum[k]; }
     out.total = round(total / steps);
     return out;
+}
+
+// The fixed scenes, stepped from the same start, and a fingerprint of every drop's place and speed after `steps`.
+// On the WebAssembly solver these must be equal in Chrome on the PC, on the phone and under Node.
+export const FIXED = ['pool', 'dam', 'utube', 'ramps', 'layers', 'thick', 'dew'];
+export function fingerprints({ solver = 'wasm', steps = 300, names = FIXED, ...opts } = {}) {
+    const out = {};
+    for (const name of names) {
+        const run = build(name, { solver, ...opts });
+        for (let i = 0; i < steps; i++) run.tick();
+        out[name] = `${run.liquid.n}:${run.liquid.fingerprint()}`;
+    }
+    return out;
+}
+
+// The pool's depth: the share of its drops in the lower half of the height they fill (0.5 when even)
+function lowerShare(l) {
+    const e = l.extent();
+    if (!e) return 0;
+    const mid = (e.top + e.bottom) / 2;
+    let below = 0;
+    for (let i = 0; i < l.n; i++) if (l.y[i] > mid) below++;
+    return below / l.n;
+}
+
+// Drops outside the box they should stay in: a scene's world plus a margin (none should leave through a wall)
+function escaped(l) {
+    let out = 0;
+    for (let i = 0; i < l.n; i++) if (!(l.x[i] > -2 && l.x[i] < l.width + 2 && l.y[i] < 885 + 1)) out++;
+    return out;
+}
+
+// Script against WebAssembly, scene by scene, by measures: they can't match to the bit (script computes in doubles)
+export function measures({ steps = 600, names = FIXED, ...opts } = {}) {
+    const rows = [];
+    for (const name of names) {
+        for (const solver of ['script', 'wasm']) {
+            const run = build(name, { solver, ...opts }), l = run.liquid;
+            for (let i = 0; i < steps; i++) run.tick();
+            const e = l.extent();
+            rows.push({ scene: name, solver, drops: l.n, top: e && round(e.top, 1), bottom: e && round(e.bottom, 1), width: e && round(e.x1 - e.x0, 1),
+                lowerHalf: round(lowerShare(l)), meanSpeed: round(l.meanSpeed()), escaped: escaped(l) });
+        }
+    }
+    return rows;
 }
