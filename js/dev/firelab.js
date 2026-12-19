@@ -220,7 +220,8 @@ function smallFire(x, y) {
 }
 
 // ---- The scenes ----------------------------------------------------------------------------------------
-// build(rand) makes the bodies and returns { events: [{ at, what, run }], watch: { label: body } }; gravity:
+// build(rand) makes the bodies and returns { events: [{ at, what, run }], watch: { label: body }, before() (run before
+// every step, optional) }; gravity:
 // 'down' (default), 'zero' or 'up'.
 let tuzData; // undefined: not looked for yet; null: there is no dev/lab/fire-tuz.json here
 let bigData; // the same for dev/lab/bigwood.json
@@ -1294,7 +1295,7 @@ function buildNow(name) {
     state.gravityDir = dir;
     setGravityState(true, true);
     if (dir !== 'down') applyGravityDirection(dir, false, true);
-    current = { events: [...(made.events || [])].sort((a, b) => a.at - b.at), watch: made.watch || {}, steps: 0, holds: [] };
+    current = { events: [...(made.events || [])].sort((a, b) => a.at - b.at), watch: made.watch || {}, steps: 0, holds: [], before: made.before || null };
     return current;
 }
 
@@ -1320,6 +1321,7 @@ function stepOnce(stepper = physicsStep) {
             c.holds = c.holds.filter(([, until]) => until > c.steps);
             c.holds.forEach(([b]) => heatBody(b, 1.5));
         }
+        if (c.before) c.before(); // (what another lab runs before each step: js/dev/pulleylab.js's ropes)
         c.steps++;
     }
     stepper();

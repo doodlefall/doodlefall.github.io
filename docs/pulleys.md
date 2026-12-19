@@ -10,9 +10,15 @@ it itself as one rule: the rope's length never grows.
   winch later; the levels are a new pack, Heavy Lifting, placed before Live Wires; after the basics, fire and
   electricity are the interactions to build; each level says whether the player may place wheels; a plain rope
   that nothing harms is the default.
-- **Tried from the console only.** Both ways of making a pulley were run in the game's own page (numbers below).
-  Nothing was written to the repo.
-- **Stage 0 is next:** the solver as a module, and its lab.
+- **Tried from the console first.** Both ways of making a pulley were run in the game's own page (numbers below).
+- **Stage 0 built (2026-12-19):** the solver `js/physics/pulleys.js`, the lab `js/dev/pulleylab.js` (its baseline
+  `dev/lab/pulleybaseline.json`) and a hook in the fire lab's harness (`before()`, run before each step). The rope
+  is pulled **as a force, counting what the step will add** (gravity and the forces already given), not as a kick:
+  kicks made a load resting on the floor creep, and the kick path built to try them (`addKickAt`, a spin in
+  `box2d/step.js`) was taken out again, so `forces.js` and `step.js` are as they were. Every measure of the gate
+  passes, most of them exactly, and the phone's fingerprints equal the PC's in all twelve scenes. Numbers under
+  "Stage 0 results".
+- **Nothing in the game calls the solver.** Stage 1 is next, once the user has looked at the gate.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -74,8 +80,9 @@ What the solved rope gives up is in "What it is not" below: it has no bodies, so
 
 ### 2. The solver (`js/physics/pulleys.js`)
 
-It runs once a step before Box2D's step, where the motors run (`loop.js`, after
-`stepMotorsThrustersAndBreakables`).
+It runs once a step, last before Box2D's step (`loop.js`, after `stepBlasts`): since stage 0 the pull counts the
+forces already given this step, so everything else that pushes (holes, magnets, fans, motors, jelly, blasts) has to
+have pushed first.
 
 - **One number a rope:** `C`, how much longer its path is than its length. With `C` at or above 0 the rope is taut.
 - **How `C` changes as things move:** each body the rope touches has a direction the rope pulls it in. A tied end is
@@ -85,9 +92,11 @@ It runs once a step before Box2D's step, where the motors run (`loop.js`, after
 - **The pull:** one impulse along those directions, sized so that the rope stops growing and a fifth of what it has
   overshot is taken back each step. It only ever pulls. A slack rope does nothing until the step in which it would
   come taut, and then takes away exactly the speed that would overshoot.
-- **Given as kicks** (`physics/forces.js` `addKick`: speed handed over at the start of Box2D's step), so the bridge
-  stays the one place that writes to Box2D. A tie that is off a body's centre also turns it: a new `addKickAt`, with
-  a spin beside `_kickX` and `_kickY`, which `box2d/step.js` passes on in the same place.
+- **Given as a force** (`physics/forces.js` `addForce` at the point where the rope pulls, which turns a body tied
+  off its centre), spread over Box2D's substeps as gravity is, and sized with what the step will add to the bodies'
+  speed counted in. The bridge stays the one place that writes to Box2D, and it needed no change. (The plan first
+  had kicks, speed handed over at the start of Box2D's step. Stage 0 measured both and kept the force: see "Stage 0
+  results".)
 - **Several ropes on one body:** the solver reads each body's speed with the kicks already given this step, and goes
   over all the ropes a fixed number of times (two to start with), so a second rope sees what the first did.
 - **Wrapped geometry, not points.** The console test ran the rope through the wheels' centres. The real one uses
@@ -100,7 +109,8 @@ It runs once a step before Box2D's step, where the motors run (`loop.js`, after
   the step after); a heavy weight snatching a slack rope stretches it 5.5 px for a moment; a load at rest stays at
   rest. It is solved once a step, outside Box2D's own passes, so a tall stack hauled by a rope is a little softer
   than one on a rod.
-- **Slowed time** (a hole's `body.timeScale`): a kick is scaled by the body's clock, as `addKick` does.
+- **Slowed time** (a hole's `body.timeScale`): the pull is sized on each body's own clock, and the bridge scales a
+  force by that clock as it does every other.
 
 ### 3. In the world: one joint
 
@@ -251,11 +261,11 @@ Another session is building particle liquids (stage 1, still in its lab: `js/dev
 - **No dependency in the code.** A rope acts on bodies; the liquid solver is a module of its own and leaves the
   Box2D build alone. Drops, as bodies now or particles later, don't feel a rope, and a wheel is a body like any
   other to them.
-- **Two files both will touch:** `js/loop.js` (each adds a call to `physicsStep`: the ropes before Box2D's step,
-  the liquid after it) and `js/physics/box2d/step.js` (the ropes add a spin to the kicks going in; the liquid
-  copies the poses coming out). Different lines. Both sessions commit to `main` in one checkout, so each commit
-  takes only its own files, and whoever commits second reads the other's change first.
-- **Order within a step** stays: kicks in, Box2D, liquid, the rules.
+- **One file both will touch:** `js/loop.js` (each adds a call to `physicsStep`: the ropes before Box2D's step,
+  the liquid after it). Different lines. Since stage 0 the ropes leave `js/physics/box2d/step.js` alone, where the
+  liquid copies the poses coming out. Both sessions commit to `main` in one checkout, so each commit takes only its
+  own files, and whoever commits second reads the other's change first.
+- **Order within a step** stays: forces in, Box2D, liquid, the rules.
 
 ## Stages
 
@@ -265,8 +275,8 @@ Each ends with the labs `[]` and a commit. Sizes are of the work, not promises.
 
 - `js/physics/pulleys.js`: the solver as section 2 has it, with wrapped geometry, ties off a body's centre, wheels
   on loose bodies and several ropes on one body. It is given ropes by the lab, not yet by the world.
-- `addKickAt` in `forces.js` and the spin in `box2d/step.js`. Nothing calls it yet outside the lab, so every other
-  lab stays `[]`.
+- `addKickAt` in `forces.js` and the spin in `box2d/step.js`. (Built, measured against a force, and taken out: the
+  results say why.)
 - `js/dev/pulleylab.js`, scenes in the fire lab's harness so `rewindlab` takes them: two weights over one wheel;
   a wheel on the load (2 to 1) and two of them (4 to 1); a load at rest; a table drag; a tray of crates; a snatch;
   a swinging load; two ropes on one body; a rope tied off-centre to a plank.
@@ -274,6 +284,125 @@ Each ends with the labs `[]` and a commit. Sizes are of the work, not promises.
   stretches under 8 px; the 2 to 1 and 4 to 1 scenes balance within 5% of the weights they should; two runs are
   equal to the last bit, and so are the PC and the phone (fingerprints, over USB). If the stack scenes are too
   soft, more passes or a pull that counts gravity for hanging bodies are tried here, before anything is built on it.
+
+#### Stage 0 results (2026-12-19)
+
+**Verdict: the gate passes, by a wide margin.** Every scene runs the same to the bit twice, and the same on the phone
+as on the PC; the existing labs are all `[]`.
+
+**What was built.**
+- `js/physics/pulleys.js`: `makeRope(a, wheels, b, length)`, `stepPulleys(ropes, gravity, passes)` and
+  `ropePath(rope)` (for drawing and the lab). A rope is `{ a, b, wheels: [{ body, side, on }], length }`; a tie is a
+  point in its body's own frame (turned each step with `body._b2.c`, `.s`) or a fixed point. Its scratch from the
+  last step: `C`, `lambda` (the pull, as an impulse a step) and `active` (wheels touched). Only `+ − × /` and
+  `Math.sqrt` on the way to a pull; `ropePath` uses `Math.atan2` for drawing only.
+- **Built and taken out again (the user's call, 2026-12-19):** `addKickAt(body, fx, fy, at)` in `physics/forces.js`
+  (a kick at a point: a spin `_kickW`, rad a step, beside `_kickX`/`_kickY`, with Box2D's spin inertia, a quarter of
+  the game's), the spin passed on in `box2d/step.js` beside the kicks, and a switch in the solver to pull by it.
+  Only the comparison below used it once the force was kept, so `forces.js` and `step.js` are as they were before
+  stage 0. It was never committed; the kick rows of the table can't be run again without writing it back.
+- `js/dev/pulleylab.js`: twelve scenes in the fire lab's harness (so `rewindlab` takes them: `rw.check(pl.names())`),
+  `run`, `gate()`, `repeats()`, one measure per question (`rest`, `hang`, `snatchStretch`, `balance(n)`, `atwood`,
+  `twoRopes`, `swing`, `plank`, `tray`, `table`), and `takeBaseline`/`saveBaseline`/`check` against
+  `dev/lab/pulleybaseline.json` (taken, 12 scenes, 15 s each; `dev/lab/` is kept per machine and not in git, as the
+  other labs' baselines are).
+- `js/dev/firelab.js`: a scene's build may return `before()`, which the harness runs before every step. That is how
+  the lab hands the solver its ropes while nothing in `physicsStep` calls it. Scenes without it run as before.
+
+**The gate, scene by scene** (the kept solver: a force, counting what the step adds, two passes):
+
+| Scene | Gate | Measured |
+|---|---|---|
+| `pulley-rest`: a load of 10 on the floor, the rope taut to a counterweight of 5 | moves under 0.01 px in 600 steps | **0 px** (steps 60 to 660); counterweight 0 px. The rope sits 0.059 px slack. In the first 60 steps the box settles onto the floor by 0.17 px, the same with no rope at all (it comes to rest turned by 0.008 rad) |
+| `pulley-hang`: two weights of 10 over one wheel | sits under 1.5 px low | **0 px**; the rope pulls exactly 10 |
+| `pulley-snatch`: 42 falls 80 px of slack into a load of 5 | stretches under 8 px | **1.17 px** at most |
+| `pulley-snatch-fixed`: the same into a fixed tie | (the same) | **1.17 px** |
+| `pulley-2to1`: a load on a wheel | balances within 5% | **0.000%** (balances at 5.8621 against 5.8621); speeds up at 100.0% of an ideal pulley's rate |
+| `pulley-4to1`: a block and tackle, two wheels on the load | balances within 5% | **0.000%** (3.3621 against 3.3621); 100.0% of the ideal rate |
+| every scene, two runs | equal to the bit | **equal** (`repeats()` is `[]`) |
+| PC against phone | equal fingerprints | **equal**, all twelve scenes |
+
+How balance is measured: the counterweight at 0.9 and 1.1 of what should balance; the load's speed-up over 90 steps
+times what it drives (load + n² × counterweight) is a straight line in the counterweight, and where it crosses 0 is
+the counterweight that balances. Its slope is set against n times what a free box beside it falls at: the game's air
+friction (0.015 a step) takes about a third of any speed-up over 60 to 90 steps, so raw speed-ups read 67 to 78% of
+the ideal; against the free box they read 100%.
+
+**The other scenes:**
+- `pulley-atwood` (10 against 8.2 over one wheel): 100.0% of an Atwood machine's speed-up.
+- `pulley-two-ropes` (a load of 10 hung by two ropes to counterweights of 5): each rope pulls 5.000; the load sits
+  0.004 px low and turns 4e-6 rad over 600 steps. With one pass it sat 0.087 px low, with four 0.000.
+- `pulley-tray` (a tray and three crates hung by its two ends, two ropes to one counterweight of 1.3 times it):
+  rises 251 px, tilts 0.0035 rad, the crates slide 0.035 to 0.049 px on it, the ropes overshoot 1.40 and 1.15 px at
+  most (2.79 and 1.22 with one pass, 1.17 and 1.14 with four).
+- `pulley-table` (a crate of 5 dragged over a table by 3 falling past a wheel at its corner): 144.5 px in 2 s,
+  the rope between 0.012 px slack and 0.089 px long.
+- `pulley-plank` (a plank tied by one end, let go lying flat): it swings down and hangs at −1.5698 rad (−π/2 is
+  −1.5708); the rope overshoots 1.78 px at most while it swings, 0.0001 at the end.
+- `pulley-swing` (a load let go far out, its strand bent round a peg on the right, a second peg on the left): it
+  lifts off the right peg at step 77, catches the left one at 91 and lets it go at 191. The rope's overshoot at those
+  steps goes 0.192 → 0.195, 0.203 → 0.196 and 0.070 → 0.063 px: the path's length doesn't jump when a wheel is
+  touched or left. 0.43 px at most over the swing.
+- `rewindlab` on the twelve scenes: no field to do with ropes. What it lists (`state.stepCounter`, `body.cornersAt`,
+  one `angle (last bits)`) it lists in most of the game's scenes too (`dev/lab/rewind-stage2-final.json`: 215 of 237
+  for `cornersAt`). Five of the twelve continue the same after a restore, the others part by up to 0.16 px, as
+  scenes do that Box2D keeps state for.
+- **Cost:** 1.3 µs a step for one rope over one wheel, 2.1 µs for the block and tackle, 1.2 µs for the tray's two
+  ropes, on the PC. Not measured on the phone, whose script runs without the optimiser (about 150 times slower for
+  plain loops, so a few hundred µs at most for a level's ropes: to measure in stage 1).
+
+**Kick or force, and counting what the step adds.** The four ways were measured on the same scenes:
+
+| | resting load moved, steps 60 to 660 | hanging rope long by | 2:1 off by | 4:1 rope long at balance | snatch |
+|---|---|---|---|---|---|
+| kick (the plan's, the console test's) | 0.193 px | 0.746 px | 0.35% | 1.87 px | 0.75 px |
+| kick, counting the step | 0.195 px | 0.088 px slack | 0.04% | 0.22 px slack | 0 px |
+| force | 0 | 1.187 px | 0.56% | 2.97 px | 1.53 px |
+| **force, counting the step (kept)** | **0** | **0** | **0.000%** | **0** | **1.17 px** |
+
+- A kick is speed given at the start of Box2D's step. On a load resting on the floor it lifts the load off its
+  contact for the first substep, friction lets go, and the box (resting turned by 0.008 rad) shuffles sideways
+  0.0003 px a step, whichever way the rope pulls: tied at its middle it shuffled 0.45 px. As a force the pull is
+  spread over the substeps as gravity is, so the contact never lets go. `forces.js` already says so: a push that
+  has to cancel gravity goes through `addForce`.
+- Counting the step: the pull is sized so that the speed along the rope at the end of the step is right, gravity
+  and the forces already given this step included. A hanging load is then held where it is, not 0.75 px low. A load
+  the floor holds up is not known to the solver, which would pull to stop it falling as well; the rope then sits a
+  few hundredths of a px slack (0.059 px in `pulley-rest`, as worked out on paper), where the slack rule holds it
+  still. This is the plan's "a pull that counts gravity for hanging bodies", made for every body, with no state.
+- Two passes kept, as the plan has it. Four make two ropes on one body exact (0.004 → 0 px over 600 steps) for
+  about 1 µs more a rope; one is visibly soft (0.087 px).
+- A kick holds a swinging body tighter (the plank's rope 0.55 px long at most against 1.78 px). If a later scene
+  needs that, the two could be mixed (the step's own part as a force, a snatch's part as a kick), with the kick at
+  a point written back; nothing here asked for it.
+
+**Rules chosen for wrapped geometry** (the plan left them open):
+- **Sides:** a wheel's side is +1 when the rope goes round it clockwise on the screen (over the top, moving right).
+  Each strand is the tangent between two circles of signed radius side × radius, a tie being a circle of radius 0:
+  an outer tangent when two wheels have the same side, a crossing one when they differ, with one formula.
+- **Lifting off:** a wheel is touched unless the straight strand between its two neighbours passes it on the side
+  away from the rope's. Untouched wheels are left out, the farthest off first, one at a time, until every wheel left
+  is touched; one left out is not looked at again in that step. The rule is read from the strand's side, not from
+  the wrap's angle, so a load that swings far round a wheel it no longer touches isn't taken to wrap it the other
+  way. At the moment of touching, the strand is tangent to the wheel and both paths have the same length, so the
+  length doesn't jump (measured above).
+- **The wrap's angle** is read in [−π/4, 7π/4): a rope can wrap a wheel up to 315°; a touched wheel whose wrap
+  reads a little below 0 (rounding at the moment of touching) wraps 0.
+- **A tie inside a wheel's rim, or wheels that overlap:** the strand has no length and leaves the rim at the point
+  nearest the other end, along the line of their centres. Its length is continuous as the tie crosses the rim; inside,
+  the pull's direction is the rim's tangent, not exact, which only matters while a tie is inside a wheel.
+- **A wheel pinned to a loose body:** the body and every loose wheel pinned to it are one unit (each wheel a point
+  mass at its pin, since a wheel turns freely on it). The pull is sized for the unit's mass and spin inertia about
+  its common centre, given to the body at the pin, and each wheel takes back what moves it with the rest, so body and
+  wheels leave the step at one speed and the pin has nothing to correct. The 2:1 and 4:1 balances above are exact
+  because the wheels' mass is counted this way.
+- **The arctangent:** three halvings and nine terms of the series. Against `Math.atan2` over two million angles the
+  worst difference was 9e-16 rad, so a rope's length can't creep from it.
+
+**The phone.** The Honor Magic V2 (Chrome 159, Advanced Protection on as the user keeps it, Thermal Status 0) loaded
+this checkout from the PC's dev server through `adb reverse`, held a screen wake lock, and ran `pl.fingerprints()`
+scene by scene over the DevTools protocol: all twelve fingerprints equal `dev/lab/pulleybaseline.json`, taken on the
+PC. The twelve scenes, 900 steps each, took 3.6 s there (140 to 360 ms a scene, Box2D included).
 
 ### Stage 1: the rope and the wheel in the world. Medium.
 
