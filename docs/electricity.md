@@ -646,7 +646,8 @@ the labs don't reach.
 
 ### Stage 6: the levels (2026-12-19)
 
-A new pack, **Live Wires** (the campaign's 23rd, opening at 172 stars, levels 111 to 114), one level for each of the
+A new pack, **Live Wires** (the campaign's 24th, opening at 180 stars, levels 116 to 119; it was the 23rd, opening at
+172 stars, levels 111 to 114, until Heavy Lifting went in before it: `docs/pulleys.md`), one level for each of the
 things electricity does that changes how a level plays. Each has a saved solution (`levels/solutions/<id>.json`),
 and none is solved with no pieces.
 

@@ -1,0 +1,36 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "cut-loose",
+    "title": "Cut Loose",
+    "hint": "The crate is ready to lift the cage. Something else is holding it down.",
+    "difficulty": 3,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["laser"],
+    "toolSettings": null,
+    "gravityDir": "down",
+    "goal": {"x":340,"y":350,"w":120,"h":120},
+    "pickups": []
+  },
+  "bodies": [
+    {"x":400,"y":870,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}},
+    {"x":400,"y":850,"angle":0,"isStatic":false,"restitution":0.65,"friction":0.15,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"density":0.0022,"meta":{"color":"#38bdf8","isStroke":true,"thickness":10,"localPoints":[{"x":-45,"y":40},{"x":45,"y":40},{"x":45,"y":-40},{"x":-45,"y":-40},{"x":-45,"y":40}]}},
+    {"x":424,"y":120,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":24,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#94a3b8","shapeKind":"circle","radius":24,"pulleyWheel":true}},
+    {"x":1000,"y":120,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":24,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#94a3b8","shapeKind":"circle","radius":24,"pulleyWheel":true}},
+    {"x":1024,"y":425,"angle":0,"isStatic":false,"restitution":0.05,"friction":0.8,"group":0,"circleRadius":null,"frictionStatic":0.8,"slop":0.06,"density":0.00528,"meta":{"color":"#78716c","shapeKind":"rectangle","width":50,"height":50,"material":"stone","acidProof":true}},
+    {"x":360,"y":340,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(42, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":-30,"y":0},{"x":30,"y":0}]}},
+    {"x":440,"y":340,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(56, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":-30,"y":0},{"x":30,"y":0}]}}
+  ],
+  "constraints": [
+    {"idxA":1,"pointA":{"x":-42,"y":22},"idxB":null,"pointB":{"x":318,"y":893},"length":45.17743,"stiffness":0.95,"damping":0.05,"meta":{"color":"hsl(14, 88%, 62%)","jointType":"rod","breakStress":null}},
+    {"idxA":1,"pointA":{"x":42,"y":22},"idxB":null,"pointB":{"x":482,"y":893},"length":45.17743,"stiffness":0.95,"damping":0.05,"meta":{"color":"hsl(28, 88%, 62%)","jointType":"rod","breakStress":null}},
+    {"idxA":1,"pointA":{"x":0,"y":-42},"idxB":4,"pointB":{"x":0,"y":-5},"length":1639.398,"stiffness":1,"damping":0,"meta":{"jointType":"pulley"},"via":[2,3],"sides":[1,1]}
+  ],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

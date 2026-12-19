@@ -3,7 +3,8 @@
 // own tools; solving the level that way earns no stars and saves nothing (challengeSolved).
 // An action is { tool, args } in world coordinates, played through the pointer handlers (playPointer), so it
 // costs a piece and obeys the level's tools and settings. The tools, by the shape of their arguments:
-//   two ends   wall, note, joint             [x1, y1, x2, y2]  a press at one end, let go at the other
+//   two ends   wall, note, joint, laser      [x1, y1, x2, y2]  a press at one end, let go at the other (the laser
+//                                                               fires on release: a shot before Go)
 //   a box      shape                          [cx, cy, w, h]    the level's shape, w x h around its middle (a
 //                                                               circle: pressed at its middle, let go one radius away)
 //   a path     freehand, fluid, spray, chain, [x0, y0, x1, y1, ...] dragged through these points, straight
@@ -21,7 +22,7 @@ import { showToast } from '../ui/toast.js';
 import { restartChallenge } from './challenge.js';
 
 export const FAMILY = {
-    wall: 'ends', note: 'ends', joint: 'ends',
+    wall: 'ends', note: 'ends', joint: 'ends', laser: 'ends',
     shape: 'box',
     freehand: 'path', fluid: 'path', spray: 'path', chain: 'path', jelly: 'path',
     blackhole: 'point', magnet: 'point', bomb: 'point', battery: 'point', lamp: 'point', zap: 'point',

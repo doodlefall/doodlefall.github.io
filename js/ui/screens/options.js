@@ -1,6 +1,7 @@
 // The Options screen: sound, the sandbox's starting physics, graphics, the controls and saved data.
 import { DEFAULT_SETTINGS, resetSettings, saveSettings, settings } from '../../core/settings.js';
 import { applySandboxPhysics, setAudioEnabled, setMasterVolume } from '../bindings.js';
+import { forgetKeptOpen } from '../../challenges/packs.js';
 import { resetProgress } from '../../challenges/progress.js';
 import { applyGraphicsQuality } from '../../render/resolution.js';
 import { closeScreen } from '../screens.js';
@@ -252,6 +253,7 @@ export const optionsScreen = {
         $('optResetProgress').addEventListener('click', () => {
             if (!confirm('Forget your stars and best scores for every level? This cannot be undone.')) return;
             resetProgress();
+            forgetKeptOpen();
             showToast('Challenge progress reset');
         });
         $('optClearSandbox').addEventListener('click', () => {

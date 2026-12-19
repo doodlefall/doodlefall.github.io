@@ -61,6 +61,16 @@ const at = { x: 0, y: 0, ux: 0, uy: 0 };
 const fired = new Set();
 const hasFire = m => !!m.ropeLit || m.ropeCook > 0;
 
+// Is a wooden rope in the world alight, or cooking towards it? (The level AI waits for it: materials.js reactionsRunning.)
+export function ropesAlight() {
+    const list = pulleysInWorld();
+    for (let i = 0; i < list.length; i++) {
+        const m = list[i].customMeta;
+        if (m.ropeKind === WOOD && hasFire(m)) return true;
+    }
+    return false;
+}
+
 // ---- Catching ------------------------------------------------------------------------------------------------
 
 // Rope c's hottest point has heat `heat`, u px along it (from its first tie), for dt seconds: it cooks, or forgets

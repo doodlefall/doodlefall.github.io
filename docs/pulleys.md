@@ -1,6 +1,6 @@
 # Pulleys: wheels and a rope threaded over them
 
-A plan (written 2026-12-19); stages 0 to 4 are built. A pulley is a new thing to build levels with: wheels,
+A plan (written 2026-12-19); stages 0 to 5 are built. A pulley is a new thing to build levels with: wheels,
 and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
 it itself as one rule: the rope's length never grows.
 
@@ -44,6 +44,15 @@ it itself as one rule: the rope's length never grows.
   player took away coming back, fire state on ropes out of the world, the torch's dead spots, the ropes' order after
   Rewind and Retry, a rope on a fixed thing burnt away): all fixed, under "Found in review". Not committed. Results
   under "Stage 4 results". Stage 5 (the levels) is next.
+- **Stage 5 built (2026-12-19):** the pack Heavy Lifting, levels 111 to 115 (Dumbwaiter, Two for One, Cut Loose,
+  Rope Burn, Sand Lift), the 23rd pack, opening at 172 stars, before Live Wires (now the 24th: 116 to 119, at 180).
+  Each level is in `levels/` with a saved solution and a second way through; the laser's shot before Go is a level AI
+  action, and the level AI waits while a wooden rope burns. A player who had Live Wires open keeps it open
+  (`MOVED_PACKS`). Every lab is `[]`, every older level's fingerprint and every saved profile's view unchanged.
+  Cut Loose and Rope Burn (the plan's Slow Burn) are solved before Go, not timed, and Sand Lift has no "too much":
+  why, and the rest, under "Stage 5 results". A review found three levels rough to play (Dumbwaiter's tray tipped a
+  block off its middle, Two for One and Sand Lift showed nowhere to tie the rope, Sand Lift's bucket looked closed):
+  all rebuilt, under "Found in review". Not committed. Stage 6 (electricity) is next.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -273,7 +282,8 @@ levels put after it would have started in its open fifth place.
   title before `'Live Wires'` in `PACK_TITLES` (`js/challenges/packs.js`).
 - Its open fifth place takes the cable level of stage 6.
 - Progress is kept by a level's id, so no stars are lost. A player with 172 to 179 stars finds Live Wires closed
-  again until they have 180; the levels they solved in it stay playable.
+  again until they have 180; the levels they solved in it stay playable. (Built otherwise: Live Wires stays open for
+  a player who had it open. See "Stage 5 results".)
 - README's Challenges (the count of puzzles and packs, the stars that open them) and `docs/electricity.md`'s
   stage 6 (the pack's number, its stars and its levels' numbers) are brought up to date with it.
 
@@ -1064,6 +1074,209 @@ Not a fault, recorded under "Done differently": a rope's heat goes into a body t
 - The five levels, built in the editor, each with a solution found or recorded with the level AI.
 - The pack put in before Live Wires (see The levels): `levels.js`, `packs.js`, README's Challenges,
   `docs/electricity.md`. `checkSolutions()` after it, since every Live Wires level moves five places.
+
+#### Stage 5 results (2026-12-19)
+
+**What was built.** The pack **Heavy Lifting**, levels 111 to 115, the 23rd pack, opening at 172 stars, before Live
+Wires (now the 24th: levels 116 to 119, opening at 180). Each level was laid out in the level editor (scripted through
+the editor's own tools, then saved by the editor), and each has a saved solution (`levels/solutions/<id>.json`). None
+is solved with no pieces. In order they teach: a rope over wheels (Dumbwaiter), mechanical advantage (Two for One),
+what cuts a rope's load free (Cut Loose), what burns one (Rope Burn), and both of the first lessons at once (Sand Lift).
+
+| Level | Tools and settings | Pieces, par | Difficulty |
+| --- | --- | --- | --- |
+| 111 Dumbwaiter | Shape: stone squares only (`material: 'stone'`, `singleShapeType: 'square'`) | 2, 1 | 2 |
+| 112 Two for One | Pulley, ropes only (`pulleyWheels: false`) | 2, 1 | 3 |
+| 113 Cut Loose | Laser | 2, 1 | 3 |
+| 114 Rope Burn | Liquid: lava, 40 drops a pour (`fluidType: 'lava'`, `fluidLimit: 40`) | 2, 1 | 3 |
+| 115 Sand Lift | Pulley, ropes only, and Liquid: sand, 25 drops a pour (`fluidType: 'sand'`, `fluidLimit: 25`) | 2, 2 | 4 |
+
+Stars are the game's usual three: solving, pieces at or under par, and the pickups (none of these levels has any, so
+that star is given). So a one-piece solve of levels 111 to 114 earns 3 stars and a two-piece one 2. Sand Lift needs both
+its pieces, so every solve there earns 3. No level uses `pulleyBreakable`, `pulleyLoad` or `pulleyWood` as a setting:
+the player's ropes are plain in all five; Rope Burn's wooden rope is the level's own.
+
+**The levels.** Masses as the game gives them: the ball 1.52; a stone 40 px square 8.25, 50 px 12.96; a riding wheel
+(r 20) 2.72; a sand drop 0.137.
+
+- **Dumbwaiter** ("The ropes run over the wheels. Weigh the tray down and the cage comes up."). The ball sits in a
+  closed cage at the bottom of a shaft (two plain walls, stop stubs at the top). Two level ropes run from the cage's
+  roof over a fixed wheel (r 30) and on over one wheel each to the two ends of a tray (160 px wide, 18 px lips) on the
+  right. The tray hangs in a shaft of its own (176 px between the walls), with nothing over its middle. A stone square
+  on the tray lifts the cage to the stubs, where the goal is. (Rebuilt after the review: see "Found in review".)
+  - *Solved by:* one 50 px stone square over the middle of the tray (solved at step 237).
+  - *Second way:* two 24 px squares, one at each end of the tray (step 545): neither alone is heavy enough, together
+    they are; 2 stars.
+  - *Any square:* drawn anywhere over the tray, its sides between the shaft's walls, from just above the tray or 60 px
+    higher, a square lands and stays on the tray. From 30 px up it wins (30 px in 1326 to 1425 steps, 34 px in 497
+    to 530, 50 px in 237 to 252, 100 px in 169 to 177, up to 160 px in 157 to 162): 66 cases (eleven sizes, up to
+    seven places, two heights), every one on the tray at the win. Under 30 px a square stays on the tray but is too
+    light alone (14 to 28 px: 56 cases, none wins). Two sizes don't: a square of 166 or 170 px, nearly as wide as
+    the shaft, wins if drawn just above the tray but jams between the walls if dropped from 60 px. A square drawn across a shaft wall comes to rest on the wall's top.
+  - *Level AI:* solved in 297 simulations (3 s): a 159 px square over the tray, robustness 1.
+  - *Shortcuts tried:* nothing placed; a block on the floor; a block on the cage's shaft; 14 to 28 px squares on the
+    tray: all fail. Shape is the only tool, and the ball is shut in its cage.
+- **Two for One** ("Tie the rope to the hook, run it down under the cage's wheel and back up. Twice the rope, half the
+  pull."). The ball sits in a cage (10 px stroke, with a mast holding a riding wheel, r 20); two fixed wheels (r 24)
+  at the top; a fixed hook hanging from the top at the left, over the riding wheel's left side; a stone crate (40 px,
+  8.25) to the right. Cage, wheel and ball weigh 13.8: the crate can't lift them on a direct rope (8.25 < 13.8), but
+  can with the rope tied to the hook, run under the riding wheel and up over both fixed wheels (8.25 > 6.9). A rope
+  started on the hook ties to the hook. (The hook was added after the review: see "Found in review".)
+  - *Solved by:* that rope, from the hook's bend to the crate (step 650).
+  - *Second way:* the same threading drawn the other way round, from the crate's side to the top of the hook
+    (step 650). The rope's path between its ties and wheels doesn't matter, only the order it meets them in.
+  - *Level AI:* not solved in 3,000 simulations (24 s). Its rope is a path of three points (a bent line), which can't
+    run under the riding wheel and over two others. Hard for it, as it should be: it finds no shortcut either.
+  - *Shortcuts tried:* nothing; a direct rope from the cage's roof, or from over the riding wheel, over both wheels to
+    the crate; a rope from the backdrop over a wheel to the cage, or from the cage over both wheels to the backdrop
+    (each holds the cage where it is); a rope from the hook under the riding wheel to the backdrop; a rope from the
+    backdrop down to the ball; a rope from the ball over both wheels to the crate (the ball wedges in the cage's roof);
+    a click for a wheel (refused: `pulleyWheels: false`): all fail. The 2:1 threading tied to the backdrop instead of
+    the hook (top left, or low beside the cage) also wins: that is the lesson, not a way round it. Tied far to the left
+    (300, 300) it pulls the riding wheel sideways and fails.
+- **Cut Loose** ("The crate is ready to lift the cage. Something else is holding it down."). The ball sits in a cage
+  (10 px, 7.61) held to the floor by two rods to world anchors; a level rope runs from the cage's roof over two fixed
+  wheels (r 24) to a stone crate (50 px, 12.96) hanging on the right, stop stubs above the cage, the goal between
+  them. The crate outweighs the cage and ball (9.13), but the rods hold them.
+  - *Solved by:* one laser shot, before Go, through both rods (step 386).
+  - *Second way:* two shots, one for each rod (step 386, 2 stars); a slanted shot through both also works.
+  - *Level AI:* solved in 768 simulations (8 s): a long slanted shot through both rods, robustness 0.67.
+  - *Shortcuts tried:* nothing; the left rod only; the right rod only; the rope (it snaps, the crate falls, the cage
+    stays: shown by hand too); a shot through the rods and the rope together: all fail.
+- **Rope Burn** ("A wooden rope holds the bridge up. Wood burns."). The ball rests on a sloping plain shelf against a
+  metal drawbridge standing up, pinned to the world at its foot, over a spiked pit; the far side and the goal are past
+  the pit. A **wooden** level rope holds the bridge up: from its top, over a fixed wheel (r 20), down to a tie inside a
+  fixed metal cup. Lava poured in the cup lights the rope at its tie; it parts 4.8 s later, the bridge falls across
+  the pit and the ball rolls over it into the goal.
+  - *Solved by:* a short pour of lava into the cup (step 810).
+  - *Second way:* lava dropped on the wheel, which runs down onto the rope and lights it there (step 1119). Lava on
+    the bridge's top, where the rope is tied, works too (step 1141).
+  - *Level AI:* solved in 274 simulations (18 s): a pour through the cup, robustness 1.
+  - *Shortcuts tried:* nothing; a strand in mid-air away from the rope; on the pivot; in the pit; on the ball; on the
+    bridge's middle; on the cup's outside: all fail. The ball can't reach the far side without the bridge.
+- **Sand Lift** ("Tie the rope to the hook and run it under the cage's wheel to the bucket's ring. Then fill the
+  bucket with sand."). Two for One's cage (8 px stroke, 7.61, with the riding wheel: 11.85 with the ball), the same two
+  fixed wheels and the same hook, and an open bucket (80 px wide and deep, 8 px walls, 4.29) hanging free on the right
+  from a small ring (0.41) on two rope-coloured rods, a sling 110 px tall: the rods don't collide, so sand falls past
+  them. Stop stubs and the goal above the cage. The bucket alone can't lift the cage on either rope; a pour of sand
+  (at most 25 drops, 0.137 each) in it lifts the cage on the 2:1 rope but not on a direct one. (The open bucket, the
+  ring and the hook came after the review: see "Found in review".)
+  - *Solved by:* the 2:1 rope (hook, under the riding wheel, over both wheels, to the ring) and one pour of sand just
+    above the bucket's rim (step 404).
+  - *Second way:* the rope from the top of the hook to the bucket's side wall rather than its ring (the bucket hangs
+    tilted), and the same pour (step 464).
+  - *Pours:* one pour, drawn across the bucket (all of it, its left or right half, or its middle) at any height from
+    the rim up to the ring (seven heights from 190 to 390): every one of the 28 lands in the bucket and lifts the cage
+    (steps 380 to 1244; a pour over the bucket's left rim keeps only 12 to 17 of its drops and is the slowest). Too
+    little fails: 4 or 8 drops leave the cage where it is (8 drops: 40 s, by hand, the bucket doesn't move); 12 drops,
+    half a pour, win slowly (about 21 s). A pour at the height of the fixed wheel lands on the wheel and fails.
+  - *Level AI:* not solved in 3,000 simulations (55 s), for Two for One's reason (before the review: neither at 3
+    pieces nor at 2).
+  - *Shortcuts tried:* nothing; the rope alone; two pours and no rope; sand in the cage; a direct rope from the cage's
+    roof, or from over the riding wheel, over both wheels to the ring, with a pour; ropes between the backdrop and the
+    cage, either way, with a pour; a rope from the hook under the riding wheel to the backdrop; a rope from the backdrop
+    to the ball; a rope from the ball over both wheels to the ring with a pour (it pulls the ball out through the
+    cage's side, where it hangs below the wheels: 90 s and no win): all fail. As in Two for One, the 2:1 tied to the
+    backdrop also wins, and tied far left fails.
+
+**Checks.**
+
+- `checkSolutions()`: `[]`, 83 solutions replayed, the five new ones among them (36 levels have none).
+- Each level's solution and second way replay twice in one tab, and again after a reload, with the same world
+  fingerprint (every body's position, angle and speed, as float64 bits). After the review, again for all ten.
+- `holelab.checkLevels()`: `[]` on the 102 entries the baseline held before (levels 0 to 109, without the hole levels),
+  before anything was added to it. Live Wires' four levels, at 115 to 118 now, give the same fingerprints there as they
+  did at 110 to 113 before the change. Then the nine entries `level:110` to `level:118` were added, and
+  `checkLevels()` is `[]` on all 111. After the review the three rebuilt levels (`level:110`, `111` and `114`) were the
+  only entries that differed; they were taken again, and the saved baseline differs from the one before the review in
+  those three alone. `checkLevels()` is `[]` on all 111.
+- `holelab.check()` (in three parts), `firelab.check()`, `eleclab.check()`, `mattercheck.check()`,
+  `pulleylab.repeats()`, `pulleylab.check()`, `drawlab.checks()` (all five): `[]`. `pulleylab.gate()` gives stage 0's
+  numbers (2:1 and 4:1 balance 0% off, Atwood 100% of ideal, two runs equal). The review changed level files only, no
+  code; after it `checkSolutions()`, `checkLevels()`, `pulleylab.check()` and `mattercheck.check()` were run again:
+  `[]`.
+- By hand from level select, the game's own loop driving the frames (the Browser pane runs almost none of its own):
+  - each opens on its own tools only (Shape and eraser; Pulley and eraser; Laser and eraser; Liquid set to lava and
+    eraser; Liquid set to sand, Pulley and eraser), shows its rope and wheels, and the title in its toast;
+  - each was won: Dumbwaiter (a mouse-drawn square), Cut Loose (a mouse-drawn shot) and Rope Burn (a mouse-drawn pour)
+    with real drags; Two for One's and Sand Lift's ropes, which are many-point drags, through `playPointer`, the
+    mouse's own handlers; Go pressed on the button each time. Each earned 3 stars, and Dumbwaiter's second way 2,
+    as the thresholds say; the results card shows the par;
+  - Restart, and Replay on the results card, put each level back without the player's pieces: Cut Loose's rods after
+    they were lasered and its rope after it was snapped, Rope Burn's wooden rope after it burnt (whole, not alight)
+    and its bridge after it fell;
+  - the lightbulb (Show a solution) solves Sand Lift and says no stars are given.
+- **Players' progress.** Five profiles saved under the old code (120, 172, 175, 179 and 190 stars, two with Live Wires
+  stars) give, under the new code, the same total, the same stars on every level and the same levels and packs open as
+  before. The four at 172 or more find Heavy Lifting open, and Live Wires still open (see "Done differently"); the one
+  at 120 finds both closed. With the 179 profile, Live Wires opens from level select, keeps its stars (Lightning
+  Strike's 2) and Short Circuit plays and is won.
+
+**Done differently from the plan.**
+
+- **Cut Loose and Slow Burn have no timing.** The sketches had the player laser the rope "once the ball is on its way"
+  and light a rope "far enough away that it parts after the ball has passed". The level AI can't play anything after Go
+  (its stage 6), and the world is frozen until Go, so neither could be solved or checked by the level AI. Both became
+  puzzles solved before Go: Cut Loose lasers the rods that hold a cage down (cutting the rope is the wrong answer), and
+  Slow Burn became **Rope Burn** (the id `slow-burn` is a Singularity level's): lava in a cup at the rope's tie burns it,
+  and the bridge it holds falls. For Cut Loose, the laser's shot before Go is now recorded as an action
+  (`{ tool: 'laser', args: [x1, y1, x2, y2] }`: `js/input/pointer.js` keeps it on its undo step, `capture()` and the
+  lightbulb's `FAMILY` read it), and the level AI waits while a wooden rope is alight (`ropesAlight()` in
+  `rope-fire.js`, in `reactionsRunning`), as it waits for anything burning; without that, runs ended while the rope was
+  still burning.
+- **Sand Lift has no dispenser and no "too much".** Breakable was tried as the "thrown" failure: a 2:1 rope's own jolts
+  (25 to 38 for 2 to 6 rows of sand) are larger than a direct rope's steady pull (13.8), so no load tells them apart.
+  It became "a pour into a bucket you hang yourself": the lesson is the 2:1, with too little sand (or a direct rope)
+  falling short. The pour is the Liquid tool, not a dispenser.
+- **Sand Lift has 2 pieces, not 3.** With three (a rope and two pours), a rope tied straight to the ball pulled it out
+  through the cage's 8 px roof (10.4 of pull) and it came to rest in the goal. With two, a rope to the ball and one
+  pour don't win (every way tried; since the review the ball is pulled out through the cage's side and hangs below the
+  wheels, far from the goal). The cage stays 8 px so that one pour is enough.
+- **Live Wires stays open for players who had opened it.** The plan accepted that a player with 172 to 179 stars would
+  find it closed again until 180. A small migration keeps it open instead: `MOVED_PACKS` in `js/challenges/packs.js`
+  records the level ids open for a player with at least 172 stars the first time the new code runs (in
+  `gravity_sketch_kept_open_v1`); Reset progress clears it, and importing a backup runs it again on the imported
+  progress. A new player, or one under 172, opens Live Wires at 180.
+- Dumbwaiter's ball rides in a closed cage in a shaft rather than on a tray, and the weight goes on a tray hung from two
+  ropes in a shaft of its own rather than in a basket.
+
+**Found in review (2026-12-19).** The parent session played the pack from the play screen with a real mouse and found
+three levels rough to play. Each was rebuilt in the level editor (cleared and laid out again with the editor's own
+tools); the physics and the code were not changed.
+
+- **Dumbwaiter: a block over the tray's middle fell off.** The tray hung from a stem in its centre, so a square drawn
+  across the middle hit the stem and slid to the floor. Now the tray hangs from two ropes, one at each end (each over a
+  wheel of its own, both from the cage), with nothing over it. A rope can go slack, so with a block off-centre the
+  tray hung from one rope and tipped (up to 45 degrees, and squares of 80 px and more slid off before the win). So the
+  tray runs in a shaft of its own, as the cage does, which keeps it level, and it was widened to 160 px so that squares
+  up to 160 px fit. Every square from 30 px up, drawn anywhere over it between the shaft's walls, now lands, stays and
+  wins (see the level above). The hint now speaks of ropes and the tray.
+- **Two for One and Sand Lift: nowhere to tie the rope.** The solution started the rope on the empty backdrop. Both
+  levels now have a fixed hook hanging from the top at the left, its bend over the riding wheel's left side; a rope
+  started on it ties to the hook, and the hints say to tie it there. Tying the 2:1 to the backdrop elsewhere still
+  wins, which is the same lesson; no rope that isn't a 2:1 wins from the hook or the backdrop (the shortcuts above).
+- **Sand Lift: the bucket looked like a closed house.** Its bail was a peak over the top, so the sand had to be poured
+  inside the outline. Now the bucket is an open U, hanging from a small ring on two thin rope-coloured rods 110 px
+  above it; the rods don't collide, so sand poured from above falls into the bucket. The open bucket was lighter than
+  the old one with its peak, and pours from above lost drops when the bucket tipped, so it was made deeper (80 px) with
+  8 px walls (4.29, the ring 0.41): any pour drawn across the bucket between its rim and its ring wins, and 4 or 8
+  drops still fail. The price: 12 drops, half a pour, now win too, slowly (about 21 s, by hand as well). With 7 px
+  walls 12 drops failed, but pours drawn over the bucket's rim fell short.
+- Played again from level select with the new levels: Dumbwaiter won twice with real mouse drags (a 50 px square
+  across the tray's middle, and a 120 px square on its left; both stayed on, 3 stars each); Two for One won with the
+  rope from the hook (3 stars); Sand Lift won with a mouse-drawn pour of 12 drops above the bucket (3 stars), and after
+  Replay (the bucket, its sling and ring back as they were, no sand, no rope) with a full pour (3 stars); an 8-drop
+  pour failed. The ropes went through `playPointer`, as before.
+
+**Not done or not verified.**
+
+- No phone was used. Still to try on one: each level by touch (a many-point rope drag through Two for One's and Sand
+  Lift's wheels with a finger, a short lava pour into Rope Burn's cup, a laser drag), how the levels draw at the
+  phone's frame rate, and the solutions' replays there.
+- Two for One's and Sand Lift's ropes were placed by hand only through `playPointer` (the mouse's handlers given
+  points), not with a real mouse drag: the pane's drag tool draws straight lines.
+- Old `#play/<n>` links (by position) to 111 to 114 now open Heavy Lifting's levels, not Live Wires'.
+- The level AI's dev `show()` saves a record as a player's solve would (it is not the lightbulb).
 
 ### Stage 6: electricity. Medium.
 

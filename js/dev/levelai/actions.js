@@ -2,7 +2,8 @@
 // coordinates; applyAction plays it through the game's own pointer handlers (playPointer in
 // js/input/pointer.js), so it costs a piece, obeys the level's tools and settings, and is refused where the
 // player's drawing would be. The placement tools, by the shape of their arguments:
-//   two ends   wall, note, joint             [x1, y1, x2, y2]  a press at one end, let go at the other
+//   two ends   wall, note, joint, laser      [x1, y1, x2, y2]  a press at one end, let go at the other (the laser
+//                                                               fires on release: a shot before Go)
 //   a box      shape                          [cx, cy, w, h]    the level's shape, w x h around its middle
 //                                                               (a circle, triangle, pentagon or star: pressed at its
 //                                                               middle, let go where its corners reach)
@@ -46,6 +47,11 @@ export function capture() {
             // A wheel or a rope: the action the Pulley tool was given, as it was given (tools/pulley.js keeps it),
             // so playing it back makes the same wheel and the same rope to the last bit
             actions.push({ tool: 'pulley', args: [...entry.pulleyAction.args] });
+            continue;
+        }
+        if (entry.laserAction) {
+            // A laser shot before Go: its two ends as the pointer gave them (it may have cut no body of its own)
+            actions.push({ tool: 'laser', args: [...entry.laserAction.args] });
             continue;
         }
         if (entry.portal) {

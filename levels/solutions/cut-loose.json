@@ -1,0 +1,11 @@
+{
+  "level": "cut-loose",
+  "levelHash": "fbe53527",
+  "found": "human",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 386,
+  "actions": [
+    {"tool":"laser","args":[250,880,550,880]}
+  ]
+}

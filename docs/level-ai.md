@@ -17,7 +17,7 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
 - **Action API (stage 1):** the tools are played through `playPointer` in `js/input/pointer.js`, the mouse's own
   handlers given world coordinates, rather than through a refactor of the body-making code. holelab stays `[]`.
 - **Runs that end at the right time:** a run stops early once the ball and the large loose bodies are still and
-  nothing burns, no fuse is lit, no ice melts and no blast spreads (`reactionsRunning` in
+  nothing burns, no fuse is lit, no ice melts, no wooden rope is alight and no blast spreads (`reactionsRunning` in
   `js/physics/materials.js`, `blastsRunning` in `js/physics/blast.js`). Past 900 steps it goes on, up to 1800,
   while any of that still happens. In levels with a jet-firing hole there is no early stop at all, since a fed
   hole fires long after the last thing moved. Without this, short-fuse (solved at step 1199) and dinner-bell
@@ -103,7 +103,9 @@ Stages 0 to 2 are built, for walls, shapes and ink, in `js/dev/levelai/` (`harne
 - **First mechanics:** the placement tools, meaning everything a player puts down before Go: walls, ink, shapes,
   liquids, spray, ropes, jelly, joints, and toys placed before Go (black holes, portals, bombs, magnets, fans, notes).
   Tools that are used after Go (driving cars, rockets on W, the laser, the hole gun, the blowtorch and the welder in
-  play) come in a later stage.
+  play) come in a later stage. A laser shot fired before Go is a placement like a wall, though: it fires on release
+  and is recorded as its two ends (`{ tool: 'laser', args: [x1, y1, x2, y2] }`, from 2026-12-19, for Heavy Lifting's
+  Cut Loose).
 - **Stack:** search first. The solver and generator are browser JS modules that use the game's own physics. A small
   network is trained later in Python/PyTorch on what the solver produced, exported to ONNX and run in the browser
   with onnxruntime-web, vendored like `vendor/box2d3-wasm/` (no package manager).

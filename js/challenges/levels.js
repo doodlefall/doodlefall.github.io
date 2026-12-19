@@ -112,6 +112,11 @@ import hotCrossing from '../../levels/hot-crossing.json' with { type: 'json' };
 import greaseFire from '../../levels/grease-fire.json' with { type: 'json' };
 import tunnelBoring from '../../levels/tunnel-boring.json' with { type: 'json' };
 import towTruck from '../../levels/tow-truck.json' with { type: 'json' };
+import dumbwaiter from '../../levels/dumbwaiter.json' with { type: 'json' };
+import twoForOne from '../../levels/two-for-one.json' with { type: 'json' };
+import cutLoose from '../../levels/cut-loose.json' with { type: 'json' };
+import ropeBurn from '../../levels/rope-burn.json' with { type: 'json' };
+import sandLift from '../../levels/sand-lift.json' with { type: 'json' };
 import shortCircuit from '../../levels/short-circuit.json' with { type: 'json' };
 import lightningStrike from '../../levels/lightning-strike.json' with { type: 'json' };
 import wetWire from '../../levels/wet-wire.json' with { type: 'json' };
@@ -133,6 +138,7 @@ export const LEVEL_FILES = [
     demolitionDerby, bucketLine, rube, fireEscape, spaceStation, theWorks, dinnerBell, cleanCut, roundAndRound,
     slowBurn, nightFerry, swingShift, curiePoint, coldWeld, tailwind, scrapCrane,
     hourglass, hotCrossing, greaseFire, tunnelBoring, towTruck,
+    dumbwaiter, twoForOne, cutLoose, ropeBurn, sandLift,
     shortCircuit, lightningStrike, wetWire, pullThePlug
 ];
 

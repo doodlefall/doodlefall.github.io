@@ -1,0 +1,40 @@
+{
+  "version": 4,
+  "frame": "world",
+  "exact": true,
+  "level": {
+    "id": "dumbwaiter",
+    "title": "Dumbwaiter",
+    "hint": "The ropes run over the wheels. Weigh the tray down and the cage comes up.",
+    "difficulty": 2,
+    "pieces": 2,
+    "par": 1,
+    "tools": ["shape"],
+    "toolSettings": {"material":"stone","singleShapeType":"square"},
+    "gravityDir": "down",
+    "goal": {"x":432,"y":362,"w":116,"h":108},
+    "pickups": []
+  },
+  "bodies": [
+    {"x":490,"y":870,"angle":0,"isStatic":false,"restitution":0.25,"friction":0.25,"group":0,"circleRadius":15,"frictionStatic":0.5,"slop":0.05,"meta":{"color":"#facc15","isHero":true,"acidProof":true,"airFriction":0.004}},
+    {"x":490,"y":850,"angle":0,"isStatic":false,"restitution":0.65,"friction":0.15,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"density":0.0022,"meta":{"color":"#38bdf8","isStroke":true,"thickness":8,"localPoints":[{"x":-45,"y":40},{"x":45,"y":40},{"x":45,"y":-40},{"x":-45,"y":-40},{"x":-45,"y":40}]}},
+    {"x":1110,"y":328.3,"angle":0,"isStatic":false,"restitution":0.65,"friction":0.15,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"density":0.0022,"meta":{"color":"#38bdf8","isStroke":true,"thickness":8,"localPoints":[{"x":-80,"y":-16.26854},{"x":-80,"y":1.731463},{"x":80,"y":1.731463},{"x":80,"y":-16.26854}]}},
+    {"x":520,"y":120,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":30,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#94a3b8","shapeKind":"circle","radius":30,"pulleyWheel":true}},
+    {"x":1000,"y":150,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":30,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#94a3b8","shapeKind":"circle","radius":30,"pulleyWheel":true}},
+    {"x":1160,"y":120,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":30,"frictionStatic":0.5,"slop":0.06,"meta":{"color":"#94a3b8","shapeKind":"circle","radius":30,"pulleyWheel":true}},
+    {"x":425,"y":628,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(14, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":0,"y":-268},{"x":0,"y":268}]}},
+    {"x":555,"y":628,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(28, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":0,"y":-268},{"x":0,"y":268}]}},
+    {"x":445,"y":354,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(42, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":-30,"y":0},{"x":30,"y":0}]}},
+    {"x":535,"y":354,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(56, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":-30,"y":0},{"x":30,"y":0}]}},
+    {"x":1016,"y":573,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(70, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":0,"y":-323},{"x":0,"y":323}]}},
+    {"x":1204,"y":573,"angle":0,"isStatic":true,"restitution":0,"friction":1,"group":0,"circleRadius":null,"frictionStatic":0.5,"slop":0.08,"meta":{"color":"hsl(84, 88%, 62%)","isStroke":true,"thickness":12,"localPoints":[{"x":0,"y":-323},{"x":0,"y":323}]}}
+  ],
+  "constraints": [
+    {"idxA":1,"pointA":{"x":5.684342e-14,"y":-40},"idxB":2,"pointB":{"x":-80,"y":-12.26854},"length":1431.184,"stiffness":1,"damping":0,"meta":{"jointType":"pulley"},"via":[3,4],"sides":[1,1]},
+    {"idxA":1,"pointA":{"x":5.684342e-14,"y":-40},"idxB":2,"pointB":{"x":80,"y":-12.26854},"length":1620.248,"stiffness":1,"damping":0,"meta":{"jointType":"pulley"},"via":[3,5],"sides":[1,1]}
+  ],
+  "jellies": [],
+  "thrusters": [],
+  "attractors": [],
+  "portals": []
+}

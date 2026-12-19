@@ -1,0 +1,11 @@
+{
+  "level": "rope-burn",
+  "levelHash": "8cde599d",
+  "found": "human",
+  "pieces": 1,
+  "pickups": 0,
+  "steps": 810,
+  "actions": [
+    {"tool":"fluid","args":[668,545,692,545]}
+  ]
+}

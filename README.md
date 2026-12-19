@@ -882,9 +882,9 @@ on the way down.
 
 ## Challenges
 
-Play (on the main menu) has one hundred and fourteen puzzles: get the golden ball into the goal with a limited number of
-pieces. They come in twenty-two packs of five; stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
-total, then 8 more for each pack after that, up to 164 for the last). Event Horizon is about black holes biting things apart; Material World gives each level one material to
+Play (on the main menu) has one hundred and nineteen puzzles: get the golden ball into the goal with a limited number of
+pieces. They come in twenty-four packs of five (the last has four so far); stars open the later packs (5, 12, 20, 30, 36, 44, 52 and 60 stars in
+total, then 8 more for each pack after that, up to 180 for the last; a pack that was already open stays open when a new pack goes in before it, as Live Wires did for Heavy Lifting: `MOVED_PACKS` in `js/challenges/packs.js`). Event Horizon is about black holes biting things apart; Material World gives each level one material to
 use (wood burns, metal sinks, glass breaks, rubber bounces, ice melts), and Chain Reactions sets one material off
 with another: heat carried by metal, coal fires, acid let out of glass, TNT chains and balloons. Contraptions
 builds on the Materials presets: burn the pole under a bucket, finish a TNT fuse, free the ball from a glass jar
@@ -893,7 +893,7 @@ flask so its acid eats a wooden hatch. Road Trip hands you a car: drop it in the
 cars nowhere else) and drive the ball home: push it into a cup with a buggy, over a hill with a monster truck,
 through crates with a plowing bus, across a rock garden with a rover, and over a spike pit with a rocket.
 
-The next ten packs each build on one more part of the game:
+The packs after those each build on one more part of the game:
 
 - **Water & Sand**: pour water or sand. Float a raft up a well, fill a pit or a seesaw's bucket with sand, crack
   hot glass with water and crust over a lava moat for a ball too heavy to float on it.
@@ -925,6 +925,10 @@ The next ten packs each build on one more part of the game:
 - **Odd Jobs**: one more of everything. Drill your own floor so a hopper's sand tips a lever slowly enough,
   drive a jelly raft over lava with a loose fan, carry fire across a canal on an oil slick, bore a tunnel with a
   ground-eating hole without breaching a pocket of lava, and weld a magnet to a car to fetch a bucket.
+- **Heavy Lifting**: wheels and a rope threaded over them. Weigh down a dumbwaiter's tray, thread a rope from a hook
+  under the wheel on a cage so half the pull lifts it, laser the rods that hold a cage down so a crate on the
+  rope can lift it, pour lava on a wooden rope's tie so the drawbridge it holds falls, and fill a bucket with
+  just enough sand to lift a cage on a rope you thread yourself.
 - **Live Wires**: electricity. Close a circuit with a battery so a thin wire melts under the ball, set a wooden
   gate alight with a bolt from the sky, pour water to carry a battery's current the last stretch, and power an
   electromagnet that lifts a plug out of the ball's way.
@@ -1040,7 +1044,8 @@ It plays every tool placed before Go, through the same pointer handlers as the m
 `js/input/pointer.js`), so it follows every rule the player does. A level's solution is
 `levels/solutions/<id>.json`, one action per line. A pulley wheel is recorded as a click (`{ tool: 'pulley', args:
 [x, y] }`) and a rope as the path the drag kept (its last point given twice, so it is played back exactly), both at
-full precision, so a replay makes the same wheel and the same rope to the last bit. `harness.js` runs a level fast and the same every time, and
+full precision, so a replay makes the same wheel and the same rope to the last bit. A laser shot before Go (it fires
+on release) is recorded as its two ends, `{ tool: 'laser', args: [x1, y1, x2, y2] }`. `harness.js` runs a level fast and the same every time, and
 `await h.speedTable()` times every level (`dev/lab/levelai-speed.json`).
 
 New levels: `(await import('/js/dev/levelai/generate.js')).start({ count: 10 })` makes candidates in the

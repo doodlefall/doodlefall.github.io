@@ -771,7 +771,12 @@ function handlePointerUpInner(e) {
 
     if (state.laserStart) {
         const ends = mirrorsOf(pt);
+        const histLen = state.actionHistory.length;
         fireLaser(mirrorsOf(state.laserStart).map((a, i) => [a, ends[i]]));
+        // The shot, as the pointer gave it, on its undo step: the level AI's recorder reads it (laser: two ends)
+        if (state.actionHistory.length > histLen) {
+            state.actionHistory[state.actionHistory.length - 1].laserAction = { tool: 'laser', args: [state.laserStart.x, state.laserStart.y, pt.x, pt.y] };
+        }
         state.laserStart = null;
         autoSaveScene();
         return;

@@ -45,7 +45,7 @@ import { gapWithin, meetingPoint } from './overlap.js';
 import { physicsRandom } from './random.js';
 import { clearSolids, quenchShock, solidTick, stepSolids, wetBlow } from './solids.js';
 import { clearSparks, sparkBurst, spit, stepSparks } from './sparks.js';
-import { resetRopeFire, restoreRopeFire, ropeFireSnapshot, stepRopeFire } from './rope-fire.js';
+import { resetRopeFire, restoreRopeFire, ropeFireSnapshot, ropesAlight, stepRopeFire } from './rope-fire.js';
 
 // What each material is, how it moves and how it reacts (density, conduct, ignite, burnTime, brittle and the rest):
 // its definition in js/matter/solids.js, each property explained in js/matter/schema.js. MATERIALS is made from
@@ -239,9 +239,10 @@ export function burningBodies() {
     return burning;
 }
 
-// Is anything still burning, a fuse lit or ice melting? (the level AI waits for these before calling a run over)
+// Is anything still burning, a fuse lit, ice melting or a wooden rope alight? (the level AI waits for these before
+// calling a run over)
 export function reactionsRunning() {
-    return burning.size > 0 || fuses.size > 0 || melting.size > 0 || (electric !== null && electric.running());
+    return burning.size > 0 || fuses.size > 0 || melting.size > 0 || (electric !== null && electric.running()) || ropesAlight();
 }
 
 // physics/electricity.js's hooks, handed over at start-up (initElectricity), as the fuels' are: { step, running, reset }.
