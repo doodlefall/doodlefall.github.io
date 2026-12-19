@@ -10,17 +10,34 @@ import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { realizeWaitingJoints, turnJointEnds } from './box2d/joints.js';
 import { scaleBody } from './burning.js';
 import { dropGrid } from './grid.js';
+import { isPulley, jointAllIn } from './joint-bodies.js';
+import { remeasureRopes, turnRopeEnds } from './pulley-joints.js';
 import { normalizeJellyPerimeter } from './jelly.js';
 import { setShape } from './etch-shape.js';
 
-// The joints from one of these bodies to a point in the world, with the name of their world end
+// The joints from one of these bodies to a point in the world, with the name of their world end. A pulley's rope
+// takes its fixed ties along only when all it is tied to and threaded over is among them (pulleyMoves).
 function worldPinsOf(set) {
     const out = [];
     for (const c of Composite.allConstraints(world)) {
-        if (c.bodyA && !c.bodyB && set.has(c.bodyA)) out.push({ c, end: 'pointB' });
+        if (isPulley(c)) {
+            if (!pulleyMoves(c, set)) continue;
+            if (!c.bodyA) out.push({ c, end: 'pointA' });
+            if (!c.bodyB) out.push({ c, end: 'pointB' });
+        } else if (c.bodyA && !c.bodyB && set.has(c.bodyA)) out.push({ c, end: 'pointB' });
         else if (c.bodyB && !c.bodyA && set.has(c.bodyB)) out.push({ c, end: 'pointA' });
     }
     return out;
+}
+
+// Whether the bodies in set carry rope c's fixed ties with them: all its bodies are in it (and it has one at least)
+const pulleyMoves = (c, set) => (!!c.bodyA || !!c.bodyB || c.via.length > 0) && jointAllIn(c, set);
+
+// After Select has moved things: the ropes' ends turned with their bodies, and in the level editor, where nothing
+// moves by itself, a rope whose things were moved measured again so it stays taut as a level is laid out
+function ropesFollow(set) {
+    turnRopeEnds();
+    if (state.mode === 'editor') remeasureRopes(set);
 }
 
 // The holes riding on one of these bodies (toys/holes/core.js: anchorBody, at anchorX, anchorY in its own frame)
@@ -86,6 +103,7 @@ export function putPose(pose) {
         if (h.w.anchorBody) followBody(h.w);
     }
     turnJointEnds();
+    ropesFollow(new Set(pose.bodies.map(p => p.b)));
 }
 
 // Moves the bodies by (dx, dy), with their world pins and holes
@@ -97,6 +115,7 @@ export function moveBodies(bodies, dx, dy) {
     }
     worldPinsOf(set).forEach(({ c, end }) => movePin(c, end, c[end].x + dx, c[end].y + dy));
     holesOn(set).forEach(followBody);
+    ropesFollow(set);
 }
 
 // Turns the bodies by `turn` radians about `pivot`, with their world pins and holes (a hole's jet turns too)
@@ -123,6 +142,7 @@ export function turnBodies(bodies, pivot, turn) {
         followBody(w);
     }
     turnJointEnds(); // (the joints' ends on the bodies turn with them)
+    ropesFollow(set);
 }
 
 // ---- Scaling -------------------------------------------------------------------------------------------------
@@ -147,8 +167,8 @@ export function scaleBodies(bodies, pivot, k) {
     const set = new Set(bodies);
     const about = p => ({ x: pivot.x + (p.x - pivot.x) * k, y: pivot.y + (p.y - pivot.y) * k });
     for (const c of Composite.allConstraints(world)) {
-        if (!c.bodyA && !c.bodyB) continue;
-        if ((!c.bodyA || set.has(c.bodyA)) && (!c.bodyB || set.has(c.bodyB))) c.length *= k;
+        if (!c.bodyA && !c.bodyB && !c.via) continue;
+        if (jointAllIn(c, set)) c.length *= k;
     }
     for (const { c, end } of worldPinsOf(set)) c[end] = about(c[end]);
     for (const b of bodies) {
@@ -176,6 +196,7 @@ export function scaleBodies(bodies, pivot, k) {
     }
     realizeWaitingJoints(Composite.allConstraints(world)); // (the joints of a rebuilt body, made again now)
     turnJointEnds();
+    ropesFollow(set);
 }
 
 // The most and least a selection may be scaled by from where it is: nothing smaller than MIN_SIZE across, and the
@@ -252,8 +273,19 @@ export function mirrorBodies(bodies, pivot, vertical = false) {
     const set = new Set(bodies);
     const px = pivot.x;
     // Joint ends: a spot on a flipped body is flipped (its Box2D joint is made again with the body), a point in the
-    // world is flipped about the line
+    // world is flipped about the line. A rope goes round a flipped wheel the other way; its fixed ties are flipped
+    // with all it holds (as they move: worldPinsOf).
     for (const c of Composite.allConstraints(world)) {
+        if (isPulley(c)) {
+            if (c.bodyA && set.has(c.bodyA)) c.pointA = flipPoint(c.pointA);
+            if (c.bodyB && set.has(c.bodyB)) c.pointB = flipPoint(c.pointB);
+            if (pulleyMoves(c, set)) {
+                if (!c.bodyA) c.pointA = { x: 2 * px - c.pointA.x, y: c.pointA.y };
+                if (!c.bodyB) c.pointB = { x: 2 * px - c.pointB.x, y: c.pointB.y };
+            }
+            if (c.via.some(w => set.has(w))) c.sides = c.sides.map((s, i) => (set.has(c.via[i]) ? -s : s));
+            continue;
+        }
         if (c.bodyA && set.has(c.bodyA)) c.pointA = flipPoint(c.pointA);
         else if (!c.bodyA && c.bodyB && set.has(c.bodyB)) c.pointA = { x: 2 * px - c.pointA.x, y: c.pointA.y };
         if (c.bodyB && set.has(c.bodyB)) c.pointB = flipPoint(c.pointB);
@@ -279,5 +311,6 @@ export function mirrorBodies(bodies, pivot, vertical = false) {
     }
     realizeWaitingJoints(Composite.allConstraints(world));
     turnJointEnds();
+    ropesFollow(set);
     if (vertical) turnBodies(bodies, pivot, Math.PI);
 }

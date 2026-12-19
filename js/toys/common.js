@@ -4,8 +4,10 @@ import { lowGraphics } from '../core/settings.js';
 import { state } from '../core/state.js';
 import { wakeBodiesAround } from '../physics/body-utils.js';
 import { MAX_SPARKS } from '../physics/collisions.js';
+import { jointBodies, jointTouches } from '../physics/joint-bodies.js';
 
 export const TAU = Math.PI * 2;
+// Every body a joint holds (a pulley's wheels too): portals and holes leave them where they are
 export function collectConstrainedBodies() {
     const set = new Set();
     const constraints = Composite.allConstraints(world);
@@ -13,6 +15,7 @@ export function collectConstrainedBodies() {
         const c = constraints[i];
         if (c.bodyA) set.add(c.bodyA);
         if (c.bodyB) set.add(c.bodyB);
+        if (c.via) c.via.forEach(w => set.add(w));
     }
     return set;
 }
@@ -34,16 +37,13 @@ export function consumeBodies(list, wakeNeighbours) {
     if (wakeNeighbours) unique.forEach(b => wakeBodiesAround(b, 24));
 }
 
-// Take away the joints and springs of bodies that are going. Each body remembers its own, so Rewind can
-// put them back when it brings the body back.
+// Take away the joints and springs of bodies that are going (a pulley's with any of its wheels). Each body
+// remembers its own, so Rewind can put them back when it brings the body back.
 export function detachConstraints(set) {
     set.forEach(b => { b._lostConstraints = []; });
-    const orphans = Composite.allConstraints(world).filter(c =>
-        (c.bodyA && set.has(c.bodyA)) || (c.bodyB && set.has(c.bodyB))
-    );
+    const orphans = Composite.allConstraints(world).filter(c => jointTouches(c, set));
     orphans.forEach(c => {
-        if (c.bodyA && set.has(c.bodyA)) c.bodyA._lostConstraints.push(c);
-        if (c.bodyB && set.has(c.bodyB)) c.bodyB._lostConstraints.push(c);
+        jointBodies(c).forEach(b => { if (set.has(b)) b._lostConstraints.push(c); });
     });
     if (orphans.length > 0) worldRemove(orphans);
 }

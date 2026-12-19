@@ -7,6 +7,8 @@ import { recordPoseSnapshot, wakeAllBodies, wakeBody } from '../physics/body-uti
 import { erasePickupAt } from '../editor/level.js';
 import { redoGoalEdit, undoGoalEdit } from '../tools/select-goal.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
+import { isPulley, jointAllIn, jointTouches } from '../physics/joint-bodies.js';
+import { distanceToRope } from '../physics/pulley-joints.js';
 import { autoSaveScene } from './serialize.js';
 import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
 import { horizonOf } from '../toys/holes/size.js';
@@ -27,10 +29,8 @@ function removeEntities(bodiesToRemove = [], constraintsToRemove = [], jellyGrou
     }
     if (bodiesToRemove.length > 0) {
         const bodySet = new Set(bodiesToRemove);
-        // Remove any constraints attached to deleted bodies
-        orphanConstraints = Composite.allConstraints(world).filter(c =>
-            (c.bodyA && bodySet.has(c.bodyA)) || (c.bodyB && bodySet.has(c.bodyB))
-        );
+        // Remove any constraints attached to deleted bodies (a pulley's with any of its wheels)
+        orphanConstraints = Composite.allConstraints(world).filter(c => jointTouches(c, bodySet));
         if (orphanConstraints.length > 0) {
             worldRemove(orphanConstraints);
         }
@@ -131,10 +131,9 @@ export function redoLastAction() {
         worldAdd(bodies);
         bodies.forEach(recordPoseSnapshot);
     }
-    // Joints come back only if both of their ends are there
+    // Joints come back only if all they hold is there (both ends, a pulley's wheels)
     const present = new Set(Composite.allBodies(world));
-    const joints = [...new Set([...(entry.constraints || []), ...rec.orphans])]
-        .filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
+    const joints = [...new Set([...(entry.constraints || []), ...rec.orphans])].filter(c => jointAllIn(c, present));
     if (joints.length > 0) worldAdd(joints);
     [entry.jellyGroup, ...(entry.jellyGroups || [])].forEach(g => {
         if (g && !state.jellyGroups.includes(g)) state.jellyGroups.push(g);
@@ -223,7 +222,7 @@ function restoreDeleted(deleted) {
         rejoinFire(b);
     });
     const present = new Set(Composite.allBodies(world));
-    const joints = deleted.constraints.filter(c => (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB)));
+    const joints = deleted.constraints.filter(c => jointAllIn(c, present));
     if (joints.length > 0) worldAdd(joints);
     deleted.jellyGroups.forEach(g => { if (!state.jellyGroups.includes(g)) state.jellyGroups.push(g); });
     deleted.thrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
@@ -274,15 +273,24 @@ export function eraseAtPoint(pt) {
         }
     }
 
-    // 2. Check constraints near pointer
+    // 2. Check constraints near pointer (a pulley's rope near any of its strands; a wheel's own pin is passed by,
+    // so the wheel itself is erased, and its rope with it)
     const constraints = Composite.allConstraints(world);
     for (let i = constraints.length - 1; i >= 0; i--) {
         const c = constraints[i];
-        const pA = Constraint.pointAWorld(c);
-        const pB = Constraint.pointBWorld(c);
-        const midX = (pA.x + pB.x) / 2;
-        const midY = (pA.y + pB.y) / 2;
-        if (Math.hypot(midX - pt.x, midY - pt.y) <= radius || Math.hypot(pA.x - pt.x, pA.y - pt.y) <= radius) {
+        if (c.customMeta && c.customMeta.wheelPin) continue;
+        let near;
+        if (isPulley(c)) {
+            // (not over one of its wheels: that is the wheel, and the rope goes with it)
+            near = distanceToRope(c, pt) <= radius && !c.via.some(w => Math.hypot(w.position.x - pt.x, w.position.y - pt.y) < w.circleRadius);
+        } else {
+            const pA = Constraint.pointAWorld(c);
+            const pB = Constraint.pointBWorld(c);
+            const midX = (pA.x + pB.x) / 2;
+            const midY = (pA.y + pB.y) / 2;
+            near = Math.hypot(midX - pt.x, midY - pt.y) <= radius || Math.hypot(pA.x - pt.x, pA.y - pt.y) <= radius;
+        }
+        if (near) {
             // If part of a jelly group, remove the entire jelly group cleanly
             const jg = state.jellyGroups.find(g => g.nodes.includes(c.bodyA) || g.nodes.includes(c.bodyB));
             if (jg) {

@@ -123,8 +123,10 @@ function sizeOf(body) {
     return body ? Math.sqrt(body.area || 0) : 0;
 }
 
-// Gives joint c a Box2D joint. False when one of its bodies isn't in the world yet: it waits for it.
+// Gives joint c a Box2D joint. False when one of its bodies isn't in the world yet: it waits for it. A pulley's rope
+// has none: the game solves it itself (physics/pulley-joints.js, docs/pulleys.md).
 export function realizeJoint(c) {
+    if (c.customMeta && c.customMeta.jointType === 'pulley') return true;
     if (c._b2) return true;
     const A = c.bodyA, Bd = c.bodyB;
     if ((A && !A._b2) || (Bd && !Bd._b2)) {

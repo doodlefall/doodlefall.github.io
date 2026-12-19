@@ -19,6 +19,7 @@ import { stepBlasts } from './physics/blast.js';
 import { applyBalloonLift, burningBodies, electricNow, stepMaterials } from './physics/materials.js';
 import { stepSoftBodies } from './physics/jelly.js';
 import { stepMotorsThrustersAndBreakables } from './physics/mechanisms.js';
+import { stepWorldPulleys, turnRopeEnds } from './physics/pulley-joints.js';
 import { drawKeptBackdrop, keepBackdrop } from './render/backdrop-cache.js';
 import { drawBackgroundGrid } from './render/background.js';
 import { drawPhysicsBodies } from './render/bodies.js';
@@ -77,7 +78,9 @@ export function physicsStep() {
     stepMotorsThrustersAndBreakables();
     stepSoftBodies();
     stepBlasts();
+    stepWorldPulleys(); // (last: a rope's pull counts the forces given before it: docs/pulleys.md)
     Engine.update(engine, FIXED_DT);
+    turnRopeEnds();
     if (state.portals.length > 0 || state.attractors.length > 0) {
         const bodies = Composite.allBodies(world);
         const constrained = collectConstrainedBodies();

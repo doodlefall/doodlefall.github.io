@@ -1,6 +1,6 @@
 # Pulleys: wheels and a rope threaded over them
 
-A plan, nothing built in the game yet (written 2026-12-19). A pulley is a new thing to build levels with: wheels,
+A plan (written 2026-12-19); stages 0 and 1 are built. A pulley is a new thing to build levels with: wheels,
 and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
 it itself as one rule: the rope's length never grows.
 
@@ -18,7 +18,12 @@ it itself as one rule: the rope's length never grows.
   `box2d/step.js`) was taken out again, so `forces.js` and `step.js` are as they were. Every measure of the gate
   passes, most of them exactly, and the phone's fingerprints equal the PC's in all twelve scenes. Numbers under
   "Stage 0 results".
-- **Nothing in the game calls the solver.** Stage 1 is next, once the user has looked at the gate.
+- **Stage 1 built (2026-12-19):** a rope is a joint in the world (`customMeta.jointType: 'pulley'`,
+  its wheels in `via` and `sides`), a wheel a small round body; `physicsStep` hands the world's ropes to the solver,
+  the rope and the wheel are drawn, and every site of "What the game does with joints today" that stage 1 owns
+  handles them. Every lab is `[]` or equal to its run before the change; the twelve stage 0 scenes' fingerprints are
+  unchanged. Numbers and what was seen by hand under "Stage 1 results". There is no tool yet: ropes are made from the
+  console or the lab (`makeWheel`, `makePulley` in `js/physics/pulley-joints.js`). Stage 2 is next.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -413,6 +418,109 @@ PC. The twelve scenes, 900 steps each, took 3.6 s there (140 to 360 ms a scene, 
 - Saves, share links, levels' files, copy and paste, undo and redo, the eraser, Rewind, Retry, Select's move, turn
   and scale, a wheel or a tied body being removed. One site at a time from the list below.
 - `pulleylab` builds its scenes through the world now; its baseline (`dev/lab/pulleybaseline.json`) is taken here.
+
+#### Stage 1 results (2026-12-19)
+
+**What was built.**
+
+- `js/physics/joint-bodies.js`: the two helpers of section 3, `jointBodies(c)` (ends and a pulley's wheels) with
+  `jointTouches(c, set)` and `jointAllIn(c, set)` (a missing end counts as in), and `remakeJoint(c, options)`, which
+  makes a joint again on another body carrying `via` and `sides`. Every site below uses them. With only them in
+  (before any pulley code), every lab was `[]` and the old pulley lab's `check()` too.
+- `js/physics/pulley-joints.js`: `makeWheel(x, y, r, on)` (a circle body of no material, `customMeta.pulleyWheel`;
+  fixed when `on` is empty space or a fixed thing, otherwise loose and pinned by its centre to `on` with a hidden pin
+  joint, `customMeta.wheelPin`, the two sharing a collision group), `makePulley(a, wheels, b, length)` (the joint;
+  the length is the path's when not given), `stepWorldPulleys()` and `turnRopeEnds()`, `pulleyPath(c)`,
+  `distanceToRope(c, p)`, `wheelTurn(wheel)`, `remeasureRopes(set)`. The ropes and each wheel's pinned-to body are
+  read from the world's joint list again whenever `worldVersion()` changes: a wheel rides on the other body of any
+  joint to it that is a pin (length under 0.5, stiffness 0.5 or more), so a wheel pinned by the game's own pin tool
+  would ride too. A rope keeps its ties in its body's frame in a scratch object (`c._rope`), worked out again from
+  `pointA`/`pointB` only when the body or the point changed (by Select, a load, a cut): the ends are turned with
+  the body's `_b2.c`/`.s`, so nothing creeps from step to step. A rope with a body out of the world waits.
+- `realizeJoint` returns at once for a pulley. `physicsStep` (`js/loop.js`) calls `stepWorldPulleys()` last before
+  Box2D's step (after `stepBlasts()`), and `turnRopeEnds()` right after it, so the joint's ends are where the bodies
+  are for whatever reads them. The liquid session's call after Box2D's step goes after those.
+- Drawing (`js/render/pulleys.js`): the rope as strands and arcs from `ropePath`, a dark edge under a pale cord; slack
+  (length over the path's) as a sag of the lowest strand, the way gravity pulls, `sqrt(3·L·slack/8)` deep at most
+  160 px; tie dots. The wheel: rim, groove, face, five spokes turned by the body's angle plus the rope's length on
+  its incoming side over the radius, worked out at each draw from the path, so drawing writes nothing; a dashed ring
+  when fixed. WebGL leaves the wheel to the canvas (`bodies-gl.js` lookOf). The look is a first one: stage 2 may
+  want it tuned once the tool makes them.
+- `js/dev/pulleylab.js` builds its scenes through the world (real wheel bodies and joints, no `before()` hook; the
+  fire lab's hook stays, unused) and has four new scenes: `pulley-save` (saved and loaded at 1 s), `pulley-erase`
+  (the eraser at the load's wheel at 1 s), `pulley-rewind` (the light weight eaten at 1 s, Rewind 1.5 s back at 2 s),
+  `pulley-paste` (all of it copied and pasted 320 px over at 0.5 s), and `inWorld()`, which reads what those, a
+  partial copy and Undo/Redo of Select's delete do to the ropes.
+
+**The checklist, as done** (where it differs from "What the game does with joints today"):
+
+- `detachConstraints`, `removeEntities`, ground holes' `putIn`, Rewind, redo, `restoreDeleted`, `restoreLetGo`,
+  `collectConstrainedBodies`: as planned, through the helpers.
+- `swapIn`, `reattach` (wells): `remakeJoint`. `tools/swap.js` `swapBody` also retires a rope threaded over the
+  body it cuts (a wheel), so the tools' Undo brings the rope back with the wheel; stage 3 decides what they should do
+  to a wheel. `tools/hammer.js:50` is unchanged: it only breaks burning or charred bodies, and a wheel has no material.
+- Saves, share links, level files, copy and paste: `constraintRecord` writes `via` as body indexes and `sides`;
+  `serializeParts` keeps a rope only when all it holds is in the selection; `addParts` reads them back and drops a
+  rope one of whose wheels is missing. `clipboard.js` needed no change: a rope's fixed tie moves with the paste as
+  any fixed end does.
+- Select: a rope's fixed ties move, turn, scale and flip only when everything it is tied to and threaded over is
+  selected (a lone tied body moved leaves the fixed tie where it is); scale multiplies the length under the same
+  rule; mirror flips the ends on flipped bodies and negates the side of every flipped wheel. After each of move,
+  turn, scale, mirror and `putPose` (Reset Pose, Retry) the ends are turned, and in the level editor a rope whose
+  things were moved is measured again (`remeasureRopes`), so it stays taut as a level is laid out.
+- The eraser: a rope is hit near any strand, but not over one of its wheels: there the wheel is erased (its pin is
+  passed by), and the rope goes with it. Erasing a body is not an undo step in this game, before as now.
+- Skipping a pulley: `realizeJoint`, electricity (`sourceTouches` and the branch loop), the laser's `cutJoints`
+  (stage 3 gives it the path), `mechanisms.js` (Breakable's stretch). `jointStretch` itself is only called from there.
+  Blasts are unchanged: `JOINT_HOLDS` has no line for a pulley, so it never snaps. Fire's `releaseBurntJoints`,
+  `scaleBody` and `frameMoved` are unchanged (ends only; a wheel never burns). Retry (`challenge.js`) needed nothing.
+
+**Checks** (browser pane, stepped from the console):
+
+- `pulleylab`: the twelve stage 0 scenes' fingerprints are **equal to the stage 0 baseline** (`check()` against it
+  was `[]` before retaking): the wheel is the same circle body as the lab's, made in the same order, the tie's frame
+  offset is worked out with the same sums, nothing in these scenes gives a force between where the lab's hook ran (before the step) and where the step now
+  calls the solver, and the id the rope's
+  joint now takes moves no body (the fingerprint reads the bodies' motion, not their ids).
+  Baseline taken again for all sixteen scenes, `check()` `[]`, `repeats()` `[]`. `gate()` gives stage 0's numbers
+  (2 to 1 and 4 to 1 balance exact, Atwood 100%, rest 0 px after the first second, two runs equal).
+- `inWorld()`: a save loaded again has the rope over the loaded wheels at the same length (993.2272), and the riding
+  wheel finds its load again; the eraser at the load's wheel takes the wheel, its pin and the rope (1 → 0 ropes,
+  2 → 1 wheels, 1 → 0 pins); Rewind brings the eaten weight back on its rope, which pulls again; the pasted copy
+  runs over wheels of its own at the same length; a copy without the fixed wheel copies no rope; Select's delete of
+  the wheel, Undo, Redo, and of a tied body and Undo: the rope goes and comes back each time, and runs on.
+- `rewindlab.check(pl.names())`: 16 scenes, errors `[]`, unexplained `[]` (what isn't restored is what isn't in any
+  scene: the step counter and corners' cache). The rope keeps nothing from step to step that Rewind would need: its
+  pull starts from 0 each step, and its ties are worked out from the joint.
+- `holelab.check()`, `checkLevels()`, `firelab.check()`, `eleclab.check()`, `checkSolutions()`, `mattercheck.check()`:
+  all `[]`. statecheck's `lists()`, `check()` and `saves()` and the full `rewindlab.check()` (241 scenes) are not
+  `[]` on this checkout before the change either (statecheck compares with an old commit, rewindlab has 21 clean
+  scenes and `preset:cradle` unexplained): each result is **identical** to one taken with the helpers only, before
+  any pulley code (`dev/lab/pulley-s1-ref.json`).
+- `drawlab.checks()` in a freshly loaded page: all five `[]`, no module failed. `pair(scene)` (WebGL bodies against
+  the canvas, `fewest: 1` so WebGL draws these small scenes): `pulley-tray` 0.000% of pixels off by more than 32
+  (0.132% off at all, largest 48), `pulley-swing` 0.000% (0.041%, largest 46), `pulley-rewind` 0.000% (0.050%,
+  largest 28), noise 0.000% in each: wheels and ropes are drawn on the canvas over either.
+
+**By hand** (sandbox, from the console): a 2 to 1 (load 10, counterweight 6) and an Atwood (10 against 8.2 with 60 px
+of slack) made with `makeWheel` and `makePulley`. Drawn as meant: strands, arcs round each wheel, the spoked wheels,
+the fixed ones ringed, the slack bowed in the lowest strand until gravity took it up; the big wheel's spokes turn
+as the rope runs. The load rose half as far as its counterweight fell. Saved and loaded (`serializeScene`,
+`deserializeScene`), and loaded from a real `#scene=` share link in a fresh page: both ropes back, same lengths,
+sides, ends and wheels. Copy and paste through the clipboard (`setSelection`, `copySelection`, `pasteClipboard`):
+the copy's rope over its own wheels, its fixed tie moved by the paste's offset; Undo took it away, Redo brought the
+same rope back; a selection without the fixed wheel pasted no rope. The eraser on a riding wheel took it, its pin
+and its rope. Rewind across the light weight being eaten brought weight and rope back, pulling. Select: moving,
+scaling (length ×1.5) and mirroring (sides flipped) the whole 2 to 1 left it taut; moving its counterweight alone
+left 40 px of slack in the sandbox and none in the editor. The laser through a tied body moved the rope to the piece
+holding the tie; Undo put the body and the rope back. The laser through a wheel cut it and took the rope; Undo
+brought both back.
+
+**Not done or not verified.** No tool, so nothing by mouse or touch (stage 2). The phone was not run for stage 1.
+Retry was not tried by hand (no level has a pulley yet). A rope that runs through a portal's mouth isn't handled
+(portals only keep a body joined to a rope from being teleported, as with any joint). The laser, blasts, Breakable
+and the tools on a wheel stay stage 3's: for now a beam crosses a rope without cutting it, a blast never snaps it,
+and a wheel the laser cuts takes its rope with it until Undo.
 
 ### Stage 2: the tool, the editor, the level AI. Medium.
 

@@ -14,6 +14,7 @@ import { lowGraphics } from '../../core/settings.js';
 import { state } from '../../core/state.js';
 import { surfaceFill } from '../../terrain/surfaces.js';
 import { detachConstraints } from '../common.js';
+import { jointAllIn, jointTouches } from '../../physics/joint-bodies.js';
 
 // ---- The pace ----------------------------------------------------------------------------------------
 // Loose things are bitten 20 times a second as they are pulled into the core. Fixed ones go slower:
@@ -64,11 +65,12 @@ function putIn(bodies, joints) {
     const joined = new Set(Composite.allConstraints(world));
     const back = [];
     const add = c => {
-        if (joined.has(c) || (c.bodyA && !present.has(c.bodyA)) || (c.bodyB && !present.has(c.bodyB))) return;
+        if (joined.has(c) || !jointAllIn(c, present)) return;
         joined.add(c);
         back.push(c);
     };
-    joints.forEach(c => { if (bodies.includes(c.bodyA) || bodies.includes(c.bodyB)) add(c); });
+    const these = new Set(bodies);
+    joints.forEach(c => { if (jointTouches(c, these)) add(c); });
     bodies.forEach(b => (b._lostConstraints || []).forEach(add));
     if (back.length > 0) worldAdd(back);
 }

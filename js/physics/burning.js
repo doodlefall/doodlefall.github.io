@@ -21,6 +21,7 @@ import { state } from '../core/state.js';
 import { burstSparks, consumeBodies } from '../toys/common.js';
 import { recordPoseSnapshot, wakeBody } from './body-utils.js';
 import { createStrokeRigidBody } from './factories.js';
+import { jointAllIn, remakeJoint } from './joint-bodies.js';
 import { makeFluidDrop } from './fluids.js';
 import { addKick } from './forces.js';
 import {
@@ -842,7 +843,7 @@ export function restoreLetGo(mark) {
     for (let i = Math.min(to, letGoNow); i < Math.max(to, letGoNow); i++) {
         const c = letGo[i];
         if (i >= to) {
-            if (!joined.has(c) && (!c.bodyA || present.has(c.bodyA)) && (!c.bodyB || present.has(c.bodyB))) add.push(c);
+            if (!joined.has(c) && jointAllIn(c, present)) add.push(c);
         } else if (joined.has(c)) remove.push(c);
     }
     letGoNow = to;
@@ -1100,7 +1101,7 @@ export function swapIn(b, pieces, pins, pinned, consume) {
             opts['body' + end] = host;
             opts['point' + end] = { x: at.x - host.position.x, y: at.y - host.position.y };
         }
-        if (ok) moved.push(Constraint.create(opts));
+        if (ok) moved.push(remakeJoint(c, opts));
     }
     const links = [];
     if (pinned && !b.isStatic) {

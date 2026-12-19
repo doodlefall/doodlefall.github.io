@@ -4,6 +4,7 @@ import { Body, Composite, world, worldAdd, worldRemove, worldVersion } from '../
 import { state } from '../core/state.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
+import { jointAllIn } from '../physics/joint-bodies.js';
 import { dispenserSnapshot, restoreDispenserSnapshot } from './dispensers.js';
 import { electricSnapshot, restoreElectricSnapshot } from '../physics/electricity.js';
 import { restoreWellSnapshot, wellSnapshot } from './holes/core.js';
@@ -112,7 +113,7 @@ export function restoreRewindSnapshot(index) {
         const joined = new Set(Composite.allConstraints(world));
         const back = [];
         revive.forEach(b => (b._lostConstraints || []).forEach(c => {
-            if (joined.has(c) || (c.bodyA && !present.has(c.bodyA)) || (c.bodyB && !present.has(c.bodyB))) return;
+            if (joined.has(c) || !jointAllIn(c, present)) return;
             joined.add(c);
             back.push(c);
         }));

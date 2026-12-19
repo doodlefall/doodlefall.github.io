@@ -153,6 +153,9 @@ export function swapBody(b, pieces, rec) {
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = joints.map(c => reattach(c, [b], pieces)).filter(Boolean);
     joints.forEach(c => retire(rec.madeJoints, rec.lostJoints, c));
+    // A pulley's rope over b, a wheel, goes with it (consumeBodies below) and comes back with it on Undo (what the tools
+    // do to a wheel is docs/pulleys.md's stage 3)
+    Composite.allConstraints(world).forEach(c => { if (c.via && c.via.includes(b) && !joints.includes(c)) retire(rec.madeJoints, rec.lostJoints, c); });
     moved.forEach(c => rec.madeJoints.add(c));
     moveRockets(b, pieces, rec);
     consumeBodies([b], true);

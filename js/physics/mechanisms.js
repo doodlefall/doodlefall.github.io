@@ -27,6 +27,8 @@ export function stepMotorsThrustersAndBreakables() {
         const cB = c.bodyB;
         const meta = c.customMeta;
         if (!meta) continue;
+        // A pulley's rope has no motor, and breaks by its pull, not its straight length (stage 3 of docs/pulleys.md)
+        if (meta.jointType === 'pulley') continue;
 
         // A car's axle: driven with the keys (or always, in Auto), braked, or rolling freely
         if (meta.drive) {

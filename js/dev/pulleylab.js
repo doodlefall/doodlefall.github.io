@@ -1,20 +1,27 @@
-// The pulley lab (docs/pulleys.md, stage 0). The game doesn't load this module: import it from the console of a
-// started page served by dev/serve.py,
+// The pulley lab (docs/pulleys.md, stages 0 and 1). The game doesn't load this module: import it from the console of
+// a started page served by dev/serve.py,
 //     const pl = await import('/js/dev/pulleylab.js');
 //     pl.names();                                   // its scenes (built with the fire lab's harness: firelab.addScenes)
 //     await pl.run('pulley-hang', 5);               // one scene: the ropes' overshoot and the watched bodies' moves
 //     await pl.gate();                              // stage 0's gate, scene by scene
 //     await pl.repeats();                           // every scene run twice: [] if both runs are equal to the bit
+//     await pl.inWorld();                           // stage 1: what a save, the eraser, Rewind and a copy do to a rope
 //     await pl.takeBaseline(); await pl.saveBaseline();   ... after a change:   await pl.check();   // []
 // Its scenes are built, seeded and stepped by js/dev/firelab.js (build, step, fingerprints), so they repeat to the bit
-// as the fire lab's do, and the Rewind check takes them by name: rw.check(pl.names()). Each scene hands its ropes to
-// the solver (js/physics/pulleys.js) before every step, through the harness's before(): nothing in the game calls
-// the solver yet. Its baseline is its own, dev/lab/pulleybaseline.json.
+// as the fire lab's do, and the Rewind check takes them by name: rw.check(pl.names()). Since stage 1 they are built
+// through the world: real wheel bodies (physics/pulley-joints.js makeWheel) and ropes that are joints (makePulley), which
+// physicsStep hands to the solver itself. Its baseline is its own, dev/lab/pulleybaseline.json.
 //
 // Masses are the game's (a 40 px box of plain matter weighs 3.5); gravity pulls G px a step², and a rope's pull is
 // read as its impulse a step (rope.lambda, mass·px a step), so a rope holding mass m still pulls m·G.
-import { Body, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, worldAdd } from '../core/engine.js';
-import { PASSES, makeRope, ropePath, stepPulleys } from '../physics/pulleys.js';
+import { Body, Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { makePulley, makeWheel, pulleyPath, pulleySettings } from '../physics/pulley-joints.js';
+import { consumeBodies } from '../toys/common.js';
+import { eraseAtPoint, redoLastAction, removeBodies, undoLastAction } from '../scene/editing.js';
+import { addParts, deserializeScene, serializeParts, serializeScene } from '../scene/serialize.js';
+import { setGravityState } from '../scene/simulation.js';
+import { resumeFromRewind } from '../toys/rewind.js';
 import * as fire from './firelab.js';
 
 const BASELINE_FILE = 'pulleybaseline.json';
@@ -22,11 +29,10 @@ const SECONDS = 15;
 const STEP_MS2 = (1000 / 60) ** 2;
 const { box, shape, FLOOR } = fire.kit;
 
-export const options = { passes: PASSES };
+export const options = pulleySettings; // (passes: the solver's passes a step)
 
 // ---- Building --------------------------------------------------------------------------------------------
-let ropes = []; // the ropes of the scene built last
-let groups = -700; // collision groups for a wheel and the body it rides on (nothing else in the lab uses these)
+let ropes = []; // the ropes (pulley joints) of the scene built last
 
 // A weight: a box of mass m (plain matter, its mass set)
 function weight(x, y, w, h, m) {
@@ -36,46 +42,41 @@ function weight(x, y, w, h, m) {
 }
 
 // A wheel of radius r at (x, y): fixed, or pinned by its centre to the loose body on, and then not colliding with it
+// (the game's own wheel: physics/pulley-joints.js makeWheel)
 function wheel(x, y, r = 16, on = null) {
-    const w = shape('circle', x, y, 2 * r, 2 * r, null, !on);
-    if (on) {
-        const g = on.collisionFilter.group < 0 ? on.collisionFilter.group : groups--;
-        on.collisionFilter.group = g;
-        w.collisionFilter.group = g;
-        worldAdd(Constraint.create({
-            bodyA: w, pointA: { x: 0, y: 0 }, bodyB: on, pointB: { x: x - on.position.x, y: y - on.position.y },
-            length: 0, stiffness: 1, customMeta: { jointType: 'pin', hidden: true }
-        }));
-    }
-    return w;
+    const made = makeWheel(x, y, r, on);
+    worldAdd(made.wheel);
+    if (made.pin) worldAdd(made.pin);
+    return made.wheel;
 }
 
 const tie = (body, x, y) => ({ body, x, y });
 const fixed = (x, y) => ({ body: null, x, y });
-const over = (body, side, on = null) => ({ body, side, on }); // side +1: clockwise on the screen
+// side +1: clockwise on the screen. (on, the body a wheel rides on, is the game's to find now: from the wheel's pin.)
+const over = (body, side) => ({ body, side });
 
-// A rope, its length the path's now plus slack
+// A rope (a pulley joint, in the world), its length the path's now plus slack
 function rope(a, wheels, b, slack = 0) {
-    const r = makeRope(a, wheels, b);
-    r.length += slack;
-    ropes.push(r);
-    return r;
+    const c = makePulley(a, wheels, b);
+    c.length += slack;
+    worldAdd(c);
+    ropes.push(c);
+    return c;
 }
 
-// The world's gravity as px a step², as Box2D will pull in the step
-const gStep = { x: 0, y: 0 };
-const before = () => {
-    const g = engine.gravity;
-    gStep.x = g.x * g.scale * STEP_MS2;
-    gStep.y = g.y * g.scale * STEP_MS2;
-    stepPulleys(ropes, gStep, options.passes);
-};
+// What the solver last made of rope c: C (px its path is longer than its length), lambda (its pull), active (wheels
+// touched); before its first step, nothing
+const NOT_YET = { C: 0, lambda: 0, active: 0 };
+const solved = c => c._rope || NOT_YET;
+
+// The ropes in the world now (a scene may have saved and loaded, copied or erased them)
+const ropesNow = () => Composite.allConstraints(world).filter(c => c.customMeta && c.customMeta.jointType === 'pulley');
 
 // What the scene built last watches, and the rest of what its build returned (the harness keeps them to itself)
 let lastWatch = {};
 let lastMade = {};
 
-// A scene: build() makes the bodies and ropes and returns { watch, ... }; the harness gets before()
+// A scene: build() makes the bodies and ropes and returns { watch, events, ... }
 function scene(about, build) {
     return {
         about,
@@ -84,7 +85,7 @@ function scene(about, build) {
             const made = build(rand) || {};
             lastWatch = made.watch || {};
             lastMade = made;
-            return { ...made, before };
+            return made;
         }
     };
 }
@@ -198,8 +199,84 @@ const SCENES = {
         const cw = weight(828, 450, 24, 24, plank.mass);
         rope(tie(plank, 796, 500), [over(w, 1)], tie(cw, 828, 441));
         return { watch: { plank, cw } };
+    }),
+    // ---- Stage 1: the rope in the world --------------------------------------------------------------------------
+    'pulley-save': scene('a load of 10 on a wheel (2 to 1) against 6 over a fixed wheel; at 1 s the scene is saved and loaded again (scene/serialize.js), and goes on from the save', () => {
+        const { load, cw } = twoToOne(6);
+        return { watch: { load, cw }, events: [{ at: 1, what: 'saved and loaded', run: saveAndLoad }] };
+    }),
+    'pulley-erase': scene('a load of 10 on a wheel (2 to 1) against 6; at 1 s the eraser takes the load\'s wheel, and its rope with it', () => {
+        const { load, cw, lw } = twoToOne(6);
+        return { watch: { load, cw }, events: [{ at: 1, what: 'the load\'s wheel erased', run: () => eraseAtPoint({ x: lw.position.x, y: lw.position.y }) }] };
+    }),
+    'pulley-rewind': scene('10 against 8.2 over a fixed wheel; at 1 s the light weight is eaten (taken out as consumed, its rope with it), at 2 s Rewind goes back 1.5 s and it comes back on its rope', () => {
+        const w = wheel(800, 300, 40);
+        const heavy = weight(760, 500, 40, 40, 10);
+        const light = weight(840, 500, 40, 40, 8.2);
+        rope(tie(heavy, 760, 483), [over(w, 1)], tie(light, 840, 483));
+        return {
+            watch: { heavy, light },
+            events: [
+                { at: 1, what: 'the light weight eaten', run: () => consumeBodies([light], false) },
+                { at: 2, what: 'Rewind 1.5 s back, and on from there', run: () => rewindBack(1.5) }
+            ]
+        };
+    }),
+    'pulley-paste': scene('a load of 10 on a wheel (2 to 1) against 6; at 0.5 s all of it is copied and pasted 320 px to the right (serializeParts, addParts), the copy\'s rope over the copy\'s wheels', () => {
+        const made = twoToOne(6);
+        return { watch: { load: made.load, cw: made.cw }, events: [{ at: 0.5, what: 'copied and pasted', run: () => pasteCopy(made.all, 320, 0) }] };
     })
 };
+
+// A load of 10 hanging from a wheel on it, the rope from a fixed tie down under that wheel, up over a fixed wheel and
+// down to a counterweight of mass cw (2 to 1)
+function twoToOne(cwMass) {
+    const load = weight(720, 630, 60, 30, 10);
+    const lw = wheel(720, 600, 16, load);
+    const fw = wheel(752, 300, 16);
+    const cw = weight(790, 450, 24, 24, cwMass);
+    rope(fixed(704, 150), [over(lw, -1), over(fw, 1)], tie(cw, 790, 441));
+    return { load, lw, fw, cw, all: [load, lw, fw, cw] };
+}
+
+// The scene saved and loaded again, as a player's save is (the load clears the world and turns gravity off)
+function saveAndLoad() {
+    const data = JSON.parse(JSON.stringify(serializeScene()));
+    deserializeScene(data);
+    setGravityState(true, true);
+    ropes = ropesNow();
+    lastWatch = {};
+}
+
+// Rewind seconds back from now, and on from there (as letting go of the Rewind button does)
+function rewindBack(seconds) {
+    const back = Math.round((seconds * 60) / 2); // (a snapshot every 2 steps: toys/rewind.js)
+    state.timePaused = true;
+    state.rewindCursor = Math.max(0, state.history.length - 1 - back);
+    resumeFromRewind();
+}
+
+// A copy of these bodies, with what the clipboard would copy with them, put dx, dy away (as tools/clipboard.js places
+// a paste: fixed points moved with it, collision groups of its own)
+function pasteCopy(bodies, dx, dy) {
+    const data = JSON.parse(JSON.stringify(serializeParts(bodies)));
+    const groups = new Map();
+    for (const sb of data.bodies) {
+        sb.x += dx;
+        sb.y += dy;
+        if (sb.group && sb.group < 0) {
+            if (!groups.has(sb.group)) groups.set(sb.group, Body.nextGroup(true));
+            sb.group = groups.get(sb.group);
+        }
+    }
+    for (const sc of data.constraints) {
+        if ((sc.idxA === null || sc.idxA === undefined) && sc.pointA) sc.pointA = { x: sc.pointA.x + dx, y: sc.pointA.y + dy };
+        if ((sc.idxB === null || sc.idxB === undefined) && sc.pointB) sc.pointB = { x: sc.pointB.x + dx, y: sc.pointB.y + dy };
+    }
+    const made = addParts(data);
+    ropes = ropesNow();
+    return made;
+}
 
 // Variants for measuring balance: '<scene>@<ratio>' (not in names(), so not in the baseline)
 const VARIANTS = {};
@@ -227,7 +304,7 @@ export function names() {
 export function currentRopes() {
     return ropes;
 }
-export const paths = () => ropes.map(ropePath);
+export const paths = () => ropes.map(pulleyPath);
 
 // ---- Measuring -------------------------------------------------------------------------------------------
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -268,8 +345,10 @@ export async function run(name, seconds = 5) {
                 out.bodies[label] = { moved: [r3(b.position.x - s0[0]), r3(b.position.y - s0[1])], turned: r4(b.angle - s0[2]) };
             }
         }
-        ropes.forEach((r, k) => {
+        ropes.forEach((c, k) => {
+            const r = solved(c);
             const o = out.ropes[k];
+            if (!o) return; // (a rope a scene made since its start)
             if (r.C > o.maxC) o.maxC = r.C;
             if (r.C < o.minC) o.minC = r.C;
             o.endC = r.C;
@@ -287,9 +366,9 @@ async function track(name, at) {
     const last = Math.max(...at);
     const out = { at, bodies: {}, C: [], lambda: [], active: [] };
     await stepping(name, last, i => {
-        out.C.push(ropes.map(r => r.C));
-        out.lambda.push(ropes.map(r => r.lambda));
-        out.active.push(ropes.map(r => r.active));
+        out.C.push(ropes.map(r => solved(r).C));
+        out.lambda.push(ropes.map(r => solved(r).lambda));
+        out.active.push(ropes.map(r => solved(r).active));
         if (at.includes(i)) {
             for (const [label, b] of Object.entries(lastWatch)) {
                 (out.bodies[label] = out.bodies[label] || []).push([b.position.x, b.position.y, b.angle]);
@@ -478,6 +557,97 @@ export async function repeats(list = names(), seconds = SECONDS) {
     const a = await fire.fingerprints(list, seconds);
     const b = await fire.fingerprints(list, seconds);
     return list.filter(n => a[n] !== b[n]);
+}
+
+// ---- Stage 1: the rope in the world ---------------------------------------------------------------------------
+const pulleyJoints = () => ropesNow().length;
+const describe = c => {
+    const path = pulleyPath(c);
+    return { length: r4(c.length), path: path ? r4(path.length) : null, wheels: c.via.length, wheelsInWorld: c.via.every(w => !!w._b2) };
+};
+
+// What a save and load, the eraser, Rewind, a copy, and Undo and Redo do to a rope: each line says what it found
+export async function inWorld() {
+    const out = {};
+    // A save, loaded again: the rope over the loaded wheels, as long as it was, the riding wheel pinned to the load
+    let before = null;
+    await stepping('pulley-save', 62, i => {
+        if (i === 60) before = ropesNow().map(describe);
+        if (i === 61) {
+            const now = ropesNow();
+            out['save: ropes before, after'] = [before, now.map(describe)];
+            out['save: over wheel bodies of the loaded scene'] = now.every(c => c.via.every(w => w.customMeta.pulleyWheel && !!w._b2));
+            out['save: the load\'s wheel finds the load'] = now.map(c => c._rope && c._rope.wheels.map(w => (w.on ? w.on.mass : null)));
+        }
+    });
+    // The eraser at the load's wheel: the wheel, its pin and the rope go
+    let counts = {};
+    await stepping('pulley-erase', 61, i => {
+        if (i === 60 || i === 61) {
+            counts[i] = {
+                ropes: pulleyJoints(),
+                wheels: Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.pulleyWheel).length,
+                pins: Composite.allConstraints(world).filter(c => c.customMeta && c.customMeta.wheelPin).length
+            };
+        }
+    });
+    out['erase: ropes, wheels, pins before and after'] = counts;
+    // A weight eaten and brought back by Rewind
+    counts = {};
+    await stepping('pulley-rewind', 200, i => {
+        if ([60, 61, 120, 121, 200].includes(i)) {
+            const light = Composite.allBodies(world).filter(b => !b.isStatic && Math.abs(b.mass - 8.2) < 1e-9).length;
+            const r = ropesNow()[0];
+            counts[i] = { ropes: pulleyJoints(), light, C: r && r._rope ? r4(r._rope.C) : null };
+        }
+    });
+    out['rewind: ropes, light weight, C at steps'] = counts;
+    // A copy: two ropes, the copy over wheels of its own, as long as the first
+    await stepping('pulley-paste', 31, i => {
+        if (i === 31) {
+            const [a, b] = ropesNow();
+            out['paste: ropes'] = ropesNow().map(describe);
+            out['paste: the copy over wheels of its own'] = !!b && b.via.every(w => !a.via.includes(w));
+        }
+    });
+    // A copy of part of it (the fixed wheel left out): no rope
+    await fire.build('pulley-save');
+    try {
+        const all = Composite.allBodies(world).filter(b => !b.customMeta.isArenaBound);
+        const parts = serializeParts(all.filter(b => !(b.customMeta.pulleyWheel && b.isStatic)));
+        out['copy without a wheel: ropes copied'] = parts.constraints.filter(c => c.via).length;
+        out['copy of all: ropes copied, wheels as indexes'] = serializeParts(all).constraints.filter(c => c.via).map(c => c.via);
+    } finally {
+        fire.done();
+    }
+    // Undo and Redo of Select's delete of a wheel, then of a tied body
+    await fire.build('pulley-hang');
+    try {
+        const c = ropesNow()[0];
+        const w = c.via[0];
+        const tied = c.bodyB;
+        const steps = [];
+        const note = what => steps.push([what, pulleyJoints(), !!w._b2, !!tied._b2]);
+        note('start');
+        removeBodies([w]);
+        note('wheel deleted');
+        undoLastAction();
+        note('undone');
+        redoLastAction();
+        note('redone');
+        undoLastAction();
+        removeBodies([tied]);
+        note('tied body deleted');
+        undoLastAction();
+        note('undone');
+        fire.step(30);
+        note('30 steps on');
+        out['undo: [what, ropes, wheel in, tied body in]'] = steps;
+        out['undo: the rope after it all'] = describe(ropesNow()[0]);
+    } finally {
+        fire.done();
+    }
+    return out;
 }
 
 // ---- The lab's own baseline --------------------------------------------------------------------------------

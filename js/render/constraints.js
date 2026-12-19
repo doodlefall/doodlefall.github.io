@@ -4,6 +4,7 @@ import { Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { localToWorld } from '../physics/queries.js';
 import { FULL_AMPS, generatorAmps } from '../physics/electricity.js';
+import { drawPulleyRope } from './pulleys.js';
 
 export function drawConstraintsAndThrusters() {
     const constraints = Composite.allConstraints(world);
@@ -11,6 +12,10 @@ export function drawConstraintsAndThrusters() {
         const c = constraints[i];
         const meta = c.customMeta || {};
         if (meta.jointType === 'jelly' || meta.axle || meta.hidden) continue; // a car's wheel draws its own hub
+        if (meta.jointType === 'pulley') {
+            drawPulleyRope(c, meta); // (strands and arcs over its wheels: render/pulleys.js)
+            continue;
+        }
 
         const pA = Constraint.pointAWorld(c);
         const pB = Constraint.pointBWorld(c);

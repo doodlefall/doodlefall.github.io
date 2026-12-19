@@ -8,6 +8,7 @@ import { attachRough, breakDebris, fractureBody, pieceMeta, rng, styleOf } from 
 import { pointInConvex } from '../physics/geometry.js';
 import { applyMaterial, heatBodyFrom, lightFuseOf, materialOf } from '../physics/materials.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
+import { remakeJoint } from '../physics/joint-bodies.js';
 import { strengthOf } from '../physics/solids.js';
 import { autoSaveScene } from '../scene/serialize.js';
 import { SURFACE, biteOut, trianglesOf } from '../terrain/clip.js';
@@ -547,7 +548,7 @@ export function reattach(c, gone, pieces) {
         opts['body' + end] = best;
         opts['point' + end] = { x: at.x - best.position.x, y: at.y - best.position.y };
     }
-    return Constraint.create(opts);
+    return remakeJoint(c, opts);
 }
 
 // Tidal forces bite off only the part of a big body touching the core. What is left stays whole (or

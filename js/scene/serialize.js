@@ -13,6 +13,7 @@ import { MATERIALS, applyMaterial } from '../physics/materials.js';
 import { AFTER_MATERIAL_ON_LOAD, CARRIED_ON_LOAD, changing as changingOf, NEVER_SAVED, RUNTIME_KEYS, SAVED_AS } from '../matter/state.js';
 import { applyTuned } from '../physics/body-props.js';
 import { normalizeJellyPerimeter } from '../physics/jelly.js';
+import { jointBodies } from '../physics/joint-bodies.js';
 import { GROUND_EPSILON, setScenery } from '../terrain/build.js';
 import { applySurface } from '../terrain/surfaces.js';
 import { clearCanvas } from './editing.js';
@@ -62,8 +63,11 @@ export function serializeScene() {
     };
 }
 
+// A pulley's rope also keeps its wheels as their places in the body list, as its ends are kept, and the side it
+// passes each on (docs/pulleys.md: two fields more, the format's number the same; a game from before loads it as a
+// rod between its ties)
 function constraintRecord(c, indexOf) {
-    return {
+    const record = {
         idxA: c.bodyA ? indexOf(c.bodyA) : null,
         pointA: c.pointA,
         idxB: c.bodyB ? indexOf(c.bodyB) : null,
@@ -73,6 +77,11 @@ function constraintRecord(c, indexOf) {
         damping: c.damping,
         meta: c.customMeta || {}
     };
+    if (c.via) {
+        record.via = c.via.map(indexOf);
+        record.sides = c.sides.slice();
+    }
+    return record;
 }
 
 function jellyRecord(jg, indexOf) {
@@ -96,7 +105,7 @@ function thrusterRecord(t, indexOf) {
 }
 
 // Some of the scene's bodies as a piece of a save (the clipboard's), with what belongs to them: the joints among
-// them or from one of them to a point in the world, the jellies all of whose beads are among them, their rockets
+// them or from one of them to a point in the world (a pulley only with all of its wheels), the jellies all of whose beads are among them, their rockets
 // and the holes riding on them. A copy, as a save keeps it: shape, material and tuning, not fire, heat or wet.
 export function serializeParts(bodies) {
     const kept = bodies.filter(b => !(b.customMeta && (b.customMeta.isArenaBound || b.customMeta.shard)));
@@ -108,7 +117,7 @@ export function serializeParts(bodies) {
         exact: true,
         bodies: kept.map(serializeBody),
         constraints: Composite.allConstraints(world)
-            .filter(c => (c.bodyA || c.bodyB) && inside(c.bodyA) && inside(c.bodyB))
+            .filter(c => { const held = jointBodies(c); return held.length > 0 && held.every(inside); })
             .map(c => constraintRecord(c, indexOf)),
         jellies: state.jellyGroups.filter(jg => jg.nodes.every(n => index.has(n))).map(jg => jellyRecord(jg, indexOf)),
         thrusters: state.thrusters.filter(t => index.has(t.body)).map(t => thrusterRecord(t, indexOf)),
@@ -430,7 +439,7 @@ export function addParts(data) {
             const bA = sc.idxA !== null && sc.idxA !== undefined ? createdBodies[sc.idxA] : null;
             const bB = sc.idxB !== null && sc.idxB !== undefined ? createdBodies[sc.idxB] : null;
             if ((sc.idxA !== null && !bA) || (sc.idxB !== null && !bB)) return;
-            createdConstraints.push(Constraint.create({
+            const options = {
                 bodyA: bA || undefined,
                 pointA: sc.pointA,
                 bodyB: bB || undefined,
@@ -439,7 +448,15 @@ export function addParts(data) {
                 stiffness: sc.stiffness,
                 damping: sc.damping,
                 customMeta: sc.meta || {}
-            }));
+            };
+            if (Array.isArray(sc.via)) {
+                // A pulley's rope: only with every one of its wheels
+                const via = sc.via.map(i => (typeof i === 'number' ? createdBodies[i] : null));
+                if (via.some(w => !w)) return;
+                options.via = via;
+                options.sides = sc.via.map((_, i) => (Array.isArray(sc.sides) && sc.sides[i] < 0 ? -1 : 1));
+            }
+            createdConstraints.push(Constraint.create(options));
         });
         if (createdConstraints.length > 0) {
             worldAdd(createdConstraints);

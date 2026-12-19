@@ -20,6 +20,7 @@ import { along, cutAcross, pointAlong, spanOf, strokeAt, swapIn } from './burnin
 import { addHeatAt, cellPoint, gridOf, syncGrid } from './grid.js';
 import { applyMaterial, fixedLinks, setElectricHooks, takeAway } from './materials.js';
 import { heatStoreOf, thicknessOf } from './heat.js';
+import { isPulley } from './joint-bodies.js';
 import { sparkBurst } from './sparks.js';
 
 // ---- Numbers ----------------------------------------------------------------------------------------------------
@@ -495,6 +496,7 @@ const conducting = o => isSource(o) || conductsOf(o) > 0;
 function sourceTouches(srcs) {
     for (const s of srcs) if (touchingAny(s, conducting)) return true;
     for (const c of Composite.allConstraints(world)) {
+        if (isPulley(c)) continue; // (a pulley's rope doesn't conduct: docs/pulleys.md, stage 6)
         const a = c.bodyA;
         const b = c.bodyB;
         if (a && b && ((isSource(a) && conductsOf(b) > 0) || (isSource(b) && conductsOf(a) > 0))) return true;
@@ -689,6 +691,7 @@ export function stepElectricity(all) {
     eachContact(visitContact);
     for (const c of Composite.allConstraints(world)) {
         if (c.customMeta && c.customMeta.generator) continue; // (a generator: its own branch, below)
+        if (isPulley(c)) continue; // (a pulley's rope doesn't conduct until stage 6 of docs/pulleys.md)
         const a = c.bodyA;
         const b = c.bodyB;
         if (!a || !b) continue;

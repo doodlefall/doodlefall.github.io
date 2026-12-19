@@ -12,6 +12,7 @@ import { wakeBody } from '../physics/body-utils.js';
 import { breakDebris, clipHalf, polyArea } from '../physics/fracture.js';
 import { addHeatAt } from '../physics/grid.js';
 import { splitJelly } from '../physics/jelly.js';
+import { isPulley } from '../physics/joint-bodies.js';
 import { kindOf } from '../matter/registry.js';
 import { MATERIALS, popBalloon } from '../physics/materials.js';
 import { burstSparks } from '../toys/common.js';
@@ -247,6 +248,7 @@ function cutJoints(beam, rec, hits) {
     const own = body => body && (beads.has(body) || (body.customMeta && body.customMeta.car));
     for (const c of Composite.allConstraints(world)) {
         if (own(c.bodyA) || own(c.bodyB)) continue;
+        if (isPulley(c)) continue; // (a rope runs over its wheels, not straight: stage 3 of docs/pulleys.md cuts it)
         const p = Constraint.pointAWorld(c);
         const q = Constraint.pointBWorld(c);
         if (Math.hypot(q.x - p.x, q.y - p.y) < 1) continue; // (a pin: a point, nothing to cross)
