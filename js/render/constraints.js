@@ -4,7 +4,7 @@ import { Composite, Constraint, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { localToWorld } from '../physics/queries.js';
 import { FULL_AMPS, generatorAmps } from '../physics/electricity.js';
-import { drawPulleyRope } from './pulleys.js';
+import { drawPulleyRope, drawSnappedRopes } from './pulleys.js';
 
 export function drawConstraintsAndThrusters() {
     const constraints = Composite.allConstraints(world);
@@ -125,6 +125,7 @@ export function drawConstraintsAndThrusters() {
         }
         ctx.restore();
     }
+    drawSnappedRopes(); // (a pulley's rope that snapped lately: its ends falling away)
 
     // Draw mounted Rocket Thrusters
     for (let i = 0; i < state.thrusters.length; i++) {

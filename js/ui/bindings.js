@@ -326,6 +326,13 @@ export function initUiBindings() {
         state.pulleyWheelR = parseInt(e.target.value, 10);
         document.getElementById('pulleyWheelVal').textContent = `${state.pulleyWheelR} px`;
     });
+    document.getElementById('pulleyBreakableToggle').addEventListener('change', e => {
+        state.pulleyBreakable = e.target.checked;
+    });
+    document.getElementById('pulleyLoadSlider').addEventListener('input', e => {
+        state.pulleyLoad = parseInt(e.target.value, 10);
+        document.getElementById('pulleyLoadVal').textContent = `${state.pulleyLoad}`;
+    });
     document.getElementById('fanFixedToggle').addEventListener('change', e => {
         state.fanFixed = e.target.checked;
     });

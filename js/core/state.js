@@ -113,6 +113,8 @@ export const state = {
     fanStart: null, // where a fan is being placed (toys/fans.js)
     pulleyWheelR: 16, // the Pulley tool's wheel radius, px (physics/pulley-joints.js WHEEL_R_MIN to WHEEL_R_MAX)
     pulleyWheels: true, // whether the Pulley tool may place wheels (a level may allow ropes only)
+    pulleyBreakable: false, // whether the Pulley tool's ropes are Breakable...
+    pulleyLoad: 20, // ...and the pull they snap over (physics/pulley-joints.js BREAK_LOAD_MIN to BREAK_LOAD_MAX)
     pulleyDrag: null, // the Pulley tool's press and drag, while the pointer is down (tools/pulley.js)
     magnetStrength: 1,
     batteryStrength: 1,

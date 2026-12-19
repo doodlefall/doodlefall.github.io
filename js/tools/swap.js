@@ -153,9 +153,6 @@ export function swapBody(b, pieces, rec) {
     const joints = Composite.allConstraints(world).filter(c => c.bodyA === b || c.bodyB === b);
     const moved = joints.map(c => reattach(c, [b], pieces)).filter(Boolean);
     joints.forEach(c => retire(rec.madeJoints, rec.lostJoints, c));
-    // A pulley's rope over b, a wheel, goes with it (consumeBodies below) and comes back with it on Undo (what the tools
-    // do to a wheel is docs/pulleys.md's stage 3)
-    Composite.allConstraints(world).forEach(c => { if (c.via && c.via.includes(b) && !joints.includes(c)) retire(rec.madeJoints, rec.lostJoints, c); });
     moved.forEach(c => rec.madeJoints.add(c));
     moveRockets(b, pieces, rec);
     consumeBodies([b], true);
@@ -166,10 +163,11 @@ export function swapBody(b, pieces, rec) {
 }
 
 // Can a tool cut, drill or break b? Not liquid, jelly, rope beads, the golden ball, terrain, cars, note blocks,
-// spikes, magnets and fans, a level's own pieces, or crumbs.
+// spikes, magnets and fans, pulley wheels (docs/pulleys.md: so swapBody never has a rope threaded over b), a level's
+// own pieces, or crumbs.
 export function workable(b, least = 20) {
     const m = b.customMeta;
     if (!m || m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero) return false;
-    if (m.terrain || m.scenery || m.car || m.carLook || m.note || m.hazard || m.magnet || m.fan || m.dispenser || b.isSensor) return false;
+    if (m.terrain || m.scenery || m.car || m.carLook || m.note || m.hazard || m.magnet || m.fan || m.dispenser || m.pulleyWheel || b.isSensor) return false;
     return !(state.challenge && m.levelLocked) && b.area >= least;
 }

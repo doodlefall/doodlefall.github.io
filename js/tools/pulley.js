@@ -8,7 +8,8 @@
 // - A drag threads a rope. It is tied where the press was (to the body there, or to the world on empty space) and
 //   where it let go, and runs over each wheel the drag crossed, in order, on the side of the wheel's middle the
 //   drag passed (side +1: clockwise on the screen, over the top moving right). A drag that crossed no wheel makes
-//   nothing and says why.
+//   nothing and says why. With Breakable on (state.pulleyBreakable, a level's tool setting too) the rope snaps
+//   when it pulls harder than state.pulleyLoad (customMeta.breakLoad: physics/pulley-joints.js).
 //
 // The level AI replays a player's actions on other devices (js/dev/levelai/), so what is made from a drag uses
 // only + − × / and Math.sqrt: which wheels it crosses and on which side are worked out on the segments between
@@ -18,7 +19,7 @@
 import { Composite, world } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { view } from '../core/view.js';
-import { WHEEL_R, isWheel, makePulley, makeWheel } from '../physics/pulley-joints.js';
+import { BREAK_LOAD, BREAK_LOAD_MAX, BREAK_LOAD_MIN, WHEEL_R, isWheel, makePulley, makeWheel } from '../physics/pulley-joints.js';
 import { ropePath } from '../physics/pulleys.js';
 import { pointInBody } from '../physics/queries.js';
 import { showToast } from '../ui/toast.js';
@@ -196,7 +197,11 @@ function placeWheel(pt, add) {
     return added;
 }
 
-// A rope tied at the press and where the drag let go, over the wheels it crossed
+// A Breakable rope's load as the panel or the level sets it, within its limits
+const clampLoad = v => (typeof v === 'number' && Number.isFinite(v) ? Math.min(BREAK_LOAD_MAX, Math.max(BREAK_LOAD_MIN, v)) : BREAK_LOAD);
+
+// A rope tied at the press and where the drag let go, over the wheels it crossed (Breakable, with its load, when the
+// panel or the level says so: customMeta.breakLoad)
 function threadRope(pressTie, path, add) {
     const wheels = crossedWheels(path);
     if (wheels.length === 0) {
@@ -205,6 +210,7 @@ function threadRope(pressTie, path, add) {
     }
     const end = path[path.length - 1];
     const rope = makePulley(tieNow(pressTie), wheels, tieNow(tieAt(end)));
+    if (state.pulleyBreakable) rope.customMeta.breakLoad = clampLoad(state.pulleyLoad);
     const added = add([{ bodies: [], constraints: [rope] }]);
     if (added.length > 0) {
         const args = path.flatMap(p => [p.x, p.y]);

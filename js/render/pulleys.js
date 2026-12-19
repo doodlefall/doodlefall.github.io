@@ -1,16 +1,21 @@
 // Drawing pulleys (docs/pulleys.md, section 6): the rope as straight strands and the arcs round its wheels, from the
 // solver's own geometry (physics/pulleys.js ropePath), a slack rope sagging in its lowest strand; and a wheel's look,
 // a grooved rim, spokes and a hub, the spokes turned by the rope that runs over it. Drawing writes nothing: how far a
-// wheel has turned is worked out from the rope each time it is drawn (physics/pulley-joints.js wheelTurn).
+// wheel has turned is worked out from the rope each time it is drawn (physics/pulley-joints.js wheelTurn). A rope that
+// snapped (the laser, a blast, its own pull) leaves two ends that fall away and fade (drawSnappedRopes).
 import { ctx } from '../core/canvas.js';
 import { engine } from '../core/engine.js';
-import { pulleyPath, wheelTurn } from '../physics/pulley-joints.js';
+import { pulleyPath, snappedRopes, wheelTurn } from '../physics/pulley-joints.js';
+import { ropePath } from '../physics/pulleys.js';
 
 const TAU = Math.PI * 2;
 const ROPE = '#e7d9b0';
+const BREAKABLE_ROPE = '#fda4af'; // (a Breakable rope: rose, as a Breakable rod is)
 const ROPE_EDGE = 'rgba(41,37,36,0.85)';
 const SAG_MOST = 160; // px a slack strand hangs at most
 const SPOKES = 5;
+const SNAP_MS = 1000; // a snapped rope's ends fade out over this...
+const SWING_MS = 450; // ...and swing from the way they ran to hanging down over this
 
 // The strand the slack hangs in: the lowest (its middle furthest along gravity), and how it bows: a curve as long as
 // the strand and the slack, hanging across it towards gravity's side (or to one side, along a strand gravity runs down)
@@ -76,7 +81,8 @@ export function drawPulleyRope(c, meta) {
     ctx.strokeStyle = ROPE_EDGE;
     ctx.lineWidth = 4;
     ctx.stroke();
-    ctx.strokeStyle = meta.color || ROPE;
+    const cord = meta.color || (meta.breakLoad ? BREAKABLE_ROPE : ROPE);
+    ctx.strokeStyle = cord;
     ctx.lineWidth = 2.2;
     ctx.stroke();
     // The ties: a knot on a body, a peg in the world
@@ -84,13 +90,132 @@ export function drawPulleyRope(c, meta) {
     for (const [p, body] of [[pts[0], c.bodyA], [pts[pts.length - 1], c.bodyB]]) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, body ? 3 : 3.5, 0, TAU);
-        ctx.fillStyle = body ? meta.color || ROPE : '#64748b';
+        ctx.fillStyle = body ? cord : '#64748b';
         ctx.fill();
         ctx.lineWidth = 1.2;
         ctx.strokeStyle = ROPE_EDGE;
         ctx.stroke();
     }
     ctx.restore();
+}
+
+// ---- A snapped rope's ends ------------------------------------------------------------------------------------
+// Each half hangs from its tie, or from the last wheel it still runs over, and swings down from the way it ran when it
+// snapped, fading. The tie rides on its body; the part from the tie over the wheels is the solver's own path, and when
+// the tied body has pulled more of it over the last wheel than there was, the rope runs off that wheel. Drawing only:
+// what it keeps (h.tail, a wheel run off) is in the drawing's own list (physics/pulley-joints.js snappedRopes).
+
+function gravityDir() {
+    const g = engine.gravity;
+    const gl = Math.hypot(g.x, g.y);
+    return gl > 1e-9 ? { x: g.x / gl, y: g.y / gl } : { x: 0, y: 1 };
+}
+
+const inWorld = b => !!b && !!b._b2 && !(b.customMeta && b.customMeta.consumed);
+
+function tiePoint(h) {
+    if (!h.body) return { x: h.lx, y: h.ly };
+    const cs = Math.cos(h.body.angle), sn = Math.sin(h.body.angle);
+    return { x: h.body.position.x + h.lx * cs - h.ly * sn, y: h.body.position.y + h.lx * sn + h.ly * cs };
+}
+
+// Half h of a snapped rope, e of the way through its swing (0 to 1), into the current path (not stroked)
+function traceHalf(h, e, down) {
+    if (h.body && !inWorld(h.body)) return false;
+    const tie = tiePoint(h);
+    // The wheels it still runs over: those still in the world, up to the first that is gone
+    let n = 0;
+    while (n < h.wheels.length && inWorld(h.wheels[n].body)) n++;
+    if (n < h.wheels.length) h.wheels.length = n;
+    // It swings from the way it ran to hanging down, the short way round (or h.turn's way, if it ran nearly straight up)
+    const from = Math.atan2(h.dy, h.dx);
+    let swing = Math.atan2(down.y, down.x) - from;
+    while (swing > Math.PI) swing -= TAU;
+    while (swing <= -Math.PI) swing += TAU;
+    if (Math.abs(swing) > 2.6 && Math.sign(swing) !== h.turn) swing -= Math.sign(swing) * TAU;
+    const dir = { x: Math.cos(from + swing * e), y: Math.sin(from + swing * e) };
+    const bend = { x: Math.cos(from + swing * e * 0.6), y: Math.sin(from + swing * e * 0.6) };
+    for (;;) {
+        let pivot = tie, path = null, tail = h.length;
+        if (h.wheels.length > 0) {
+            const last = h.wheels[h.wheels.length - 1];
+            pivot = { x: last.body.position.x + last.x, y: last.body.position.y + last.y };
+            const reach = h.tail === undefined ? 0 : h.tail;
+            const end = { x: pivot.x + dir.x * Math.max(4, reach), y: pivot.y + dir.y * Math.max(4, reach) };
+            path = ropePath({
+                a: { body: null, x: tie.x, y: tie.y }, b: { body: null, x: end.x, y: end.y },
+                wheels: h.wheels.map(w => ({ body: w.body, side: w.side, on: null })), length: 0
+            });
+            if (!path) return false;
+            const pts = path.points;
+            const lastLen = Math.hypot(pts[pts.length - 1].x - pts[pts.length - 2].x, pts[pts.length - 1].y - pts[pts.length - 2].y);
+            const draped = path.length - lastLen;
+            if (draped >= h.length) {
+                // The tied body has pulled all of it over the last wheel: it runs off that wheel
+                h.wheels.pop();
+                h.tail = undefined;
+                continue;
+            }
+            tail = h.length - draped;
+            if (h.tail === undefined) {
+                h.tail = tail;
+                continue; // (once more, now that the tail's length is known)
+            }
+            h.tail = tail;
+            pivot = pts[pts.length - 2];
+        }
+        // The draped part: from the tie over the wheels, as the solver's path has it
+        ctx.moveTo(tie.x, tie.y);
+        if (path) {
+            const pts = path.points;
+            for (let k = 0; k + 1 < pts.length; k += 2) {
+                if (k > 0) ctx.lineTo(pts[k].x, pts[k].y);
+                if (k + 2 < pts.length) {
+                    ctx.lineTo(pts[k + 1].x, pts[k + 1].y);
+                    const w = path.wheels[k / 2];
+                    if (w) ctx.arc(w.x, w.y, w.r, w.from, w.from + w.side * w.wrap, w.side < 0);
+                }
+            }
+            ctx.moveTo(pivot.x, pivot.y);
+        }
+        // The loose tail, swinging down
+        const L = Math.min(tail, 600);
+        ctx.quadraticCurveTo(pivot.x + bend.x * L * 0.5, pivot.y + bend.y * L * 0.5, pivot.x + dir.x * L * 0.92, pivot.y + dir.y * L * 0.92);
+        return true;
+    }
+}
+
+// The ends of the ropes snapped lately (render/constraints.js, after the ropes)
+export function drawSnappedRopes() {
+    if (snappedRopes.length === 0) return;
+    const now = performance.now();
+    const down = gravityDir();
+    let keep = 0;
+    for (let i = 0; i < snappedRopes.length; i++) {
+        const snap = snappedRopes[i];
+        const age = now - snap.born;
+        if (age >= SNAP_MS || age < 0) continue;
+        snappedRopes[keep++] = snap;
+        const k = Math.min(1, age / SWING_MS);
+        const e = 1 - (1 - k) * (1 - k);
+        const fade = 1 - (age / SNAP_MS) * (age / SNAP_MS);
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        const any = traceHalf(snap.a, e, down) | traceHalf(snap.b, e, down);
+        if (any) {
+            ctx.strokeStyle = ROPE_EDGE;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.strokeStyle = snap.color || ROPE;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    snappedRopes.length = keep;
 }
 
 // The Pulley tool's rope while it is dragged (tools/pulley.js pulleyPreview): taut over the wheels crossed so far,

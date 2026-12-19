@@ -8,7 +8,7 @@ import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { prevPosition, recordPoseSnapshot } from '../physics/body-utils.js';
 import { resetMaterialState } from '../physics/materials.js';
-import { WHEEL_R } from '../physics/pulley-joints.js';
+import { BREAK_LOAD, WHEEL_R, snappedRopes } from '../physics/pulley-joints.js';
 import { retryOf, reviver } from '../matter/state.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
@@ -35,7 +35,7 @@ const LEVEL_TOOL_DEFAULTS = {
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false, motorElectric: false, pinGenerator: false, magnetElectric: false, lampFixed: true,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, batteryStrength: 1, batteryFixed: true, fanPower: 1, fanFixed: true,
-    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true, pulleyWheels: true, pulleyWheelR: WHEEL_R,
+    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true, pulleyWheels: true, pulleyWheelR: WHEEL_R, pulleyBreakable: false, pulleyLoad: BREAK_LOAD,
     gravityDir: 'down'
 };
 let sandboxToolSettings = null;
@@ -213,6 +213,7 @@ export function retryChallenge() {
     const inWorldConstraints = new Set(Composite.allConstraints(world));
     const lostConstraints = c.levelConstraints.filter(k => !inWorldConstraints.has(k));
     if (lostConstraints.length > 0) worldAdd(lostConstraints);
+    snappedRopes.length = 0; // (a snapped rope's ends falling away: drawing only, and its rope may be back)
     c.levelThrusters.forEach(t => { if (!state.thrusters.includes(t)) state.thrusters.push(t); });
     resetMaterialState(Composite.allBodies(world));
     resetAllPoses(); // the holes too: as they were placed

@@ -17,7 +17,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES, applyMaterial } from '../physics/materials.js';
-import { WHEEL_R_MAX, WHEEL_R_MIN } from '../physics/pulley-joints.js';
+import { BREAK_LOAD_MAX, BREAK_LOAD_MIN, WHEEL_R_MAX, WHEEL_R_MIN } from '../physics/pulley-joints.js';
 import { TRAIT_NAMES } from '../toys/holes/core.js';
 import { DISPENSER_KINDS, DISPENSER_LIMITS } from '../toys/dispensers.js';
 import { overlapsScene } from '../physics/overlap.js';
@@ -76,9 +76,11 @@ const TOOL_SETTINGS = {
     batteryStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 3,
     batteryFixed: v => typeof v === 'boolean',
     // The player's Pulley tool (docs/pulleys.md): whether it may place wheels (false: ropes over the level's own
-    // wheels only), and the wheels' radius
+    // wheels only), the wheels' radius, and whether its ropes are Breakable, with the pull they snap over
     pulleyWheels: v => typeof v === 'boolean',
-    pulleyWheelR: v => typeof v === 'number' && Number.isFinite(v) && v >= WHEEL_R_MIN && v <= WHEEL_R_MAX
+    pulleyWheelR: v => typeof v === 'number' && Number.isFinite(v) && v >= WHEEL_R_MIN && v <= WHEEL_R_MAX,
+    pulleyBreakable: v => typeof v === 'boolean',
+    pulleyLoad: v => typeof v === 'number' && Number.isFinite(v) && v >= BREAK_LOAD_MIN && v <= BREAK_LOAD_MAX
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)

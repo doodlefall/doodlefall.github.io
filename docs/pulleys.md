@@ -1,6 +1,6 @@
 # Pulleys: wheels and a rope threaded over them
 
-A plan (written 2026-12-19); stages 0 to 2 are built. A pulley is a new thing to build levels with: wheels,
+A plan (written 2026-12-19); stages 0 to 3 are built. A pulley is a new thing to build levels with: wheels,
 and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
 it itself as one rule: the rope's length never grows.
 
@@ -29,7 +29,12 @@ it itself as one rule: the rope's length never grows.
   tool settings `pulleyWheels` and `pulleyWheelR`, the level's own wheels and ropes locked, the pause menu's note;
   the level AI records a wheel as a click and a rope as a path and plays both back to the last bit. Every lab is
   `[]`, or for rewindlab the same as on the committed code. Results and what is left to try on a phone under
-  "Stage 2 results". Stage 3 is next.
+  "Stage 2 results".
+- **Stage 3 built (2026-12-19):** the laser snaps a rope where its beam crosses the path (strand or arc), one undo step;
+  a blast snaps a rope by `JOINT_HOLDS.pulley` (5.5, the rod's), measured to the nearest point of its path; a
+  Breakable rope (`customMeta.breakLoad`, the panel, the tool settings `pulleyBreakable` and `pulleyLoad`) snaps when
+  its pull passes its load, which is the weight it holds still; the laser, drill, hammer and blasts leave a wheel
+  whole; a snapped rope's ends fall away and fade. Not committed. Results under "Stage 3 results". Stage 4 is next.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -661,6 +666,177 @@ bigger wheel or a closer match of weights wherever a load can reach its wheel.
 - The laser snaps a rope it crosses (the path, not the straight line between its ties). Blasts snap it by
   `JOINT_HOLDS`. Breakable by its pull. The hammer, drill and laser on a wheel.
 - A snapped rope's two ends are drawn falling away.
+
+#### Stage 3 results (2026-12-19)
+
+**What was built.**
+
+- **Where a rope is, deciding with + − × / and `Math.sqrt` only.** `js/physics/pulleys.js` has `ropeShape` (the
+  solver's own nodes, strands and wraps, with the lift-off rule, and no `Math.atan2`: `ropePath` now builds on it and
+  adds the drawing's angles), `ropeCrossing(rope, p, q)` (where segment p–q first crosses a strand or the arc round a
+  touched wheel: `{ x, y, t, s }`, s px along the rope from tie a) and `ropeNearest(rope, p)` (the nearest point of
+  the path: `{ d, x, y, s }`). A point of a rim is on the arc when the rope's direction there, read against the
+  incoming strand with the solver's own `angleOf`, is between 0 and the wrap, the way `tracePath` reads a wrap.
+  `pulley-joints.js` wraps them for a joint (`ropeCrossingOf`, `ropeNearestOf`), from the joint's own ends as
+  `pulleyPath` reads them.
+- **The laser** (`cutJoints`): a rope the beam crosses is taken out of the world and into the shot's undo record with
+  the rest of the shot (`retire`), so Undo brings it back and Redo takes it again. The level's own ropes snap as its
+  rods do (`cutJoints` never looked at `levelLocked`). The beam's ends are given as the pointer gave them, not the
+  normalised line of `beamOf`.
+- **Blasts** (`snapRopes` in `js/physics/blast.js`): each step, for each wave, every rope whose nearest point the front
+  passed this step snaps if the speed the wave gives a 12 px plank face on there (`KICK × cube × pressure`, the push's
+  own reference) is over `JOINT_HOLDS.pulley`. Nothing in it uses `Math.cbrt` or `Math.pow` (which the wave's own
+  front does): "the front has passed d" is `d⁵·steps² ≤ reach⁵·t²`, and the speed outside the fireball is
+  `KICK·Z0²·E/edge²`, inside `KICK·cube`, compared as cubes. It reads the wave's own `E`, `half`, `reach` and `steps`,
+  which every body the wave hits reads too. `snapJoints` skips pulleys (their line is snapRopes'), and `breaksHere`
+  now skips wheels.
+- **Breakable**: a rope with `customMeta.breakLoad` (a plain number, so saves, copies, share links and level files
+  carry it) snaps when its pull this step, `−lambda` over `LOAD_UNIT` (the pull of a weight of 1 under the game's
+  gravity, a constant: `REALISTIC_GRAVITY_Y × REALISTIC_GRAVITY_SCALE × (1000/60)²`), passes the load. The solver now
+  keeps the step's forces until every rope is solved (`owe`, `payOwed`: given in the order they were made, so the
+  bodies' sums are the same to the bit, and the pulley lab's 16 old scenes were `[]` before and after); a rope over
+  its load is left out and the step solved again without it (and without any other that then passes its own), so a
+  snapping rope gives nothing in its last step. `stepPulleys` returns the ropes that snapped; `stepWorldPulleys` takes
+  them out of the world, as `mechanisms.js` takes out a stretched rod (which skips pulleys, and says where they
+  break). The panel has a switch and a load (1 to 200, 20 to start); the tool settings `pulleyBreakable` and
+  `pulleyLoad`; the settings window shows them under the player's pulleys; the pause menu says "Your ropes are
+  Breakable: one snaps when it pulls harder than N". A Breakable rope is drawn pink, as a Breakable rod is.
+- **Wheels**: `workable` (`js/tools/swap.js`) says no to a wheel, as it does to a magnet or a fan, so the laser passes
+  it, the drill leaves it whole, and the hammer knocks a loose one and thuds on a fixed one. `swapBody` is never
+  handed a wheel now, and stage 1's stopgap there (a wheel cut takes its rope until Undo) is taken out.
+- **A snapped rope's ends** (`noteSnapped` in `pulley-joints.js`, `drawSnappedRopes` in `render/pulleys.js`, drawn
+  after the joints): the laser, a blast and a rope's own pull all note the rope before it leaves the world: its path,
+  where it parted (where the beam crossed, the point nearest the blast, the middle of the longest strand for its own
+  pull), and for each half its tie in its body's frame and the wheels it had run over. For one second each half is
+  drawn from its tie over those wheels (the solver's path, through the bodies as they are now) and then as a loose
+  tail that swings from the way it ran to hanging down and fades; when the tied body has pulled more rope over the
+  last wheel than there was, it runs off that wheel. A puff of fibres where it parted. The list is the drawing's own
+  (`snappedRopes`, emptied by Clear and Retry); nothing the simulation reads.
+- **`js/dev/pulleylab.js`**: eight scenes (`pulley-laser-strand`, `-arc`, `-wheel`, `pulley-blast-near` (90 px),
+  `-far` (200 px), `pulley-break` (the snatch, load 100), `pulley-holds` (the snatch, load 140), `pulley-wedge`), and
+  `snaps()`, `loads()`, `blastReach()`, `levelRetry()`. Baseline taken again for all 24.
+
+**Numbers chosen, and why.**
+
+- **`JOINT_HOLDS.pulley = 5.5`**, the rod's. Measured with `blastReach()` (a bomb at the defaults, E 1.5): two wood
+  boxes on the floor joined by a rod snap out to 125 px and hold at 130; by a chain link out to 170, hold at 175; a
+  rope (snapRopes, 5.5) out to 135, holds at 140 (138 by the formula). A rope solved by the game is a strong line like
+  a rod, not a string of beads, and it is long, so a looser line would have it snapped by most bombs in a level. With
+  chain's 3 it would reach 187 px; with weld's 8, 115.
+- **A Breakable rope's load is the weight it holds still**, and one step over it snaps it: no count is carried, so
+  there is nothing for Rewind, Retry or a save to restore. What a load means, from `loads()` (pull as a mass held):
+
+| What pulls | Pull |
+|---|---|
+| a weight of 1 / 5 / 10 / 42 hanging still | 1 / 5 / 10 / 42, exactly |
+| `pulley-snatch`: 42 falls 80 px of slack and lifts a load of 5 off the floor | 113.0 at the first jolt (step 41), 137.3 at most (step 206) |
+| `pulley-snatch-fixed`: the same into a fixed tie | 960.8 (step 41) |
+| `pulley-wedge`: a block of 1.37 dragged into a 16 px wheel by a stone of 5.92 (stage 2's review) | 34.4 the step the block hits the wheel (32); 9.3 while it is wedged, the rope up to 4.6 px too long; it goes over the top at about step 76 |
+| `pulley-atwood`: 10 against 8.2 (9.0 while moving) | 29.7 at most (the heavy one lands, step 255) |
+| `pulley-tray`, `pulley-plank`, `pulley-swing` | 12.5, 19.4, 5.8 at most |
+| `pulley-rest`: a load of 10 on the floor against 5 | 6.67 in the first step (the solver doesn't know the floor), then 5 |
+
+  So a load sets what can hang from a rope, and a jolt pulls several times more: a puzzle about weight works with
+  loads, and one about a dropped weight works too, but it needs the load set against that drop (tested by the level's
+  maker). The two lab scenes show the edge: the snatch snaps a rope of load 100 at its first jolt (pull 113.0) and
+  doesn't snap one of 140 (137.3 at most, 98% of it). The wedge's spike is the block hitting the wheel, a real jolt,
+  not the solver's error: while wedged the overshoot adds only 9.3 − 5.92 to the pull.
+
+**Checks** (browser pane, port 8137, the PC):
+
+| Check | Result |
+|---|---|
+| `pulleylab.check()`, the 16 old scenes, before retaking the baseline | `[]` (on the committed code, again after the forces were deferred, and again before the retake) |
+| `pulleylab` baseline retaken for 24 scenes; `repeats()`; `check()` | `[]`, `[]` |
+| `pulleylab.gate()` | stage 0's numbers: rest 0 px over steps 60 to 660; hang C 0, pull 10; snatch 1.1668 px, into a fixed tie 1.1728; 2 to 1 and 4 to 1 off by 0%, slope 100%; atwood 100%; two ropes 5 and 5; swing 0.43; plank −1.5698; tray 251.373; table 144.544; two runs equal |
+| `snaps()` | laser across a strand: snapped at step 61, noted for drawing; across the arc: the same; through the wheel's middle: no snap, wheel whole; bomb at 90 px: snapped at step 61; at 200 px: held (pull 49.1 at most); `pulley-break`: snapped at step 41, pull 113.045; `pulley-holds`: held, 137.287 at most; every wheel whole |
+| `levelRetry()` | Retry with nothing snapped, 120 steps on: 0 px from a fresh start; the level's rope lasered (gone), Retry: back, 491.66 long and the level's, the player's rope (933.227) kept, 120 steps on: 0 px from a fresh start |
+| `holelab.check()`, `checkLevels()` | `[]`, `[]` |
+| `firelab.check()`, `eleclab.check()` | `[]`, `[]` |
+| `checkSolutions()`, `mattercheck.check()` | `[]`, `[]` |
+| `drawlab.checks()` (fresh page) | all `[]` (failed modules, holes, levels, fire, solutions, matter) |
+| `drawlab.pair()` with a snapped rope's ends showing (the clock held 150 ms after the snap, 64/60 s) | `pulley-laser-strand`: 0.060% of pixels off at all, largest 29 of 255, none past 32; `pulley-laser-arc`: 0.058%, largest 29, none past 32 |
+| `rewindlab.check()`, the committed code against this stage's, copies side by side in one fresh tab | the same on all 241 scenes, scene by scene (22 clean, 49 with the same continuation, `preset:cradle` unexplained on both); the pulley lab's scenes (`check(names())`): the 16 old ones the same on both, the 8 new ones with nothing left unrestored but `body.cornersAt` (as in 218 of the 241), none unexplained, apart at most 0.14 px (`pulley-laser-wheel`) |
+
+**By hand.**
+
+In the browser pane, with its mouse. The pane's drag is a straight line, so a rope (which has to bend over a wheel)
+was threaded by sending the canvas the pointer events a mouse sends (down, a bent path of moves, up): the Pulley
+tool's own handlers made it. The clicks, the panel, the laser, Go, Retry and the share button were the mouse's own.
+
+- **The laser, sandbox** (three Atwood pairs over 40 px wheels):
+  - across a strand: it snapped, as one undo step; Undo brought it back, Redo snapped it again;
+  - across the arc on top of a wheel: the same, and the wheel was whole;
+  - from below into a wheel's middle (crossing no rope): nothing snapped and no undo step was made;
+  - diagonally through a wheel's middle, crossing both strands: it snapped, the wheel the same fixed body, radius 40.
+- **The hammer**: on a wheel riding on a heavy block, it knocked it (speed 3.5) and nothing broke, no undo step; on a
+  fixed wheel, a thud.
+- **The drill**: a fixed wheel stayed whole. At a riding wheel the wheel stayed whole, but the block under it was
+  drilled and the wheel's pin went with the drilled spot (how the drill treats any joint on what it drills); Undo
+  brought the block and the pin back.
+- **Bombs** (the Bomb tool's click): 200 px from a strand the rope held; 90 px from one it snapped in the first step.
+  Wheels whole. Rewound 1.5 s from after the blast: the snapped rope stays gone (Rewind brings joints back only with
+  bodies it revives, so a cut chain stays cut too), the one that held is there.
+- **Breakable, made with the panel**: the switch and the load (20) by mouse, wheels placed by clicks, two ropes
+  threaded. Two weights of 10 on one: it held, the pull 10.0 (10.16 at most). Two of 30 on the other: it snapped in
+  the first step, was noted for drawing, and made no undo step (it is the world's doing, like a stretched rod).
+  Rewound to the start: every block at its start, the snapped rope still gone, and the one of 10s held again (10.02).
+- **Rewind across a laser snap**: the laser by mouse across the Breakable rope of 10s (one undo step), 30 steps on,
+  rewound to before the shot: the blocks back where they hung, the rope gone, the blocks fell again; Undo then
+  brought the rope back. By then the blocks had fallen 48 px, so the rope came back 96 px too short: as Breakable at
+  20, it snapped again the next frame. That is the rules working, but a player may not expect it.
+- **Save and share** (a Breakable rope of load 35, set with the slider): the share button's link carries
+  `"breakLoad":35`; opened in a fresh page, the rope is tied to both blocks over its wheel, load 35. The scene the
+  sandbox keeps, after a reload: load 35. A JSON save, written and read back by the same code as the Save button
+  (not downloaded): load 35.
+- **A level played from the editor**: a new level with its own Atwood rope (the lab's, 491.66), a small fixed wheel
+  and a block, the editor's Test button. A player's rope from the level's block over the small wheel to the air (one
+  piece). Go by mouse, then the laser across the level's rope: it snapped, its two halves drawn (one still over the
+  wheel to the heavy block, one swinging off the light one), the player's rope whole. The bar's Restart: the level's
+  rope back, the player's pieces gone (what Restart does). Rope threaded again, Go, the level's rope lasered, then the
+  pause menu's Retry by mouse: the level's rope back and the level's, the player's rope kept, every body at its
+  start, the snapped ends' drawing emptied.
+- **Replayed from `capture()`**: the player's rope comes out as one `pulley` action, the same both times it was
+  threaded. Restart, `applyAction`, Go, 60 steps, the same laser line, 120 steps: the same world as the first run to
+  the last bit (0 apart, 6 bodies). The laser itself is not an action `capture()` records (tools used after Go are a
+  later stage of the level AI), so it was given again at the same points.
+- A screenshot of a rope just snapped was taken in the sandbox and in the level (the snapped ends fade in a second,
+  so the clock was held 150 ms after the snap to take them).
+
+**Done differently from the plan.**
+
+- The plan's "for a moment" is read as one step: no count over steps, so no state on the joint (that comes with
+  stage 4's fire).
+- A blast doesn't look at shelter for a rope (the rays use `Math.atan2`): a rope behind a wall snaps as one in the
+  open. And a blast leaves a wheel whole (`breaksHere`), which the brief named only for the laser, drill and hammer;
+  it is the same rule for the same reason, and a broken wheel would have left its rope waiting forever.
+- The game's other placed toys without a material are not all alike: a magnet, a fan and a dispenser are left whole
+  by every tool and every blast (`workable`, `breaksHere`), as a wheel now is; a **lamp** (and a battery) is not
+  excluded from either, so the laser, drill, hammer and blasts can cut or break a lamp as a plain body. A wheel
+  follows the magnet and the fan; the lamp is left as it was.
+- Retry also empties the snapped ropes' drawing list, so a rope Retry brought back isn't drawn falling away beside
+  itself.
+
+**Not done or not verified.**
+
+- No phone was run. Still to try on a real one: `pulleylab.check()` (the eight new scenes' fingerprints against the
+  PC's), the panel's Breakable switch and load slider by touch and in the settings window, the laser by finger across
+  a strand and across the arc, and how the snapped ends draw at the phone's frame rate.
+- The ropes by hand were threaded with sent pointer events, not a real mouse drag (see "By hand").
+- The Save button's download itself wasn't pressed (its JSON was written and read back by the same code instead).
+- Rewind never brings a snapped rope back, as it never brings a cut chain or rod back; Undo of a laser snap after the
+  loads have moved brings back a rope too short for where they are now, which jerks them (and snaps again if
+  Breakable).
+- A blast doesn't look at shelter for a rope (above).
+- A lamp and a battery can still be cut and broken by the tools and blasts that leave a magnet, a fan and a wheel
+  whole (above); not changed here.
+- Drilling the load under a riding wheel takes the wheel's pin with the drilled spot (the drill's rule for every
+  joint), so the wheel comes off; Undo puts it back.
+- `capture()` doesn't record a laser shot (see "By hand"); no recorded action changed in this stage, so the level AI's
+  notes are as they were.
+- No level in `levels/` has a pulley yet (stage 5), so `checkSolutions()` holds none.
+- Speed wasn't measured: the new work is in the pulley solver's step (its forces are kept and paid after the solve)
+  and in the laser and blasts only when a rope is in the world; nothing runs for a scene without one.
 
 ### Stage 4: fire. Medium.
 

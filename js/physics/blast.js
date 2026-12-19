@@ -31,6 +31,7 @@ import { thicknessOf } from './heat.js';
 import { MATERIALS, blastHits, detonate, processMaterialEvents } from './materials.js';
 import { emitGas } from './gas.js';
 import { strengthOf } from './solids.js';
+import { noteSnapped, pulleysInWorld, ropeNearestOf, wakeRope } from './pulley-joints.js';
 
 export const BLAST_REACH = 320; // px: how far a block's wave reaches (where it would no longer move a grain of sand)...
 const STEPS = 15; // ...in this many steps (the time scales as the reach does: E^(1/3))
@@ -391,6 +392,7 @@ function breaksHere(b) {
     const m = b.customMeta;
     if (m.isArenaBound || m.consumed || m.isFluid || m.isJellyNode || m.isChainNode || m.isHero || m.shard) return false;
     if (m.terrain || m.scenery || m.car || m.carLook || m.carWheel || m.note || m.hazard || m.magnet || m.fan || m.dispenser || b.isSensor) return false;
+    if (m.pulleyWheel) return false; // (a pulley's wheel is never broken: docs/pulleys.md, stage 3)
     if (m.blastProof) return false; // (a preset's floor and frame: scene/material-presets.js)
     return !(state.challenge && m.levelLocked);
 }
@@ -467,7 +469,10 @@ function rip(w, b, f, at, nx, ny, contact) {
 
 // Joints whose ends the wave flung apart let go: by how fast it threw one end from the other, along the joint and
 // across it, against what the joint holds (px a step)
-const JOINT_HOLDS = { chain: 3, spring: 3, pin: 4.5, rod: 5.5, weld: 8 };
+// A pulley's rope (docs/pulleys.md, stage 3) has no bodies of its own: it snaps by the speed the wave would give a
+// 12 px plank face on at the nearest point of its path (KICK times the pressure there), against its line here
+// (snapRopes).
+const JOINT_HOLDS = { chain: 3, spring: 3, pin: 4.5, rod: 5.5, weld: 8, pulley: 5.5 };
 function snapJoints(struck) {
     if (struck.size === 0) return;
     const gone = [];
@@ -475,7 +480,8 @@ function snapJoints(struck) {
         const a = c.bodyA;
         const b = c.bodyB;
         if (!(a && struck.has(a)) && !(b && struck.has(b))) continue;
-        const holds = JOINT_HOLDS[c.customMeta && c.customMeta.jointType];
+        const type = c.customMeta && c.customMeta.jointType;
+        const holds = type !== 'pulley' && JOINT_HOLDS[type]; // (a rope's line is snapRopes')
         if (!holds) continue;
         const ax = a && !a.isStatic ? a.velocity.x : 0;
         const ay = a && !a.isStatic ? a.velocity.y : 0;
@@ -490,6 +496,37 @@ function snapJoints(struck) {
         if (p) burstSparks(p.x, p.y, 6, ['#fde047', '#ffffff'], 3);
     }
     worldRemove(gone);
+}
+
+// Pulley ropes the front of wave w reached this step (its t, just moved on) and threw hard enough snap: the front
+// reaches a rope when it passes the nearest point of its path, and the speed it gives there is KICK × cube ×
+// pressure, as for a plank face on (push), against JOINT_HOLDS.pulley. It doesn't look at shelter (the rays use
+// Math.atan2) and doesn't use cube or Math.pow: whether and when a rope snaps is decided with + − × / and
+// Math.sqrt on the wave's own E, half, reach and steps, as the level AI replays bombs on other devices. Outside the
+// fireball KICK·cube·(Z0·cube/edge)² is KICK·Z0²·E/edge², inside it KICK·cube, compared as cubes.
+function snapRopes(w, gone) {
+    const list = pulleysInWorld();
+    if (list.length === 0) return;
+    const holds = JOINT_HOLDS.pulley;
+    const r5 = w.reach * w.reach * w.reach * w.reach * w.reach;
+    const s2 = w.steps * w.steps;
+    const t = w.t;
+    for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (gone.includes(c)) continue;
+        const near = ropeNearestOf(c, w);
+        if (!near) continue;
+        const d = near.d;
+        const d5s2 = d * d * d * d * d * s2;
+        // (reach·(t/steps)^0.4 >= d is d⁵·steps² <= reach⁵·t²: reached now, and not the step before)
+        if (!(d5s2 <= r5 * t * t) || (t > 1 && d5s2 <= r5 * (t - 1) * (t - 1))) continue;
+        const edge = d > w.half ? d - w.half : 0;
+        const inFireball = edge * edge * edge <= Z0 * Z0 * Z0 * w.E;
+        const snaps = inFireball ? KICK * KICK * KICK * w.E > holds * holds * holds : KICK * Z0 * Z0 * w.E > holds * edge * edge;
+        if (!snaps) continue;
+        noteSnapped(c, near.s);
+        gone.push(c);
+    }
 }
 
 // ---- The ground (stage 4) -------------------------------------------------------------------------------------
@@ -557,6 +594,7 @@ function skirt(w, to) {
 // ---- Each step --------------------------------------------------------------------------------------------
 export const blastTimes = { waves: 0, rays: 0, breaks: 0 }; // ms in all, for js/dev/blastlab.js
 // Moves every wave's front on and hits what it reaches this step, nearest first (before the physics step: loop.js)
+const ropesGone = []; // (pulley ropes a wave snapped this step)
 export function stepBlasts() {
     if (waves.length === 0) return;
     const t0 = performance.now();
@@ -638,6 +676,7 @@ export function stepBlasts() {
             else if (w.ground.length < 4 && (isGround(b) || b.customMeta.isArenaBound)) w.ground.push(b);
         }
         skirt(w, to);
+        snapRopes(w, ropesGone);
         waves.push(w); // (then the suck-back)
     }
     // What the wave broke breaks now, where it struck, and its pieces fly as it was pushed
@@ -647,6 +686,13 @@ export function stepBlasts() {
     blastTimes.waves += t1 - t0;
     blastTimes.rays += inRays;
     snapJoints(struck);
+    if (ropesGone.length > 0) {
+        const still = new Set(Composite.allConstraints(world)); // (one may have gone with a body the wave broke)
+        const gone = ropesGone.filter(c => still.has(c));
+        ropesGone.length = 0;
+        worldRemove(gone);
+        gone.forEach(wakeRope); // (noteSnapped puffed fibres where each parted)
+    }
     heatStreaks();
     boom.forEach(detonate);
 }

@@ -102,9 +102,10 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
 - Pulleys (`docs/pulleys.md`): `js/physics/pulleys.js` is the rope's solver (its length never grows: one pull a step
   along the rope, round the wheels it wraps), `js/physics/pulley-joints.js` puts it in the world (a wheel is a small
   round body, fixed or pinned to a loose one; a rope is one of the game's joints, `customMeta.jointType: 'pulley'`, its
-  wheels in `via` and its sides in `sides`), `js/physics/joint-bodies.js` names every body a joint holds (a rope's ends
-  and wheels), and `js/render/pulleys.js` draws ropes and wheels. `js/dev/pulleylab.js` is its lab, against
-  `dev/lab/pulleybaseline.json`.
+  wheels in `via` and its sides in `sides`; and what snaps a rope: the laser's beam across its path, a blast, a
+  Breakable rope's own pull), `js/physics/joint-bodies.js` names every body a joint holds (a rope's ends and wheels),
+  and `js/render/pulleys.js` draws ropes and wheels, and a snapped rope's ends falling away. `js/dev/pulleylab.js` is
+  its lab, against `dev/lab/pulleybaseline.json`.
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -352,7 +353,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   and that upright pentagon is what the spray's Pentagon makes.
 - The Liquid panel's **Flow** sets how much pours at a time, from a trickle (¼×) to a gush (3×).
 - The **Pulley** tool (under More tools): click to place a wheel, then drag from one thing across the wheels to another
-  to thread a rope over them (see Toys). Its panel sets the wheels' size.
+  to thread a rope over them (see Toys). Its panel sets the wheels' size, and whether the next ropes are
+  Breakable and at what pull they snap.
 - When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
@@ -457,16 +459,20 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   into stays whole, and it leaves liquid, terrain, cars, note blocks, spikes, the golden ball and a level's own
   pieces alone. The cut is clean and straight (a drawn line is
   cut into shorter lines with flat ends); the fresh edges glow and are hot, short of lighting what burns, and a
-  balloon pops. Joints and rockets stay on the piece they were on. One cut is one undo step.
+  balloon pops. Joints and rockets stay on the piece they were on. A pulley's rope snaps where the beam crosses
+  it, a strand or the arc round a wheel, and its two ends fall away; the beam passes a pulley's wheel without
+  cutting it. One cut is one undo step.
 - **Blowtorch**: hold it on something to heat the spot under the flame (Brush Size sets the flame). The heat goes
   into the cells there, so the rest is the material's own doing: metal glows and gives way under a load, glass
   softens and melts, wood and paper char and catch, ice melts, a balloon pops, TNT's fuse lights. It heats while
   the world runs.
 - **Hammer**: click something to hit it. It breaks its material's way (glass cracks out from the blow, wood
   splinters, stone and ice crumble) and the pieces fly a little. Metal rings and is knocked, rubber bounces off, a
-  balloon pops, something fixed only thuds. One blow is one undo step.
+  balloon pops, something fixed only thuds. A pulley's wheel is knocked (a fixed one thuds), never broken. One blow
+  is one undo step.
 - **Drill**: click to bore a round hole as big as the brush through whatever is there, fixed walls too: a ring, a
-  notch, a cup, a funnel. A drawn line is cut through there. The rim is round, glows and is hot.
+  notch, a cup, a funnel. A drawn line is cut through there. The rim is round, glows and is hot. It leaves a pulley's
+  wheel whole.
 - **Welder**: drag across the place where two things meet. A seam of three beads (pins) holds them as one, and they
   stop colliding with each other; the beads glow as they cool. The eraser takes beads off as joints.
 - **Magnet**: click to place one; Shift-click for one that pushes. It pulls metal only, harder the nearer, and not
@@ -481,7 +487,15 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   crossed so far; a drag that crosses no wheel makes nothing and says so. The rope passes through things, touches
   nothing and has no weight; a slack rope sags in its lowest strand. A wheel's radius is 10 to 40 px (the
   panel; 16 to start). The eraser takes a rope near any strand, and a wheel with its rope. A wheel and a rope are
-  one undo step each, and in a level one piece each.
+  one undo step each, and in a level one piece each. The laser snaps a rope where its beam crosses it, and a blast
+  snaps one whose nearest point it reaches hard enough (a bomb at the defaults, out to about 135 px, a little
+  further than a rod and not as far as a chain). A **Breakable** rope (the panel's switch; it is drawn pink) snaps
+  when it pulls harder than its load, 1 to 200 (20 to start): a load of 20 holds a weight of 20 hanging still (a
+  40 px block of stone weighs about 8, of metal 10), but a jolt pulls far harder for a moment: a weight of 42
+  falling 80 px into a slack rope pulls 113 to 137 lifting a load off the floor, and 960 into a fixed tie. A plain
+  rope never snaps by its pull. A snapped rope's two ends hang from their ties (or the last wheel they still run
+  over) and fade; it doesn't come back on Rewind (as a snapped rod doesn't), but the laser's cut does with Undo.
+  Wheels are never cut or broken: the laser, drill and hammer leave them whole, and so does a blast.
 - **Lamp**: click to place a bulb (under More tools; fixed or loose). Wire it into a circuit, from one end of a battery
   through the bulb and back to the other end (through metal, water or other lamps), and it lights: more power, more
   light. The magnet's panel has an **Electric** toggle (an electromagnet: it pulls only while a current runs through
@@ -946,7 +960,8 @@ toolbar's Shape button), the liquid's flow (how much pours at a time) and how mu
 the pointer shows the drops left while the player pours), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
 (kind, strength, spin, behaviours), hole gun and dispenser (what it pours, drop size, rate and tank; the level's brief
 names it for the player) are like, whether the player's Pulley tool may place wheels (and how big) or only thread
-ropes over the level's own wheels, and what the black holes must eat: at least or no more
+ropes over the level's own wheels, whether the player's ropes are Breakable (and at what pull they snap), and what
+the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
 the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only
@@ -954,8 +969,10 @@ starts when the level has one ball and a goal zone, and the ball doesn't start i
 what is missing.
 
 Wheels and ropes placed with the Pulley tool in the editor are the level's: in play the eraser and the player's
-tools leave them, and the player threads ropes over them. While a level is laid out, a rope whose things Select
-moves, turns or scales is measured again, so it stays taut.
+tools leave them, and the player threads ropes over them. The laser and blasts snap the level's ropes as they snap
+its rods, and Retry brings them back; a rope you make Breakable in the editor (the Pulley panel) is Breakable in
+the level. While a level is laid out, a rope whose things Select moves, turns or scales is measured again, so it
+stays taut.
 
 Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first
 change. The bar shows whether the version you have open has been solved in a play-test. The editor reopens the

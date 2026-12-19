@@ -24,7 +24,7 @@ import { SHAPE_CHOICES } from '../shape-picker.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
 import { MATERIALS, MATERIAL_NAMES } from '../../physics/materials.js';
-import { WHEEL_R, WHEEL_R_MAX, WHEEL_R_MIN } from '../../physics/pulley-joints.js';
+import { BREAK_LOAD, BREAK_LOAD_MAX, BREAK_LOAD_MIN, WHEEL_R, WHEEL_R_MAX, WHEEL_R_MIN } from '../../physics/pulley-joints.js';
 import { BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
 
 const SAVE_DELAY_MS = 400;
@@ -257,6 +257,14 @@ function settingsHtml(game) {
                         <span class="text-xs text-zinc-400 shrink-0">Wheel size</span>
                         <input data-pulley-r type="range" min="${WHEEL_R_MIN}" max="${WHEEL_R_MAX}" step="1" class="flex-1" aria-label="Wheel size">
                         <span data-pulley-r-value class="w-12 text-right text-xs font-mono-code text-slate-300"></span>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                        <input type="checkbox" data-pulley-breakable class="accent-rose-500">The player's ropes are Breakable
+                    </label>
+                    <div data-pulley-load-row class="flex items-center gap-3">
+                        <span class="text-xs text-zinc-400 shrink-0">Snaps over</span>
+                        <input data-pulley-load type="range" min="${BREAK_LOAD_MIN}" max="${BREAK_LOAD_MAX}" step="1" class="flex-1" aria-label="Breakable rope's load">
+                        <span data-pulley-load-value class="w-12 text-right text-xs font-mono-code text-rose-300"></span>
                     </div>
                     <span data-pulley-help class="text-[10px] leading-snug text-zinc-500"></span>
                 </div>
@@ -622,10 +630,13 @@ export const editorScreen = {
             fluidRate.addEventListener('input', () => keepToolSetting('fluidRate', parseFloat(fluidRate.value), 1));
             fluidLimit.addEventListener('input', () => keepToolSetting('fluidLimit', parseInt(fluidLimit.value, 10), 0));
             showLiquid();
-            // The Pulley tool: wheels allowed (left out: they are) or ropes only over the level's own wheels, and the
-            // wheels' size (left out at the tool's own 16 px)
+            // The Pulley tool: wheels allowed (left out: they are) or ropes only over the level's own wheels, the
+            // wheels' size (left out at the tool's own 16 px), and whether the player's ropes are Breakable (left out:
+            // they aren't) with their load (left out at the tool's own 20)
             const pulleyWheels = modal.querySelector('[data-pulley-wheels]');
             const pulleyR = modal.querySelector('[data-pulley-r]');
+            const pulleyBreakable = modal.querySelector('[data-pulley-breakable]');
+            const pulleyLoad = modal.querySelector('[data-pulley-load]');
             const showPulley = () => {
                 const ts = meta.toolSettings || {};
                 const may = ts.pulleyWheels !== false;
@@ -634,9 +645,16 @@ export const editorScreen = {
                 pulleyR.value = String(r);
                 modal.querySelector('[data-pulley-r-value]').textContent = `${r} px`;
                 modal.querySelector('[data-pulley-size]').classList.toggle('hidden', !may);
-                modal.querySelector('[data-pulley-help]').textContent = may
+                const breakable = ts.pulleyBreakable === true;
+                const load = ts.pulleyLoad || BREAK_LOAD;
+                pulleyBreakable.checked = breakable;
+                pulleyLoad.value = String(load);
+                modal.querySelector('[data-pulley-load-value]').textContent = String(load);
+                modal.querySelector('[data-pulley-load-row]').classList.toggle('hidden', !breakable);
+                modal.querySelector('[data-pulley-help]').textContent = (may
                     ? 'A click places a wheel (a piece), a drag across wheels threads a rope (a piece).'
-                    : 'Ropes only, over the wheels you place in the level: place them with the Pulley tool. A rope is a piece.';
+                    : 'Ropes only, over the wheels you place in the level: place them with the Pulley tool. A rope is a piece.')
+                    + (breakable ? ` The player's ropes snap when they pull harder than ${load} (a hanging weight of ${load}; a weight falling into a slack rope pulls far harder). The level's own ropes are Breakable if you made them so.` : '');
             };
             const keepPulley = (key, value, plain) => {
                 const next = { ...(meta.toolSettings || {}) };
@@ -648,6 +666,8 @@ export const editorScreen = {
             };
             pulleyWheels.addEventListener('change', () => keepPulley('pulleyWheels', pulleyWheels.checked, true));
             pulleyR.addEventListener('input', () => keepPulley('pulleyWheelR', parseInt(pulleyR.value, 10), WHEEL_R));
+            pulleyBreakable.addEventListener('change', () => keepPulley('pulleyBreakable', pulleyBreakable.checked, false));
+            pulleyLoad.addEventListener('input', () => keepPulley('pulleyLoad', parseInt(pulleyLoad.value, 10), BREAK_LOAD));
             showPulley();
             modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
                 meta.gravityDir = b.dataset.gravity;

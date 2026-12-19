@@ -8,7 +8,7 @@ import { erasePickupAt } from '../editor/level.js';
 import { redoGoalEdit, undoGoalEdit } from '../tools/select-goal.js';
 import { getUserBodyAtPoint, localToWorld } from '../physics/queries.js';
 import { isPulley, jointAllIn, jointTouches } from '../physics/joint-bodies.js';
-import { distanceToRope } from '../physics/pulley-joints.js';
+import { distanceToRope, snappedRopes } from '../physics/pulley-joints.js';
 import { autoSaveScene } from './serialize.js';
 import { clearWells, removeWell, restoreWell } from '../toys/holes/core.js';
 import { horizonOf } from '../toys/holes/size.js';
@@ -175,6 +175,7 @@ export function clearCanvas(silent = false) {
     state.portalPending = null;
     state.shockwaves = [];
     clearBlasts();
+    snappedRopes.length = 0;
     state.pendingDissolve.clear();
     resetMaterialState([]);
     state.noteStart = null;

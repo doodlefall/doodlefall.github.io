@@ -14,10 +14,12 @@
 //
 // Masses are the game's (a 40 px box of plain matter weighs 3.5); gravity pulls G px a step², and a rope's pull is
 // read as its impulse a step (rope.lambda, mass·px a step), so a rope holding mass m still pulls m·G.
-import { Body, Composite, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
+import { Body, Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { makePulley, makeWheel, pulleyPath, pulleySettings } from '../physics/pulley-joints.js';
+import { LOAD_UNIT, makePulley, makeWheel, pulleyPath, pulleySettings, snappedRopes } from '../physics/pulley-joints.js';
 import { consumeBodies } from '../toys/common.js';
+import { startBlast } from '../physics/blast.js';
+import { fireLaser } from '../tools/laser.js';
 import { eraseAtPoint, redoLastAction, removeBodies, undoLastAction } from '../scene/editing.js';
 import { addParts, deserializeScene, serializeParts, serializeScene } from '../scene/serialize.js';
 import { setGravityState } from '../scene/simulation.js';
@@ -130,6 +132,14 @@ function snatch(toFixed) {
     };
 }
 
+// Stage 3's settings: a bomb as the tool makes one at its defaults, how far from the strand it goes off, and the
+// loads of the two Breakable snatches (the snatch's pull at most is 137.27: snatches())
+const BOMB_E = 1.5;
+const BLAST_NEAR = 90;
+const BLAST_FAR = 200;
+const SNAP_LOAD = 100;
+const HOLD_LOAD = 140;
+
 const SCENES = {
     'pulley-hang': scene('two weights of 10 over one fixed wheel (r 40), hanging still: how low they sit', () => {
         const w = wheel(800, 300, 40);
@@ -225,8 +235,55 @@ const SCENES = {
     'pulley-paste': scene('a load of 10 on a wheel (2 to 1) against 6; at 0.5 s all of it is copied and pasted 320 px to the right (serializeParts, addParts), the copy\'s rope over the copy\'s wheels', () => {
         const made = twoToOne(6);
         return { watch: { load: made.load, cw: made.cw }, events: [{ at: 0.5, what: 'copied and pasted', run: () => pasteCopy(made.all, 320, 0) }] };
+    }),
+    // ---- Stage 3: what cuts and breaks it ------------------------------------------------------------------------
+    'pulley-laser-strand': scene('10 against 8.2 over a fixed wheel (r 40); at 1 s the laser crosses the light weight\'s strand, and both fall', () => {
+        const { heavy, light, w } = atwood40();
+        return { watch: { heavy, light, w }, events: [{ at: 1, what: 'the laser across the right strand', run: () => fireLaser([[{ x: 815, y: 400 }, { x: 905, y: 400 }]]) }] };
+    }),
+    'pulley-laser-arc': scene('10 against 8.2 over a fixed wheel (r 40); at 1 s the laser crosses the arc over the top of the wheel (through the wheel, which stays whole)', () => {
+        const { heavy, light, w } = atwood40();
+        return { watch: { heavy, light, w }, events: [{ at: 1, what: 'the laser across the wheel\'s top', run: () => fireLaser([[{ x: 700, y: 270 }, { x: 900, y: 270 }]]) }] };
+    }),
+    'pulley-laser-wheel': scene('10 against 8.2 over a fixed wheel (r 40); at 1 s the laser comes up from below into the wheel\'s middle: it crosses no rope, and the wheel stays whole', () => {
+        const { heavy, light, w } = atwood40();
+        return { watch: { heavy, light, w }, events: [{ at: 1, what: 'the laser into the wheel\'s middle from below', run: () => fireLaser([[{ x: 800, y: 420 }, { x: 800, y: 300 }]]) }] };
+    }),
+    'pulley-blast-near': scene(`10 against 8.2 over a fixed wheel (r 40); at 1 s a bomb's blast (E ${BOMB_E}) ${BLAST_NEAR} px right of the light weight\'s strand: the rope snaps`, () => {
+        const { heavy, light, w } = atwood40();
+        return { watch: { heavy, light, w }, events: [{ at: 1, what: 'a bomb', run: () => startBlast({ x: 840 + BLAST_NEAR, y: 400 }, BOMB_E, { heat: 0.6 }) }] };
+    }),
+    'pulley-blast-far': scene(`10 against 8.2 over a fixed wheel (r 40); at 1 s a bomb's blast (E ${BOMB_E}) ${BLAST_FAR} px right of the light weight\'s strand: the rope holds`, () => {
+        const { heavy, light, w } = atwood40();
+        return { watch: { heavy, light, w }, events: [{ at: 1, what: 'a bomb', run: () => startBlast({ x: 840 + BLAST_FAR, y: 400 }, BOMB_E, { heat: 0.6 }) }] };
+    }),
+    'pulley-break': scene(`a weight of 42 falls 80 px of slack and snatches a load of 5 off the floor (pulley-snatch), the rope Breakable at ${SNAP_LOAD}: it snaps`, () => {
+        const made = snatch(false)();
+        ropes[0].customMeta.breakLoad = SNAP_LOAD;
+        return made;
+    }),
+    'pulley-holds': scene(`the same snatch, the rope Breakable at ${HOLD_LOAD}, just over the snatch's pull: it holds`, () => {
+        const made = snatch(false)();
+        ropes[0].customMeta.breakLoad = HOLD_LOAD;
+        return made;
+    }),
+    'pulley-wedge': scene('a block of 1.37 and a stone of 5.92 at the height of a fixed 16 px wheel, the rope straight across over its top (as seen in stage 2\'s review): the stone drags the block up against the wheel and over it', () => {
+        const w = wheel(800, 300, 16);
+        const block = weight(740, 300, 24, 24, 1.37);
+        const stone = weight(860, 300, 24, 24, 5.92);
+        rope(tie(block, 752, 300), [over(w, 1)], tie(stone, 848, 300));
+        return { watch: { block, stone } };
     })
 };
+
+// 10 against 8.2 over a fixed wheel of radius 40 at (800, 300), the light weight on the right
+function atwood40() {
+    const w = wheel(800, 300, 40);
+    const heavy = weight(760, 500, 40, 40, 10);
+    const light = weight(840, 500, 40, 40, 8.2);
+    rope(tie(heavy, 760, 483), [over(w, 1)], tie(light, 840, 483));
+    return { heavy, light, w };
+}
 
 // A load of 10 hanging from a wheel on it, the rope from a fixed tie down under that wheel, up over a fixed wheel and
 // down to a counterweight of mass cw (2 to 1)
@@ -648,6 +705,177 @@ export async function inWorld() {
         fire.done();
     }
     return out;
+}
+
+// ---- Stage 3: what snaps a rope ------------------------------------------------------------------------------------
+// Each of stage 3's scenes: the step its rope left the world (null: it didn't), its pull at most before (as a mass
+// held), whether every wheel is still in the world and whole, and the snapped ropes noted for drawing
+export async function snaps(list = names().filter(n => STAGE3.includes(n)), seconds = SECONDS) {
+    register();
+    const out = {};
+    for (const name of list) {
+        let gone = null, most = 0, wheels = null, drawn = 0, before = 0, rope = null, whole = false;
+        const steps = Math.round(seconds * 60);
+        await stepping(name, steps, i => {
+            if (i === 0) {
+                wheels = Composite.allBodies(world).filter(b => b.customMeta && b.customMeta.pulleyWheel);
+                before = snappedRopes.length;
+                rope = ropes[0];
+            }
+            if (gone === null && rope._rope) most = Math.max(most, -rope._rope.lambda / G());
+            if (gone === null && i > 0 && !ropesNow().includes(rope)) gone = i;
+            if (i === steps) {
+                drawn = snappedRopes.length - before;
+                whole = wheels.every(w => !w.customMeta.consumed && !!w._b2);
+            }
+        });
+        out[name] = {
+            'snapped at step': gone, 'pull at most (mass held; a rope its own pull snapped: that pull)': r3(most),
+            'wheels in the world, whole, at the end': whole, 'noted for drawing': drawn
+        };
+    }
+    return out;
+}
+const STAGE3 = ['pulley-laser-strand', 'pulley-laser-arc', 'pulley-laser-wheel', 'pulley-blast-near', 'pulley-blast-far', 'pulley-break', 'pulley-holds'];
+
+// What a Breakable rope's load means: the pull (as a mass held still, physics/pulley-joints.js LOAD_UNIT) of a weight
+// hanging from a fixed tie over a wheel, settled; and the most a rope pulls in the scenes that jolt it
+export async function loads() {
+    const out = { hanging: {}, 'at most': {} };
+    for (const m of [1, 5, 10, 42]) {
+        const name = hangVariant(m);
+        const t = await track(name, [0, 300]);
+        out.hanging[`a weight of ${m}`] = r3(-t.lambda[300][0] * 1 / LOAD_UNIT);
+    }
+    for (const name of ['pulley-snatch', 'pulley-snatch-fixed', 'pulley-wedge', 'pulley-atwood', 'pulley-tray', 'pulley-plank', 'pulley-swing', 'pulley-rest']) {
+        const t = await track(name, [SECONDS * 60]);
+        let most = 0, at = 0, C = -Infinity;
+        t.lambda.forEach((ls, i) => ls.forEach(l => { if (-l / LOAD_UNIT > most) { most = -l / LOAD_UNIT; at = i; } }));
+        t.C.forEach(cs => cs.forEach(c => { if (c > C) C = c; }));
+        out['at most'][name] = { pull: r3(most), 'at step': at, 'rope too long at most (px)': r4(C) };
+    }
+    return out;
+}
+function hangVariant(m) {
+    const name = `pulley-hang-from-fixed@${m}`;
+    if (!VARIANTS[name]) {
+        VARIANTS[name] = scene(`a weight of ${m} hanging from a fixed tie over a wheel`, () => {
+            const w = wheel(800, 300, 20);
+            const load = weight(820, 500, 40, 40, m);
+            rope(fixed(700, 280), [over(w, 1)], tie(load, 820, 483));
+            return { watch: { load } };
+        });
+        fire.addScenes({ [name]: VARIANTS[name] });
+    }
+    return name;
+}
+
+// How far a bomb (E, at its defaults 1.5) snaps a joint: two wood boxes on the floor, 80 px apart along the line to
+// the bomb, joined by a rod or by a chain link (blast.js snapJoints: what the wave threw one from the other); and a
+// pulley's rope (snapRopes: by the distance to its path), the bomb at the light weight's strand's height. Each at
+// distances from the near box's face (the rope's strand). { distance: { rod, chain, pulley } }, true: it snapped.
+export async function blastReach(distances = [40, 60, 80, 100, 120, 140, 160, 180, 200, 240], E = BOMB_E) {
+    const out = {};
+    for (const d of distances) {
+        const row = {};
+        for (const type of ['rod', 'chain']) {
+            const name = `pulley-blast-${type}@${d}@${E}`;
+            if (!VARIANTS[name]) {
+                VARIANTS[name] = scene(`two boxes joined by a ${type}, a bomb ${d} px from the near one`, () => {
+                    const a = box(800, FLOOR - 15, 30, 30, 'wood');
+                    const b = box(880, FLOOR - 15, 30, 30, 'wood');
+                    const c = Constraint.create({ bodyA: a, pointA: { x: 0, y: 0 }, bodyB: b, pointB: { x: 0, y: 0 }, length: 80, stiffness: 0.95, damping: 0.05, customMeta: { jointType: type } });
+                    worldAdd(c);
+                    ropes = [c];
+                    return { events: [{ at: 0.5, what: 'a bomb', run: () => startBlast({ x: 785 - d, y: FLOOR - 15 }, E, { heat: 0.6 }) }] };
+                });
+                fire.addScenes({ [name]: VARIANTS[name] });
+            }
+            let held = true;
+            await stepping(name, 90, i => { if (i > 30 && !Composite.allConstraints(world).includes(ropes[0])) held = false; });
+            row[type] = !held;
+        }
+        const name = `pulley-blast@${d}@${E}`;
+        if (!VARIANTS[name]) {
+            VARIANTS[name] = scene(`10 against 8.2, a bomb ${d} px right of the light weight's strand`, () => {
+                atwood40();
+                return { events: [{ at: 0.5, what: 'a bomb', run: () => startBlast({ x: 840 + d, y: 400 }, E, { heat: 0.6 }) }] };
+            });
+            fire.addScenes({ [name]: VARIANTS[name] });
+        }
+        let held = true;
+        await stepping(name, 90, i => { if (i > 30 && ropesNow().length === 0) held = false; });
+        row.pulley = !held;
+        out[d] = row;
+    }
+    return out;
+}
+
+// A level's rope snapped and brought back by Retry, and a player's rope through a Retry: a level of 10 against 8.2
+// over a fixed wheel (the level's rope) beside a player's 2 to 1, played from the start: 60 steps, the laser across
+// the level's rope, 60 steps, Retry, 120 steps; against the same level played 120 steps from its start. Equal
+// fingerprints mean Retry put back the level's rope and the player's as they began.
+export async function levelRetry() {
+    const { physicsStep } = await import('../loop.js');
+    const { loadCustomLevel, retryChallenge } = await import('../challenges/challenge.js');
+    const { clearCanvas } = await import('../scene/editing.js');
+    const { addDrawn } = await import('../input/pointer.js');
+    const out = {};
+    clearCanvas(true);
+    // The level: its own rope
+    const w = wheel(800, 300, 40);
+    const heavy = weight(760, 500, 40, 40, 10);
+    const light = weight(840, 500, 40, 40, 8.2);
+    worldAdd(makePulley(tie(heavy, 760, 483), [over(w, 1)], tie(light, 840, 483)));
+    const block = weight(500, 600, 60, 30, 10);
+    const fw = wheel(532, 300, 16);
+    const def = JSON.parse(JSON.stringify(serializeScene()));
+    def.version = 4;
+    def.level = { title: 'Pulley retry (lab)', pieces: 5, par: 3, tools: ['pulley', 'laser'], goal: { x: 1400, y: 200, r: 40 } };
+    const bodiesOf = () => Composite.allBodies(world).filter(b => !b.customMeta.isArenaBound);
+    const where = () => bodiesOf().map(b => [b.position.x, b.position.y, b.angle]);
+    const apart = (p, q) => (p.length !== q.length ? Infinity : Math.max(0, ...p.map((a, i) => Math.hypot(a[0] - q[i][0], a[1] - q[i][1]))));
+    const ropesSay = () => ropesNow().map(c => [c.length, state.challenge && state.challenge.levelConstraints.includes(c) ? 'level' : 'player'].join(' '));
+    const play = (steps) => { for (let i = 0; i < steps; i++) physicsStep(); };
+    const start = () => {
+        loadCustomLevel(JSON.parse(JSON.stringify(def)), null);
+        setGravityState(true, true);
+        // The player's rope: from the block's wheel... a 2 to 1 from a fixed tie under a wheel riding on the block
+        const blockNow = bodiesOf().find(b => Math.abs(b.mass - 10) < 1e-9 && Math.abs(b.position.x - 500) < 1);
+        const fixedWheel = bodiesOf().find(b => b.customMeta.pulleyWheel && Math.abs(b.position.x - 532) < 1);
+        const { wheel: lw, pin } = makeWheel(500, 570, 16, blockNow);
+        addDrawn([{ bodies: [lw], constraints: [pin] }]);
+        const cw = weight(570, 450, 24, 24, 6);
+        addDrawn([{ bodies: [cw], constraints: [] }]);
+        addDrawn([{ bodies: [], constraints: [makePulley(fixed(484, 150), [over(lw, -1), over(fixedWheel, 1)], tie(cw, 570, 441))] }]);
+    };
+    start();
+    out['ropes at the start'] = ropesSay();
+    play(120);
+    const fresh = where();
+    // The control: Retry with nothing snapped
+    start();
+    play(120);
+    retryChallenge();
+    setGravityState(true, true); // (Retry stops the world, as the player then presses Go)
+    play(120);
+    out['Retry with nothing snapped, 120 steps on: px from a fresh start at most'] = apart(where(), fresh);
+    start();
+    play(60);
+    fireLaser([[{ x: 815, y: 400 }, { x: 905, y: 400 }]]);
+    out['ropes after the laser'] = ropesSay();
+    play(60);
+    retryChallenge();
+    setGravityState(true, true);
+    out['ropes after Retry'] = ropesSay();
+    play(120);
+    out['the level\'s rope lasered, Retry, 120 steps on: px from a fresh start at most'] = apart(where(), fresh);
+    exitLevel();
+    return out;
+
+    function exitLevel() {
+        clearCanvas(true);
+    }
 }
 
 // ---- The lab's own baseline --------------------------------------------------------------------------------

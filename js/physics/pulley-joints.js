@@ -19,10 +19,17 @@
 // comes into or leaves the world (worldVersion).
 //
 // Everything that moves things uses only + − × / and Math.sqrt (pulleys.js); drawing may use the rest.
-import { Composite, Constraint, engine, world, worldVersion } from '../core/engine.js';
+//
+// What snaps a rope (stage 3): the laser's beam where it crosses the rope's path (ropeCrossingOf), a blast that
+// reaches it (ropeNearestOf, physics/blast.js), and, on a Breakable rope (customMeta.breakLoad), its own pull past
+// that load (stepWorldPulleys). Each takes the rope out of the world and notes it here (noteSnapped), so its two ends
+// are drawn falling away (render/pulleys.js), the same whatever snapped it.
+import { Composite, Constraint, REALISTIC_GRAVITY_SCALE, REALISTIC_GRAVITY_Y, engine, world, worldRemove, worldVersion } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { wakeBody } from './body-utils.js';
 import { createPrimitiveShape } from './factories.js';
 import { isPulley } from './joint-bodies.js';
-import { PASSES, ropePath, stepPulleys } from './pulleys.js';
+import { PASSES, ropeCrossing, ropeNearest, ropePath, stepPulleys } from './pulleys.js';
 import { linkCollisionGroups } from './queries.js';
 
 export const WHEEL_R = 16; // px: a wheel's radius by default...
@@ -31,6 +38,14 @@ export const WHEEL_R_MAX = 40;
 const WHEEL_COLOR = '#94a3b8';
 const PIN_LENGTH = 0.5; // px: a stiff joint shorter than this is a pin (as box2d/joints.js has it)
 const STEP_MS2 = (1000 / 60) ** 2;
+
+// Breakable (stage 3): a rope's load is the weight it holds still under the game's gravity, so a load of 20 holds a
+// weight of 20 hanging and snaps under 21; its pull is the solver's (rope.lambda, an impulse a step) over LOAD_UNIT.
+// What other pulls come to (a snatch, a load wedged on its wheel) is measured in docs/pulleys.md, "Stage 3 results".
+export const LOAD_UNIT = REALISTIC_GRAVITY_Y * REALISTIC_GRAVITY_SCALE * STEP_MS2; // the pull of a weight of 1
+export const BREAK_LOAD = 20; // a Breakable rope's load by default...
+export const BREAK_LOAD_MIN = 1; // ...and the least and most it may be set to
+export const BREAK_LOAD_MAX = 200;
 
 // The solver's passes a step (the lab may change it to compare)
 export const pulleySettings = { passes: PASSES };
@@ -150,6 +165,9 @@ function ropeOf(c) {
         w.on = pinnedTo.get(body) || null;
     }
     r.length = c.length;
+    const load = c.customMeta.breakLoad;
+    r.limit = typeof load === 'number' && load > 0 ? load * LOAD_UNIT : 0;
+    r.joint = c;
     return r;
 }
 
@@ -170,7 +188,150 @@ export function stepWorldPulleys() {
     const g = engine.gravity;
     gStep.x = g.x * g.scale * STEP_MS2;
     gStep.y = g.y * g.scale * STEP_MS2;
-    stepPulleys(live, gStep, pulleySettings.passes);
+    const snapped = stepPulleys(live, gStep, pulleySettings.passes);
+    if (snapped.length === 0) return;
+    // Breakable ropes that pulled past their load this step snap (as mechanisms.js breaks a stretched rod): they
+    // gave nothing this step
+    const gone = snapped.map(r => r.joint);
+    for (const c of gone) noteSnapped(c, midStrand(c));
+    worldRemove(gone);
+    for (const c of gone) wakeRope(c);
+}
+
+// Wakes what rope c holds
+export function wakeRope(c) {
+    wakeBody(c.bodyA);
+    wakeBody(c.bodyB);
+    c.via.forEach(wakeBody);
+}
+
+// ---- Snapping ----------------------------------------------------------------------------------------------------
+// The ropes snapped lately, for drawing their ends falling away (render/pulleys.js fades them out): drawing only, never
+// read by what moves. Each: { a, b: the two halves, color, born (ms, performance.now) }; a half is { body (or null: a
+// fixed tie), lx, ly (the tie in the body's own frame, or the point in the world), wheels: [{ body, side, x, y }] (the
+// wheels it had run over from its tie before the snap, in order, each's side as seen going from that tie, and where it
+// left the wheel, from its middle), length (px of rope from the tie to the snap), dx, dy (the way it ran at the snap,
+// away from the tie), turn (±1: the way it swings down when it ran straight up) }.
+export const snappedRopes = [];
+const SNAPPED_MOST = 24;
+
+// Rope c's path as drawn when it snapped, s px along it from tie a: noted for drawing (before it leaves the world).
+// Drawing only: it may use anything.
+export function noteSnapped(c, s) {
+    const path = pulleyPath(c);
+    if (!path) return;
+    const total = Math.max(path.length, c.length);
+    const cut = Math.max(0, Math.min(path.length, s));
+    // Along the path from tie a: for each touched wheel, where the rope meets it and leaves it (px from tie a)
+    const pts = path.points;
+    let run = 0;
+    const marks = []; // [meets, leaves, wheel]
+    for (let j = 0; j < path.wheels.length; j++) {
+        run += Math.hypot(pts[2 * j + 1].x - pts[2 * j].x, pts[2 * j + 1].y - pts[2 * j].y);
+        const w = path.wheels[j];
+        marks.push([run, run + w.r * w.wrap, j]);
+        run += w.r * w.wrap;
+    }
+    // The way the rope runs at the cut, from tie a towards tie b
+    const dir = directionAt(path, cut);
+    const half = (body, point, wheelsBefore, length, dx, dy, other) => {
+        let lx = point.x, ly = point.y;
+        if (body) {
+            const ox = point.x - body.position.x, oy = point.y - body.position.y;
+            const cs = Math.cos(body.angle), sn = Math.sin(body.angle);
+            lx = ox * cs + oy * sn;
+            ly = -ox * sn + oy * cs;
+        }
+        // (it swings down away from the other tie, when it ran straight up and could go either way)
+        const across = dx * (other.y - point.y) - dy * (other.x - point.x);
+        return { body: body || null, lx, ly, wheels: wheelsBefore, length, dx, dy, turn: across > 0 ? -1 : 1 };
+    };
+    // Half a: the wheels it had fully left before the cut; half b: those after the cut, from tie b's end
+    const wheelsA = [];
+    const wheelsB = [];
+    for (const [meets, leaves, j] of marks) {
+        const w = path.wheels[j];
+        const body = c.via[w.index];
+        if (leaves <= cut) {
+            const p = pts[2 * j + 2]; // where it leaves the wheel, towards b
+            wheelsA.push({ body, side: w.side, x: p.x - w.x, y: p.y - w.y });
+        } else if (meets >= cut) {
+            const p = pts[2 * j + 1]; // where it meets the wheel from a: leaving it, towards a
+            wheelsB.unshift({ body, side: -w.side, x: p.x - w.x, y: p.y - w.y }); // (from b the rope goes round the other way)
+        }
+    }
+    snappedRopes.push({
+        a: half(c.bodyA, pts[0], wheelsA, cut, dir.x, dir.y, pts[pts.length - 1]),
+        b: half(c.bodyB, pts[pts.length - 1], wheelsB, total - cut, -dir.x, -dir.y, pts[0]),
+        color: c.customMeta.color || (c.customMeta.breakLoad ? '#fda4af' : null),
+        born: performance.now()
+    });
+    if (snappedRopes.length > SNAPPED_MOST) snappedRopes.shift();
+    // A puff of fibres where it parted
+    const at = pointAt(path, cut);
+    for (let k = 0; k < 7; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.8 + Math.random() * 2.2;
+        state.particles.push({ x: at.x, y: at.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.8, color: k % 2 ? '#e7d9b0' : '#a8a29e' });
+    }
+}
+
+// The point s px along a drawn path, and the rope's direction there (drawing only)
+function walkPath(path, s) {
+    const pts = path.points;
+    let run = 0;
+    for (let j = 0; j * 2 + 1 < pts.length; j++) {
+        const p = pts[2 * j], q = pts[2 * j + 1];
+        const L = Math.hypot(q.x - p.x, q.y - p.y);
+        if (s <= run + L || 2 * j + 2 >= pts.length) {
+            const k = L > 0 ? Math.max(0, Math.min(1, (s - run) / L)) : 0;
+            return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, dx: L > 0 ? (q.x - p.x) / L : 1, dy: L > 0 ? (q.y - p.y) / L : 0 };
+        }
+        run += L;
+        const w = path.wheels[j];
+        const arc = w.r * w.wrap;
+        if (s <= run + arc) {
+            const ang = w.from + w.side * ((s - run) / w.r);
+            return { x: w.x + Math.cos(ang) * w.r, y: w.y + Math.sin(ang) * w.r, dx: -Math.sin(ang) * w.side, dy: Math.cos(ang) * w.side };
+        }
+        run += arc;
+    }
+    const last = pts[pts.length - 1];
+    return { x: last.x, y: last.y, dx: 1, dy: 0 };
+}
+const pointAt = (path, s) => walkPath(path, s);
+const directionAt = (path, s) => { const w = walkPath(path, s); return { x: w.dx, y: w.dy }; };
+
+// Where a rope snaps by its own pull: the middle of its longest strand (drawing only: the rope goes either way), as
+// px along it from tie a
+function midStrand(c) {
+    const path = pulleyPath(c);
+    if (!path) return 0;
+    const pts = path.points;
+    let run = 0, best = -1, at = 0;
+    for (let j = 0; j * 2 + 1 < pts.length; j++) {
+        const L = Math.hypot(pts[2 * j + 1].x - pts[2 * j].x, pts[2 * j + 1].y - pts[2 * j].y);
+        if (L > best) {
+            best = L;
+            at = run + L / 2;
+        }
+        run += L;
+        const w = path.wheels[j];
+        if (w) run += w.r * w.wrap;
+    }
+    return at;
+}
+
+// Where segment p–q first crosses rope c's path ({ x, y, t, s }: physics/pulleys.js ropeCrossing), or null. Only
+// + − × / and Math.sqrt, from the joint's own fields: the laser decides with it.
+export function ropeCrossingOf(c, p, q) {
+    return ropeCrossing(ropeView(c), p, q);
+}
+
+// The nearest point of rope c's path to point p ({ d, x, y, s }: physics/pulleys.js ropeNearest), or null while it
+// can't be worked out (a body of it out of the world). Only + − × / and Math.sqrt: a blast decides with it.
+export function ropeNearestOf(c, p) {
+    return ropeNearest(ropeView(c), p);
 }
 
 // Turns every rope's pointA and pointB with their bodies (after Box2D's step, and after Select moves or turns things),
@@ -204,15 +365,19 @@ function turnTie(tie, point) {
 // and the tangent points, in order), wheels: [{ index, x, y, r, from, wrap, side }] }), or null while a wheel is out of
 // the world. Reads the joint only.
 export function pulleyPath(c) {
+    return ropePath(ropeView(c));
+}
+
+// Joint c as the solver's rope, its ties fixed where they are now (for its shape only)
+function ropeView(c) {
     const pa = Constraint.pointAWorld(c);
     const pb = Constraint.pointBWorld(c);
-    const view = {
+    return {
         a: { body: null, x: pa.x, y: pa.y },
         b: { body: null, x: pb.x, y: pb.y },
         wheels: c.via.map((body, i) => ({ body, side: c.sides[i] < 0 ? -1 : 1, on: null })),
         length: c.length
     };
-    return ropePath(view);
 }
 
 // How far point p is from rope c's nearest strand (Infinity while it can't be drawn)

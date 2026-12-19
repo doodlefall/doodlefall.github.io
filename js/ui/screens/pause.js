@@ -3,6 +3,7 @@ import { restartChallenge, retryChallenge } from '../../challenges/challenge.js'
 import { feedingNote } from '../../challenges/feeding.js';
 import { leaveLevel } from './custom-play.js';
 import { state } from '../../core/state.js';
+import { BREAK_LOAD } from '../../physics/pulley-joints.js';
 import { PRESET_GROUPS, loadPresetContraption } from '../../scene/presets.js';
 import { closeScreen, currentBase, goTo } from '../screens.js';
 import { BTN, BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
@@ -41,6 +42,7 @@ function levelNotes(c) {
         notes.push(set.pulleyWheels === false
             ? 'Pulley: drag a rope across the level\'s own wheels (no new wheels in this level)'
             : 'Pulley: click places a wheel, a drag across wheels threads a rope');
+        if (set.pulleyBreakable) notes.push(`Your ropes are Breakable: one snaps when it pulls harder than ${set.pulleyLoad || BREAK_LOAD} (a jolt pulls far harder than a weight hanging still)`);
     }
     return notes;
 }

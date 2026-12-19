@@ -1,5 +1,6 @@
 // The laser cutter: drag a line and let go. The beam cuts everything it goes all the way through in two along the
-// line, and snaps the ropes, rods and springs it crosses. A jelly it goes all the way through comes apart into two
+// line, and snaps the ropes, rods and springs it crosses (a pulley's rope where it crosses its path; the beam passes
+// a pulley's wheel, as it passes a magnet or a fan: swap.js workable). A jelly it goes all the way through comes apart into two
 // jellies, the springs across the beam snapped. A thing the beam only reaches part way into stays whole.
 // The cut is clean and straight: the pieces are the body's own parts cut along the beam, a kerf apart, and a stroke
 // is cut into shorter strokes with flat ends. The fresh edges glow for a moment (render/laser.js) and are hot: the
@@ -13,6 +14,7 @@ import { breakDebris, clipHalf, polyArea } from '../physics/fracture.js';
 import { addHeatAt } from '../physics/grid.js';
 import { splitJelly } from '../physics/jelly.js';
 import { isPulley } from '../physics/joint-bodies.js';
+import { noteSnapped, ropeCrossingOf, wakeRope } from '../physics/pulley-joints.js';
 import { kindOf } from '../matter/registry.js';
 import { MATERIALS, popBalloon } from '../physics/materials.js';
 import { burstSparks } from '../toys/common.js';
@@ -248,7 +250,19 @@ function cutJoints(beam, rec, hits) {
     const own = body => body && (beads.has(body) || (body.customMeta && body.customMeta.car));
     for (const c of Composite.allConstraints(world)) {
         if (own(c.bodyA) || own(c.bodyB)) continue;
-        if (isPulley(c)) continue; // (a rope runs over its wheels, not straight: stage 3 of docs/pulleys.md cuts it)
+        if (isPulley(c)) {
+            // A pulley's rope snaps where the beam crosses its path, a strand or the arc round a wheel (decided with
+            // + − × / and Math.sqrt only: the level AI replays shots on other devices). Its wheels it leaves whole.
+            const cut = ropeCrossingOf(c, beam.a, beam.b);
+            if (!cut) continue;
+            noteSnapped(c, cut.s);
+            worldRemove(c);
+            wakeRope(c);
+            retire(rec.madeJoints, rec.lostJoints, c);
+            hits.push({ x: cut.x, y: cut.y });
+            burstSparks(cut.x, cut.y, 5, ['#fecaca', '#fde68a'], 2.5);
+            continue;
+        }
         const p = Constraint.pointAWorld(c);
         const q = Constraint.pointBWorld(c);
         if (Math.hypot(q.x - p.x, q.y - p.y) < 1) continue; // (a pin: a point, nothing to cross)

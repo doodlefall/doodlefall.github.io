@@ -23,7 +23,10 @@
 //     that body at the pin; a wheel that is itself fixed takes none; a loose wheel with nothing (or nothing in
 //     the world) under it is pulled itself.
 // Its scratch from the last step: C (px its path was longer than its length), lambda (the pull it gave, as an
-// impulse in mass·px a step, 0 or below), active (how many of its wheels it touched).
+// impulse in mass·px a step, 0 or below), active (how many of its wheels it touched). Optional: limit, the pull (as
+// an impulse a step, above 0) past which it snaps (Breakable, stage 3: stepPulleys returns it, and it gives nothing).
+// The laser and blasts ask where a rope's path is with ropeCrossing and ropeNearest, which use only + − × / and
+// Math.sqrt as the pull does.
 import { addForce } from './forces.js';
 
 export const PASSES = 2; // times every rope is gone over a step, so a second rope on a body sees what the first did
@@ -203,29 +206,149 @@ function tracePath(nodes, path) {
 const scratchNodes = [];
 const scratchPath = { strands: [], wraps: [], length: 0 };
 
+// The rope's shape now, as the solver sees it: its touched nodes ([tie a, wheels, tie b], each { x, y, r (signed
+// radius), wheel }), its strands ({ ux, uy, nx, ny, len }), each touched wheel's wrap (rad) and its length; null while
+// one of its bodies is out of the world. Only + − × / and Math.sqrt (and angleOf): what decides that a rope snaps
+// (stage 3: the laser, blasts) reads this, and the level AI replays those on other devices.
+function ropeShape(rope) {
+    const nodes = [];
+    if (!readNodes(rope, nodes)) return null;
+    dropLifted(nodes);
+    const path = tracePath(nodes, { strands: [], wraps: [], length: 0 });
+    return { nodes, strands: path.strands, wraps: path.wraps, length: path.length };
+}
+
+// Where strand k of shape leaves its first node and meets its second
+function strandEnds(shape, k) {
+    const s = shape.strands[k], p = shape.nodes[k], q = shape.nodes[k + 1];
+    return { x0: p.x - p.r * s.nx, y0: p.y - p.r * s.ny, x1: q.x - q.r * s.nx, y1: q.y - q.r * s.ny };
+}
+
+// How far round touched wheel k of shape (its node k) the point (x, y) on its rim is from where the rope meets it,
+// the way the rope goes: in [WRAP_FROM, WRAP_FROM + 2π). The rope's direction where it runs over (x, y) is the
+// rim's tangent there, read the way tracePath reads a wrap.
+function turnTo(shape, k, x, y) {
+    const node = shape.nodes[k];
+    const a = shape.strands[k - 1];
+    // (the rope at a point X of the rim: X = centre − r·n, n its normal, its direction (n.y, −n.x))
+    const nx = (node.x - x) / node.r, ny = (node.y - y) / node.r;
+    const ux = ny, uy = -nx;
+    const side = node.r < 0 ? -1 : 1;
+    let turn = angleOf(side * (a.ux * uy - a.uy * ux), a.ux * ux + a.uy * uy);
+    if (turn < WRAP_FROM) turn += TWO_PI;
+    return turn;
+}
+
+// Where segment p–q first crosses the rope's path (a strand, or the arc round a wheel it touches): { x, y, t (0 to 1
+// along p–q), s (px along the rope from tie a) }, or null if it doesn't (or a body of the rope is out of the world).
+// Only + − × / and Math.sqrt (and angleOf): the laser's beam decides with it.
+export function ropeCrossing(rope, p, q) {
+    const shape = ropeShape(rope);
+    if (!shape) return null;
+    const dx = q.x - p.x, dy = q.y - p.y;
+    let best = null;
+    let along = 0;
+    const keep = (t, x, y, s) => {
+        if (!best || t < best.t) best = { x, y, t, s };
+    };
+    const ns = shape.strands.length;
+    for (let k = 0; k < ns; k++) {
+        const e = strandEnds(shape, k);
+        const rx = e.x1 - e.x0, ry = e.y1 - e.y0;
+        const den = dx * ry - dy * rx;
+        if (den !== 0) {
+            const wx = e.x0 - p.x, wy = e.y0 - p.y;
+            const t = (wx * ry - wy * rx) / den; // along p–q
+            const u = (wx * dy - wy * dx) / den; // along the strand
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) keep(t, e.x0 + rx * u, e.y0 + ry * u, along + shape.strands[k].len * u);
+        }
+        along += shape.strands[k].len;
+        if (k + 1 >= ns) break;
+        // The arc round the wheel at node k + 1: where p–q crosses its rim, if that is on the arc
+        const node = shape.nodes[k + 1];
+        const R = node.r < 0 ? -node.r : node.r;
+        const wrap = shape.wraps[k];
+        const fx = p.x - node.x, fy = p.y - node.y;
+        const A = dx * dx + dy * dy;
+        const B = fx * dx + fy * dy;
+        const Cc = fx * fx + fy * fy - R * R;
+        const disc = B * B - A * Cc;
+        if (A > 0 && disc >= 0 && wrap > 0) {
+            const root = Math.sqrt(disc);
+            for (const t of [(-B - root) / A, (-B + root) / A]) {
+                if (t < 0 || t > 1) continue;
+                const x = p.x + dx * t, y = p.y + dy * t;
+                const turn = turnTo(shape, k + 1, x, y);
+                if (turn >= 0 && turn <= wrap) keep(t, x, y, along + R * turn);
+            }
+        }
+        along += R * wrap;
+    }
+    return best;
+}
+
+// The nearest point of the rope's path (strands and arcs) to point p: { d (px from p), x, y, s (px along the rope from
+// tie a) }, or null while a body of the rope is out of the world. Only + − × / and Math.sqrt (and angleOf): a blast
+// decides with it.
+export function ropeNearest(rope, p) {
+    const shape = ropeShape(rope);
+    if (!shape) return null;
+    let best = null;
+    let along = 0;
+    const keep = (d, x, y, s) => {
+        if (!best || d < best.d) best = { d, x, y, s };
+    };
+    const ns = shape.strands.length;
+    for (let k = 0; k < ns; k++) {
+        const e = strandEnds(shape, k);
+        const ex = e.x1 - e.x0, ey = e.y1 - e.y0;
+        const l2 = ex * ex + ey * ey;
+        let u = l2 > 0 ? ((p.x - e.x0) * ex + (p.y - e.y0) * ey) / l2 : 0;
+        if (u < 0) u = 0;
+        else if (u > 1) u = 1;
+        const x = e.x0 + ex * u, y = e.y0 + ey * u;
+        const ox = x - p.x, oy = y - p.y;
+        keep(Math.sqrt(ox * ox + oy * oy), x, y, along + shape.strands[k].len * u);
+        along += shape.strands[k].len;
+        if (k + 1 >= ns) break;
+        // The arc: the rim's nearest point to p, if the arc runs over it (its ends are the strands' ends, above)
+        const node = shape.nodes[k + 1];
+        const R = node.r < 0 ? -node.r : node.r;
+        const wrap = shape.wraps[k];
+        const cx = p.x - node.x, cy = p.y - node.y;
+        const D = Math.sqrt(cx * cx + cy * cy);
+        if (D > 0 && wrap > 0) {
+            const x = node.x + (cx * R) / D, y = node.y + (cy * R) / D;
+            const turn = turnTo(shape, k + 1, x, y);
+            if (turn >= 0 && turn <= wrap) keep(D > R ? D - R : R - D, x, y, along + R * turn);
+        }
+        along += R * wrap;
+    }
+    return best;
+}
+
 // The rope's path now, for drawing and the lab: { length, points: [{ x, y }] (the ties and the tangent points,
 // in order along the rope), wheels: [{ index, x, y, r, from, wrap }] (each touched wheel: where the rope meets its
 // rim, as an angle in the screen's frame that only drawing may read, and how far round it goes) }, or null while
 // one of its bodies is out of the world. Drawing may use Math.atan2 here: it changes nothing that moves.
 export function ropePath(rope) {
-    const nodes = [];
-    if (!readNodes(rope, nodes)) return null;
-    dropLifted(nodes);
-    const path = tracePath(nodes, { strands: [], wraps: [], length: 0 });
+    const shape = ropeShape(rope);
+    if (!shape) return null;
+    const nodes = shape.nodes;
     const points = [{ x: nodes[0].x, y: nodes[0].y }];
     const wheels = [];
     for (let k = 1; k < nodes.length; k++) {
-        const s = path.strands[k - 1], p = nodes[k - 1], q = nodes[k];
+        const s = shape.strands[k - 1], p = nodes[k - 1], q = nodes[k];
         if (k > 1) points.push({ x: p.x - p.r * s.nx, y: p.y - p.r * s.ny });
         points.push({ x: q.x - q.r * s.nx, y: q.y - q.r * s.ny });
         if (k < nodes.length - 1) {
             wheels.push({
                 index: q.wheel, x: q.x, y: q.y, r: Math.abs(q.r),
-                from: Math.atan2(-q.r * s.ny, -q.r * s.nx), wrap: path.wraps[k - 1], side: q.r < 0 ? -1 : 1
+                from: Math.atan2(-q.r * s.ny, -q.r * s.nx), wrap: shape.wraps[k - 1], side: q.r < 0 ? -1 : 1
             });
         }
     }
-    return { length: path.length, points, wheels };
+    return { length: shape.length, points, wheels };
 }
 
 // A new rope. a, b: { body, x, y }, a point in the world (body null: a fixed point); wheels: [{ body, side, on }]
@@ -384,7 +507,28 @@ function prepareRope(rope, work) {
     return work.units.length > 0;
 }
 
+// The forces the step's pulls give, kept until the ropes are solved and given then, in the order they were made (so
+// the bodies' sums are the same to the bit as when each was given at once): a rope that snaps by its own pull is
+// solved again without it, and gives nothing. Flat: body, fx, fy, at (or null), x, y.
+const owed = [];
 const at = { x: 0, y: 0 };
+
+function owe(body, fx, fy, atX, atY, hasAt) {
+    owed.push(body, fx, fy, hasAt, atX, atY);
+}
+
+function payOwed() {
+    for (let i = 0; i < owed.length; i += 6) {
+        if (owed[i + 3]) {
+            at.x = owed[i + 4];
+            at.y = owed[i + 5];
+            addForce(owed[i], owed[i + 1], owed[i + 2], at);
+        } else {
+            addForce(owed[i], owed[i + 1], owed[i + 2]);
+        }
+    }
+    owed.length = 0;
+}
 
 // Gives impulse d along the rope's pulls: the units' speeds in the solver, and the forces to the bodies. Each node's
 // impulse goes to the unit's body at the node (a wheel's through its pin), and then each wheel of the unit takes
@@ -392,9 +536,7 @@ const at = { x: 0, y: 0 };
 function give(work, d) {
     for (let i = 0; i < work.nodes.length; i++) {
         const n = work.nodes[i];
-        at.x = n.x;
-        at.y = n.y;
-        addForce(n.unit.owner, (d * n.gx) / STEP_MS2, (d * n.gy) / STEP_MS2, at);
+        owe(n.unit.owner, (d * n.gx) / STEP_MS2, (d * n.gy) / STEP_MS2, n.x, n.y, true);
     }
     for (let i = 0; i < work.units.length; i++) {
         const e = work.units[i];
@@ -412,10 +554,8 @@ function give(work, d) {
             const k = W.mass / (u.s * STEP_MS2);
             const fx = (dvx - dw * ry) * k;
             const fy = (dvy + dw * rx) * k;
-            at.x = W.position.x;
-            at.y = W.position.y;
-            addForce(W, fx, fy);
-            addForce(u.owner, -fx, -fy, at);
+            owe(W, fx, fy, 0, 0, false);
+            owe(u.owner, -fx, -fy, W.position.x, W.position.y, true);
         }
     }
 }
@@ -424,7 +564,32 @@ const emptyWork = () => ({ nodes: [], units: [], lambda: 0, live: false });
 
 // One step of every rope in ropes, in that order: call it before Box2D's step. g: the world's gravity as px a step²
 // ({ x, y }); passes: times all the ropes are gone over.
+// A rope with a limit (rope.limit > 0, an impulse a step: stage 3's Breakable) whose pull this step comes to more
+// than it snaps: the step is solved again without it (and without any other rope that then pulls past its own), so it
+// gives nothing. Returns the ropes that snapped, in the order given (empty: the same array each time).
+const none = [];
 export function stepPulleys(ropes, g, passes = PASSES) {
+    owed.length = 0;
+    solve(ropes, g, passes);
+    let snapped = none;
+    let left = ropes;
+    for (;;) {
+        let over = null;
+        for (let r = 0; r < left.length; r++) {
+            const rope = left[r];
+            if (rope.limit > 0 && -rope.lambda > rope.limit) (over || (over = [])).push(rope);
+        }
+        if (!over) break;
+        snapped = snapped === none ? over : snapped.concat(over);
+        left = left.filter(rope => !over.includes(rope));
+        owed.length = 0;
+        solve(left, g, passes);
+    }
+    payOwed();
+    return snapped;
+}
+
+function solve(ropes, g, passes) {
     gravity.x = g.x;
     gravity.y = g.y;
     units.length = 0;

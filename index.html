@@ -616,7 +616,17 @@
                     <span id="pulleyWheelVal" class="text-xs font-mono-code text-slate-300">16 px</span>
                 </div>
                 <input id="pulleyWheelSlider" type="range" min="10" max="40" step="1" value="16" aria-label="Wheel size">
-                <p class="text-[10px] text-zinc-400 leading-snug">The size of the next wheel. A rope runs over a wheel on the side your drag passes its middle; one riding on a load, with the rope under it, lifts it with half the pull.</p>
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                    <span class="text-xs text-zinc-300">Breakable rope</span>
+                    <input id="pulleyBreakableToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-rose-500"></div>
+                </label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Snaps over a pull of</span>
+                    <span id="pulleyLoadVal" class="text-xs font-mono-code text-rose-300">20</span>
+                </div>
+                <input id="pulleyLoadSlider" type="range" min="1" max="200" step="1" value="20" aria-label="Breakable rope's load">
+                <p class="text-[10px] text-zinc-400 leading-snug">The size of the next wheel. A rope runs over a wheel on the side your drag passes its middle; one riding on a load, with the rope under it, lifts it with half the pull. A breakable rope snaps when it pulls harder than its load: a load of 20 holds a hanging weight of 20 (a 40 px block of stone weighs about 8, of metal 10), but a weight that falls into a slack rope pulls far harder for a moment.</p>
             </div>
 
             <!-- Liquid / Sand Dispenser Sub-options -->
