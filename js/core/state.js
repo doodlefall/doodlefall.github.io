@@ -111,6 +111,9 @@ export const state = {
     touchAim: null, // the finger aiming a one-tap tool, which acts where it lifts (input/pointer.js, ui/loupe.js)
     weldStart: null, // where the welder's drag began (tools/welder.js)
     fanStart: null, // where a fan is being placed (toys/fans.js)
+    pulleyWheelR: 16, // the Pulley tool's wheel radius, px (physics/pulley-joints.js WHEEL_R_MIN to WHEEL_R_MAX)
+    pulleyWheels: true, // whether the Pulley tool may place wheels (a level may allow ropes only)
+    pulleyDrag: null, // the Pulley tool's press and drag, while the pointer is down (tools/pulley.js)
     magnetStrength: 1,
     batteryStrength: 1,
     batteryFixed: true,

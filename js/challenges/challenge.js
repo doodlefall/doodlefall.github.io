@@ -8,6 +8,7 @@ import { Composite, world, worldAdd } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { prevPosition, recordPoseSnapshot } from '../physics/body-utils.js';
 import { resetMaterialState } from '../physics/materials.js';
+import { WHEEL_R } from '../physics/pulley-joints.js';
 import { retryOf, reviver } from '../matter/state.js';
 import { deserializeScene } from '../scene/serialize.js';
 import { applyGravityDirection, resetAllPoses } from '../scene/simulation.js';
@@ -34,7 +35,7 @@ const LEVEL_TOOL_DEFAULTS = {
     car: carDefaults('buggy'), sprayShape: 'mixed', chainAnchor: false, motorEnabled: false, motorElectric: false, pinGenerator: false, magnetElectric: false, lampFixed: true,
     motorSpeed: 3, thrusterAuto: true, thrustPower: 1, jointType: 'rod', breakableJoint: false, jellyFirmness: 'classic',
     magnetStrength: 1, magnetFixed: true, batteryStrength: 1, batteryFixed: true, fanPower: 1, fanFixed: true,
-    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true,
+    ...PLAIN_DISPENSER_SETTINGS, dispenserFixed: true, pulleyWheels: true, pulleyWheelR: WHEEL_R,
     gravityDir: 'down'
 };
 let sandboxToolSettings = null;

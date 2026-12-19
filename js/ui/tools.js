@@ -141,6 +141,11 @@ export const TOOL_META = {
         desc: 'Drag to place a dispenser pouring the way you drag (a click pours straight down). It pours water, sand, acid, lava, ash, oil or gunpowder; while physics runs it pours drops at the set rate, each the set volume, until the tank reaches its capacity.',
         cursor: 'crosshair'
     },
+    pulley: {
+        title: 'Pulley',
+        desc: 'Click to place a wheel: fixed in the air or on something fixed, riding on something loose. Drag from one thing (or empty space) across the wheels to another to thread a rope over them, on the side of each wheel you pass. A wheel riding on a load halves the pull it needs.',
+        cursor: 'crosshair'
+    },
     portal: {
         title: 'Portal Pair',
         desc: 'Click twice to place a linked orange and blue portal. Things keep their speed as they pass through.',
@@ -224,6 +229,7 @@ export function selectTool(toolName) {
     togglePanel('batteryOptions', toolName === 'battery');
     togglePanel('lampOptions', toolName === 'lamp');
     togglePanel('fanOptions', toolName === 'fan');
+    togglePanel('pulleyOptions', toolName === 'pulley');
     togglePanel('dispenserOptions', toolName === 'dispenser');
     togglePanel('noteOptions', toolName === 'note');
     togglePanel('selectOptions', toolName === 'select');

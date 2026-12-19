@@ -257,6 +257,9 @@
         <button data-tool="lamp" data-overflow="5.73" data-label="Lamp" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Lamp (Click to place a bulb; a current lights it)">
             <i data-lucide="lightbulb" class="w-5 h-5"></i>
         </button>
+        <button data-tool="pulley" data-overflow="5.72" data-label="Pulley" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Pulley (Click to place a wheel; drag across wheels to thread a rope)">
+            <i data-lucide="disc-3" class="w-5 h-5"></i>
+        </button>
 
         <button data-tool="dispenser" data-overflow="5.7" data-label="Dispenser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Dispenser (Drag to place, pouring the way you drag while physics runs)">
             <i data-lucide="fuel" class="w-5 h-5"></i>
@@ -603,6 +606,17 @@
                     <div class="w-8 h-4 bg-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-sky-500"></div>
                 </label>
                 <p class="text-[10px] text-zinc-400 leading-snug">Drag the way it should blow. A loose fan is pushed back: put one on a car or a raft to drive it.</p>
+            </div>
+
+            <!-- Pulley Sub-options -->
+            <div id="pulleyOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Pulley</label>
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-zinc-300">Wheel size</span>
+                    <span id="pulleyWheelVal" class="text-xs font-mono-code text-slate-300">16 px</span>
+                </div>
+                <input id="pulleyWheelSlider" type="range" min="10" max="40" step="1" value="16" aria-label="Wheel size">
+                <p class="text-[10px] text-zinc-400 leading-snug">The size of the next wheel. A rope runs over a wheel on the side your drag passes its middle; one riding on a load, with the rope under it, lifts it with half the pull.</p>
             </div>
 
             <!-- Liquid / Sand Dispenser Sub-options -->

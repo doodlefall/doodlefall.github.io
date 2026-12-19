@@ -22,6 +22,7 @@ import { finalizeJointCreation } from '../tools/joints.js';
 import { drillAt, drillRadius } from '../tools/drill.js';
 import { hammerAt } from '../tools/hammer.js';
 import { fireLaser } from '../tools/laser.js';
+import { pulleyPointerDown, pulleyPointerMove, pulleyPointerUp } from '../tools/pulley.js';
 import { weldAlong } from '../tools/welder.js';
 import { dispenserAngle, makeDispenser } from '../toys/dispensers.js';
 import { makeFan } from '../toys/fans.js';
@@ -407,6 +408,12 @@ function pointerDownAt(e) {
         handlePortalClick(pt);
         return;
     }
+    if (tool === 'pulley') {
+        // A click places a wheel, a drag threads a rope over the wheels it crosses (tools/pulley.js). One rope at a
+        // time: the kaleidoscope's copies are left out, as the terrain's are.
+        pulleyPointerDown(pt, e);
+        return;
+    }
 
     if (tool === 'joint') {
         const hit = getUserBodyAtPoint(pt, true);
@@ -625,6 +632,13 @@ function handlePointerMove(e) {
         return;
     }
 
+    if (state.pulleyDrag) {
+        pt = keepInWorld(pt);
+        state.pointerPos = pt;
+        pulleyPointerMove(pt);
+        return;
+    }
+
     if (!state.isDrawing) return;
     const tool = state.activeTool;
 
@@ -789,6 +803,13 @@ function handlePointerUpInner(e) {
         return;
     }
 
+    // A wheel placed, or a rope threaded (tools/pulley.js)
+    if (state.pulleyDrag) {
+        pulleyPointerUp(keepInWorld(pt), addDrawn);
+        autoSaveScene();
+        return;
+    }
+
     // Finalize Joint / Spring / Pin connector
     if (state.jointStart) {
         finalizeJointCreation(state.jointStart, pt);
@@ -925,6 +946,7 @@ export function initPointerInput() {
     window.addEventListener('pointercancel', e => {
         loupeEnd(e);
         if (e.pointerId === state.touchAim) state.touchAim = null;
+        state.pulleyDrag = null; // (a wheel or rope half made is dropped)
     });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     // The canvas keeps touches and the wheel to itself: a tap makes no click after it, a long press no

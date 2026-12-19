@@ -96,7 +96,15 @@ campaign's levels (see Editing the campaign's levels). There is no build step. T
   `js/render/laser.js`), blowtorch, hammer, drill and welder, with `swap.js` for what the cutting ones share (drawn by
   `js/render/workshop.js`). Magnets, fans, batteries and liquid dispensers are bodies with their own effects:
   `js/toys/magnets.js`, `js/toys/fans.js`, `js/toys/battery.js`, `js/toys/lamp.js`, `js/toys/zap.js`, `js/toys/dispensers.js` (drawn by
-  `js/render/dispensers.js`).
+  `js/render/dispensers.js`). The Pulley tool is `js/tools/pulley.js`: a click places a wheel, a drag threads a rope over
+  the wheels it crosses (on the side of each it passes), worked out with + − × / and square roots only, so the level AI's
+  replays come out the same on every device.
+- Pulleys (`docs/pulleys.md`): `js/physics/pulleys.js` is the rope's solver (its length never grows: one pull a step
+  along the rope, round the wheels it wraps), `js/physics/pulley-joints.js` puts it in the world (a wheel is a small
+  round body, fixed or pinned to a loose one; a rope is one of the game's joints, `customMeta.jointType: 'pulley'`, its
+  wheels in `via` and its sides in `sides`), `js/physics/joint-bodies.js` names every body a joint holds (a rope's ends
+  and wheels), and `js/render/pulleys.js` draws ropes and wheels. `js/dev/pulleylab.js` is its lab, against
+  `dev/lab/pulleybaseline.json`.
 - `js/terrain/`: terrain shapes (`generate.js`: seeded hills, dunes, roads, lake basins, mountains and
   volcanoes, cliffs and ravines, stunt parks, drawn ground, the dips that hold ponds, snow and rubber strips,
   tunnels and where props and a bridge go), surfaces (`surfaces.js`) and turning a plan into ground strokes,
@@ -343,6 +351,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   six convex parts. Stars made before real stars came out as upright pentagons: saved ones still load as those,
   and that upright pentagon is what the spray's Pentagon makes.
 - The Liquid panel's **Flow** sets how much pours at a time, from a trickle (¼×) to a gush (3×).
+- The **Pulley** tool (under More tools): click to place a wheel, then drag from one thing across the wheels to another
+  to thread a rope over them (see Toys). Its panel sets the wheels' size.
 - When the toolbar has no room for every tool (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
@@ -423,7 +433,9 @@ While a finger is on the world, a round magnifier above it (beside it, near the 
 spot under it at twice the size, with a crosshair on the exact point, so the finger doesn't hide where a stroke,
 shape or wall ends. The tools that act on a single tap (hammer, drill, magnet, portal, bomb, and the editor's ball
 and star) wait for the finger to lift: press, slide to the exact spot in the magnifier, and let go. A touch the
-browser takes over places nothing. Options can turn the magnifier off (Controls), and taps then act at once.
+browser takes over places nothing. Options can turn the magnifier off (Controls), and taps then act at once. The
+Pulley tool places a wheel where a tap lifts (a finger that moves less than 12 screen pixels taps); a longer drag
+threads a rope, with the magnifier showing the rope taut over the wheels crossed so far.
 Held sideways, the panels move to the edges so the world stays clear: the brush panel starts folded (tap its
 arrow to open it), and the level bar moves to the bottom. Held upright, game screens suggest turning the phone,
 since the world is wide; "Play upright anyway" carries on. The menus work either way.
@@ -460,6 +472,16 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
 - **Magnet**: click to place one; Shift-click for one that pushes. It pulls metal only, harder the nearer, and not
   metal glowing past its Curie point (about 770 °C). Its panel sets the strength and whether it is fixed; a loose
   one is pulled back as hard, so on a rope or a car it picks scrap up.
+- **Pulley**: under More tools. Click to place a wheel: on empty space or on something fixed it stays put, on
+  something loose it rides on it (pinned by its middle, turning freely, not colliding with it). Then press on a thing
+  (or on empty space, for a fixed end), drag across the wheels and let go on another thing: the rope runs over each
+  wheel the drag crossed, in order, on the side of its middle the drag passed, and is as long as it is then. It can go
+  slack, never longer: the same pull all along, so a wheel riding on a load with the rope under it lifts the load
+  with half the pull, and two riding wheels with a quarter. While dragging, the rope shows taut over the wheels
+  crossed so far; a drag that crosses no wheel makes nothing and says so. The rope passes through things, touches
+  nothing and has no weight; a slack rope sags in its lowest strand. A wheel's radius is 10 to 40 px (the
+  panel; 16 to start). The eraser takes a rope near any strand, and a wheel with its rope. A wheel and a rope are
+  one undo step each, and in a level one piece each.
 - **Lamp**: click to place a bulb (under More tools; fixed or loose). Wire it into a circuit, from one end of a battery
   through the bulb and back to the other end (through metal, water or other lamps), and it lights: more power, more
   light. The magnet's panel has an **Electric** toggle (an electromagnet: it pulls only while a current runs through
@@ -923,12 +945,17 @@ draws (pick more than one and the player chooses between them in the level, on a
 toolbar's Shape button), the liquid's flow (how much pours at a time) and how much one pour holds (a counter by
 the pointer shows the drops left while the player pours), what the player's pieces are made of and what the liquid tool pours, which way gravity points, what the player's black holes
 (kind, strength, spin, behaviours), hole gun and dispenser (what it pours, drop size, rate and tank; the level's brief
-names it for the player) are like, and what the black holes must eat: at least or no more
+names it for the player) are like, whether the player's Pulley tool may place wheels (and how big) or only thread
+ropes over the level's own wheels, and what the black holes must eat: at least or no more
 than so many crates' worth (of anything, or of one food), never a bite of something, or nothing at all until
 they have evaporated. The level is frozen while you build it: **Test** saves it and plays it under the challenge rules, with
 the results card at the end, and **Back to editor** opens the saved layout again exactly as it was. Test only
 starts when the level has one ball and a goal zone, and the ball doesn't start inside the goal; the bar lists
 what is missing.
+
+Wheels and ropes placed with the Pulley tool in the editor are the level's: in play the eraser and the player's
+tools leave them, and the player threads ropes over them. While a level is laid out, a rope whose things Select
+moves, turns or scales is measured again, so it stays taut.
 
 Every change is saved in the browser as you go (`gravity_sketch_levels_v1`); a new level is saved from its first
 change. The bar shows whether the version you have open has been solved in a play-test. The editor reopens the
@@ -971,7 +998,9 @@ await s.show('bank-shot', { go: true }); // watch a level's solution in the game
 
 It plays every tool placed before Go, through the same pointer handlers as the mouse (`playPointer` in
 `js/input/pointer.js`), so it follows every rule the player does. A level's solution is
-`levels/solutions/<id>.json`, one action per line. `harness.js` runs a level fast and the same every time, and
+`levels/solutions/<id>.json`, one action per line. A pulley wheel is recorded as a click (`{ tool: 'pulley', args:
+[x, y] }`) and a rope as the path the drag kept (its last point given twice, so it is played back exactly), both at
+full precision, so a replay makes the same wheel and the same rope to the last bit. `harness.js` runs a level fast and the same every time, and
 `await h.speedTable()` times every level (`dev/lab/levelai-speed.json`).
 
 New levels: `(await import('/js/dev/levelai/generate.js')).start({ count: 10 })` makes candidates in the

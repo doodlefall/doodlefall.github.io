@@ -322,6 +322,10 @@ export function initUiBindings() {
         state.fanPower = parseFloat(e.target.value);
         document.getElementById('fanPowerVal').textContent = `${state.fanPower.toFixed(1)}x`;
     });
+    document.getElementById('pulleyWheelSlider').addEventListener('input', e => {
+        state.pulleyWheelR = parseInt(e.target.value, 10);
+        document.getElementById('pulleyWheelVal').textContent = `${state.pulleyWheelR} px`;
+    });
     document.getElementById('fanFixedToggle').addEventListener('change', e => {
         state.fanFixed = e.target.checked;
     });

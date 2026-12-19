@@ -169,6 +169,7 @@ export function clearCanvas(silent = false) {
     state.grabbedBody = null;
     state.jointStart = null;
     state.thrusterStart = null;
+    state.pulleyDrag = null;
     clearWells();
     state.portals = [];
     state.portalPending = null;
@@ -279,6 +280,8 @@ export function eraseAtPoint(pt) {
     for (let i = constraints.length - 1; i >= 0; i--) {
         const c = constraints[i];
         if (c.customMeta && c.customMeta.wheelPin) continue;
+        // (a level's own ropes stay, as its wheels do: they are locked bodies)
+        if (isPulley(c) && state.challenge && state.challenge.levelConstraints.includes(c)) continue;
         let near;
         if (isPulley(c)) {
             // (not over one of its wheels: that is the wheel, and the rope goes with it)

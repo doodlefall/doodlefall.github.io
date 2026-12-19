@@ -1,6 +1,6 @@
 # Pulleys: wheels and a rope threaded over them
 
-A plan (written 2026-12-19); stages 0 and 1 are built. A pulley is a new thing to build levels with: wheels,
+A plan (written 2026-12-19); stages 0 to 2 are built. A pulley is a new thing to build levels with: wheels,
 and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
 it itself as one rule: the rope's length never grows.
 
@@ -24,6 +24,12 @@ it itself as one rule: the rope's length never grows.
   handles them. Every lab is `[]` or equal to its run before the change; the twelve stage 0 scenes' fingerprints are
   unchanged. Numbers and what was seen by hand under "Stage 1 results". There is no tool yet: ropes are made from the
   console or the lab (`makeWheel`, `makePulley` in `js/physics/pulley-joints.js`). Stage 2 is next.
+- **Stage 2 built (2026-12-19):** the Pulley tool (`js/tools/pulley.js`) under More tools, in the
+  sandbox, the editor and levels, by mouse and touch; its panel (the wheel's size); `'pulley'` in `PLAYER_TOOLS`, the
+  tool settings `pulleyWheels` and `pulleyWheelR`, the level's own wheels and ropes locked, the pause menu's note;
+  the level AI records a wheel as a click and a rope as a path and plays both back to the last bit. Every lab is
+  `[]`, or for rewindlab the same as on the committed code. Results and what is left to try on a phone under
+  "Stage 2 results". Stage 3 is next.
 
 ## Why not a Box2D joint, and why not beads
 
@@ -170,7 +176,10 @@ One tool, **Pulley**, under More tools, in the sandbox and so in the level edito
   over, let go on a body (or empty space). Each wheel the drag crosses is threaded in turn, on the side of its
   middle the drag passed. While dragging, the rope is shown taut along the path so far. A drag that crossed no
   wheel makes nothing and says why.
-- **Its panel:** the wheel's size, what the rope is made of, Breakable.
+- **Its panel:** the wheel's size, what the rope is made of, Breakable. (Stage 2 shows the wheel's size only: a
+  control that does nothing would mislead. Breakable comes with stage 3, which makes a rope snap by its pull; wood
+  with stage 4, which makes it burn; metal with stage 6, which makes it a wire. Each adds its control to the panel,
+  and the rope's material its tool setting, then.)
 - **In a level:** `'pulley'` joins `PLAYER_TOOLS` (`js/editor/level.js`), and a tool setting, `pulleyWheels`, says
   whether the player may place wheels (the default) or only thread ropes over the level's own; the rope's material
   is a tool setting too, as the pieces' material is. A wheel is a piece and a rope is a piece. The level's
@@ -528,6 +537,124 @@ and a wheel the laser cuts takes its rope with it until Undo.
 - `PLAYER_TOOLS`, the tool setting for wheels, piece counting, the pause menu's note, the level's own pieces locked.
 - The level AI's recorder and player; a level with a pulley replays from its solution file.
 - README: Controls, Toys, Level editor, Code layout.
+
+#### Stage 2 results (2026-12-19)
+
+**What was built.**
+
+- `js/tools/pulley.js`: the Pulley tool. A press that lifts within 8 world px (12 screen px by touch) of where it
+  went down is a click: it places a wheel of the panel's size where it lifts (`makeWheel`), fixed on empty space or
+  on something fixed, riding (pinned by its centre) on something loose. A drag threads a rope: it is tied to the
+  topmost body under the press (arena walls, wheels and liquid skipped) or to empty space, and the same where it
+  lets go. The wheels it crosses are found on the drag's **segments**, not its points: a run of segments that comes
+  within the wheel's radius + 4 px of its middle is one crossing, and its side is the sign of the cross product at
+  the segment closest to the middle (+1 = the rope passes clockwise, as `sides` reads). A run that starts at the
+  press or ends at the release on that very wheel is not a crossing (a rope can't be tied to a wheel), and the same
+  wheel twice in a row counts once. Points closer than 2 px to the last kept one are dropped. Then `makePulley` with
+  the ties carried to where the bodies are now. A drag that crosses no wheel makes nothing and says so in a toast,
+  and so does a click on a wheel that is already there. Each wheel and each rope is one Undo step (`addDrawn`).
+  While dragging, the rope is drawn taut over the wheels crossed so far (`drawRopePreview` in
+  `js/render/pulleys.js`, from `ropePath`), dashed before the first wheel; the hover shows the next wheel's size.
+- Its panel (`#pulleyOptions`): the wheel's size only, `WHEEL_R_MIN`–`WHEEL_R_MAX` (10–40, default 16), and a line
+  on how a rope runs. Rope material and Breakable are not there: stage 3 adds Breakable, stage 4 wood, stage 6
+  metal, each with its control (section 5 says so).
+- Phones: the loupe shows on press and goes on lift as for every drawing tool; a tap places the wheel where the
+  finger lifts; the drag's preview shows in the loupe. The button sits in More tools (`data-overflow="5.72"`, after
+  the Lamp), which moves it into the overflow as for the other tools.
+- Levels: `'pulley'` in `PLAYER_TOOLS` and in the level settings' tool list; the tool settings `pulleyWheels`
+  (may the player place wheels; default true) and `pulleyWheelR` (the size the level gives, in
+  `WHEEL_R_MIN`–`WHEEL_R_MAX`; default `WHEEL_R`), shown in the settings modal when the level gives the Pulley and
+  stored only when they differ from the default. A wheel is a piece and a rope is a piece (the existing count: one
+  action that grew the history). With wheels forbidden a click says "This level has its own wheels: drag a rope
+  across them" and uses no piece. The level's own wheels and ropes can't be erased in play (the eraser skips them;
+  a wheel was already locked as a level body). The pause menu's note says which of the two the level allows.
+- Level AI: a wheel is recorded as `{ tool: 'pulley', args: [x, y] }` and a rope as `{ tool: 'pulley', args:
+  [x0, y0, …, xn, yn, xn, yn] }` (`capture()` takes it from the history entry's `pulleyAction`). The player plays
+  them through the ordinary pointer path; the solver knows the Pulley as a path tool (`FAMILY.pulley = 'path'`).
+- README: Controls, Phones, Toys, Level editor (settings and the level's own pieces), Level AI (the recording),
+  Code layout (the tool and a Pulleys bullet).
+
+**The checks.** On the browser pane, port 8139, the PC.
+
+| Check | Result |
+| --- | --- |
+| `pulleylab.gate()` | every measure as in stage 0 (rest 0 px, 2:1 and 4:1 off by 0%, Atwood 100%, snatch 1.1668, two runs equal) |
+| `pulleylab.repeats()`, `check()` | `[]`, `[]` (the baseline was not retaken) |
+| `holelab.check()`, `checkLevels()` | `[]`, `[]` |
+| `firelab.check()` | `[]` (135 s) |
+| `eleclab.check()` | `[]` |
+| `checkSolutions()` | `[]` |
+| `mattercheck.check()` | `[]` |
+| `drawlab.checks()` | `failedModules`, `holes`, `levels`, `fire`, `solutions`, `matter` all `[]` (a fresh page) |
+| `rewindlab.check()` | the committed code and this stage's, copied under `dev/lab/` and run in one tab: equal in every field of all 241 scenes (no errors, 22 clean, 49 same continuation, `preset:cradle` unexplained in both) |
+
+**By hand** (mouse unless said; pointer events sent to the canvas at world points):
+
+- Sandbox: a riding wheel on a wood crate and a fixed wheel in the air. A 2-to-1 from the static ceiling, under
+  the riding wheel (side −1), over the fixed one (+1), to a counterweight: length 942.7176707438886; with gravity on
+  for 60 steps the load rose 24.3 px while the counterweight fell 38.9. A rope over two fixed wheels between two
+  loose blocks: sides [1, 1], length 1053.988771004084.
+- A drag that crossed no wheel made nothing and showed its toast; a click on a wheel showed "There is a wheel here
+  already". The preview of a rope under a wheel between two points below it was drawn straight, as the solver lifts
+  it.
+- Undo ×3 and Redo ×3 took away and brought back the rope, the wheels and the riding wheel's pin.
+- Eraser: on a strand it took the rope; on a wheel the wheel and its rope; Undo brought them back.
+- Select: five bodies boxed and moved by (+60, −40) kept the rope's length and its path taut.
+- Ctrl+C / Ctrl+V: a copy with its own wheels and the same length; Undo and Redo of the paste.
+- Rewind 1.5 s across a rope made while running: the rope stays (Rewind doesn't follow joints, as with rods).
+- A share link reloaded (`#scene=`) and the autosave reloaded gave the same rope (1045.2650209800806, sides [1]).
+- Touch, mobile preset (375×812, played upright): the loupe on press, gone on lift; a jittered tap placed the wheel
+  where it lifted; a finger drag showed the taut preview in the loupe and made a rope of length
+  942.7176707438886, the mouse's to the last bit.
+- Editor level (a wall beam, three crates, two fixed level wheels, a level rope over one of them), tools
+  `['pulley']`, wheels unticked in the settings modal (stored `{ pulleyWheels: false }`), 3 pieces, par 2. Played
+  from the editor: a click said "This level has its own wheels" and used no piece; a drag over the second level
+  wheel made a rope, 1 of 3 used; the eraser left the level's rope and wheels and took the player's rope; the pause
+  menu's note read "Pulley: drag a rope across the level's own wheels (no new wheels in this level)" with "1 of 3
+  pieces used · par 2". `capture()` gave one pulley action (200 args); played back twice on a fresh load it gave a
+  rope equal in every field (length 542.8437153409365, ties, bodies, sides [1]).
+- The same level with wheels allowed and 5 pieces: a riding wheel on a crate (1 piece), a fixed wheel (2), a rope
+  from the beam under the riding wheel and over the fixed one to another crate (3; length 1516.3425234484118).
+  `capture()` gave three actions ([x, y], [x, y], 516 args); played back on a fresh load every wheel, pin, rope and
+  the piece count were equal to the original; two runs of 300 steps after Go left all 12 bodies at equal positions.
+
+**Seen in review** (the pane's own mouse: one click, one drag, the Undo and Redo buttons). A fixed 16 px wheel
+between a wood block of 1.37 and a stone of 5.92 at its height, a rope dragged straight from one across the wheel
+to the other (side +1, length 160.22). Undo and Redo took the rope and the wheel away and brought them back. With
+gravity on, the stone fell and pulled the block up against the wheel, then **over the top of it**: the rope came off
+the wheel (as the solver's lift-off rule says it must once both ties are on one side) and both fell to the floor.
+The rope was up to 2.2 px too long while the block was wedged on the wheel. So "a load pulled all the way up stops
+against the wheel" (section 1) holds only when the pull is modest: stage 5's levels need a stop above the load, a
+bigger wheel or a closer match of weights wherever a load can reach its wheel.
+
+**Deviations, and why.**
+
+- The recorded rope path keeps full precision (not rounded) and repeats its last point. The player cuts a path
+  into 3 px steps by `p + (q − p)·k/n`, which misses the exact last point about one time in five; repeating it makes
+  the replay end exactly where the drag let go, and deciding crossings on segments makes the cut-up path cross the
+  same wheels on the same sides. Everything that decides what is made uses + − × / and `Math.sqrt` (and the
+  solver's own `angleOf` for the length); `Math.atan2` is used only by drawing.
+- A click is told from a drag by the tool itself: under 8 world px from the press by mouse, 12 screen px by touch
+  (a finger never stays still). The Pulley is not one of the loupe's aim tools: a tap places the wheel where it
+  lifts, like the other tap tools.
+- `pulleyWheelR` is a tool setting too (the brief named only the wheels' yes/no): a level can then fix the size of
+  the wheels it lets the player place, which stage 5's levels will want.
+- The kaleidoscope is ignored by the Pulley (one wheel, one rope), as by the joint tools.
+- The ties may go to the golden ball and to any of the level's bodies, and a player's wheel may ride on a level
+  body: that is how a pulley level is played.
+- The level settings modal threw ("undefined is not iterable") on the committed code for any level, because
+  `TOOL_CHOICES` in `js/ui/screens/editor.js` lacked the Battery, Zap and Lamp that `PLAYER_TOOLS` has; they were
+  added with the Pulley.
+
+**Not done or not verified.**
+
+- No phone was run. Still to try on a real one: tap and drag by finger (how easy a wheel is to cross, and the
+  12 px tap), the loupe showing the rope's preview, the Pulley in the toolbar's overflow, and a captured pulley
+  level's replay fingerprints on the phone against the PC's.
+- Retry with a player's rope wasn't tried by hand.
+- Already so before this stage, not changed: erasing a piece in a level doesn't give it back (only Undo does), and
+  the eraser in play removes the level's own rods and chain links (only its ropes are locked now).
+- No level in `levels/` has a pulley yet (stage 5), so `checkSolutions()` holds none.
 
 ### Stage 3: what cuts and breaks it. Small to medium.
 

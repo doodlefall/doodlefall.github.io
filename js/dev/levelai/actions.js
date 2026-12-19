@@ -12,6 +12,9 @@
 //              battery, lamp, zap
 //   a fan      fan, dispenser                 [x, y, angle]     pressed at x, y, dragged the way it blows (or pours)
 //   two clicks portal                         [ax, ay, bx, by]  the orange portal, then the blue one
+//   pulley     a click or a path              [x, y]            a wheel (a click there)
+//                                             [x0, y0, ...]     a rope, dragged through these points (the last one
+//                                                               twice, so it is played back exactly where it was)
 // capture() turns the pieces the player has drawn in the level open now back into actions (the recorder).
 import { state } from '../../core/state.js';
 import { FAMILY, playAction, strokesOf } from '../../challenges/solutions.js';
@@ -39,6 +42,12 @@ export function capture() {
     const actions = [];
     for (const entry of state.actionHistory) {
         if (!entry.challengeStroke) continue;
+        if (entry.pulleyAction) {
+            // A wheel or a rope: the action the Pulley tool was given, as it was given (tools/pulley.js keeps it),
+            // so playing it back makes the same wheel and the same rope to the last bit
+            actions.push({ tool: 'pulley', args: [...entry.pulleyAction.args] });
+            continue;
+        }
         if (entry.portal) {
             const pp = entry.portal;
             actions.push({ tool: 'portal', args: [r1(pp.a.x), r1(pp.a.y), r1(pp.b.x), r1(pp.b.y)] });

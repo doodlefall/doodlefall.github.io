@@ -10,6 +10,8 @@ import { horizonOf, lookSizeOf } from '../toys/holes/size.js';
 import { DISPENSER_DEFAULT_ANGLE, dispenserAngle } from '../toys/dispensers.js';
 import { drawDispenserGhost } from './dispensers.js';
 import { drawTerrainGhost } from './terrain.js';
+import { drawRopePreview } from './pulleys.js';
+import { pulleyPreview } from '../tools/pulley.js';
 import { noteForHeight, noteHue } from '../toys/notes.js';
 
 // A level's pour under way: how many drops are left of it, by the pointer
@@ -189,6 +191,12 @@ export function drawInteractivePreviews() {
             ctx.stroke();
         } else if (state.activeTool === 'car') {
             drawCarGhost(gp, gp);
+        } else if (state.activeTool === 'pulley' && !state.pulleyDrag && !(state.challenge && state.pulleyWheels === false)) {
+            // The wheel a click would place
+            ctx.strokeStyle = 'rgba(148,163,184,0.75)';
+            ctx.beginPath();
+            ctx.arc(gp.x, gp.y, state.pulleyWheelR, 0, Math.PI * 2);
+            ctx.stroke();
         } else if (state.activeTool === 'dispenser' && !state.dispenserStart) {
             // A click places one pouring straight down; the drag's own ghost is drawn below
             drawDispenserGhost(gp.x, gp.y, DISPENSER_DEFAULT_ANGLE);
@@ -219,6 +227,9 @@ export function drawInteractivePreviews() {
         const angle = dispenserAngle(from, state.pointerPos);
         mirrorsOf(from).forEach((p, i) => drawDispenserGhost(p.x, p.y, angle + mirrorAngle(i)));
     }
+
+    // 1d. A pulley rope being threaded: taut over the wheels crossed so far
+    if (state.pulleyDrag) drawRopePreview(pulleyPreview());
 
     // 2. Joint creation preview line
     if (state.jointStart) {

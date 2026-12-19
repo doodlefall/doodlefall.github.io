@@ -93,6 +93,39 @@ export function drawPulleyRope(c, meta) {
     ctx.restore();
 }
 
+// The Pulley tool's rope while it is dragged (tools/pulley.js pulleyPreview): taut over the wheels crossed so far,
+// or, before it crosses one, a dashed line from where it was pressed. Faint, as the other tools' ghosts are.
+export function drawRopePreview(preview) {
+    if (!preview) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (preview.path) {
+        tracePath(preview.path, null);
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = ROPE_EDGE;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.strokeStyle = ROPE;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        ctx.moveTo(preview.from.x, preview.from.y);
+        ctx.lineTo(preview.to.x, preview.to.y);
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(231,217,176,0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    ctx.beginPath();
+    ctx.arc(preview.from.x, preview.from.y, preview.from.body ? 3 : 3.5, 0, TAU);
+    ctx.fillStyle = preview.from.body ? ROPE : '#64748b';
+    ctx.fill();
+    ctx.restore();
+}
+
 // A pulley wheel (customMeta.pulleyWheel): a dark grooved rim, a grey face, spokes turned by the rope and a hub. A
 // fixed one has a dashed ring round it, as the game's other fixed toys do.
 export function drawPulleyWheel(b) {

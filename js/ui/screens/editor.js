@@ -24,6 +24,7 @@ import { SHAPE_CHOICES } from '../shape-picker.js';
 import { showToast } from '../toast.js';
 import { selectTool } from '../tools.js';
 import { MATERIALS, MATERIAL_NAMES } from '../../physics/materials.js';
+import { WHEEL_R, WHEEL_R_MAX, WHEEL_R_MIN } from '../../physics/pulley-joints.js';
 import { BTN_PRIMARY, BTN_SMALL, drawIcons, escapeHtml, icon } from './kit.js';
 
 const SAVE_DELAY_MS = 400;
@@ -48,6 +49,10 @@ const TOOL_CHOICES = {
     drill: ['Drill', 'drill'],
     welder: ['Welder', 'zap'],
     magnet: ['Magnet', 'magnet'],
+    battery: ['Battery', 'battery-medium'],
+    zap: ['Zap', 'zap'],
+    lamp: ['Lamp', 'lightbulb'],
+    pulley: ['Pulley', 'disc-3'],
     fan: ['Fan', 'fan'],
     dispenser: ['Dispenser', 'fuel'],
     portal: ['Portals', 'aperture'],
@@ -243,6 +248,18 @@ function settingsHtml(game) {
                     <div data-dispenser-controls class="flex flex-col gap-2 mt-2 p-2.5 rounded-xl bg-black/30 border border-white/5"></div>
                     <span class="block mt-1.5 text-[10px] leading-snug text-zinc-500">What the Dispenser tool makes for the player. The dispensers you place yourself keep what you gave them (select one to change it).</span>
                 </details>
+                <div data-pulley-section class="flex flex-col gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-300">The player's pulleys</span>
+                    <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                        <input type="checkbox" data-pulley-wheels class="accent-indigo-500">The player may place wheels
+                    </label>
+                    <div data-pulley-size class="flex items-center gap-3">
+                        <span class="text-xs text-zinc-400 shrink-0">Wheel size</span>
+                        <input data-pulley-r type="range" min="${WHEEL_R_MIN}" max="${WHEEL_R_MAX}" step="1" class="flex-1" aria-label="Wheel size">
+                        <span data-pulley-r-value class="w-12 text-right text-xs font-mono-code text-slate-300"></span>
+                    </div>
+                    <span data-pulley-help class="text-[10px] leading-snug text-zinc-500"></span>
+                </div>
                 <div data-gun-section class="flex flex-col gap-1.5">
                     <div class="flex justify-between items-center">
                         <span class="text-xs font-semibold text-zinc-300">The player's hole gun: power</span>
@@ -437,6 +454,7 @@ export const editorScreen = {
                 const has = tool => any || meta.tools.includes(tool);
                 modal.querySelector('[data-hole-section]').classList.toggle('hidden', !has('blackhole'));
                 modal.querySelector('[data-gun-section]').classList.toggle('hidden', !has('holegun'));
+                modal.querySelector('[data-pulley-section]').classList.toggle('hidden', !has('pulley'));
                 modal.querySelector('[data-dispenser-section]').classList.toggle('hidden', !has('dispenser'));
                 modal.querySelector('[data-shape-section]').classList.toggle('hidden', !has('shape'));
                 modal.querySelector('[data-liquid-section]').classList.toggle('hidden', !has('fluid'));
@@ -604,6 +622,33 @@ export const editorScreen = {
             fluidRate.addEventListener('input', () => keepToolSetting('fluidRate', parseFloat(fluidRate.value), 1));
             fluidLimit.addEventListener('input', () => keepToolSetting('fluidLimit', parseInt(fluidLimit.value, 10), 0));
             showLiquid();
+            // The Pulley tool: wheels allowed (left out: they are) or ropes only over the level's own wheels, and the
+            // wheels' size (left out at the tool's own 16 px)
+            const pulleyWheels = modal.querySelector('[data-pulley-wheels]');
+            const pulleyR = modal.querySelector('[data-pulley-r]');
+            const showPulley = () => {
+                const ts = meta.toolSettings || {};
+                const may = ts.pulleyWheels !== false;
+                const r = ts.pulleyWheelR || WHEEL_R;
+                pulleyWheels.checked = may;
+                pulleyR.value = String(r);
+                modal.querySelector('[data-pulley-r-value]').textContent = `${r} px`;
+                modal.querySelector('[data-pulley-size]').classList.toggle('hidden', !may);
+                modal.querySelector('[data-pulley-help]').textContent = may
+                    ? 'A click places a wheel (a piece), a drag across wheels threads a rope (a piece).'
+                    : 'Ropes only, over the wheels you place in the level: place them with the Pulley tool. A rope is a piece.';
+            };
+            const keepPulley = (key, value, plain) => {
+                const next = { ...(meta.toolSettings || {}) };
+                if (value === plain) delete next[key];
+                else next[key] = value;
+                meta.toolSettings = Object.keys(next).length > 0 ? next : null;
+                showPulley();
+                scheduleSave();
+            };
+            pulleyWheels.addEventListener('change', () => keepPulley('pulleyWheels', pulleyWheels.checked, true));
+            pulleyR.addEventListener('input', () => keepPulley('pulleyWheelR', parseInt(pulleyR.value, 10), WHEEL_R));
+            showPulley();
             modal.querySelectorAll('[data-gravity]').forEach(b => b.addEventListener('click', () => {
                 meta.gravityDir = b.dataset.gravity;
                 changed();

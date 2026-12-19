@@ -17,6 +17,7 @@ import { recordPoseSnapshot } from '../physics/body-utils.js';
 import { createPrimitiveShape } from '../physics/factories.js';
 import { FLUID_TYPES } from '../physics/fluids.js';
 import { MATERIALS, MATERIAL_NAMES, applyMaterial } from '../physics/materials.js';
+import { WHEEL_R_MAX, WHEEL_R_MIN } from '../physics/pulley-joints.js';
 import { TRAIT_NAMES } from '../toys/holes/core.js';
 import { DISPENSER_KINDS, DISPENSER_LIMITS } from '../toys/dispensers.js';
 import { overlapsScene } from '../physics/overlap.js';
@@ -30,7 +31,8 @@ export const EDITOR_TOOLS = ['ball', 'goal', 'pickup', 'spikes', 'crate'];
 // What a level may allow the player (grab and eraser are always free)
 export const PLAYER_TOOLS = [
     'freehand', 'shape', 'spray', 'jelly', 'fluid', 'chain', 'wall', 'joint', 'thruster', 'bomb', 'blackhole',
-    'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'battery', 'zap', 'lamp', 'fan', 'dispenser', 'portal', 'note', 'car'
+    'holegun', 'laser', 'blowtorch', 'hammer', 'drill', 'welder', 'magnet', 'battery', 'zap', 'lamp', 'fan', 'dispenser', 'portal', 'note', 'car',
+    'pulley'
 ];
 // What the Shape tool draws (physics/factories.js createPrimitiveShape); a level may allow some of them
 export const SHAPE_TYPES = ['rectangle', 'square', 'circle', 'triangle', 'pentagon', 'star'];
@@ -72,7 +74,11 @@ const TOOL_SETTINGS = {
     dispenserCapacity: v => Number.isInteger(v) && within(v, DISPENSER_LIMITS.capacity),
     // The player's battery (docs/electricity.md): how strong, and whether it is fixed where it is placed
     batteryStrength: v => typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 3,
-    batteryFixed: v => typeof v === 'boolean'
+    batteryFixed: v => typeof v === 'boolean',
+    // The player's Pulley tool (docs/pulleys.md): whether it may place wheels (false: ropes over the level's own
+    // wheels only), and the wheels' radius
+    pulleyWheels: v => typeof v === 'boolean',
+    pulleyWheelR: v => typeof v === 'number' && Number.isFinite(v) && v >= WHEEL_R_MIN && v <= WHEEL_R_MAX
 };
 
 // What a feeding rule may name as food: a material, plain things or a liquid (as a hole's belly keeps them)

@@ -37,6 +37,11 @@ function levelNotes(c) {
     const rockets = (c.tools && c.tools.includes('thruster')) || (c.levelThrusters && c.levelThrusters.length);
     if (rockets && set.thrusterAuto === false) notes.push('Hold W: fire rockets');
     if (c.tools && c.tools.includes('chain') && set.chainAnchor) notes.push('Ropes tie on to whatever their ends touch');
+    if (c.tools && c.tools.includes('pulley')) {
+        notes.push(set.pulleyWheels === false
+            ? 'Pulley: drag a rope across the level\'s own wheels (no new wheels in this level)'
+            : 'Pulley: click places a wheel, a drag across wheels threads a rope');
+    }
     return notes;
 }
 
