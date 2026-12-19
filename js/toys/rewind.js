@@ -2,6 +2,7 @@
 import { resetAccumulator } from '../loop.js';
 import { Body, Composite, world, worldAdd, worldRemove, worldVersion } from '../core/engine.js';
 import { state } from '../core/state.js';
+import { openTimeRow, setTimeAvailable } from '../ui/timebar.js';
 import { refreshJellyMembers } from '../physics/jelly.js';
 import { detachConstraints } from './common.js';
 import { jointAllIn } from '../physics/joint-bodies.js';
@@ -207,10 +208,9 @@ export function updateRewindUi(force) {
     const key = `${show}|${len}|${cursor}|${state.timePaused}|${state.replaying}`;
     if (!force && key === lastRewindUiKey) return;
     lastRewindUiKey = key;
-    bar.classList.toggle('hidden', !show);
-    bar.classList.toggle('flex', show);
-    document.body.classList.toggle('rewind-shown', show);
+    setTimeAvailable(show);
     if (!show) return;
+    if (state.timePaused) openTimeRow(); // rewinding (R held, say): the row shows where in time the world is
     const slider = document.getElementById('rewindSlider');
     slider.max = String(Math.max(0, len - 1));
     slider.value = String(cursor);

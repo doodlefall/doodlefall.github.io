@@ -20,6 +20,7 @@ import {
 import { setIcon } from './icons.js';
 import { goTo, screenOpen } from './screens.js';
 import { showToast } from './toast.js';
+import { initTimeBar } from './timebar.js';
 import { initCarPanel } from './car-panel.js';
 import { initDispenserPanel } from './dispenser-panel.js';
 import { initHolePanel } from './hole-panel.js';
@@ -371,7 +372,8 @@ export function initUiBindings() {
         else goTo('levels');
     });
 
-    // Rewind bar
+    // The time controls: the top bar's Time button and its row
+    initTimeBar();
     const rewindHoldBtn = document.getElementById('rewindHoldBtn');
     rewindHoldBtn.addEventListener('pointerdown', e => {
         e.preventDefault();

@@ -128,6 +128,10 @@
             <button id="optionsBtn" data-overflow="1" data-label="Options" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Options">
                 <i data-lucide="settings" class="w-4 h-4"></i>
             </button>
+            <!-- Time: opens the rewind controls in a row just below it (js/ui/timebar.js); lit while there is a past to go back to -->
+            <button id="timeBtn" data-overflow="14" data-label="Time" class="editor-hidden p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-500 transition-all active:scale-95 shrink-0 cursor-pointer" title="Time: rewind, replay and resume (while gravity runs)" aria-haspopup="true" aria-expanded="false">
+                <i data-lucide="history" class="w-4 h-4"></i>
+            </button>
             <div id="topBarMoreWrap" class="hidden shrink-0">
                 <button id="topBarMoreBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 cursor-pointer" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">
                     <i data-lucide="ellipsis" class="w-4 h-4"></i>
@@ -857,18 +861,19 @@
         </button>
     </div>
 
-    <!-- Rewind Time Bar (shows while physics runs): upright at the right edge, now at the top, the past below -->
-    <div id="rewindBar" class="game-ui hidden fixed right-2 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1 px-1 py-1.5 rounded-xl glass-panel w-10 h-[min(280px,62vh)]">
-        <button id="rewindResumeBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
-            <i data-lucide="play" class="w-3.5 h-3.5"></i>
+    <!-- The time controls: a row under the top bar's Time button, opened by it while gravity runs (js/ui/timebar.js).
+         Hold to rewind, the last 10 seconds (the past on the left, now on the right), slow-motion replay, resume -->
+    <div id="rewindBar" class="game-ui hidden fixed z-30 items-center gap-1.5 px-2 py-1.5 rounded-xl glass-panel">
+        <button id="rewindHoldBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (outside levels, hold R)">
+            <i data-lucide="rewind" class="w-3.5 h-3.5"></i>
         </button>
-        <button id="rewindReplayBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
+        <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="w-40 sm:w-56 mx-1" title="Scrub through the last 10 seconds">
+        <span id="rewindLabel" class="text-[10px] font-mono-code text-sky-300 w-10 text-center shrink-0">live</span>
+        <button id="rewindReplayBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
             <i data-lucide="turtle" class="w-3.5 h-3.5"></i>
         </button>
-        <span id="rewindLabel" class="text-[9px] font-mono-code text-sky-300 w-full text-center shrink-0">live</span>
-        <input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="flex-1 my-1" title="Scrub through the last 10 seconds">
-        <button id="rewindHoldBtn" class="p-1 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (outside levels, hold R)">
-            <i data-lucide="rewind" class="w-3.5 h-3.5 -rotate-90"></i>
+        <button id="rewindResumeBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i>
         </button>
     </div>
 

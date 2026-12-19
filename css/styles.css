@@ -53,23 +53,19 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="range"]::-webkit-slider-thumb:hover {
     transform: scale(1.15);
 }
-/* The rewind bar stands upright: its slider runs bottom (the past) to top (now), thin track and thumb */
-#rewindSlider {
-    writing-mode: vertical-lr;
-    direction: rtl;
-    width: 4px;
-    height: auto;
-    min-height: 0;
-}
+/* The time row's slider (js/ui/timebar.js): the past on the left, now on the right, a small thumb */
 #rewindSlider::-webkit-slider-thumb {
     width: 12px;
     height: 12px;
     border-width: 1.5px;
     box-shadow: 0 0 6px rgba(129, 140, 248, 0.6);
 }
-/* While the rewind bar shows at the right edge, the brush panel steps aside for it */
-body.rewind-shown #inspectorPanel {
-    right: 3.5rem;
+/* While the time row is open under the top bar, the brush panel moves down below it (timebar.js sets the row's
+   bottom edge) */
+@media (min-width: 640px) {
+    body.time-row-open #inspectorPanel {
+        top: calc(var(--time-row-bottom, 8rem) + 0.5rem) !important;
+    }
 }
 /* The round gravity button in the middle of the top bar: bigger than the bar, so it stands out above and below */
 .gravity-orb {
