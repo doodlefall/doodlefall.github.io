@@ -1,7 +1,8 @@
 // The tool bar: down the left side, or a row under the top bar on a narrow screen.
 // Its tools sit in groups (data-group in index.html, GROUPS below): the bar holds one button per group, showing the
 // group's last-used tool, and a click on it takes that tool and opens the group's tools beside the bar. A level that
-// allows only a few tools (FLAT_MAX or fewer) shows them as they are, without groups. A phone or a short window has
+// allows only a few tools (FLAT_MAX or fewer) shows them as they are, without groups, and a group marked expand (Draw)
+// shows its tools in the bar whenever they fit there. A phone or a short window has
 // no room for every button either, so the ones needed least move into a "more" menu at its end (see overflow.js).
 import { state } from '../core/state.js';
 import { overflowBar, onScreen, screenSize } from './overflow.js';
@@ -13,7 +14,7 @@ const FLAT_MAX = 6; // this many tools or fewer on show and the bar shows them w
 // The groups, in the bar's order. overflow: when the group's button moves into the "more" menu (lower goes first)
 const GROUPS = [
     { id: 'editor', label: 'Level parts', overflow: 21 },
-    { id: 'draw', label: 'Draw', overflow: 24 },
+    { id: 'draw', label: 'Draw', overflow: 24, expand: true },
     { id: 'build', label: 'Build', overflow: 14 },
     { id: 'machines', label: 'Machines', overflow: 6 },
     { id: 'electric', label: 'Electric', overflow: 5.7 },
@@ -27,9 +28,11 @@ const HEAD_OFF = ['text-zinc-400', 'hover:text-white', 'hover:bg-white/10'];
 let bar = null;
 let moreBtn = null;
 let menu = null;
-let groups = []; // { id, label, head, flyout, row, members, home, last }
+let groups = []; // { id, label, expand, head, flyout, row, members, home, divider, last }
 let openGroup = null;
 
+// nothing overflows inside the bar, and the bar itself ends on the screen (see onScreen)
+const fits = () => bar.scrollWidth <= bar.clientWidth + 1 && bar.scrollHeight <= bar.clientHeight + 1 && onScreen(bar);
 const isShown = el => getComputedStyle(el).display !== 'none';
 const toolsOf = g => g.members.filter(el => el.classList.contains('tool-btn'));
 const groupOfTool = tool => groups.find(g => g.members.some(el => el.dataset.tool === tool));
@@ -122,16 +125,32 @@ function refreshHeads() {
     }
 }
 
+// A group's tools back in the bar, in their own places
+const unfold = g => g.members.forEach((el, i) => g.home[i].before(el));
+
 // Before each layout of the bar: with few tools on show (a level) every tool goes back into the bar and the groups'
-// buttons hide; otherwise each group's tools move into its panel and its button shows, unless none of them is on show
+// buttons hide; otherwise each group's tools move into its panel and its button shows, unless none of them is on show.
+// Then a group marked expand shows its tools in the bar instead, with a divider after them, if the bar has room.
 function arrangeGroups() {
     closeFlyout();
     const shownTools = groups.flatMap(g => toolsOf(g).filter(isShown));
     const flat = shownTools.length <= FLAT_MAX;
     for (const g of groups) {
-        if (flat) g.members.forEach((el, i) => g.home[i].before(el));
+        if (flat) unfold(g);
         else g.members.forEach(el => g.row.appendChild(el));
         g.head.classList.toggle('hidden', flat || !toolsOf(g).some(isShown));
+        if (g.divider) g.divider.classList.add('hidden');
+    }
+    if (!flat) {
+        for (const g of groups.filter(x => x.expand && !x.head.classList.contains('hidden'))) {
+            unfold(g);
+            g.head.classList.add('hidden');
+            g.divider.classList.remove('hidden');
+            if (fits()) continue;
+            g.members.forEach(el => g.row.appendChild(el));
+            g.head.classList.remove('hidden');
+            g.divider.classList.add('hidden');
+        }
     }
     refreshHeads();
 }
@@ -148,6 +167,14 @@ function buildGroups() {
             el.after(marker);
             return marker;
         });
+
+        // A group that opens out in the bar when there is room ends with a divider there
+        let divider = null;
+        if (def.expand) {
+            divider = document.createElement('div');
+            divider.className = 'hidden w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0';
+            home[home.length - 1].after(divider);
+        }
 
         const head = document.createElement('button');
         head.type = 'button';
@@ -170,7 +197,7 @@ function buildGroups() {
         flyout.appendChild(row);
         document.body.appendChild(flyout);
 
-        const g = { id: def.id, label: def.label, head, flyout, row, members, home, last: null };
+        const g = { id: def.id, label: def.label, expand: !!def.expand, head, flyout, row, members, home, divider, last: null };
         // (a click on it in the "more" menu goes on to close the menu, and the panel opens beside the menu's button)
         head.addEventListener('click', () => clickHead(g));
         // A tool picked here closes the panel; the kaleidoscope's switch leaves it open
@@ -220,7 +247,7 @@ export function initToolbar() {
     overflowBar({
         bar,
         // nothing overflows inside the bar, and the bar itself ends on the screen (see onScreen)
-        fits: () => bar.scrollWidth <= bar.clientWidth + 1 && bar.scrollHeight <= bar.clientHeight + 1 && onScreen(bar),
+        fits,
         moreWrap: document.getElementById('leftToolbarMoreWrap'),
         moreBtn,
         menu,

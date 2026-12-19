@@ -70,9 +70,9 @@ export function overflowBar({ bar, fits, moreWrap, moreBtn, menu, shown = 'flex'
             it.el.classList.remove(COLLAPSED);
             if (it.el.parentNode === menu) it.marker.parentNode.insertBefore(it.el, it.marker);
         });
+        moreWrap.classList.add('hidden');
         if (arrange) arrange();
         scan();
-        moreWrap.classList.add('hidden');
         if (isShown(bar) && !fits()) { // a hidden bar (a menu screen, a level) keeps all its buttons
             moreWrap.classList.remove('hidden');
             const moved = [];

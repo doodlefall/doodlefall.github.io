@@ -367,7 +367,8 @@ sub-folder, open both versions as `<iframe>`s in one page and call `simTimes` on
   **Electric** (Battery, Zap, Lamp) and **Destroy** (Bomb, Black hole, Hole gun, Laser, Blowtorch, Hammer, Drill,
   Welder); Select, Grab and the eraser stand on their own. A group's button shows the tool last used from it (a
   small corner mark says it holds more): a click takes that tool and opens the group's tools beside the bar, and
-  a pick there swaps the tool. A level that allows six tools or fewer shows them without groups.
+  a pick there swaps the tool. When the bar has room, the Draw group's tools stand in it as they are. A level
+  that allows six tools or fewer shows them without groups.
 - When the toolbar has no room for every button (a phone, a short window), the ones needed least sit behind the
   **…** button at its end, each with its name. While the tool in use is one of those, the button shows its icon.
 - **K** (or the snowflake button) turns on kaleidoscope mode: every brush is copied 2, 4, 6 or 8 times around the centre. It is off in challenges.
