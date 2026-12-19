@@ -1,0 +1,417 @@
+# Pulleys: wheels and a rope threaded over them
+
+A plan, nothing built in the game yet (written 2026-12-19). A pulley is a new thing to build levels with: wheels,
+and one rope that runs from a tie, over the wheels in order, to another tie. The rope has no beads. The game solves
+it itself as one rule: the rope's length never grows.
+
+## Status (2026-12-19)
+
+- **Decided by the user (2026-12-19):** the rope is solved by the game, not made of beads; wheels and rope first, the
+  winch later; the levels are a new pack, Heavy Lifting, placed before Live Wires; after the basics, fire and
+  electricity are the interactions to build; each level says whether the player may place wheels; a plain rope
+  that nothing harms is the default.
+- **Tried from the console only.** Both ways of making a pulley were run in the game's own page (numbers below).
+  Nothing was written to the repo.
+- **Stage 0 is next:** the solver as a module, and its lab.
+
+## Why not a Box2D joint, and why not beads
+
+- **Box2D v3 has no pulley joint.** The vendored build (`vendor/box2d3-wasm/`, 7.0.1) makes distance, revolute,
+  prismatic, wheel, weld, motor and filter joints. Box2D 2.x had a pulley and a gear joint; v3 dropped both. Adding
+  one would mean a fork of Box2D and a build of our own, and `docs/particle-liquids.md` keeps the shipped build as it
+  is.
+- **A rope of beads over a pinned wheel** (the Chain tool's rope, a round body on a pin) already works as a pulley
+  with no new code, and everything in the game acts on it. But it sticks. Measured over 300 steps with gravity on,
+  loads hanging free and not touching each other:
+
+| Loads (mass), wheel | Beads over a pinned wheel | The rope solved by the game |
+|---|---|---|
+| Stone 10 against 8.2, 22 px wheel | the heavy side fell 13 px and stopped | fell 180 px, still moving |
+| Wood 1.4 against 1.2, 22 px wheel | fell 4 px and stopped | fell about 95 px |
+| Metal 10.3 against 5.7, 22 px wheel | 61 px after 100 steps | 109 px after 100 steps |
+| Wood 3.1 against 2.6, 40 px wheel | moved, close to the solved rope | |
+| Stretch | 3 to 5% under a load of 10 | 0.75 px at rest, 5.5 px when a weight of 42 snatches |
+| Cost | 39 to 45 bodies a rope | about 1 µs a step |
+
+  A puzzle about balance (which side is heavier, how much is enough) can't be built on a rope that holds a 20%
+  difference still. A light load is also pulled over the top of the wheel, and the rope then falls off for good. And
+  a rope can't be threaded twice round in two dimensions, since beads collide with beads: no block and tackle.
+- **The rope solved by the game** did all of this in the same page: two weights over two fixed points; a wheel riding
+  on the load, which rose at half the weight's speed, and stayed down when the weight was under half the load's; a
+  load at rest on the floor with the rope taut, which didn't move at all; a crate dragged across a table by a weight
+  falling past its edge; a tray with three crates on it lifted by a counterweight.
+
+What the solved rope gives up is in "What it is not" below: it has no bodies, so it touches nothing.
+
+## What must stay true
+
+- **The same result on every device, to the last bit.** Rewind, level solutions and shared scenes depend on it. The
+  solver uses only + − × / and square roots on float64 (no `Math.hypot`, `Math.atan2`, sines or cosines, which
+  browsers may round differently), reads the ropes in the world's order, and runs a fixed number of passes.
+- **Same first.** Until a scene holds a pulley, nothing moves differently: holelab, firelab, eleclab, rewindlab,
+  `checkLevels()`, `checkSolutions()`, mattercheck, statecheck and drawlab stay `[]`.
+- **Modules run nothing on import;** what a level, a save or Rewind must put back is declared once
+  (`js/matter/state.js`), not kept in a module's own corner.
+- **Phones:** a rope costs nothing worth measuring; its drawing is a few lines and arcs.
+- **Pushing `main` publishes.** The pack goes out only with its levels checked and their solutions saved.
+
+## The design
+
+### 1. The pieces
+
+- **A pulley wheel** is a small round body of its own (16 px radius by default, 10 to 40), drawn with a hub and a
+  groove. Clicked on empty space or on something fixed, it is fixed. Clicked on something loose, it is pinned to
+  it with an ordinary pin and doesn't collide with it: a wheel that rides on a load. Being a body, things bump into
+  it, and a load pulled all the way up stops against it. It has no material: fire, acid and current leave it alone.
+- **A pulley rope** runs from a tie (a point on a body, or a fixed point) over one wheel or more, in order, to a
+  second tie. At each wheel it passes on one side, set when it is threaded. Its length is the length of that path
+  when it is made, tangents and the arcs round the wheels, and from then on it can be shorter (slack) but not longer.
+- **The same pull all along.** That is all a pulley is: a wheel on a load is pulled by both strands that leave it,
+  so the load feels twice the pull and moves half as far. Mechanical advantage needs no code of its own.
+- **Options on a rope:** what it is made of, and Breakable (it snaps when it pulls harder than a set load for a
+  moment). Plain is the default, and nothing harms it, as nothing harms a plain rod. Wood burns (stage 4). Metal is
+  a cable that carries a current (stage 6).
+
+### 2. The solver (`js/physics/pulleys.js`)
+
+It runs once a step before Box2D's step, where the motors run (`loop.js`, after
+`stepMotorsThrustersAndBreakables`).
+
+- **One number a rope:** `C`, how much longer its path is than its length. With `C` at or above 0 the rope is taut.
+- **How `C` changes as things move:** each body the rope touches has a direction the rope pulls it in. A tied end is
+  pulled along its strand, towards the wheel. A wheel is pulled along both strands that leave it. A wheel pinned to a
+  loose body passes its pull to that body, at the pin (found from the wheel's pin, again whenever the world's list
+  changes: `worldVersion()`); a wheel whose pin is gone is pulled itself.
+- **The pull:** one impulse along those directions, sized so that the rope stops growing and a fifth of what it has
+  overshot is taken back each step. It only ever pulls. A slack rope does nothing until the step in which it would
+  come taut, and then takes away exactly the speed that would overshoot.
+- **Given as kicks** (`physics/forces.js` `addKick`: speed handed over at the start of Box2D's step), so the bridge
+  stays the one place that writes to Box2D. A tie that is off a body's centre also turns it: a new `addKickAt`, with
+  a spin beside `_kickX` and `_kickY`, which `box2d/step.js` passes on in the same place.
+- **Several ropes on one body:** the solver reads each body's speed with the kicks already given this step, and goes
+  over all the ropes a fixed number of times (two to start with), so a second rope sees what the first did.
+- **Wrapped geometry, not points.** The console test ran the rope through the wheels' centres. The real one uses
+  the tangent from a tie to a wheel's rim, the tangent between two wheels (outer or crossing, by the sides the rope
+  passes them on) and the arc between, so two loads hang from one wheel a diameter apart and a rope leaves a rim
+  the way it is drawn. The strands' directions and lengths need square roots only. An arc's length needs an angle:
+  the solver gets it from the two tangent directions with an arctangent of its own, written in + − × /, so every
+  browser gets the same digits.
+- **What the test showed of its manners:** a hanging load sits 0.75 px low (gravity's pull in a step is taken back
+  the step after); a heavy weight snatching a slack rope stretches it 5.5 px for a moment; a load at rest stays at
+  rest. It is solved once a step, outside Box2D's own passes, so a tall stack hauled by a rope is a little softer
+  than one on a rod.
+- **Slowed time** (a hole's `body.timeScale`): a kick is scaled by the body's clock, as `addKick` does.
+
+### 3. In the world: one joint
+
+A rope is one of the game's joints (`js/physics/model/constraint.js`): `bodyA`/`pointA` and `bodyB`/`pointB` are its
+two ties, `length` its length (always given: left out, a joint takes the straight distance between its ends),
+`customMeta.jointType` is `'pulley'`, and two fields of the joint's own hold its wheels in order (`via`, bodies) and
+which side of each it passes (`sides`). So it is in the world's list with every other joint, and undo, the eraser,
+Rewind and a level's Retry find it there.
+
+Everything that goes over joints was looked at for what it takes for granted (two ends, a straight line between
+them, a Box2D joint behind it). The list is "What the game does with joints today" below. What follows from it:
+
+- **No Box2D joint.** `box2d/joints.js` `realizeJoint` returns at once for a pulley; both ways a joint gets its
+  Box2D joint go through it. Nothing then turns the rope's `pointA` and `pointB` with their bodies
+  (`turnJointEnds` goes over Box2D's joints only), so the solver turns them itself after each step, with the
+  cosine and sine Box2D holds for the body (`body._b2.c`, `.s`), as `turnJointEnds` does.
+- **`via` is not in `customMeta`.** A save writes `customMeta` whole, and a body in it would make `JSON.stringify`
+  throw (a body refers to itself), which the autosave swallows: saving would stop without a word. So the wheels are
+  written as their places in the save's body list, as `bodyA` and `bodyB` are (`constraintRecord`, `addParts`), and
+  copy and paste map them the same way. Scene format 3 and levels' format 4 gain two fields and keep their numbers:
+  an older game would load the rope as a rod.
+- **One helper names all of a joint's bodies** (its ends, and a pulley's wheels), and the dozen places that today
+  ask "is `bodyA` or `bodyB` one of these?" ask it instead. So a rope goes with a wheel that is erased, eaten,
+  burnt or blown apart as it goes with a tied body, comes back with it on undo and Rewind, is copied only with all
+  its wheels, and keeps its wheels out of portals.
+- **A rope waits** while one of its bodies is out of the world, as a joint waits for its Box2D joint: the solver
+  skips it.
+- **A thing cut in two** (laser, fire, a hole's bite) hands its joints to the piece at each end. Those places make
+  the joint again and must carry `via` and `sides` over: one helper that makes a joint again on another body.
+- **It doesn't conduct.** Today every joint between two bodies is a branch of the circuit, with no resistance of
+  its own. A pulley is skipped there until stage 6 makes a metal one a wire.
+- **Select** works on bodies; no joint can be selected. A rope follows what it is tied to and threaded over: its
+  length scales with a selection that holds all of it, as a rod's does, and in the level editor, where nothing has
+  moved yet, a rope whose things are moved is measured again, so it stays taut while a level is laid out.
+- **Rewind** keeps nothing about a joint. As with rods today, a rope the laser, a blast or its own load snapped
+  does not come back on Rewind (the laser's cut is one undo step); one that went with a body does, and one that
+  fire parted will (stage 4), by the list fire's let-go joints are kept in.
+
+### 4. What it is not
+
+- **It touches nothing.** It passes through bodies and drops, nothing can rest or roll on it, and it can't snag.
+  A level's ropes have to be laid through clear space. A rope bridge stays a rope of beads.
+- **It has no weight** and doesn't swing by itself: a slack rope is drawn sagging, and that is drawing only.
+- **The wheels turn for show** (see Drawing), except with the winch, later.
+
+### 5. The tool
+
+One tool, **Pulley**, under More tools, in the sandbox and so in the level editor:
+
+- **Click:** a wheel there (fixed on empty space or on something fixed, pinned on something loose).
+- **Drag:** a rope. Press on a body (or on empty space, for a fixed tie), drag across the wheels it should run
+  over, let go on a body (or empty space). Each wheel the drag crosses is threaded in turn, on the side of its
+  middle the drag passed. While dragging, the rope is shown taut along the path so far. A drag that crossed no
+  wheel makes nothing and says why.
+- **Its panel:** the wheel's size, what the rope is made of, Breakable.
+- **In a level:** `'pulley'` joins `PLAYER_TOOLS` (`js/editor/level.js`), and a tool setting, `pulleyWheels`, says
+  whether the player may place wheels (the default) or only thread ropes over the level's own; the rope's material
+  is a tool setting too, as the pieces' material is. A wheel is a piece and a rope is a piece. The level's
+  own wheels and ropes are the level's: the eraser leaves them, and the laser snaps the level's ropes as it does
+  its rods.
+- **The level AI** (`js/dev/levelai/actions.js`) records a wheel as a click and a rope as a path, the two kinds of
+  action it already knows.
+
+### 6. Drawing
+
+- **The rope:** straight strands and arcs from the solver's own geometry, drawn on the canvas with the other
+  joints (`js/render/constraints.js`, or a `render/pulleys.js` beside it). Slack is shown as a sag in the lowest
+  strand. A cable is thinner and grey; a wooden rope is twisted, and chars as it burns.
+- **A wheel** is a body with a look of its own, kept as a picture like the battery and the lamp
+  (`js/render/workshop.js`, `bodies-gl.js`). Its spokes turn by the length of rope on one side of it divided by its
+  radius, worked out when it is drawn, so drawing keeps and writes no state.
+- Checked with `drawlab` as any drawing change.
+
+### 7. Fire (stage 4)
+
+A wooden rope burns. It has no body and no cells, so fire reaches it by a rule of its own, in the materials tick:
+
+- **Catching:** points along the rope, one every 24 px or so, are tested against what burns near them (the heat
+  grid's `gatherNear`, burning bodies and drops, lava, the blowtorch's flame). A point in fire for about a second
+  lights the rope there.
+- **Burning:** the fire runs along the rope both ways at a set speed, as it runs along a long wooden thing
+  (`physics/burning.js`), and the place it started parts after a set time. The rope is then gone: its two ends are
+  drawn falling away, charred, for a moment.
+- **Passing it on:** a burning rope heats what it is tied to and the things its lit stretch crosses, so it can
+  serve as a fuse.
+- **State:** where it is lit and how far it has burnt, declared in `js/matter/state.js` with what Rewind, Retry
+  and a save do with it. That file has no place yet for state on a joint: the stage adds one. No code burns a
+  joint today: joints only let go when the body under an end burns through. A rope that fire parted goes on the
+  same list as those (`burning.js` `letGo`), so Rewind brings it back.
+- A cable doesn't burn. Plain rope doesn't either, like a plain body.
+
+### 8. Electricity (stage 6)
+
+A metal cable is a thin wire between the two things it is tied to (`docs/electricity.md`: joints are already
+walked as branches).
+
+- **A branch** between its two ends' bodies, with the resistance of a 3 px wire of its length. A metal wheel it
+  runs over could be a node on the way; the wheels have no material in this plan, so they are not.
+- **Heat:** `I² R` warms the cable (one heat number on the rope, cooling as bodies do); past metal's `blowsAt` it
+  melts through with the snap and the sparks of a blown wire. So a cable is a fuse too, and a short can drop a
+  weight.
+- **Looks and sound:** the dashes that crawl along live wires crawl along the cable; it glows as it heats.
+- Checked with `eleclab`, with new scenes and a baseline taken after it.
+
+### 9. Later: the winch
+
+Not in the first version (decided). The design leaves room for it without a new kind of thing: a rule that the
+rope doesn't slip on one wheel (the rope's travel past it equals the wheel's turn times its radius, one more line
+in the solver), on a wheel with a pin. A motor on that pin then reels the rope, an electric motor reels it with a
+current, and a pin set to Generator makes a current from a falling weight.
+
+## The levels
+
+A new pack of five, **Heavy Lifting**. Sketches only: each is built in the editor, tuned, and gets a saved solution.
+
+- **Dumbwaiter:** the ball on a tray hanging from a rope over a wheel, a basket on the other end. Drop a weight in
+  the basket. (Shape.)
+- **Two for One:** a cage too heavy for the weight the level allows. Thread the rope under a wheel on the cage:
+  half the pull lifts it. (Pulley, rope only.)
+- **Cut Loose:** a counterweight holds a drawbridge up. Laser the rope once the ball is on its way. (Laser.)
+- **Slow Burn:** a wooden rope holds a gate. Light it far enough away that it parts after the ball has passed.
+  (Liquid: lava, or the blowtorch. Needs stage 4.)
+- **Sand Lift:** a dispenser fills a bucket with sand, and the bucket lifts the ball's platform. Too little and it
+  stops short, too much and it is thrown. (Dispenser.)
+
+**Where the pack goes** (decided 2026-12-19): before Live Wires. Packs are cut by a level's place in the list
+(`js/challenges/levels.js`), five at a time, and Live Wires, the last pack, has four levels (111 to 114), so five
+levels put after it would have started in its open fifth place.
+
+- The five pulley levels go in before `shortCircuit`, as levels 111 to 115: the 23rd pack, opening at 172 stars.
+- Live Wires becomes the 24th, levels 116 to 119, opening at 180: one more number on `STARS_TO_OPEN`, and the new
+  title before `'Live Wires'` in `PACK_TITLES` (`js/challenges/packs.js`).
+- Its open fifth place takes the cable level of stage 6.
+- Progress is kept by a level's id, so no stars are lost. A player with 172 to 179 stars finds Live Wires closed
+  again until they have 180; the levels they solved in it stay playable.
+- README's Challenges (the count of puzzles and packs, the stars that open them) and `docs/electricity.md`'s
+  stage 6 (the pack's number, its stars and its levels' numbers) are brought up to date with it.
+
+**Liquids in a bucket:** a bucket of drops weighs what its drops' contacts press on it today. Once a kind moves to
+the particle solver (`docs/particle-liquids.md`: water in stage 3, the grains last, in stage 5, if they pass their
+gate), that weight comes from the solver's pushes, and a level tuned on one may need tuning again on the other. So
+the pack uses solid weights and sand, and no level in it hangs on a bucket of water until water has moved.
+
+## The liquid session
+
+Another session is building particle liquids (stage 1, still in its lab: `js/dev/liquidlab/`, `native/liquid/`).
+
+- **No dependency in the code.** A rope acts on bodies; the liquid solver is a module of its own and leaves the
+  Box2D build alone. Drops, as bodies now or particles later, don't feel a rope, and a wheel is a body like any
+  other to them.
+- **Two files both will touch:** `js/loop.js` (each adds a call to `physicsStep`: the ropes before Box2D's step,
+  the liquid after it) and `js/physics/box2d/step.js` (the ropes add a spin to the kicks going in; the liquid
+  copies the poses coming out). Different lines. Both sessions commit to `main` in one checkout, so each commit
+  takes only its own files, and whoever commits second reads the other's change first.
+- **Order within a step** stays: kicks in, Box2D, liquid, the rules.
+
+## Stages
+
+Each ends with the labs `[]` and a commit. Sizes are of the work, not promises.
+
+### Stage 0: the solver and its lab (gate). Small to medium.
+
+- `js/physics/pulleys.js`: the solver as section 2 has it, with wrapped geometry, ties off a body's centre, wheels
+  on loose bodies and several ropes on one body. It is given ropes by the lab, not yet by the world.
+- `addKickAt` in `forces.js` and the spin in `box2d/step.js`. Nothing calls it yet outside the lab, so every other
+  lab stays `[]`.
+- `js/dev/pulleylab.js`, scenes in the fire lab's harness so `rewindlab` takes them: two weights over one wheel;
+  a wheel on the load (2 to 1) and two of them (4 to 1); a load at rest; a table drag; a tray of crates; a snatch;
+  a swinging load; two ropes on one body; a rope tied off-centre to a plank.
+- **The gate:** a load at rest moves under 0.01 px in 600 steps; a hanging load sits under 1.5 px low and a snatch
+  stretches under 8 px; the 2 to 1 and 4 to 1 scenes balance within 5% of the weights they should; two runs are
+  equal to the last bit, and so are the PC and the phone (fingerprints, over USB). If the stack scenes are too
+  soft, more passes or a pull that counts gravity for hanging bodies are tried here, before anything is built on it.
+
+### Stage 1: the rope and the wheel in the world. Medium.
+
+- First, with no pulley anywhere yet: the two helpers of section 3, and every place in the list below changed to
+  use them. No behaviour changes, and every lab stays `[]`.
+- The joint (section 3): `realizeJoint` skips it, the solver takes its ropes from the world's list and turns their
+  ends, the wheel body and its look, the rope's drawing, slack.
+- Saves, share links, levels' files, copy and paste, undo and redo, the eraser, Rewind, Retry, Select's move, turn
+  and scale, a wheel or a tied body being removed. One site at a time from the list below.
+- `pulleylab` builds its scenes through the world now; its baseline (`dev/lab/pulleybaseline.json`) is taken here.
+
+### Stage 2: the tool, the editor, the level AI. Medium.
+
+- The Pulley tool and its panel (section 5), the loupe and tap-on-lift on phones, the toolbar's overflow.
+- `PLAYER_TOOLS`, the tool setting for wheels, piece counting, the pause menu's note, the level's own pieces locked.
+- The level AI's recorder and player; a level with a pulley replays from its solution file.
+- README: Controls, Toys, Level editor, Code layout.
+
+### Stage 3: what cuts and breaks it. Small to medium.
+
+- The laser snaps a rope it crosses (the path, not the straight line between its ties). Blasts snap it by
+  `JOINT_HOLDS`. Breakable by its pull. The hammer, drill and laser on a wheel.
+- A snapped rope's two ends are drawn falling away.
+
+### Stage 4: fire. Medium.
+
+- Section 7. State on a joint in `js/matter/state.js`, Rewind and Retry for it, `rewindlab` and `statecheck`.
+- `pulleylab` scenes: a rope over lava, a rope lit at one end, a burning crate hanging from one.
+
+### Stage 5: the levels. Medium.
+
+- The five levels, built in the editor, each with a solution found or recorded with the level AI.
+- The pack put in before Live Wires (see The levels): `levels.js`, `packs.js`, README's Challenges,
+  `docs/electricity.md`. `checkSolutions()` after it, since every Live Wires level moves five places.
+
+### Stage 6: electricity. Medium.
+
+- Section 8, `eleclab` scenes, and the level that uses a cable: Live Wires' fifth.
+
+## Checks, in one place
+
+- Every stage: `holelab.check()` and `checkLevels()`, `firelab.check()`, `eleclab.check()`, rewindlab,
+  `checkSolutions()`, `mattercheck.check()`, statecheck: all `[]`, since nothing they build holds a pulley.
+- From stage 0: `pulleylab.check()` against its baseline; two runs equal; PC and phone equal.
+- Drawing (stages 1, 3, 4): `drawlab.checks()`, and `pair(scene)` for a scene with ropes and wheels.
+- From stage 2: by hand, since only the UI reaches it: threading with mouse and touch, undo, erase, Select, copy and
+  paste, Rewind across a rope being made and snapped, a save and a share link reloaded.
+- Stage 5: each level solved by hand on PC and phone, and its solution replaying.
+
+## What the game does with joints today
+
+Surveyed 2026-12-19 over everything outside `js/dev/`: every call of `Composite.allConstraints`, and every read of
+`bodyA`, `bodyB`, `pointAWorld` and `pointBWorld`. This is stage 1's checklist (stage 3's for the laser and the
+blast). Each line is code that today takes a joint to be two ends with a straight line between them.
+
+**Must skip a pulley** (it has no Box2D joint, and its length is not a straight distance):
+
+- `physics/box2d/joints.js:127` `realizeJoint`: the one place to return early. `realizeWaitingJoints` (step.js:80,
+  transform.js:177 and 280) and `box2dAdded` (compat.js:132) both go through it.
+- `joints.js:278` `turnJointEnds`: never sees it; the solver turns the ends.
+- `physics/motors.js:28` `jointStretch` and `mechanisms.js:55`: a Breakable joint's stretch is the straight distance
+  less its length. A rope breaks by its pull instead (stage 3).
+- `physics/electricity.js:497` and `690`: every joint with two bodies is a branch. Skipped until stage 6.
+- Already harmless without a Box2D joint: `driveJoint`, `freeJoint`, `tuneJoint`, `destroyJoint` (they return),
+  `physics/solids.js:156` `softenJoints` (a rope on hot metal doesn't stretch), `box2d/body.js:228` `destroyBody`.
+
+**Must count the wheels as the joint's bodies** (each matches `bodyA` or `bodyB` only):
+
+- Going with a body: `toys/common.js:39` `detachConstraints` (everything `consumeBodies` takes: holes, shatter,
+  melting, the bomb), `scene/editing.js:23` `removeEntities` (eraser, undo, Select's delete), `toys/holes/ground.js:43`.
+- Coming back with it: `toys/rewind.js:109`, `scene/editing.js:134` and `225` (redo, `restoreDeleted`),
+  `physics/burning.js:835` `restoreLetGo`.
+- A body cut or bitten, its joints moved to the pieces (they make the joint again, sharing `customMeta`):
+  `physics/burning.js:1080` `swapIn`, `tools/swap.js:146` `swapBody` (laser, drill, hammer), `toys/wells.js:527`
+  `reattach`, `tools/hammer.js:50`. A wheel is not cut (stage 3 says what the tools do to one), but a tied body is.
+- Fire letting go: `physics/burning.js:809` `releaseBurntJoints` looks at the body under each end. A wheel has no
+  material, so the ends are enough.
+- Points that move with a body: `burning.js:207` `scaleBody`, `physics/etch-shape.js:145` `frameMoved`. Ends only: a
+  wheel is its own body, and the rope goes over its middle.
+- Portals: `toys/common.js:9` `collectConstrainedBodies` (a joined body isn't teleported): wheels too.
+- Blasts: `physics/blast.js:470` `snapJoints`, by `JOINT_HOLDS`, which has no line for a pulley: it never snaps
+  until stage 3 gives it one.
+- Saves and copies: `scene/serialize.js:65` `constraintRecord`, `:110` `serializeParts` (keeps a joint whose two ends
+  are in the selection: the wheels must be too), `:427` `addParts`; `tools/clipboard.js:119` `placed` moves fixed
+  ends by the paste's offset (a rope's fixed tie is one of those).
+- Select: `physics/transform.js:17` `worldPinsOf` and the move, turn, scale and mirror that use it (a joint's fixed
+  end moves when its one body is selected), `:149` `scaleBodies` (length).
+
+**Must use the rope's path, not the line between its ends:**
+
+- `render/constraints.js:104`: the straight line and end dots that everything not a pin, spring or weld gets.
+- `scene/editing.js:281` `eraseAtPoint`: a joint is hit near the middle of that line or near its first end. A rope
+  is hit near any strand.
+- `tools/laser.js:250` `cutJoints`: the beam against the segment between the ends. A rope: against each strand.
+
+**Fine as they are:** `physics/model/world.js` (the list), `core/engine.js:48` (generators only),
+`physics/jelly.js` (beads only), `tools/car.js` (axles only), `challenges/challenge.js:212` (Retry puts back a
+level's joints that are missing, and resets nothing in them: stage 4's burn state is reset by its own
+declaration), `input/pointer.js:232` `addDrawn` (a thing with bodies and joints as one undo step: what the Pulley
+tool hands it).
+
+**Already so, and kept:** erasing a single joint is not an undo step; `worldRemove` of a body leaves its joints in
+the world, waiting.
+
+In the campaign's files today: 49 chain joints, 7 pins and 4 rods over 120 levels, with the keys `jointType`,
+`color`, `hidden`, `breakStress`, `motorEnabled` and `motorSpeed`.
+
+## Risks
+
+- **A rope solved outside Box2D is softer than a joint inside it.** One impulse a step, not one a sub-step. Fine in
+  every scene tried; stage 0's gate is where a scene that shows it would be found.
+- **Wrapped geometry is new.** The console test used points. Tangents between two wheels, a tie that comes close
+  to a rim, and a wheel a rope has left altogether (a strand lifting off as things swing) each need a rule; the
+  simplest (the rope keeps its side of every wheel, whatever the angle) may look wrong when a load swings far round.
+- **The arctangent of our own** has to be exact enough that a rope's length doesn't creep as it winds and unwinds.
+- **A rope that passes through things** may read as a bug in a busy level. The levels are laid out for it, and the
+  editor could warn when a level's rope crosses a body at rest.
+- **About forty places handle joints** and each assumes two ends. One missed shows up as a rope left behind by its
+  wheel, drawn as a straight line, or carrying a current. The two helpers (a joint's bodies; a joint made again)
+  keep the rule in one place, and changing the callers to use them must leave every lab `[]`.
+- **Fire on a thing with no body** is a second way of burning beside the cells. It is kept small: lit points, a
+  speed, a time.
+
+## Decisions taken (2026-12-19)
+
+- **The rope is solved by the game,** not made of beads.
+- **Wheels and rope first;** the winch later.
+- **A new pack, Heavy Lifting, before Live Wires** (see The levels). Rope & Pulley keeps its name and its levels.
+- **After the basics, fire and electricity.** Black holes and acid on a rope are not planned.
+- **Each level says whether the player may place wheels** or only thread ropes over its own.
+- **Plain rope is the default** and nothing harms it; wood and metal are choices.
+
+Nothing is open. Stage 0's gate is the next thing to bring to the user: its numbers, and whether to build on them.
+
+## Not in this plan
+
+- The winch, and a generator turned by a rope (section 9).
+- Black holes and the hole gun cutting a rope; acid on a rope.
+- A rope that collides, sags with its own weight or snags.
+- A rope with no wheel (a string that can go slack), though the solver would do it.
+- Belts and gears.
