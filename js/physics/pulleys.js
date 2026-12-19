@@ -30,7 +30,8 @@
 import { addForce } from './forces.js';
 
 export const PASSES = 2; // times every rope is gone over a step, so a second rope on a body sees what the first did
-const TAKE_BACK = 0.2; // of what a taut rope has overshot, taken back each step
+const TAKE_BACK = 0.2; // of what a taut rope has overshot, taken back each step...
+const TAKE_BACK_MOST = 3; // ...px a step at most: a rope left far too long reels in, it doesn't fling its load
 const STEP_MS2 = (1000 / 60) ** 2; // (forces.js: an impulse in mass·px a step over this is a force for one step)
 const PI = Math.PI;
 const HALF_PI = PI / 2;
@@ -715,7 +716,8 @@ function solve(ropes, g, passes) {
             }
             if (!(k > 0)) continue;
             // Taut: stop growing and take back a fifth of the overshoot. Slack: only what would overshoot.
-            const bias = rope.C > 0 ? TAKE_BACK * rope.C : rope.C;
+            const back = TAKE_BACK * rope.C;
+            const bias = rope.C > 0 ? (back > TAKE_BACK_MOST ? TAKE_BACK_MOST : back) : rope.C;
             let total = work.lambda - (cdot + bias) / k;
             if (total > 0) total = 0;
             const d = total - work.lambda;

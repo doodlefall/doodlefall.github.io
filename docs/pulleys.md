@@ -124,7 +124,8 @@ have pushed first.
   loose body passes its pull to that body, at the pin (found from the wheel's pin, again whenever the world's list
   changes: `worldVersion()`); a wheel whose pin is gone is pulled itself.
 - **The pull:** one impulse along those directions, sized so that the rope stops growing and a fifth of what it has
-  overshot is taken back each step. It only ever pulls. A slack rope does nothing until the step in which it would
+  overshot is taken back each step, 3 px a step at most (`TAKE_BACK_MOST`: a rope left far too long reels in, it
+  doesn't fling its load). It only ever pulls. A slack rope does nothing until the step in which it would
   come taut, and then takes away exactly the speed that would overshoot.
 - **Given as a force** (`physics/forces.js` `addForce` at the point where the rope pulls, which turns a body tied
   off its centre), spread over Box2D's substeps as gravity is, and sized with what the step will add to the bodies'
@@ -187,8 +188,28 @@ them, a Box2D joint behind it). The list is "What the game does with joints toda
 
 - **It touches nothing.** It passes through bodies and drops, nothing can rest or roll on it, and it can't snag.
   A level's ropes have to be laid through clear space. A rope bridge stays a rope of beads.
-- **It has no weight** and doesn't swing by itself: a slack rope is drawn sagging, and that is drawing only.
+- **It has no weight** and doesn't swing by itself: a slack rope is drawn hanging, and that is drawing only.
 - **The wheels turn for show** (see Drawing), except with the winch, later.
+
+### 4b. The hand, and a world standing still (2026-12-19, after play)
+
+Two faults seen in play (a held weight shot back when let go; a great bow of slack) came from the rope's length and
+the places of its ends getting out of step, and are closed here, not by another kind of rope:
+
+- **The hand can't stretch a rope.** The hand gives a held body its speed each step, and the rope's pull is a force:
+  it stopped that speed only by the step's end, so a weight held 150 px past its rope sat 118 px too low with the
+  rope 121 px too long, and shot up 24 to 27 px a step when let go. `holdOnRopes` (`pulley-joints.js`, called from
+  `steerGrabbed`) takes out of the hand's speed what would take a rope past its length, for a rope tied to the held
+  body and for one over a wheel riding on it; the body slides round on the rope's end. Measured: 0.1 px over at most,
+  0.35 px a step after letting go. A block held by its riding wheel can still be turned by the rope under the hand
+  and leave the rope up to 43 px long for a moment; that comes back at 3 px a step.
+- **Where nothing moves by itself, a rope follows what it is tied to.** Moving a tied body or a wheel with the hand
+  or Select measures the rope again (`remeasureRopes`) in the level editor and wherever the world stands still: the
+  sandbox before gravity is on, a pause. While the world runs nothing is measured again: a fixed wheel dragged up
+  lifts its load.
+- **The cap on what is taken back** (above) is for whatever still leaves a rope too long.
+
+The hand is in no replay and no lab scene, so `holdOnRopes` may use the path's drawing maths.
 
 ### 5. The tool
 
@@ -214,8 +235,9 @@ One tool, **Pulley**, under More tools, in the sandbox and so in the level edito
 ### 6. Drawing
 
 - **The rope:** straight strands and arcs from the solver's own geometry, drawn on the canvas with the other
-  joints (`js/render/constraints.js`, or a `render/pulleys.js` beside it). Slack is shown as a sag in the lowest
-  strand. A cable is thinner and grey; a wooden rope is twisted, and chars as it burns.
+  joints (`js/render/constraints.js`, or a `render/pulleys.js` beside it). Slack is shown in the lowest strand, as the curve a
+  rope of the strand's length and the slack hangs in between the strand's two ends (a catenary; a narrow loop where
+  the ends are above each other). It is drawn through whatever is below it. A cable is thinner and grey; a wooden rope is twisted, and chars as it burns.
 - **A wheel** is a body with a look of its own, kept as a picture like the battery and the lamp
   (`js/render/workshop.js`, `bodies-gl.js`). Its spokes turn by the length of rope on one side of it divided by its
   radius, worked out when it is drawn, so drawing keeps and writes no state.

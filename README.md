@@ -502,7 +502,7 @@ since the world is wide; "Play upright anyway" carries on. The menus work either
   slack, never longer: the same pull all along, so a wheel riding on a load with the rope under it lifts the load
   with half the pull, and two riding wheels with a quarter. While dragging, the rope shows taut over the wheels
   crossed so far; a drag that crosses no wheel makes nothing and says so. The rope passes through things, touches
-  nothing and has no weight; a slack rope sags in its lowest strand. A wheel's radius is 10 to 40 px (the
+  nothing and has no weight; a slack rope hangs in its lowest strand. A wheel's radius is 10 to 40 px (the
   panel; 16 to start). The eraser takes a rope near any strand, and a wheel with its rope. A wheel and a rope are
   one undo step each, and in a level one piece each. The laser snaps a rope where its beam crosses it, and a blast
   snaps one whose nearest point it reaches hard enough (a bomb at the defaults, out to about 135 px, a little

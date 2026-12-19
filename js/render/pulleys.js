@@ -18,13 +18,16 @@ const ROPE_EDGE = 'rgba(41,37,36,0.85)';
 const WOOD_ROPE = '#b7793a'; // (a wooden rope: brown, twisted)
 const WOOD_TWIST = '#6b3f17';
 const CHAR = '#1c1917'; // (where it burns: charred, glowing)
-const SAG_MOST = 160; // px a slack strand hangs at most
 const SPOKES = 5;
 const SNAP_MS = 1000; // a snapped rope's ends fade out over this...
 const SWING_MS = 450; // ...and swing from the way they ran to hanging down over this
 
-// The strand the slack hangs in: the lowest (its middle furthest along gravity), and how it bows: a curve as long as
-// the strand and the slack, hanging across it towards gravity's side (or to one side, along a strand gravity runs down)
+// The strand the slack hangs in: the lowest (its middle furthest along gravity). It hangs as a rope of the strand's
+// length and the slack does between the strand's two ends: a catenary, and between ends nearly above each other,
+// where a catenary narrows to nothing, a loop that drops and turns back up. Returns the strand and the curve's
+// points between its ends. (Drawing only: any maths will do.)
+const HANG_POINTS = 24;
+const LOOP_HALF = 5; // px: half the width of the loop a rope makes hanging from ends above each other
 function sagOf(path, slack) {
     const g = engine.gravity;
     let gx = g.x, gy = g.y;
@@ -49,13 +52,46 @@ function sagOf(path, slack) {
     const a = pts[best], b = pts[best + 1];
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 1) return null;
-    // A shallow curve of depth d is longer than its chord by about 8d² / 3L
-    const depth = Math.min(SAG_MOST, Math.sqrt((3 * L * slack) / 8));
-    const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
-    let across = nx * gx + ny * gy;
-    if (Math.abs(across) < 0.2) across = across < 0 ? -0.2 : 0.2;
-    const s = across < 0 ? -1 : 1;
-    return { strand: best, cx: (a.x + b.x) / 2 + nx * s * 2 * depth, cy: (a.y + b.y) / 2 + ny * s * 2 * depth };
+    // u: across gravity from a towards b, w: along gravity (down)
+    let ex = -gy, ey = gx;
+    let h = (b.x - a.x) * ex + (b.y - a.y) * ey;
+    if (h < 0) {
+        ex = -ex;
+        ey = -ey;
+        h = -h;
+    }
+    const v = (b.x - a.x) * gx + (b.y - a.y) * gy;
+    const S = L + slack;
+    const at = (u, w) => ({ x: a.x + ex * u + gx * w, y: a.y + ey * u + gy * w });
+    const curve = [];
+    const reach = Math.sqrt(Math.max(0, S * S - v * v));
+    if (h > 2 * LOOP_HALF && reach / h < 30) {
+        // The catenary of length S through (0, 0) and (h, v): sinh(q) / q = reach / h gives its width
+        let lo = 1e-6, hi = 8;
+        for (let i = 0; i < 48; i++) {
+            const q = (lo + hi) / 2;
+            if (Math.sinh(q) / q < reach / h) lo = q;
+            else hi = q;
+        }
+        const c = h / (lo + hi);
+        const u0 = h / 2 + c * Math.atanh(v / S);
+        const base = Math.cosh(u0 / c);
+        for (let i = 1; i < HANG_POINTS; i++) {
+            const u = (h * i) / HANG_POINTS;
+            curve.push(at(u, c * (base - Math.cosh((u - u0) / c))));
+        }
+    } else {
+        // Ends above each other: down from each, round a half turn at the bottom
+        const r = Math.max(LOOP_HALF, h / 2);
+        const bottom = Math.max(0, v, (S - Math.PI * r + v) / 2);
+        curve.push(at(h / 2 - r, bottom));
+        for (let i = 1; i < 8; i++) {
+            const t = (Math.PI * i) / 8;
+            curve.push(at(h / 2 - r * Math.cos(t), bottom + r * Math.sin(t)));
+        }
+        curve.push(at(h / 2 + r, bottom));
+    }
+    return { strand: best, curve };
 }
 
 function tracePath(path, sag) {
@@ -64,8 +100,8 @@ function tracePath(path, sag) {
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let k = 0; k + 1 < pts.length; k += 2) {
         const b = pts[k + 1];
-        if (sag && sag.strand === k) ctx.quadraticCurveTo(sag.cx, sag.cy, b.x, b.y);
-        else ctx.lineTo(b.x, b.y);
+        if (sag && sag.strand === k) for (let i = 0; i < sag.curve.length; i++) ctx.lineTo(sag.curve[i].x, sag.curve[i].y);
+        ctx.lineTo(b.x, b.y);
         const w = path.wheels[k / 2];
         if (w) {
             const end = w.from + w.side * w.wrap;

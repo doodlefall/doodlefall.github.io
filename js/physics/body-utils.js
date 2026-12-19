@@ -3,6 +3,7 @@
 import { Body, Composite, world } from '../core/engine.js';
 import { wake } from './box2d/body.js';
 import { state } from '../core/state.js';
+import { holdOnRopes, remeasureRopes } from './pulley-joints.js';
 
 // Sleeping bodies ignore direct position/velocity changes and act like walls, so anything the app
 // moves by hand (erasing a support, grabbing, pulses, gravity changes) has to wake them first.
@@ -67,9 +68,10 @@ export function spareFromAir(body) {
 // rather than passing through it, and pulls on its joints. (Under Matter it was put there, at rest, on each
 // move of the pointer, and fell in between.) While the world stands still (gravity off, Rewind) it is put
 // there.
+const held = { x: 0, y: 0 }; // (steerGrabbed's speed, handed to holdOnRopes)
 const MAX_DRAG_SPEED = 60; // px/step: a flick of the pointer doesn't fire it through things
 
-function worldRuns() {
+export function worldRuns() {
     return state.gravityEnabled && !state.timePaused && !state.menuPaused;
 }
 
@@ -81,6 +83,8 @@ export function moveGrabbed(body, x, y) {
     Body.setPosition(body, { x, y });
     Body.setVelocity(body, { x: 0, y: 0 });
     Body.setAngularVelocity(body, 0);
+    // The world stands still: a rope follows what it is tied to. (While it runs, a fixed thing dragged pulls on its rope.)
+    if (!worldRuns()) remeasureRopes(new Set([body]));
     // Put there at rest: it wakes what it was put against, should anything be asleep
     wakeBodiesAround(body);
 }
@@ -96,6 +100,12 @@ export function steerGrabbed() {
         vx *= MAX_DRAG_SPEED / speed;
         vy *= MAX_DRAG_SPEED / speed;
     }
+    // A rope it hangs on holds against the hand (pulley-joints.js holdOnRopes)
+    held.x = vx;
+    held.y = vy;
+    holdOnRopes(body, held);
+    vx = held.x;
+    vy = held.y;
     Body.setVelocity(body, { x: vx, y: vy });
     Body.setAngularVelocity(body, 0);
 }

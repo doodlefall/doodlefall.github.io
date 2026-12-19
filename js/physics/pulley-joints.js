@@ -388,6 +388,73 @@ function ropeView(c) {
     };
 }
 
+// The hand (body-utils.js steerGrabbed) gives a held body its speed each step, and a rope's pull is a force, which
+// stops a speed only by the step's end: by then the body is a third of the way there, and the rope that much too
+// long. So the speed itself is cut here: what of v (px/step, changed in place) would take a rope past its length is
+// taken out, and the body slides round on the rope's end instead. That goes for a rope tied to the body and for one
+// over a wheel that rides on it. Slack is the hand's to use up first; a rope already too long is the solver's to
+// take back. The hand is in no replay, so the path's drawing maths will do.
+const HOLD_NUDGE = 0.5; // px: the nudge that finds which way a rope grows
+const HOLD_SLOP = 0.05; // px over its length a held rope is left
+const riders = [];
+export function holdOnRopes(body, v) {
+    const list = pulleysInWorld();
+    for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        // The wheels of this rope that go where the body goes (c._rope: as the last step found them)
+        riders.length = 0;
+        const ws = c._rope ? c._rope.wheels : null;
+        for (let k = 0; k < c.via.length; k++) {
+            if (c.via[k] === body) continue;
+            if (ws && ws[k] && ws[k].on === body) riders.push(c.via[k]);
+        }
+        if (c.bodyA !== body && c.bodyB !== body && riders.length === 0 && c.via.indexOf(body) < 0) continue;
+        const now = pulleyPath(c);
+        if (!now) continue;
+        const right = nudgedLength(c, body, HOLD_NUDGE, 0);
+        const down = nudgedLength(c, body, 0, HOLD_NUDGE);
+        if (right === null || down === null) continue;
+        const gx = (right - now.length) / HOLD_NUDGE, gy = (down - now.length) / HOLD_NUDGE;
+        const g2 = gx * gx + gy * gy;
+        if (!(g2 > 1e-6)) continue;
+        const over = Math.min(now.length - c.length, 0) + gx * v.x + gy * v.y;
+        if (over > 0) {
+            v.x -= (gx * over) / g2;
+            v.y -= (gy * over) / g2;
+        }
+        // That cut was along a line and the rope's end goes round a curve: at the hand's speed the line leaves it by
+        // several px a step. So what the rope would still be over where v leads is taken out there, twice at most.
+        const most = now.length > c.length ? now.length : c.length;
+        for (let pass = 0; pass < 2; pass++) {
+            const there = nudgedLength(c, body, v.x, v.y);
+            if (there === null || !(there - most > HOLD_SLOP)) break;
+            const r2 = nudgedLength(c, body, v.x + HOLD_NUDGE, v.y);
+            const d2 = nudgedLength(c, body, v.x, v.y + HOLD_NUDGE);
+            if (r2 === null || d2 === null) break;
+            const hx = (r2 - there) / HOLD_NUDGE, hy = (d2 - there) / HOLD_NUDGE;
+            const h2 = hx * hx + hy * hy;
+            if (!(h2 > 1e-6)) break;
+            v.x -= (hx * (there - most)) / h2;
+            v.y -= (hy * (there - most)) / h2;
+        }
+    }
+    riders.length = 0;
+}
+
+// Rope c's length were body, and the wheels riding on it, (dx, dy) from where they are
+function nudgedLength(c, body, dx, dy) {
+    const shift = (b, sx, sy) => {
+        b.position.x += sx;
+        b.position.y += sy;
+    };
+    shift(body, dx, dy);
+    for (let k = 0; k < riders.length; k++) shift(riders[k], dx, dy);
+    const path = pulleyPath(c);
+    shift(body, -dx, -dy);
+    for (let k = 0; k < riders.length; k++) shift(riders[k], -dx, -dy);
+    return path ? path.length : null;
+}
+
 // How far point p is from rope c's nearest strand (Infinity while it can't be drawn)
 export function distanceToRope(c, p) {
     const path = pulleyPath(c);
@@ -426,8 +493,10 @@ export function wheelTurn(body) {
     return 0;
 }
 
-// The level editor, where nothing moves by itself: a rope whose things were moved, turned, scaled or mirrored is
-// measured again, so it stays taut as the level is laid out. set: the bodies that were moved.
+// Where nothing moves by itself (the level editor, and anywhere the world stands still: the sandbox before gravity
+// is on, a pause): a rope whose things were moved, turned, scaled or mirrored is measured again, so it stays taut as
+// things are laid out. Left as it was, a body moved away would be snatched back on Go and one moved closer would
+// hang in a great bow. set: the bodies that were moved.
 export function remeasureRopes(set) {
     const list = pulleysInWorld();
     if (list.length === 0) return;

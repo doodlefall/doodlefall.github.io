@@ -6,7 +6,7 @@
 // putPose, which is how a move or a turn is undone.
 import { Body, Composite, world, worldAdd, worldRemove } from '../core/engine.js';
 import { state } from '../core/state.js';
-import { recordPoseSnapshot, wakeBody } from './body-utils.js';
+import { recordPoseSnapshot, wakeBody, worldRuns } from './body-utils.js';
 import { realizeWaitingJoints, turnJointEnds } from './box2d/joints.js';
 import { scaleBody } from './burning.js';
 import { dropGrid } from './grid.js';
@@ -33,11 +33,11 @@ function worldPinsOf(set) {
 // Whether the bodies in set carry rope c's fixed ties with them: all its bodies are in it (and it has one at least)
 const pulleyMoves = (c, set) => (!!c.bodyA || !!c.bodyB || c.via.length > 0) && jointAllIn(c, set);
 
-// After Select has moved things: the ropes' ends turned with their bodies, and in the level editor, where nothing
-// moves by itself, a rope whose things were moved measured again so it stays taut as a level is laid out
+// After Select has moved things: the ropes' ends turned with their bodies, and where nothing moves by itself (the
+// level editor, a world standing still) a rope whose things were moved measured again so it stays taut
 function ropesFollow(set) {
     turnRopeEnds();
-    if (state.mode === 'editor') remeasureRopes(set);
+    if (state.mode === 'editor' || !worldRuns()) remeasureRopes(set);
 }
 
 // The holes riding on one of these bodies (toys/holes/core.js: anchorBody, at anchorX, anchorY in its own frame)
