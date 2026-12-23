@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="darkreader-lock">
+<meta name="color-scheme" content="dark">
+<title>Doodlefall — 2D Physics Drawing Sandbox</title>
+<meta name="description" content="Draw shapes, machines, soft-body jelly, water, motors, and rocket thrusters in 0G, then turn on 2D physics gravity.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='24' cy='24' r='8' fill='%23ffffff'/%3E%3Cpolygon points='44,18 52,34 36,34' fill='%23fde047'/%3E%3Cpath d='M16 44 Q32 54 48 42' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<link rel="modulepreload" href="vendor/box2d3-wasm/entry-compat.mjs">
+<link rel="modulepreload" href="vendor/box2d3-wasm/compat/Box2D.compat.mjs">
+<link rel="preload" href="vendor/box2d3-wasm/compat/Box2D.compat.wasm" as="fetch" type="application/wasm" crossorigin="anonymous">
+<link rel="modulepreload" href="vendor/liquid/liquid.js">
+<link rel="preload" href="vendor/liquid/liquid.wasm" as="fetch" type="application/wasm" crossorigin="anonymous">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script src="https://unpkg.com/lucide@1.94.0/dist/umd/lucide.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/worlds.css">
+<link rel="modulepreload" href="js/app/main-43JILWKD.js">
+</head>
+<body class="relative w-full h-full overflow-hidden">
+<div id="startCover" style="position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#09090b;color:#a1a1aa;font:500 14px/1.4 system-ui,sans-serif;transition:opacity .25s">
+<div style="width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#6366f1,#ec4899);box-shadow:0 10px 30px rgba(217,70,239,.3)"></div>
+<div style="font-size:28px;font-weight:700;color:#f4f4f5;letter-spacing:-.02em">Doodlefall</div>
+<div id="startCoverNote">Loading…</div>
+</div>
+<script>window.doodlefallStartFailed=function(){if(!window.doodlefallStartFailed.done){window.doodlefallStartFailed.done=!0;var t=document.getElementById("startCoverNote");if(t){var n="doodlefall_start_retries",e=0,a=Date.now();try{var r=JSON.parse(sessionStorage.getItem(n)||"null");if(r&&a-r.at<12e4&&(e=r.n),e<2){sessionStorage.setItem(n,JSON.stringify({n:e+1,at:a})),t.textContent="Still loading\u2026",setTimeout(function(){location.reload()},1500*(e+1));return}sessionStorage.removeItem(n)}catch{}t.textContent="The game couldn't load. Check your connection, then try again.";var o=document.createElement("button");o.textContent="Try again",o.style.cssText="padding:10px 18px;border:0;border-radius:12px;background:#6366f1;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer",o.onclick=function(){location.reload()},t.parentNode.appendChild(o)}}};</script>
+<canvas id="worldCanvas"></canvas>
+<header id="topBar" class="game-ui fixed top-4 left-4 right-4 z-30 grid grid-cols-[minmax(0,1fr)_4.75rem_minmax(0,1fr)] items-center px-3 py-2 rounded-2xl glass-panel">
+<div id="topBarLeft" class="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden pr-1">
+<button id="menuBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-200 transition-all active:scale-95 shrink-0 cursor-pointer" title="Menu (Esc)">
+<i data-lucide="menu" class="w-4 h-4"></i>
+</button>
+<div class="hidden md:flex items-center gap-2 pr-2 border-r border-white/10 shrink-0" data-overflow="0" data-overflow-hide>
+<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+<i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+</div>
+<span class="font-bold text-sm tracking-tight text-white">Doodlefall</span>
+</div>
+<button id="resetPoseBtn" data-overflow="10" data-label="Reset Pose" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Snap Objects Back to Drawn Positions">
+<i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+<span class="hidden sm:inline">Reset Pose</span>
+</button>
+<button id="undoBtn" data-overflow="9" data-label="Undo" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Undo Last Drawn Item (Ctrl+Z)">
+<i data-lucide="undo-2" class="w-4 h-4"></i>
+</button>
+<button id="redoBtn" data-overflow="8" data-label="Redo" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">
+<i data-lucide="redo-2" class="w-4 h-4"></i>
+</button>
+<button id="clearBtn" data-overflow="7" data-label="Clear" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-rose-500/25 hover:text-rose-300 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Clear Canvas">
+<i data-lucide="trash-2" class="w-4 h-4"></i>
+</button>
+</div>
+<div class="relative self-stretch">
+<button id="gravityToggleBtn" class="editor-hidden gravity-orb absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-full transition-all duration-200 bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30 ring-4 ring-zinc-950/70 active:scale-95 cursor-pointer" title="Turn on gravity (Space)" aria-label="Turn on gravity">
+<i id="gravityIcon" data-lucide="play" class="w-7 h-7 fill-current translate-x-0.5"></i>
+</button>
+</div>
+<div id="topBarRight" class="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden pl-1">
+<div class="flex-1"></div>
+<div id="gravityDirGroup" class="editor-hidden flex items-center bg-black/35 rounded-xl p-1 border border-white/5 shrink-0" data-overflow="13" data-label="Gravity">
+<button data-dir="down" class="grav-dir-btn p-1.5 rounded-lg bg-white/15 text-emerald-400 transition-colors cursor-pointer" title="Normal Downward Gravity">
+<i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+</button>
+<button data-dir="zero" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Zero-G Float (Collisions On, No Gravity)">
+<i data-lucide="orbit" class="w-3.5 h-3.5"></i>
+</button>
+<button data-dir="up" class="grav-dir-btn p-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Inverted Ceiling Gravity">
+<i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+</button>
+</div>
+<button id="pulseBtn" data-overflow="12" data-label="Pulse" class="editor-hidden flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Launch / Bounce All Objects">
+<i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
+<span class="hidden lg:inline">Pulse</span>
+</button>
+<div class="h-5 w-[1px] bg-white/10 shrink-0" data-overflow="6" data-overflow-hide></div>
+<button id="exportBtn" data-overflow="5" data-label="Save" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Save Creation as JSON File">
+<i data-lucide="download" class="w-3.5 h-3.5"></i>
+<span class="hidden xl:inline">Save</span>
+</button>
+<button id="importBtn" data-overflow="4" data-label="Load" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/25 hover:text-indigo-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Load Creation from JSON File">
+<i data-lucide="upload" class="w-3.5 h-3.5"></i>
+<span class="hidden xl:inline">Load</span>
+</button>
+<button id="shareLinkBtn" data-overflow="3" data-label="Share link" class="sandbox-only flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-emerald-500/25 hover:text-emerald-200 text-zinc-300 text-xs font-medium transition-all active:scale-95 shrink-0 cursor-pointer" title="Copy Shareable URL Link">
+<i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+<span class="hidden xl:inline">Share</span>
+</button>
+<button id="recordsBtn" data-overflow="1.5" data-label="Challenges" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Challenges: optional goals for what you build here, with your best to beat" aria-label="Challenges" aria-pressed="false">
+<i data-lucide="trophy" class="w-4 h-4"></i>
+</button>
+<button id="circuitViewBtn" data-overflow="0.5" data-label="Circuit view" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Circuit view (C): where current flows, and what doesn't quite touch" aria-pressed="false">
+<i data-lucide="circuit-board" class="w-4 h-4"></i>
+</button>
+<button id="nightBtn" data-overflow="0.4" data-label="Night" class="sandbox-only p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Night: the scene goes dark, and only lamps, fire, lava and sparks light it" aria-pressed="false">
+<i data-lucide="moon" class="w-4 h-4"></i>
+</button>
+<button id="audioToggleBtn" data-overflow="2" data-label="Sound" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Toggle Musical Collision Chimes">
+<i id="audioIcon" data-lucide="volume-x" class="w-4 h-4 text-zinc-500"></i>
+</button>
+<button id="optionsBtn" data-overflow="1" data-label="Options" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 shrink-0 cursor-pointer" title="Options">
+<i data-lucide="settings" class="w-4 h-4"></i>
+</button>
+<button id="timeBtn" data-overflow="14" data-label="Time" class="editor-hidden p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-500 transition-all active:scale-95 shrink-0 cursor-pointer" title="Time: rewind, replay and resume (while gravity runs)" aria-haspopup="true" aria-expanded="false">
+<i data-lucide="history" class="w-4 h-4"></i>
+</button>
+<div id="topBarMoreWrap" class="hidden shrink-0">
+<button id="topBarMoreBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 transition-all active:scale-95 cursor-pointer" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">
+<i data-lucide="ellipsis" class="w-4 h-4"></i>
+</button>
+</div>
+</div>
+<input id="importFileInput" type="file" accept=".json,application/json" class="hidden">
+</header>
+<div id="topBarMenu" class="game-ui hidden fixed z-40 flex-col gap-1 p-1.5 rounded-2xl glass-panel min-w-[11rem]" role="menu"></div>
+<aside id="leftToolbar" class="game-ui fixed left-4 top-20 z-30 flex sm:flex-col gap-1.5 p-2 rounded-2xl glass-panel max-w-[92vw] overflow-x-auto sm:overflow-y-auto no-scrollbar">
+<button data-group="editor" data-tool="ball" data-overflow="21" data-label="Ball" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Golden Ball (the one the player must get to the goal)">
+<i data-lucide="circle-dot" class="w-5 h-5 text-amber-300"></i>
+</button>
+<button data-group="editor" data-tool="goal" data-overflow="20" data-label="Goal" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Goal Zone (drag a rectangle)">
+<i data-lucide="flag" class="w-5 h-5 text-amber-300"></i>
+</button>
+<button data-group="editor" data-tool="pickup" data-overflow="16" data-label="Star" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Star Pickup (up to 3)">
+<i data-lucide="star" class="w-5 h-5 text-amber-300"></i>
+</button>
+<button data-group="editor" data-tool="pot" data-overflow="15.5" data-label="Pot" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Pot (fills one of the level's supplies up)">
+<i data-lucide="milk" class="w-5 h-5 text-indigo-300"></i>
+</button>
+<button data-group="editor" data-tool="nobuild" data-overflow="15.2" data-label="No-build box" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="No-build box (drag a box where the player can make nothing)">
+<i data-lucide="ban" class="w-5 h-5 text-zinc-300"></i>
+</button>
+<button data-group="editor" data-tool="spikes" data-overflow="17" data-label="Spikes" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spikes (drag a line)">
+<i data-lucide="triangle" class="w-5 h-5 text-rose-400"></i>
+</button>
+<button data-group="editor" data-tool="crate" data-overflow="18" data-label="Block" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Block (drag a box of wood, metal, glass, TNT...)">
+<i data-lucide="package" class="w-5 h-5 text-orange-400"></i>
+</button>
+<button data-group="editor" data-tool="creature" data-overflow="17.5" data-label="Creature" data-editor-only class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Creature (a character that acts by itself)">
+<i data-lucide="ghost" class="w-5 h-5 text-rose-300"></i>
+</button>
+<div class="editor-only w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0" data-overflow="0" data-overflow-hide></div>
+<button data-tool="wall" data-overflow="22.5" data-label="Wall" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Static Platform / Ramp">
+<i data-lucide="minus" class="w-5 h-5 stroke-[3]"></i>
+</button>
+<div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0" data-overflow="0" data-overflow-hide></div>
+<button data-group="draw" data-tool="freehand" data-overflow="24" data-label="Freehand" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition-all shrink-0 cursor-pointer" title="Freehand Rigid Ink">
+<i data-lucide="pen-tool" class="w-5 h-5"></i>
+</button>
+<button data-group="draw" data-tool="shape" data-overflow="19" data-label="Shape" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Single Shape Tool (Click & Drag like MS Paint)">
+<i data-lucide="square" class="w-5 h-5"></i>
+</button>
+<button data-group="draw" data-tool="spray" data-overflow="12" data-label="Spray" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Multi-Shape Spray">
+<i data-lucide="shapes" class="w-5 h-5"></i>
+</button>
+<button data-group="draw" data-tool="jelly" data-overflow="11" data-label="Jelly" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Soft-Body Jelly Brush">
+<i data-lucide="box" class="w-5 h-5"></i>
+</button>
+<button data-group="draw" data-tool="fluid" data-overflow="15" data-label="Liquid" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Particle Brush">
+<i data-lucide="droplets" class="w-5 h-5"></i>
+</button>
+<button data-group="draw" id="kaleidoscopeBtn" data-overflow="9" data-label="Kaleidoscope" class="group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Kaleidoscope mode: mirror every brush around the centre (K)" aria-pressed="false">
+<i data-lucide="snowflake" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="chain" data-overflow="10" data-label="Rope" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Rope / Chain Links">
+<i data-lucide="link" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="terrain" data-overflow="5" data-label="Terrain" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Terrain (Drag across the world for hills)">
+<i data-lucide="mountain" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="joint" data-overflow="4" data-label="Joint" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Connect Objects with Joint / Spring / Motor Pin">
+<i data-lucide="git-commit-horizontal" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="pulley" data-overflow="5.72" data-label="Pulley" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Pulley (Click to place a wheel; drag across wheels to thread a rope)">
+<i data-lucide="disc-3" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="bucket" data-overflow="5.6" data-label="Bucket" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bucket (Click to place one; a pulley's rope ties to its handle)">
+<i data-lucide="paint-bucket" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="domino" data-overflow="5.55" data-label="Dominoes" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Dominoes (Drag along the ground to stand a row)">
+<i data-lucide="rectangle-vertical" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="patch" data-overflow="5.5" data-label="Sticky patch" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Sticky patch (Drag to lay a strip of tar or glue)">
+<i data-lucide="droplet" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="portal" data-overflow="2" data-label="Portal" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Portal Pair (Click twice: orange, then blue)">
+<i data-lucide="aperture" class="w-5 h-5"></i>
+</button>
+<button data-group="build" data-tool="note" data-overflow="1" data-label="Note block" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Note Block (Drag to place a bar that plays a note)">
+<i data-lucide="music" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="thruster" data-overflow="3" data-label="Thruster" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Attach Rocket Thruster (Hold W / Up Arrow to fire)">
+<i data-lucide="flame" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="car" data-overflow="6" data-label="Car" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Car (Drive with A / D, brake with S)">
+<i data-lucide="car" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="fan" data-overflow="5.8" data-label="Fan" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Fan (Drag to place, blowing the way you drag)">
+<i data-lucide="fan" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="magnet" data-overflow="5.9" data-label="Magnet" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Magnet (Click to place; Shift-click pushes)">
+<i data-lucide="magnet" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="dispenser" data-overflow="5.7" data-label="Dispenser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Liquid / Sand Dispenser (Drag to place, pouring the way you drag while physics runs)">
+<i data-lucide="fuel" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="springpad" data-overflow="5.65" data-label="Spring pad" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Spring pad (Click to place; drag to aim it. Throws what lands on it to a set height)">
+<i data-lucide="chevrons-up" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="cannon" data-overflow="5.66" data-label="Cannon" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Cannon (Click to place; drag to aim it. Fires on a timer, or throws what rolls into its back end)">
+<i data-lucide="target" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="plate" data-overflow="5.67" data-label="Pressure plate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Pressure plate (Click to place. On while enough weight presses it; sends on its colour channel)">
+<i data-lucide="square-arrow-down" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="button" data-overflow="5.68" data-label="Button" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Button (Click to place; drag the way it faces. A hard hit presses it; sends on its colour channel)">
+<i data-lucide="circle-dot" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="gate" data-overflow="5.69" data-label="Gate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Gate (Drag to lay one. Opens or closes with its colour channel)">
+<i data-lucide="door-open" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="wire" data-overflow="5.685" data-label="Wire" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Wire (Drag from a plate or button to what it should run; click one to unwire it)">
+<i data-lucide="cable" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="bumper" data-overflow="5.6" data-label="Bumper" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bumper (Click to place. Kicks away whatever hits it)">
+<i data-lucide="circle-dot" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="conveyor" data-overflow="5.55" data-label="Conveyor" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Conveyor (Drag to lay a belt that carries what lies on it)">
+<i data-lucide="chevrons-right" class="w-5 h-5"></i>
+</button>
+<button data-group="machines" data-tool="freezer" data-overflow="5.5" data-label="Freezer plate" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Freezer plate (Drag to lay a cold plate that chills what touches it)">
+<i data-lucide="snowflake" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="battery" data-overflow="5.75" data-label="Battery" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Battery (Click to place; touch both ends with metal)">
+<i data-lucide="battery-medium" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="zap" data-overflow="5.74" data-label="Zap" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Zap (Click to strike with a bolt from the sky)">
+<i data-lucide="zap" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="lamp" data-overflow="5.73" data-label="Lamp" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Lamp (Click to place a bulb; a current lights it)">
+<i data-lucide="lightbulb" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="tesla" data-overflow="5.72" data-label="Tesla coil" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Tesla coil (Click to place a tower that throws arcs at what is near)">
+<i data-lucide="radio-tower" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="lever" data-overflow="5.71" data-label="Lever" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Lever (Click to place a switch in a circuit; click it in play to flip it)">
+<i data-lucide="toggle-right" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="sensor" data-overflow="5.705" data-label="Current sensor" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Current sensor (Click to place; it sends on its wire while a current runs through it)">
+<i data-lucide="gauge" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="igniter" data-overflow="5.704" data-label="Igniter" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Igniter (Click to place a spark plug; a current makes it spark)">
+<i data-lucide="flame" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="capacitor" data-overflow="5.703" data-label="Capacitor" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Capacitor (Click to place; it charges from a circuit and gives it back in a burst)">
+<i data-lucide="battery-charging" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="photocell" data-overflow="5.702" data-label="Photocell" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Photocell (Click to place; it sends on its wire while light falls on it)">
+<i data-lucide="sun" class="w-5 h-5"></i>
+</button>
+<button data-group="electric" data-tool="cloud" data-overflow="5.701" data-label="Storm cloud" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Storm cloud (Click to place a cloud that strikes what is under it; or a lightning rod)">
+<i data-lucide="cloud-lightning" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="bomb" data-overflow="7" data-label="Bomb" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Bomb (Click to blast everything nearby)">
+<i data-lucide="bomb" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="blackhole" data-overflow="8" data-label="Black hole" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Black Hole / White Hole (Shift-click for the opposite kind)">
+<i data-lucide="circle-dot" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="holegun" data-overflow="6.5" data-label="Hole gun" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Hole Gun (Drag to aim, let go to shoot a tiny black hole)">
+<i data-lucide="crosshair" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="laser" data-overflow="6.4" data-label="Laser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Laser Cutter (Drag a line, let go to cut through things)">
+<i data-lucide="scissors-line-dashed" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="blowtorch" data-overflow="6.3" data-label="Blowtorch" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Blowtorch (Hold on something to heat it, or chill it in its Frost mode)">
+<i data-lucide="flame-kindling" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="hammer" data-overflow="6.2" data-label="Hammer" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Hammer (Click to hit and break things)">
+<i data-lucide="hammer" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="drill" data-overflow="6.1" data-label="Drill" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Drill (Click to bore a hole)">
+<i data-lucide="drill" class="w-5 h-5"></i>
+</button>
+<button data-group="destroy" data-tool="welder" data-overflow="6.05" data-label="Welder" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Welder (Drag across where two things meet)">
+<i data-lucide="zap" class="w-5 h-5"></i>
+</button>
+<div class="w-[1px] sm:w-full h-6 sm:h-[1px] bg-white/10 my-auto sm:my-1 shrink-0" data-overflow="0" data-overflow-hide></div>
+<button data-tool="select" data-overflow="13" data-label="Select" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Select (click, shift-click, or drag a box) and change what's selected">
+<i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
+</button>
+<button data-tool="grab" data-overflow="23" data-label="Grab" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Grab & Move/Fling Objects (Works in 0G & Gravity!)">
+<i data-lucide="hand" class="w-5 h-5"></i>
+</button>
+<button data-tool="eraser" data-overflow="22" data-label="Eraser" class="tool-btn group relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer" title="Eraser (Click or drag over items)">
+<i data-lucide="eraser" class="w-5 h-5"></i>
+</button>
+<div id="leftToolbarMoreWrap" class="hidden shrink-0">
+<button id="leftToolbarMoreBtn" class="relative flex items-center justify-center w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer" title="More tools" aria-label="More tools" aria-haspopup="menu" aria-expanded="false">
+<i data-lucide="ellipsis" class="w-5 h-5"></i>
+</button>
+</div>
+</aside>
+<div id="leftToolbarMenu" class="game-ui hidden fixed z-40 gap-1 p-1.5 rounded-2xl glass-panel" role="menu"></div>
+<aside id="inspectorPanel" class="game-ui fixed right-4 bottom-16 sm:bottom-auto sm:top-20 z-30 w-72 rounded-2xl glass-panel p-4 flex flex-col gap-3.5 transition-all duration-200 max-h-[78vh] overflow-y-auto no-scrollbar">
+<div id="inspectorHeader" class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 cursor-pointer select-none group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span id="activeToolIcon" class="tool-panel-icon" aria-hidden="true"></span>
+<span id="activeToolTitle" class="text-sm font-semibold text-white truncate">Freehand</span>
+</div>
+<div class="flex items-center gap-0.5 shrink-0">
+<button id="toolInfoBtn" type="button" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer" aria-label="About this tool">
+<i data-lucide="info" class="w-4 h-4"></i>
+</button>
+<button id="toggleInspectorBtn" class="text-zinc-400 group-hover:text-white p-1 rounded-lg group-hover:bg-white/10 cursor-pointer" title="Fold or unfold the panel" aria-label="Fold or unfold the panel">
+<i id="inspectorChevron" data-lucide="chevron-down" class="w-4 h-4"></i>
+</button>
+</div>
+</div>
+<div id="inspectorContent" class="flex flex-col gap-3.5">
+<div id="activeToolDesc" class="tool-hint"></div>
+<div id="touchModOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="creatureOptions" data-tool-options="creature" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="shapeOptions" data-tool-options="shape" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="sprayOptions" data-tool-options="spray" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="symmetryOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+<label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Kaleidoscope Copies</label>
+<div class="grid grid-cols-4 gap-1.5">
+<button data-axes="2" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">2x</button>
+<button data-axes="4" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white cursor-pointer">4x</button>
+<button data-axes="6" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">6x</button>
+<button data-axes="8" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">8x</button>
+</div>
+<label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Mirror</label>
+<div class="grid grid-cols-3 gap-1.5">
+<button data-mirror="x" title="Left to right: a mirror image across an up-down line" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">⇋</button>
+<button data-mirror="y" title="Top to bottom: a mirror image across a level line" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">⇵</button>
+<button data-mirror="xy" title="Both: four copies" class="sym-axis-btn py-1.5 rounded-lg text-xs font-semibold bg-white/5 text-zinc-400 hover:text-white cursor-pointer">✣</button>
+</div>
+<div class="grid grid-cols-2 gap-1.5">
+<button id="symCheckBtn" type="button" class="ctl-btn" aria-pressed="false" title="Show everything reflected across the mirror line, faintly, so what is off shows">Check</button>
+<button id="symCentreBtn" type="button" class="ctl-btn" title="Put the centre back in the middle of the world (with Select, drag its cross to move it)">Centre</button>
+</div>
+</div>
+<div id="jellyOptions" data-tool-options="jelly" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="materialOptions" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+<label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Material</label>
+<div id="materialChips" class="grid grid-cols-5 gap-1"></div>
+<p id="materialHint" class="text-[10px] text-zinc-400 leading-snug"></p>
+</div>
+<div id="fluidOptions" data-tool-options="fluid" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="jointOptions" data-tool-options="joint" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="thrusterOptions" data-tool-options="thruster" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="chainOptions" data-tool-options="chain" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="terrainOptions" data-tool-options="terrain" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="carOptions" data-tool-options="car" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="bombOptions" data-tool-options="bomb" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="blackholeOptions" data-tool-options="blackhole" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="holeGunOptions" data-tool-options="holegun" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="magnetOptions" data-tool-options="magnet" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="batteryOptions" data-tool-options="battery" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="lampOptions" data-tool-options="lamp" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="teslaOptions" data-tool-options="tesla" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="leverOptions" data-tool-options="lever" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="sensorOptions" data-tool-options="sensor" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="igniterOptions" data-tool-options="igniter" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="capacitorOptions" data-tool-options="capacitor" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="photocellOptions" data-tool-options="photocell" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="cloudOptions" data-tool-options="cloud" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="fanOptions" data-tool-options="fan" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="springpadOptions" data-tool-options="springpad" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="bumperOptions" data-tool-options="bumper" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="conveyorOptions" data-tool-options="conveyor" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="freezerOptions" data-tool-options="freezer" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="blowtorchOptions" data-tool-options="blowtorch" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="plateOptions" data-tool-options="plate" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="buttonOptions" data-tool-options="button" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="gateOptions" data-tool-options="gate" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="wireOptions" data-tool-options="wire" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+<div data-controls class="flex flex-col gap-2"></div>
+<div id="wireList" class="flex flex-col gap-1.5 pt-1"></div>
+</div>
+<div id="cannonOptions" data-tool-options="cannon" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="spikesOptions" data-tool-options="spikes" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="bucketOptions" data-tool-options="bucket" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="dominoOptions" data-tool-options="domino" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="patchOptions" data-tool-options="patch" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="pulleyOptions" data-tool-options="pulley" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="dispenserOptions" data-tool-options="dispenser" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="portalOptions" data-tool-options="portal" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+<label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Portal Pair</label>
+<p class="text-[10px] text-zinc-400 leading-snug">Click once for the <span class="text-orange-400 font-semibold">orange</span> portal and again for the <span class="text-sky-400 font-semibold">blue</span> one. Anything that falls in comes out the other side at the same speed. Brush Size sets the portal size.</p>
+</div>
+<div id="selectOptions" data-tool-options="select" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5">
+<div class="flex items-center justify-between">
+<label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Selection</label>
+<span id="selectCount" class="text-[11px] font-mono-code text-sky-300"></span>
+</div>
+<p id="selectEmpty" class="text-[10px] text-zinc-400 leading-snug">Nothing selected. Click an object or a hole, shift-click to add more objects, or drag a box across several.</p>
+<div id="selectDispenser" class="hidden flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Dispenser</span>
+<span id="selectDispenserLeft" class="text-[11px] font-mono-code text-zinc-300"></span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex-1 h-2 rounded-full bg-white/10 overflow-hidden" role="meter" aria-label="How full the tank is" id="selectDispenserMeter" aria-valuemin="0" aria-valuemax="100">
+<div id="selectDispenserFill" class="h-full rounded-full bg-sky-400 transition-[width] duration-200" style="width: 100%"></div>
+</div>
+<button id="selectDispenserRefillBtn" type="button" class="ctl-btn" title="Fill the tank up again">Refill</button>
+</div>
+<div id="selectDispenserControls" class="flex flex-col gap-2"></div>
+</div>
+<div id="selectListen" class="hidden flex-col gap-2">
+<div id="selectListenControls" class="flex flex-col gap-2"></div>
+</div>
+<div id="selectLampTint" class="hidden flex-col gap-1">
+<span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Glass</span>
+<div id="selectLampTintChips" class="grid grid-cols-5 gap-1" role="group" aria-label="The lamp's glass colour"></div>
+</div>
+<div id="selectElectric" class="hidden flex-col gap-1">
+<span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Electricity</span>
+<div id="selectElectricText" class="flex flex-col gap-0.5 px-2 py-1.5 rounded-lg bg-white/5 text-[11px] leading-snug text-zinc-300" aria-live="polite"></div>
+</div>
+<div id="selectGadget" class="hidden flex-col gap-2">
+<span id="selectGadgetName" class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500"></span>
+<div id="selectGadgetControls" class="flex flex-col gap-2"></div>
+</div>
+<div id="selectNpc" class="hidden flex-col gap-2">
+<span id="selectNpcName" class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500"></span>
+<div id="selectNpcControls" class="flex flex-col gap-2"></div>
+</div>
+<div id="selectProps" class="hidden flex-col gap-2"></div>
+<div id="selectHole" class="hidden flex-col gap-2">
+<dl id="selectHoleNow" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1.5 rounded-lg bg-white/5 text-[11px] leading-snug"></dl>
+<div id="selectHoleControls" class="flex flex-col gap-2"></div>
+<div class="flex items-center justify-between gap-2 pt-1">
+<span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">What it ate</span>
+<button id="selectHoleSpitBtn" type="button" class="ctl-btn" title="Throw everything it has eaten back out">Spit out</button>
+</div>
+<ul id="selectHoleBelly" class="flex flex-col gap-0.5 text-[11px] text-zinc-300"></ul>
+</div>
+<div id="selectFrame" class="flex flex-col gap-2"></div>
+<div id="selectActions" class="hidden flex-col gap-2">
+<p id="selectHint" class="text-[10px] text-zinc-400 leading-snug"></p>
+</div>
+<div id="selectGuides" class="flex flex-col gap-2"></div>
+</div>
+<div id="noteOptions" data-tool-options="note" class="hidden flex-col gap-2 bg-black/30 p-2.5 rounded-xl border border-white/5"></div>
+<div id="brushBlock" class="flex flex-col gap-1.5">
+<div class="flex justify-between items-center">
+<span id="brushSizeLabel" class="text-xs text-zinc-300">Stroke width</span>
+<span id="brushSizeVal" class="text-xs font-mono-code text-indigo-300">14px</span>
+</div>
+<input id="brushSizeSlider" type="range" min="6" max="36" value="14">
+</div>
+<div id="colourBlock" class="flex flex-col gap-2">
+<div class="flex justify-between items-center">
+<span class="text-xs text-zinc-300">Colours</span>
+<input id="customColorPicker" type="color" value="#38bdf8" class="w-6 h-6 rounded-md bg-transparent border-0 cursor-pointer" title="Pick Custom Color">
+</div>
+<div class="grid grid-cols-5 gap-1.5">
+<button data-palette="rainbow" class="palette-btn h-7 rounded-lg ring-2 ring-white bg-gradient-to-r from-pink-500 via-amber-400 to-cyan-400 cursor-pointer" title="Auto Rainbow Cycle"></button>
+<button data-palette="neon" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-fuchsia-500 to-cyan-400 opacity-75 hover:opacity-100 cursor-pointer" title="Cyber Neon"></button>
+<button data-palette="pastel" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-rose-300 via-amber-200 to-teal-200 opacity-75 hover:opacity-100 cursor-pointer" title="Soft Pastel"></button>
+<button data-palette="earthy" class="palette-btn h-7 rounded-lg bg-gradient-to-r from-amber-500 via-emerald-500 to-teal-600 opacity-75 hover:opacity-100 cursor-pointer" title="Organic Earth"></button>
+<button data-palette="custom" id="customPaletteSwatch" class="palette-btn h-7 rounded-lg bg-sky-400 opacity-75 hover:opacity-100 flex items-center justify-center text-[10px] font-bold text-zinc-950 cursor-pointer" title="Solid Custom Color">1x</button>
+</div>
+</div>
+<details id="worldSection" class="world-section">
+<summary class="world-summary">
+<i data-lucide="globe" class="w-3.5 h-3.5 text-zinc-400"></i>
+<span class="text-xs font-semibold text-zinc-300">World</span>
+<span id="worldSummary" class="world-summary-text"></span>
+<i data-lucide="chevron-down" class="world-chevron w-3.5 h-3.5 text-zinc-500"></i>
+</summary>
+<div class="flex flex-col gap-2.5 pt-2.5">
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center">
+<span class="text-xs text-zinc-300">Simulation Speed</span>
+<span id="timeScaleVal" class="text-xs font-mono-code text-sky-300">1.00x</span>
+</div>
+<input id="timeScaleSlider" type="range" min="0.25" max="1.5" step="0.05" value="1.0">
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center">
+<span class="text-xs text-zinc-300">Bounciness</span>
+<span id="restitutionVal" class="text-xs font-mono-code text-emerald-300">0.65</span>
+</div>
+<input id="restitutionSlider" type="range" min="0" max="1.05" step="0.05" value="0.65">
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center">
+<span class="text-xs text-zinc-300">Surface Friction</span>
+<span id="frictionVal" class="text-xs font-mono-code text-amber-300">0.15</span>
+</div>
+<input id="frictionSlider" type="range" min="0" max="0.9" step="0.05" value="0.15">
+</div>
+<label class="flex items-center justify-between pt-1 cursor-pointer">
+<span class="text-xs text-zinc-300">Arena Floor & Walls</span>
+<input id="floorToggle" type="checkbox" checked class="sr-only peer">
+<div class="w-9 h-5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-indigo-500"></div>
+</label>
+</div>
+</details>
+<div class="flex items-center justify-between pt-2 border-t border-white/10 text-[11px] font-mono-code text-zinc-400">
+<span>Bodies: <strong id="bodyCountVal" class="text-zinc-200">0</strong></span>
+<span id="modeStatusBadge" class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">0G DRAWING</span>
+</div>
+</div>
+</aside>
+<div id="challengeHud" class="game-ui hidden fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-20 items-center gap-3 px-4 py-2 rounded-2xl glass-panel max-w-[92vw]">
+<i data-lucide="flag" class="w-4 h-4 text-amber-400 shrink-0"></i>
+<div class="flex flex-col min-w-0">
+<span id="challengeTitle" class="text-xs font-semibold text-white truncate">Challenge</span>
+<span id="challengeHint" class="text-[11px] text-zinc-400 truncate"></span>
+</div>
+<div id="challengePieces" class="flex items-center gap-1 shrink-0" title="Pieces left"></div>
+<span id="challengePickups" class="hidden text-sm leading-none text-amber-300 tracking-tight shrink-0" title="Star pickups"></span>
+<span id="challengeChimes" class="hidden text-xs font-semibold leading-none text-sky-300 font-mono-code shrink-0" title="Chimes rung"></span>
+<span id="challengeLamps" class="hidden text-xs font-semibold leading-none text-amber-300 font-mono-code shrink-0" title="Lamps lit"></span>
+<span id="challengeGoal" class="hidden items-center gap-1.5 text-[11px] font-semibold leading-none text-emerald-300 font-mono-code shrink-0" title="The level's goal">
+<i data-lucide="crosshair" class="w-3.5 h-3.5"></i><span id="challengeGoalText"></span>
+<span id="challengeGoalBar" class="relative w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
+<span id="challengeGoalFill" class="absolute inset-y-0 left-0 rounded-full bg-emerald-400" style="width:0%"></span>
+</span>
+</span>
+<span id="challengeFeed" class="hidden items-center gap-1.5 text-[11px] font-semibold leading-none text-violet-300 font-mono-code shrink-0" title="What the black hole has eaten">
+<i data-lucide="utensils" class="w-3.5 h-3.5"></i><span id="challengeFeedText"></span>
+<span id="challengeFeedBar" class="relative w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
+<span id="challengeFeedFill" class="absolute inset-y-0 left-0 rounded-full bg-violet-400" style="width:0%"></span>
+<span id="challengeFeedMark" class="hidden absolute inset-y-0 w-px bg-white/80"></span>
+</span>
+</span>
+<span class="flex items-center gap-1 text-[11px] font-mono-code text-sky-300 shrink-0" title="Time with gravity on">
+<i data-lucide="timer" class="w-3.5 h-3.5"></i><span id="challengeTime">0:00.0</span>
+</span>
+<span class="flex items-center gap-1 text-[11px] font-mono-code text-emerald-300 shrink-0" title="Points if the ball reached the goal now">
+<i data-lucide="gem" class="w-3.5 h-3.5"></i><span id="challengeScore">0</span>
+</span>
+<span id="challengeStatus" class="hidden text-xs font-bold text-emerald-300 shrink-0">Solved!</span>
+<button id="challengeRetryBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Snap everything back and keep your pieces">Retry</button>
+<button id="challengeRestartBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-200 cursor-pointer shrink-0" title="Reload the level without your pieces (R)">Restart</button>
+<button id="challengeExitBtn" class="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0" title="Level select">
+<i data-lucide="x" class="w-3.5 h-3.5"></i>
+</button>
+</div>
+<div id="rewindBar" class="game-ui hidden fixed z-30 items-center gap-1.5 px-2 py-1.5 rounded-xl glass-panel">
+<button id="rewindHoldBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-sky-300 cursor-pointer shrink-0" title="Hold to rewind (outside levels, hold R)">
+<i data-lucide="rewind" class="w-3.5 h-3.5"></i>
+</button>
+<input id="rewindSlider" type="range" min="0" max="0" step="1" value="0" class="w-40 sm:w-56 mx-1" title="Scrub through the last 10 seconds">
+<span id="rewindLabel" class="text-[10px] font-mono-code text-sky-300 w-10 text-center shrink-0">live</span>
+<button id="rewindReplayBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-amber-300 cursor-pointer shrink-0" title="Slow-motion replay from here">
+<i data-lucide="turtle" class="w-3.5 h-3.5"></i>
+</button>
+<button id="rewindResumeBtn" class="p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-emerald-300 cursor-pointer shrink-0" title="Resume from here (what happened after this point is dropped)">
+<i data-lucide="play" class="w-3.5 h-3.5"></i>
+</button>
+<button id="clipBtn" class="hidden p-1.5 rounded-md bg-white/5 hover:bg-white/15 text-red-300 cursor-pointer shrink-0" title="Save clip: the last 10 seconds as a video">
+<i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>
+</button>
+</div>
+<div id="carPad" class="hidden">
+<div class="car-pad-side car-pad-left">
+<button data-key="a" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Drive left (A)" aria-label="Drive left"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+<button data-key="d" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Drive right (D)" aria-label="Drive right"><i data-lucide="arrow-right" class="w-6 h-6"></i></button>
+</div>
+<div class="car-pad-side car-pad-right">
+<button data-key="h" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Honk (H)" aria-label="Honk"><i data-lucide="megaphone" class="w-5 h-5"></i></button>
+<button data-key="s" data-needs="car" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Brake (S)" aria-label="Brake"><i data-lucide="octagon" class="w-6 h-6 text-rose-300"></i></button>
+<button data-key="w" class="car-key flex items-center justify-center w-14 h-14 rounded-2xl glass-panel text-zinc-200 select-none cursor-pointer" title="Boost and rockets (W)" aria-label="Boost"><i data-lucide="rocket" class="w-6 h-6 text-amber-300"></i></button>
+</div>
+</div>
+<div id="circuitDock" class="hidden">
+<div data-circuit-caption class="circuit-caption hidden" aria-live="polite"></div>
+<button data-circuit-view class="circuit-key flex items-center gap-2 h-11 px-3.5 rounded-2xl glass-panel text-zinc-200 text-sm font-semibold select-none cursor-pointer" title="Circuit view (C)" aria-pressed="false"><i data-lucide="circuit-board" class="w-5 h-5"></i><span>Circuit</span></button>
+<button data-circuit-read class="circuit-key hidden flex items-center gap-2 h-11 px-3.5 rounded-2xl glass-panel text-zinc-200 text-sm font-semibold select-none cursor-pointer" title="Read: tap a part to see its current, voltage and heat" aria-pressed="false"><i data-lucide="scan-search" class="w-5 h-5"></i><span>Read</span></button>
+</div>
+<div id="rotateHint" class="fixed inset-0 z-[60] flex-col items-center justify-center gap-5 p-8 text-center bg-zinc-950/95 backdrop-blur">
+<i data-lucide="smartphone" class="w-12 h-12 text-indigo-300 rotate-hint-icon"></i>
+<div class="flex flex-col gap-1.5">
+<h2 class="text-xl font-bold text-white">Turn your phone sideways</h2>
+<p class="text-sm text-zinc-400">The world is wide, so it has more room that way.</p>
+</div>
+<button id="rotateAnywayBtn" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold text-zinc-200 cursor-pointer">Play upright anyway</button>
+</div>
+<div id="levelControls" class="level-only fixed top-4 right-4 z-30 items-center gap-2">
+<button id="levelGhostBtn" class="hidden flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer px-3 font-semibold text-sm" title="Put the pieces of your last try back where they were (Ctrl+Y: one at a time)">
+<i data-lucide="redo-2" class="w-4 h-4"></i>
+<span>My pieces</span>
+</button>
+<button id="levelGoBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer px-4 font-semibold text-sm" title="Go, and Stop or Hold while it runs (Space)">
+<i id="levelGoIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+<span id="levelGoText">Go</span>
+</button>
+<button id="levelSolutionBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-amber-200 hover:bg-white/15 transition-all active:scale-95 cursor-pointer w-11" title="Show a solution (solving it this way earns no stars)" aria-label="Show a solution">
+<i data-lucide="lightbulb" class="w-5 h-5"></i>
+</button>
+<button id="levelRestartBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer w-11" title="Restart the level without your pieces (R)" aria-label="Restart the level">
+<i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+</button>
+<button id="levelPauseBtn" class="flex items-center justify-center gap-2 h-11 rounded-2xl glass-panel text-zinc-100 hover:bg-white/15 transition-all active:scale-95 cursor-pointer w-11" title="Pause (Esc)" aria-label="Pause">
+<i data-lucide="pause" class="w-5 h-5 fill-current"></i>
+</button>
+</div>
+<div id="levelPanel" class="level-only level-panel-empty fixed top-[4.25rem] right-4 z-20 w-44 flex-col gap-1.5 px-3 py-2 rounded-2xl glass-panel text-[11px] font-medium text-zinc-200 pointer-events-none"></div>
+<div id="benchCard" class="sandbox-only hidden fixed left-3 sm:left-20 bottom-7 z-30 w-[23rem] max-w-[calc(100vw-1.5rem)] rounded-xl glass-panel px-3 py-2.5 text-xs text-zinc-300"></div>
+<div id="fpsCounter" class="fixed left-3 bottom-2 z-20 pointer-events-none select-none px-1.5 py-0.5 rounded-md bg-zinc-950/50 font-mono-code text-[10px] leading-none text-zinc-500" aria-hidden="true"><span id="fpsValue">--</span> fps</div>
+<div id="toastBanner" class="fixed bottom-32 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+<div class="px-4 py-2 rounded-full glass-panel text-xs font-medium text-white shadow-xl flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+<span id="toastMessage">Gravity Activated!</span>
+</div>
+</div>
+<script type="module" src="js/app/main-43JILWKD.js" onerror="doodlefallStartFailed()"></script>
+</body>
+</html>

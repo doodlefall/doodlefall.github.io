@@ -1,0 +1,1 @@
+{"level":"the-grand-machine","levelHash":"7fdb3ddb","found":"hand","pieces":3,"pickups":0,"steps":753,"actions":[{"tool":"springpad","args":[630,570,-1.5707963267948966],"at":160},{"tool":"conveyor","args":[896,406,962,445],"at":340},{"tool":"wall","args":[1250,766,1340,732],"at":560}]}

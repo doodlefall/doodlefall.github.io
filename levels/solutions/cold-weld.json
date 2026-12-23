@@ -1,0 +1,1 @@
+{"level":"cold-weld","levelHash":"89331f81","found":"human","pieces":2,"pickups":1,"steps":714,"timing":6,"actions":[{"tool":"welder","args":[655,415,685,430]},{"tool":"welder","args":[850,431,815,428]},{"tool":"blowtorch","path":[445,293],"at":60,"to":220}]}

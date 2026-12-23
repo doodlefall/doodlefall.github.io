@@ -1,0 +1,1 @@
+{"level":"ramp-builder","levelHash":"5da2d2a8","found":"solver","pieces":2,"pickups":0,"steps":377,"sims":522,"timing":6,"actions":[{"tool":"car","args":[398,567.5,398,567.5]},{"tool":"wall","args":[797.4,729.3,844.6,631.2]},{"input":"right","from":0,"to":509}]}

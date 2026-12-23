@@ -1,0 +1,1 @@
+{"level":"fire-walk","levelHash":"81dba1e0","found":"human","pieces":3,"pickups":1,"steps":821,"actions":[{"tool":"wall","args":[560,450,680,450],"at":100},{"tool":"wall","args":[800,450,920,450],"at":190},{"tool":"wall","args":[1040,450,1160,450],"at":280}]}

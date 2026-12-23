@@ -1,0 +1,1 @@
+{"level":"the-factory","levelHash":"cd3ece90","found":"human","pieces":3,"pickups":1,"steps":1392,"timing":6,"actions":[{"tool":"laser","args":[590,280,620,330],"at":60},{"tool":"welder","args":[778,441,802,441],"at":200},{"tool":"blowtorch","path":[1078,430],"at":300,"to":340},{"tool":"fan","args":[1172,572,0],"at":400}]}
